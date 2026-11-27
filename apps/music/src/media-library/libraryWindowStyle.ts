@@ -21,32 +21,23 @@ export function getLibraryInitialPaneMetrics({ width, height }: { width: number;
     };
 }
 
-// AppKit's light sidebar glass brightens its trailing ~54 pt, so Light chrome lays the tint over a near-opaque gray matching that glass.
-const LIGHT_GLASS_GRAY = 0x88;
-const LIGHT_GLASS_OPACITY = 0.95;
-
-// Spark's native glass takes #RRGGBBAA, while the saved Music tint may be any color Settings accepts, in any case.
-export function getLibraryChromeTint(color: string, appearance: MusicTheme["appearance"]): string {
+// Spark takes #RRGGBBAA, while Settings also accepts functional colors and preserves their casing.
+export function getLibraryChromeTint(color: string): string {
     const argb = processColor(color.toLowerCase());
     if (typeof argb !== "number") {
-        return getLibraryChromeTint(defaultMusicBackground.color, appearance);
+        return getLibraryChromeTint(defaultMusicBackground.color);
     }
-    let alpha = (argb >>> 24) / 255;
-    let rgb = [16, 8, 0].map(shift => (argb >>> shift) & 255);
-    if (appearance === "light") {
-        const tintAlpha = alpha;
-        alpha = tintAlpha + LIGHT_GLASS_OPACITY * (1 - tintAlpha);
-        rgb = rgb.map(channel => (channel * tintAlpha + LIGHT_GLASS_GRAY * LIGHT_GLASS_OPACITY * (1 - tintAlpha)) / alpha);
-    }
-    return `#${[...rgb, alpha * 255].map(value => Math.round(value).toString(16).padStart(2, "0")).join("")}`;
+    const rgba = ((argb << 8) | (argb >>> 24)) >>> 0;
+    return `#${rgba.toString(16).padStart(8, "0")}`;
 }
 
-// Light glass rows sit on that near-opaque chrome, and a selected row adds the list's 10% white highlight, so rows take
-// the ink whose weaker contrast across both backgrounds is higher.
+// Estimate the tinted Light material from its sampled neutral gray. The selected row adds a 10% white highlight.
 export function getLibraryLightGlassInk(chromeTint: string): string {
+    const alpha = parseInt(chromeTint.slice(7), 16) / 255;
     const luminance = (highlight: number) => {
         const [r, g, b] = [1, 3, 5].map(i => {
-            const chrome = parseInt(chromeTint.slice(i, i + 2), 16) / 255;
+            const tint = parseInt(chromeTint.slice(i, i + 2), 16);
+            const chrome = (tint * alpha + 0x88 * (1 - alpha)) / 255;
             const channel = chrome + (1 - chrome) * highlight;
             return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
         });

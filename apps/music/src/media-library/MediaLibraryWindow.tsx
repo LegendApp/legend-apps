@@ -26,7 +26,9 @@ export default function MediaLibraryWindow() {
     const musicTheme = getMusicTheme(appearanceSettings.theme, useColorScheme());
     const windowAppearance = getMusicWindowAppearance(appearanceSettings.theme);
     const { glassEnabled } = appearanceSettings.background;
-    const tintColor = getLibraryChromeTint(appearanceSettings.background.color, musicTheme.appearance);
+    const tintColor = getLibraryChromeTint(appearanceSettings.background.color);
+    const lightGlass = glassEnabled && musicTheme.appearance === "light";
+    const sharedGlass = isMacOS && lightGlass && Number.parseInt(String(Platform.Version), 10) >= 26;
     const windowShownRef = useRef(false);
     const [initialPaneMetrics] = useState(() => getLibraryInitialPaneMetrics(stateSaved$.libraryWindowSize.peek()));
     const updateWindowStyle = useCallback(() => setWindowOptions(MEDIA_LIBRARY_WINDOW_ID, createLibraryWindowStyle(musicTheme, windowAppearance, glassEnabled)), [glassEnabled, musicTheme, windowAppearance]);
@@ -58,8 +60,8 @@ export default function MediaLibraryWindow() {
                 <PortalProvider>
                     <TooltipProvider>
                         <DragDropProvider>
-                            {isMacOS ? (<SidebarSplitView appearance={windowAppearance} className={cn(!glassEnabled && "bg-background-primary")} contentGlassTint={glassEnabled ? { color: tintColor } : undefined} contentMinWidth={360} dividerColor={glassEnabled ? "#00000000" : undefined} initialPaneMetrics={initialPaneMetrics} onLayout={handleLayout} onResize={event => { if (event.phase === "ready") handleSplitViewReady(); }} sidebarMinWidth={LIBRARY_SIDEBAR_WIDTH} style={styles.root}
-                                  sidebar={<View className={cn("min-w-0 flex-1", !glassEnabled && "bg-background-secondary")} style={[styles.sidebarPane, glassEnabled && { backgroundColor: tintColor }]}><MediaLibrarySidebar navTextClassName={glassEnabled && musicTheme.appearance === "light" ? getLibraryLightGlassInk(tintColor) : undefined} /></View>}
+                            {isMacOS ? (<SidebarSplitView appearance={windowAppearance} className={cn(!glassEnabled && "bg-background-primary")} contentGlassTint={glassEnabled ? { color: tintColor } : undefined} contentGlassUnderSidebar={sharedGlass} contentMinWidth={360} dividerColor={glassEnabled ? "#00000000" : undefined} initialPaneMetrics={initialPaneMetrics} onLayout={handleLayout} onResize={event => { if (event.phase === "ready") handleSplitViewReady(); }} sidebarMinWidth={LIBRARY_SIDEBAR_WIDTH} style={styles.root}
+                                  sidebar={<View className={cn("min-w-0 flex-1", !glassEnabled && "bg-background-secondary")} style={[styles.sidebarPane, glassEnabled && !sharedGlass && { backgroundColor: tintColor }]}><MediaLibrarySidebar navTextClassName={lightGlass ? getLibraryLightGlassInk(tintColor) : undefined} /></View>}
                                   content={<View className="min-w-0 flex-1 bg-background-primary" style={glassEnabled && styles.contentChrome}><ToastProvider><TrackList /></ToastProvider></View>}
                                 />) : (<MediaLibraryView />)}
                         </DragDropProvider>

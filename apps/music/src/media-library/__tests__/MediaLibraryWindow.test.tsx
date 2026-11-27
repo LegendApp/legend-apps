@@ -24,7 +24,7 @@ jest.mock("../../windows", () => ({
 }));
 jest.mock("react-native", () => ({
     ...jest.requireActual("../../../jest/mocks/reactNativeMock.cjs"),
-    Platform: { OS: "macos", select: (options) => options.macos ?? options.default },
+    Platform: { OS: "macos", Version: "27.2.1", select: (options) => options.macos ?? options.default },
 }));
 
 const { settings$ } = require("../../systems/Settings");
@@ -78,15 +78,19 @@ test("passes Light glass row ink to the sidebar from the window and leaves Dark 
         tree = create(React.createElement(MediaLibraryWindow));
     });
     const navTextClassName = () => splitViews.at(-1).sidebar.props.children.props.navTextClassName;
+    expect(splitViews.at(-1).contentGlassUnderSidebar).toBe(true);
+    expect(splitViews.at(-1).contentGlassTint).toEqual({ color: "#00000044" });
     expect(navTextClassName()).toBe("text-white");
 
     await act(() => settings$.appearance.background.color.set("#ffffff"));
     expect(navTextClassName()).toBe("text-black");
 
     await act(() => settings$.appearance.background.glassEnabled.set(false));
+    expect(splitViews.at(-1).contentGlassUnderSidebar).toBe(false);
     expect(navTextClassName()).toBeUndefined();
 
     await act(() => settings$.appearance.set({ background: { color: "#00000044", glassEnabled: true }, theme: "dark" }));
+    expect(splitViews.at(-1).contentGlassUnderSidebar).toBe(false);
     expect(navTextClassName()).toBeUndefined();
     await act(() => tree.unmount());
 });

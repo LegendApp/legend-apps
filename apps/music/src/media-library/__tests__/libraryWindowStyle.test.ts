@@ -22,29 +22,22 @@ test("clears the library window behind glass and keeps it opaque with glass off"
     expect(createLibraryWindowStyle(theme, "dark", false).backgroundColor).toBe(theme.colors.background.secondary);
 });
 
-test("passes every saved tint form to Spark's glass as #RRGGBBAA, unchanged in Dark", () => {
-    expect(getLibraryChromeTint("#00000044", "dark")).toBe("#00000044");
-    expect(getLibraryChromeTint("#123456", "dark")).toBe("#123456ff");
-    expect(getLibraryChromeTint("rgb(255, 0, 128)", "dark")).toBe("#ff0080ff");
-    expect(getLibraryChromeTint("rgba(0, 0, 0, 0)", "dark")).toBe("#00000000");
-});
-
-test("lays the tint over near-opaque glass gray in Light, keeping opaque tints as saved", () => {
-    expect(getLibraryChromeTint("#00000044", "light")).toBe("#626262f6");
-    expect(getLibraryChromeTint("rgba(0, 0, 0, 0)", "light")).toBe("#888888f2");
-    expect(getLibraryChromeTint("rgb(255, 0, 128)", "light")).toBe("#ff0080ff");
+test("passes every saved tint form to Spark's glass as #RRGGBBAA", () => {
+    expect(getLibraryChromeTint("#00000044")).toBe("#00000044");
+    expect(getLibraryChromeTint("#123456")).toBe("#123456ff");
+    expect(getLibraryChromeTint("rgb(255, 0, 128)")).toBe("#ff0080ff");
+    expect(getLibraryChromeTint("rgba(0, 0, 0, 0)")).toBe("#00000000");
 });
 
 test("reads saved functional tints in any case and falls back to the default when React Native cannot parse one", () => {
-    expect(getLibraryChromeTint("RGBA(37, 99, 235, 0.6)", "dark")).toBe("#2563eb99");
-    expect(getLibraryChromeTint("RGB(255, 0, 128)", "dark")).toBe("#ff0080ff");
-    expect(getLibraryChromeTint("RGBA(37, 99, 235, 0.6)", "light")).toBe(getLibraryChromeTint("rgba(37, 99, 235, 0.6)", "light"));
-    expect(getLibraryChromeTint("not-a-color", "dark")).toBe("#00000044");
+    expect(getLibraryChromeTint("RGBA(37, 99, 235, 0.6)")).toBe("#2563eb99");
+    expect(getLibraryChromeTint("RGB(255, 0, 128)")).toBe("#ff0080ff");
+    expect(getLibraryChromeTint("not-a-color")).toBe("#00000044");
 });
 
 test("gives Light glass rows the ink with the better contrast on both the plain and the selected row", () => {
-    expect(getLibraryLightGlassInk(getLibraryChromeTint("#00000044", "light"))).toBe("text-white");
-    expect(getLibraryLightGlassInk(getLibraryChromeTint("rgba(37, 99, 235, 0.6)", "light"))).toBe("text-black");
-    expect(getLibraryLightGlassInk(getLibraryChromeTint("#ffffff", "light"))).toBe("text-black");
-    expect(getLibraryLightGlassInk(getLibraryChromeTint("rgb(20, 20, 60)", "light"))).toBe("text-white");
+    expect(getLibraryLightGlassInk(getLibraryChromeTint("#00000044"))).toBe("text-white");
+    expect(getLibraryLightGlassInk(getLibraryChromeTint("rgba(37, 99, 235, 0.6)"))).toBe("text-black");
+    expect(getLibraryLightGlassInk(getLibraryChromeTint("#ffffff"))).toBe("text-black");
+    expect(getLibraryLightGlassInk(getLibraryChromeTint("rgb(20, 20, 60)"))).toBe("text-white");
 });
