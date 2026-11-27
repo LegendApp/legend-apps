@@ -1,5 +1,6 @@
 import { PortalProvider } from "@gorhom/portal";
 import { useValue } from "@legendapp/state/react";
+import { cn } from "@legendapp/spark/ui/classnames";
 import { SidebarSplitView, } from "@legendapp/spark/ui/split-view";
 import { setWindowOptions, showWindow } from "@legendapp/spark/windows";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -17,18 +18,20 @@ import { stateSaved$ } from "../systems/State";
 import { ThemeProvider } from "../theme/ThemeProvider";
 import { getMusicTheme, getMusicWindowAppearance } from "../theme/musicThemes";
 import { WindowProvider, WindowsNavigator } from "../windows";
-import { createLibraryWindowStyle, getLibraryInitialPaneMetrics, LIBRARY_SIDEBAR_WIDTH } from "./libraryWindowStyle";
+import { createLibraryWindowStyle, getLibraryInitialPaneMetrics, getLibraryChromeTint, getLibraryLightGlassInk, LIBRARY_SIDEBAR_WIDTH } from "./libraryWindowStyle";
 const MEDIA_LIBRARY_WINDOW_ID = WindowsNavigator.getId("MediaLibraryWindow");
 export default function MediaLibraryWindow() {
     const isMacOS = Platform.OS === "macos";
     const appearanceSettings = normalizeMusicAppearanceSettings(useValue(settings$.appearance));
     const musicTheme = getMusicTheme(appearanceSettings.theme, useColorScheme());
     const windowAppearance = getMusicWindowAppearance(appearanceSettings.theme);
+    const { glassEnabled } = appearanceSettings.background;
+    const tintColor = getLibraryChromeTint(appearanceSettings.background.color);
+    const lightGlass = glassEnabled && musicTheme.appearance === "light";
+    const sharedGlass = isMacOS && lightGlass && Number.parseInt(String(Platform.Version), 10) >= 26;
     const windowShownRef = useRef(false);
     const [initialPaneMetrics] = useState(() => getLibraryInitialPaneMetrics(stateSaved$.libraryWindowSize.peek()));
-    const updateWindowStyle = useCallback(() => setWindowOptions(MEDIA_LIBRARY_WINDOW_ID, {
-        ...createLibraryWindowStyle(musicTheme, windowAppearance),
-    }), [musicTheme, windowAppearance]);
+    const updateWindowStyle = useCallback(() => setWindowOptions(MEDIA_LIBRARY_WINDOW_ID, createLibraryWindowStyle(musicTheme, windowAppearance, glassEnabled)), [glassEnabled, musicTheme, windowAppearance]);
     const handleLayout = useCallback((event: LayoutChangeEvent) => {
         const { width, height } = event.nativeEvent.layout;
         if (width > 0 && height > 0) {
@@ -57,9 +60,9 @@ export default function MediaLibraryWindow() {
                 <PortalProvider>
                     <TooltipProvider>
                         <DragDropProvider>
-                            {isMacOS ? (<SidebarSplitView appearance={windowAppearance} className="flex-1 bg-background-primary" contentMinWidth={360} initialPaneMetrics={initialPaneMetrics} onLayout={handleLayout} onResize={event => { if (event.phase === "ready") handleSplitViewReady(); }} sidebarMinWidth={LIBRARY_SIDEBAR_WIDTH} style={styles.root}
-                                  sidebar={<View className="min-w-0 flex-1 bg-background-secondary" style={styles.sidebarPane}><MediaLibrarySidebar /></View>}
-                                  content={<View className="min-w-0 flex-1 bg-background-primary"><ToastProvider><TrackList /></ToastProvider></View>}
+                            {isMacOS ? (<SidebarSplitView appearance={windowAppearance} className={cn(!glassEnabled && "bg-background-primary")} contentGlassTint={glassEnabled ? { color: tintColor } : undefined} contentGlassUnderSidebar={sharedGlass} contentMinWidth={360} dividerColor={glassEnabled ? "#00000000" : undefined} initialPaneMetrics={initialPaneMetrics} onLayout={handleLayout} onResize={event => { if (event.phase === "ready") handleSplitViewReady(); }} sidebarMinWidth={LIBRARY_SIDEBAR_WIDTH} style={styles.root}
+                                  sidebar={<View className={cn("min-w-0 flex-1", !glassEnabled && "bg-background-secondary")} style={[styles.sidebarPane, glassEnabled && !sharedGlass && { backgroundColor: tintColor }]}><MediaLibrarySidebar glassNavigation={sharedGlass} navTextClassName={lightGlass && !sharedGlass ? getLibraryLightGlassInk(tintColor) : undefined} /></View>}
+                                  content={<View className="min-w-0 flex-1 bg-background-primary" style={glassEnabled && styles.contentChrome}><ToastProvider><TrackList /></ToastProvider></View>}
                                 />) : (<MediaLibraryView />)}
                         </DragDropProvider>
                     </TooltipProvider>
@@ -67,11 +70,16 @@ export default function MediaLibraryWindow() {
             </ThemeProvider>
         </WindowProvider>);
 }
+const TITLE_BAR_HEIGHT = 52;
+
 const styles = StyleSheet.create({
+    contentChrome: {
+        marginTop: TITLE_BAR_HEIGHT,
+    },
     root: {
         flex: 1,
     },
     sidebarPane: {
-        paddingTop: 52,
+        paddingTop: TITLE_BAR_HEIGHT,
     },
 });
