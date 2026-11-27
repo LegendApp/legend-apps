@@ -2,7 +2,7 @@ import { musicTrackMime, droppedMusicTracks } from "../../utils/musicDrag";
 import { useWindowId } from "@legendapp/spark/windows";
 import { batch, type Observable } from "@legendapp/state";
 import { useObservable, useValue } from "@legendapp/state/react";
-import { memo, useCallback, useRef } from "react";
+import { memo, useCallback, useRef, type ComponentProps } from "react";
 import {
     Alert,
     Platform,
@@ -56,8 +56,10 @@ const LIBRARY_VIEWS: { id: LibraryView; label: string; disabled?: boolean }[] = 
     { id: "starred", label: "Starred", disabled: true },
 ];
 
-// The glass library window passes the row ink its tinted chrome needs.
-export function MediaLibrarySidebar({ navTextClassName }: { navTextClassName?: string } = {}) {
+export function MediaLibrarySidebar({ glassNavigation, navTextClassName }: {
+    glassNavigation?: boolean;
+    navTextClassName?: string;
+} = {}) {
     const windowId = useWindowId();
     perfCount("MediaLibrary.Sidebar.render");
     const selectedView = useValue(libraryUI$.selectedView);
@@ -355,14 +357,20 @@ export function MediaLibrarySidebar({ navTextClassName }: { navTextClassName?: s
                                     variant: "compact",
                                     isSelected,
                                     isInteractive: !view.disabled,
-                                    className: "h-7 rounded-md px-2",
+                                    className: cn(
+                                        "h-7 rounded-md px-2",
+                                        glassNavigation && (isSelected
+                                            ? "border-black/30 bg-white/75 hover:bg-white/80 active:bg-white/85 hover:border-black/30"
+                                            : "bg-white/50 hover:bg-white/60 active:bg-white/65"),
+                                    ),
                                 })}
                                 onClick={() => handleSelectView(view.id)}
                             >
                                 <Text
                                     className={cn(
                                         "text-sm truncate flex-1 pr-4",
-                                        navTextClassName ?? (isSelected ? listItemStyles.text.primary : listItemStyles.text.secondary),
+                                        glassNavigation ? "text-black" : navTextClassName
+                                            ?? (isSelected ? listItemStyles.text.primary : listItemStyles.text.secondary),
                                         view.disabled ? "opacity-40" : "",
                                     )}
                                     numberOfLines={1}
@@ -480,7 +488,7 @@ function AddPlaylistButton({ editing$, onAdd }: { editing$: Observable<PlaylistE
         disabled={disabled} onClick={onAdd} className="bg-transparent hover:bg-white/10" />;
 }
 
-function PlaylistNameInput({ value$, ...props }: React.ComponentProps<typeof TextInput> & { value$: Observable<string> }) {
+function PlaylistNameInput({ value$, ...props }: ComponentProps<typeof TextInput> & { value$: Observable<string> }) {
     const value = useValue(value$);
     return <TextInput {...props} value={value} onChangeText={value$.set} />;
 }

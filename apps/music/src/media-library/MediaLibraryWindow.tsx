@@ -61,7 +61,7 @@ export default function MediaLibraryWindow() {
                     <TooltipProvider>
                         <DragDropProvider>
                             {isMacOS ? (<SidebarSplitView appearance={windowAppearance} className={cn(!glassEnabled && "bg-background-primary")} contentGlassTint={glassEnabled ? { color: tintColor } : undefined} contentGlassUnderSidebar={sharedGlass} contentMinWidth={360} dividerColor={glassEnabled ? "#00000000" : undefined} initialPaneMetrics={initialPaneMetrics} onLayout={handleLayout} onResize={event => { if (event.phase === "ready") handleSplitViewReady(); }} sidebarMinWidth={LIBRARY_SIDEBAR_WIDTH} style={styles.root}
-                                  sidebar={<View className={cn("min-w-0 flex-1", !glassEnabled && "bg-background-secondary")} style={[styles.sidebarPane, glassEnabled && !sharedGlass && { backgroundColor: tintColor }]}><MediaLibrarySidebar navTextClassName={lightGlass ? getLibraryLightGlassInk(tintColor) : undefined} /></View>}
+                                  sidebar={<View className={cn("min-w-0 flex-1", !glassEnabled && "bg-background-secondary")} style={[styles.sidebarPane, glassEnabled && !sharedGlass && { backgroundColor: tintColor }]}><MediaLibrarySidebar glassNavigation={sharedGlass} navTextClassName={lightGlass && !sharedGlass ? getLibraryLightGlassInk(tintColor) : undefined} /></View>}
                                   content={<View className="min-w-0 flex-1 bg-background-primary" style={glassEnabled && styles.contentChrome}><ToastProvider><TrackList /></ToastProvider></View>}
                                 />) : (<MediaLibraryView />)}
                         </DragDropProvider>
