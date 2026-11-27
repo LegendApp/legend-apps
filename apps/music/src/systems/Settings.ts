@@ -31,7 +31,17 @@ export const AI_SOURCE_LABELS: Record<MusicProviderId, string> = {
 };
 export type AITrackSources = MusicProviderId[];
 
+export const PLAYLIST_AI_PROVIDERS = ["codex", "claude"] as const;
+export type PlaylistAIProvider = typeof PLAYLIST_AI_PROVIDERS[number];
+export const PLAYLIST_AI_PROVIDER_LABELS: Record<PlaylistAIProvider, string> = {
+    claude: "Claude Code",
+    codex: "Codex",
+};
+
+const defaultAIProviders = { claude: false, codex: true };
+
 export interface AISettingsConfig {
+    providers: Record<PlaylistAIProvider, boolean>;
     defaultSources: AITrackSources;
     playlistSourceOverrides: Record<string, AITrackSources>;
     toolbarEnabled: boolean;
@@ -248,6 +258,7 @@ export const settings$ = createObservableFile<AppSettings>({
         ai: {
             defaultSources: [...AI_SOURCE_IDS],
             playlistSourceOverrides: {},
+            providers: { ...defaultAIProviders },
             toolbarEnabled: false,
         },
         ui: {
@@ -298,12 +309,7 @@ export function ensureMusicProviderSettings() {
             },
         });
     }
-    const currentAI = settings$.ai.peek() as unknown as {
-        defaultSources?: unknown;
-        playlistSourceOverrides?: unknown;
-        source?: unknown;
-        toolbarEnabled?: unknown;
-    } | undefined;
+    const currentAI = settings$.ai.peek();
     const normalizedAI = normalizeAISettings(currentAI);
     if (JSON.stringify(currentAI) !== JSON.stringify(normalizedAI)) {
         settings$.ai.set(normalizedAI);
@@ -321,6 +327,7 @@ export function normalizeAISettings(value: unknown): AISettingsConfig {
         ? value as {
             defaultSources?: unknown;
             playlistSourceOverrides?: unknown;
+            providers?: { claude?: unknown; codex?: unknown };
             source?: unknown;
             toolbarEnabled?: unknown;
         }
@@ -329,6 +336,10 @@ export function normalizeAISettings(value: unknown): AISettingsConfig {
     return {
         defaultSources: normalizeAISources(current?.defaultSources ?? legacyDefault, AI_SOURCE_IDS),
         playlistSourceOverrides: normalizePlaylistSourceOverrides(current?.playlistSourceOverrides),
+        providers: {
+            claude: typeof current?.providers?.claude === "boolean" ? current.providers.claude : defaultAIProviders.claude,
+            codex: typeof current?.providers?.codex === "boolean" ? current.providers.codex : defaultAIProviders.codex,
+        },
         toolbarEnabled: typeof current?.toolbarEnabled === "boolean" ? current.toolbarEnabled : false,
     };
 }

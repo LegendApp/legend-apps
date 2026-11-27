@@ -27,7 +27,7 @@ const manifest = {
       "@legend-apps/apple-music",
       "@legend-apps/audio-player",
       "@legendapp/spark/updates",
-      "@legendapp/spark/ai/codex",
+      "@legendapp/spark/processes",
       "@legendapp/spark/context-menu",
       "@legendapp/spark/drag-drop",
       "@legendapp/spark/dialogs",

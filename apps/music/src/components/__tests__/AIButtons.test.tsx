@@ -5,15 +5,20 @@ import { showToast } from "../Toast";
 import { generatePlaylistExtension } from "../../systems/ai/playlistGeneration";
 import type { PlaylistAIContext } from "../../systems/ai/playlistContext";
 import type { LocalTrack } from "../../systems/LocalMusicState";
-import { getCodexAvailability } from "@legendapp/spark/ai/codex";
+import { checkPlaylistAIProvider } from "../../systems/ai/playlistProviders";
+import { state$ } from "../../systems/State";
+import { WindowsNavigator } from "../../windows";
 import { spotifyStatus$ } from "../../providers/spotify/provider";
 import { settings$ } from "../../systems/Settings";
 import { showContextMenu } from "@legendapp/spark/context-menu";
 
-jest.mock("@legendapp/spark/ai/codex", () => ({
-    __esModule: true,
-    getCodexAvailability: jest.fn(),
+jest.mock("../../systems/ai/playlistProviders", () => ({
+    checkPlaylistAIProvider: jest.fn(),
+    playlistAIProviderStatusLabel: (status: { state: string }) =>
+        status.state === "missing" ? "CLI not installed" : "Signed out",
 }));
+
+jest.mock("../../windows", () => ({ WindowsNavigator: { show: jest.fn(async () => {}) } }));
 
 jest.mock("@legendapp/spark/context-menu", () => ({
     __esModule: true,
@@ -46,7 +51,7 @@ jest.mock("../../systems/ai/playlistGeneration", () => ({
 
 import { AIButtons } from "../AIButtons";
 
-const mockGetCodexAvailability = getCodexAvailability as jest.MockedFunction<typeof getCodexAvailability>;
+const mockCheckProvider = jest.mocked(checkPlaylistAIProvider);
 const mockGeneratePlaylistExtension = generatePlaylistExtension as jest.MockedFunction<typeof generatePlaylistExtension>;
 const mockShowToast = showToast as jest.MockedFunction<typeof showToast>;
 const mockShowContextMenu = showContextMenu as jest.MockedFunction<typeof showContextMenu>;
@@ -144,22 +149,12 @@ describe("AIButtons", () => {
         settings$.ai.defaultSources.set(["local", "spotify", "appleMusic"]);
         settings$.ai.playlistSourceOverrides.set({});
         settings$.ai.toolbarEnabled.set(true);
+        settings$.ai.providers.set({ codex: true, claude: false });
+        state$.assign({ showSettings: false, showSettingsPage: undefined });
         spotifyStatus$.assign({ enabled: false, authenticated: false, error: null });
         mockShowContextMenu.mockResolvedValue({ canceled: true });
-        mockGetCodexAvailability.mockResolvedValue({
-            available: true,
-            codexPath: "/usr/bin/codex",
-            message: "Codex is ready.",
-            userAgent: "codex-test",
-        });
+        mockCheckProvider.mockResolvedValue({ state: "ready", path: "/usr/bin/codex" });
         mockGeneratePlaylistExtension.mockResolvedValue({
-            rawResult: {
-                model: "test-model",
-                output: "{}",
-                threadId: "thread-1",
-                turnId: "turn-1",
-                userAgent: "codex-test",
-            },
             tracks: [createTrack("b")],
             unresolvedCount: 0,
         });
@@ -170,7 +165,7 @@ describe("AIButtons", () => {
         const renderer = await renderAIButtons();
 
         expect(renderer.toJSON()).toBeNull();
-        expect(mockGetCodexAvailability).not.toHaveBeenCalled();
+        expect(mockCheckProvider).not.toHaveBeenCalled();
         act(() => renderer.unmount());
     });
 
@@ -184,20 +179,38 @@ describe("AIButtons", () => {
         act(() => renderer.unmount());
     });
 
-    it.each([
-        ["Codex is missing", { codex: false }, "Codex CLI was not found. Install Codex, then reopen the app."],
-        ["the playlist cannot be edited", { canUseAI: false, disabledReason: "Clear the search first." }, "Clear the search first."],
-        ["no source is available", { libraryTracks: [] }, "None of the selected music sources are available. Add a local library, connect a selected service, or choose other sources."],
-    ] as const)("explains in a toast when %s", async (_name, options, message) => {
-        if ("codex" in options) {
-            mockGetCodexAvailability.mockResolvedValue({ available: false, codexPath: "", message, userAgent: "" });
-        }
-        const renderer = await renderAIButtons(options as never);
+    it("offers no generation action for a missing CLI or a disabled provider", async () => {
+        mockCheckProvider.mockResolvedValue({ state: "missing" });
+        const renderer = await renderAIButtons();
+        await choose(renderer, "auto:codex");
 
-        await choose(renderer, "auto");
-
+        expect(mockCheckProvider.mock.calls).toEqual([["codex"]]);
         expect(mockGeneratePlaylistExtension).not.toHaveBeenCalled();
-        expect(mockShowToast).toHaveBeenCalledWith(message, "error");
+        expect(lastMenuItems()).toContainEqual(expect.objectContaining({ label: "Codex · CLI not installed", disabled: true }));
+        expect(lastMenuItems()).not.toContainEqual(expect.objectContaining({ id: "auto:codex" }));
+        act(() => renderer.unmount());
+    });
+
+    it.each([
+        [{ canUseAI: false, disabledReason: "Clear the search first." }, "Clear the search first."],
+        [{ libraryTracks: [] }, "None of the selected music sources are available."],
+    ] as const)("disables generation independently of ready provider status", async (options, message) => {
+        const renderer = await renderAIButtons(options as never);
+        await choose(renderer, "auto:codex");
+        expect(lastMenuItems()).toContainEqual(expect.objectContaining({ id: "auto:codex", disabled: true }));
+        expect(lastMenuItems()).toContainEqual(expect.objectContaining({ id: "source-unavailable", label: expect.stringContaining(message) }));
+        expect(mockGeneratePlaylistExtension).not.toHaveBeenCalled();
+        act(() => renderer.unmount());
+    });
+
+    it("opens AI Playlists settings and brings an existing Settings window forward", async () => {
+        const renderer = await renderAIButtons();
+        await choose(renderer, "settings");
+        expect(state$.showSettingsPage.peek()).toBe("ai-playlists");
+        state$.showSettingsPage.set("general");
+        await choose(renderer, "settings");
+        expect(state$.showSettingsPage.peek()).toBe("ai-playlists");
+        expect(WindowsNavigator.show).toHaveBeenCalledWith("SettingsWindow");
         act(() => renderer.unmount());
     });
 
@@ -206,7 +219,7 @@ describe("AIButtons", () => {
 
         await choose(renderer, "settings");
 
-        expect(lastMenuItems()[0]).toMatchObject({ id: "auto", disabled: true });
+        expect(lastMenuItems()[0]).toMatchObject({ id: "auto:codex", disabled: true });
         act(() => renderer.unmount());
     });
 
@@ -215,6 +228,11 @@ describe("AIButtons", () => {
 
         await choose(renderer, "source:spotify");
         expect(settings$.ai.playlistSourceOverrides["road-mix"].peek()).toEqual(["local", "appleMusic"]);
+
+        await choose(renderer, "auto:codex");
+        expect(mockGeneratePlaylistExtension).toHaveBeenCalledWith(expect.objectContaining({
+            provider: "codex", sources: ["local", "appleMusic"],
+        }));
 
         await choose(renderer, "defaults");
         expect(lastMenuItems()).toEqual(expect.arrayContaining([
@@ -232,7 +250,10 @@ describe("AIButtons", () => {
             playlist: createPlaylist({ name: "Queue", trackPaths: [], tracks: [], trackCount: 0 }),
         });
 
-        await choose(renderer, "prompt");
+        settings$.ai.providers.claude.set(true);
+        await choose(renderer, "prompt:claude");
+        expect(lastMenuItems()).toContainEqual(expect.objectContaining({ label: "Add Songs from Prompt with Claude Code…" }));
+        expect(lastMenuItems()).toContainEqual(expect.objectContaining({ label: "Add Songs from Prompt with Codex…" }));
         const input = renderer.root.findByType("TextInput" as never);
         await act(async () => input.props.onChangeText("more energy"));
         expect(findButton(renderer, "Generate").props.disabled).toBe(false);
@@ -241,6 +262,7 @@ describe("AIButtons", () => {
         expect(mockGeneratePlaylistExtension).toHaveBeenCalledWith(expect.objectContaining({
             playlist: expect.objectContaining({ name: "Queue", trackPaths: [] }),
             sources: ["local", "spotify", "appleMusic"],
+            provider: "claude",
             userPrompt: "more energy",
         }));
         expect(onAddTracks).toHaveBeenCalledWith([expect.objectContaining({ filePath: "/music/b.mp3" })]);
@@ -251,12 +273,12 @@ describe("AIButtons", () => {
 
     it("cancels the prompt and clears its text", async () => {
         const renderer = await renderAIButtons();
-        await choose(renderer, "prompt");
+        await choose(renderer, "prompt:codex");
         await act(async () => renderer.root.findByType("TextInput" as never).props.onChangeText("x"));
         await act(async () => findButton(renderer, "Cancel prompt").props.onPress({ nativeEvent: { button: 0 } }));
         expect(renderer.root.findAllByType("TextInput" as never)).toHaveLength(0);
 
-        await choose(renderer, "prompt");
+        await choose(renderer, "prompt:codex");
         expect(renderer.root.findByType("TextInput" as never).props.value).toBe("");
         act(() => renderer.unmount());
     });
@@ -269,9 +291,9 @@ describe("AIButtons", () => {
             onAddTracks: jest.fn(() => ({ addedCount: 1, targetName: "Road Mix", undo })),
         });
 
-        await choose(renderer, "auto");
+        await choose(renderer, "auto:codex");
         expect(renderer.root.findAll((node) => (node.type as unknown) === "Pressable")).toHaveLength(0);
-        await act(async () => finish({ tracks: [createTrack("b")], unresolvedCount: 0, rawResult: { model: "test", output: "{}", threadId: "1", turnId: "1", userAgent: "test" } }));
+        await act(async () => finish({ tracks: [createTrack("b")], unresolvedCount: 0 }));
 
         expect(findButton(renderer, "AI playlist")).toBeDefined();
         const toastAction = mockShowToast.mock.calls[0]?.[2];
@@ -285,7 +307,7 @@ describe("AIButtons", () => {
         mockGeneratePlaylistExtension.mockRejectedValue(new Error("Run `codex login` in Terminal."));
         const renderer = await renderAIButtons();
 
-        await choose(renderer, "auto");
+        await choose(renderer, "auto:codex");
 
         expect(mockShowToast).toHaveBeenCalledWith("Run `codex login` in Terminal.", "error");
         act(() => renderer.unmount());

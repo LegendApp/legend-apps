@@ -1,29 +1,25 @@
 import { parsePlaylistAISuggestions } from "../parser";
 
 describe("parsePlaylistAISuggestions", () => {
-    it("parses tracks payloads", () => {
-        expect(
-            parsePlaylistAISuggestions(
-                JSON.stringify({
-                    tracks: [
-                        { filePath: "/music/a.mp3", title: "A", artist: "Artist A" },
-                        { path: "/music/b.mp3", name: "B", by: "Artist B" },
-                    ],
-                }),
-            ),
-        ).toEqual([
-            { filePath: "/music/a.mp3", title: "A", artist: "Artist A", album: undefined },
-            { filePath: "/music/b.mp3", title: "B", artist: "Artist B", album: undefined },
-        ]);
+    it("trims and deduplicates structured local suggestions", () => {
+        expect(parsePlaylistAISuggestions({
+            tracks: [{ filePath: " /music/A.mp3 " }, { filePath: "/music/a.mp3" }, { filePath: " " }],
+        }, ["filePath"])).toEqual([{ filePath: "/music/A.mp3" }]);
     });
 
-    it("parses fenced JSON arrays", () => {
-        expect(parsePlaylistAISuggestions('```json\n[{"filePath":"/music/a.mp3"}]\n```')).toEqual([
-            { filePath: "/music/a.mp3", title: undefined, artist: undefined, album: undefined },
-        ]);
+    it("keeps searchable metadata and ignores blank fields", () => {
+        expect(parsePlaylistAISuggestions({
+            tracks: [{ title: " Track ", artist: " Artist ", album: "" }],
+        }, ["title", "artist", "album"])).toEqual([{ title: "Track", artist: "Artist" }]);
     });
 
-    it("returns no suggestions for malformed output", () => {
-        expect(parsePlaylistAISuggestions("not json")).toEqual([]);
+    it.each([
+        "not json",
+        [{ filePath: "/music/a.mp3" }],
+        { tracks: { filePath: "/music/a.mp3" } },
+        { tracks: [{ filePath: 5 }] },
+        { tracks: [{ filePath: "/music/a.mp3", title: "Unexpected" }] },
+    ])("rejects invalid structured output %p", (output) => {
+        expect(() => parsePlaylistAISuggestions(output, ["filePath"])).toThrow("invalid playlist response");
     });
 });

@@ -9,6 +9,8 @@ import { state$ } from "../../systems/State";
 import { ThemeProvider } from "../../theme/ThemeProvider";
 import { AppleMusicSettingsContent } from "../AppleMusicSettings";
 import { CustomizeUISettingsContent } from "../CustomizeUISettings";
+import { AIPlaylistsSettingsContent } from "../AIPlaylistsSettings";
+import { checkPlaylistAIProvider } from "../../systems/ai/playlistProviders";
 import { GeneralSettingsContent } from "../GeneralSettings";
 import { OverlaySettingsContent } from "../OverlaySettings";
 import { SpotifySettingsContent } from "../SpotifySettings";
@@ -18,6 +20,15 @@ import { DroppableZone } from "../../components/dnd";
 import { appleMusicProvider, appleMusicStatus$ } from "../../providers/appleMusic/provider";
 import { spotifyProvider, spotifyStatus$ } from "../../providers/spotify/provider";
 import { SettingsRow, SettingsSwitchRow, SettingsSection } from "../components";
+
+jest.mock("../../systems/ai/playlistProviders", () => ({
+    checkPlaylistAIProvider: jest.fn(),
+    playlistAIProviderStatusLabel: (status?: { state: string }) => status?.state ?? "Checking…",
+}));
+
+beforeEach(() => {
+    jest.mocked(checkPlaylistAIProvider).mockResolvedValue({ state: "missing" });
+});
 
 jest.mock("@legendapp/spark/ui/settings", () => ({
     SettingsPage: () => null,
@@ -63,7 +74,7 @@ afterEach(() => {
 it.each([
     [GeneralSettingsContent, "Display Hints", settings$.general.showHints],
     [GeneralSettingsContent, "Show Titlebar on Hover", settings$.general.showTitleBarOnHover],
-    [GeneralSettingsContent, "Enable AI playlists", settings$.ai.toolbarEnabled],
+    [AIPlaylistsSettingsContent, "Enable AI playlists", settings$.ai.toolbarEnabled],
     [OverlaySettingsContent, "Enable overlay", settings$.overlay.enabled],
     [ThemeSettingsContent, "Liquid Glass", settings$.appearance.background.glassEnabled],
     [CustomizeUISettingsContent, "Enable playback controls", settings$.ui.playbackControlsEnabled],
@@ -82,7 +93,7 @@ it.each([
 it("keeps at least one default music source enabled", () => {
     settings$.ai.toolbarEnabled.set(true);
     settings$.ai.defaultSources.set(["local"]);
-    render(<GeneralSettingsContent />);
+    render(<AIPlaylistsSettingsContent />);
     expect(getSwitch("Local Music")).toMatchObject({ value: true, disabled: true });
     expect(getSwitch("Spotify").value).toBe(false);
     expect(getSwitch("Apple Music").value).toBe(false);
@@ -127,7 +138,7 @@ it("enables shortcut capture with the Global Hotkey switch", () => {
 });
 
 it.each([
-    ["AI playlists", GeneralSettingsContent, "Find songs in these sources"],
+    ["Music Sources", AIPlaylistsSettingsContent, "Find songs in these sources"],
     ["Playback Controls", CustomizeUISettingsContent, "Drag controls between Shown and Hidden"],
 ] as const)("renders the %s intro with native helper caption typography", (title, Page, intro) => {
     settings$.ai.toolbarEnabled.set(true);
@@ -199,7 +210,7 @@ it("keeps playback chips compact and moves controls through the drop zones", () 
 
 it("shows AI source choices only while AI playlists are enabled", () => {
     settings$.ai.toolbarEnabled.set(false);
-    render(<GeneralSettingsContent />);
+    render(<AIPlaylistsSettingsContent />);
     const labels = () => renderer.root.findAllByType(SettingsSwitchRow).map((node) => node.props.label);
     expect(labels()).not.toContain("Spotify");
     act(() => settings$.ai.toolbarEnabled.set(true));
@@ -230,7 +241,7 @@ it.each([
     expect(enabled$.peek()).toBe(true);
     expect(login).toHaveBeenCalled();
 
-    act(() => status$.assign({ enabled: true, authenticated: true }));
+    act(() => { status$.assign({ enabled: true, authenticated: true }); });
     expect(buttons().map((node) => node.props.children)).toEqual(["Disconnect"]);
     login.mockRestore();
     act(() => { enabled$.set(false); status$.assign({ enabled: false, authenticated: false }); });
@@ -239,11 +250,26 @@ it.each([
 it("uses the native title as the heading for each settings page", () => {
     render(<SettingsContainer initialPage="apple-music" />);
     const window = renderer.root.findByType(VirtualizedSettingsWindow);
-    expect(window.props.defaultPageId).toBe("apple-music");
+    expect(window.props.selectedPageId).toBe("apple-music");
     const pages: ReactElement<SettingsPageProps>[] = window.props.children;
     expect(pages.map((page) => page.props.title)).toEqual(expect.arrayContaining(["Apple Music", "Overlay"]));
     for (const { props: { children, heading } } of pages) {
         expect(heading).toBeUndefined();
         expect(React.Children.only(children)).not.toHaveProperty("type", Text);
     }
+});
+
+it("shows live status independently of master and per-provider preferences", async () => {
+    settings$.ai.toolbarEnabled.set(false);
+    settings$.ai.providers.set({ claude: false, codex: true });
+    jest.mocked(checkPlaylistAIProvider).mockImplementation(async (provider) =>
+        provider === "claude" ? { state: "ready", path: "/bin/claude" } : { state: "signed-out" }
+    );
+    await act(async () => { renderer = create(<AIPlaylistsSettingsContent />); });
+    expect(getSwitch("Claude Code")).toMatchObject({ value: false, description: "ready" });
+    expect(getSwitch("Codex")).toMatchObject({ value: true, description: "signed-out" });
+
+    act(() => getSwitch("Claude Code").onValueChange(true));
+    expect(settings$.ai.providers.claude.peek()).toBe(true);
+    expect(getSwitch("Claude Code")).toMatchObject({ value: true, description: "ready" });
 });
