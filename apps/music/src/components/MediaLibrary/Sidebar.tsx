@@ -46,6 +46,7 @@ import { appleMusicStatus$ } from "../../providers/appleMusic/provider";
 import { providerLibrary$, selectProviderPlaylist } from "../../providers/registry";
 import { spotifyStatus$ } from "../../providers/spotify/provider";
 import type { ProviderPlaylist } from "../../providers/types";
+import { Icon } from "../../systems/Icon";
 import { state$ } from "../../systems/State";
 import { ProviderBadge } from "../ProviderBadge";
 
@@ -55,6 +56,12 @@ const LIBRARY_VIEWS: { id: LibraryView; label: string; disabled?: boolean }[] = 
     { id: "songs", label: "Songs" },
     { id: "starred", label: "Starred", disabled: true },
 ];
+
+const glassRow = "bg-white/50 hover:bg-white/60 active:bg-white/65";
+const glassSelection = "border-black/30 bg-white/75";
+const glassSelectedRow = cn(glassSelection, "hover:bg-white/80 active:bg-white/85 hover:border-black/30");
+const glassLabel = "rounded-md bg-white/50 text-black";
+const sectionHeading = "text-xs font-semibold uppercase tracking-wider";
 
 export function MediaLibrarySidebar({ glassNavigation, navTextClassName }: {
     glassNavigation?: boolean;
@@ -335,6 +342,14 @@ export function MediaLibrarySidebar({ glassNavigation, navTextClassName }: {
         [setEditingPlaylistId, setEditingPlaylistName, windowId],
     );
 
+    const headingClassName = cn(sectionHeading, glassNavigation ? glassLabel : "text-white/40");
+    const sourceRowClassName = cn(
+        "h-7 flex-row items-center gap-2 rounded-md px-2 hover:bg-white/10",
+        glassNavigation && glassRow,
+    );
+    const sourceInk = glassNavigation ? "text-black" : "text-white/70";
+    const setupInk = glassNavigation ? "text-black" : "text-white/35";
+
     return (
         <View className="flex-1 min-h-0">
             <MediaLibrarySearchBar searchInputRef={searchInputRef} />
@@ -344,7 +359,7 @@ export function MediaLibrarySidebar({ glassNavigation, navTextClassName }: {
                 showsVerticalScrollIndicator={false}
             >
                 <View className="pb-1">
-                    <Text className="h-6 px-2 text-xs font-semibold leading-6 text-white/40 uppercase tracking-wider">
+                    <Text className={cn("h-6 px-2 leading-6", headingClassName, glassNavigation && "h-5 self-start leading-5 mb-1")}>
                         Library
                     </Text>
                     {LIBRARY_VIEWS.map((view) => {
@@ -359,9 +374,7 @@ export function MediaLibrarySidebar({ glassNavigation, navTextClassName }: {
                                     isInteractive: !view.disabled,
                                     className: cn(
                                         "h-7 rounded-md px-2",
-                                        glassNavigation && (isSelected
-                                            ? "border-black/30 bg-white/75 hover:bg-white/80 active:bg-white/85 hover:border-black/30"
-                                            : "bg-white/50 hover:bg-white/60 active:bg-white/65"),
+                                        glassNavigation && (isSelected ? glassSelectedRow : glassRow),
                                     ),
                                 })}
                                 onClick={() => handleSelectView(view.id)}
@@ -384,19 +397,21 @@ export function MediaLibrarySidebar({ glassNavigation, navTextClassName }: {
 
                 {SUPPORT_PLAYLISTS ? (
                     <View className="pt-2 pb-1">
-                        <View className="h-7 flex-row items-center justify-between px-2">
-                            <Text className="text-xs font-semibold text-white/40 uppercase tracking-wider">
+                        <View className={cn("h-7 flex-row items-center justify-between px-2", glassNavigation && "pl-0")}>
+                            <Text className={cn(headingClassName, glassNavigation && "px-2 py-1")}>
                                 Playlists
                             </Text>
-                            <AddPlaylistButton editing$={editing$} onAdd={handleAddPlaylist} />
+                            <AddPlaylistButton editing$={editing$} onAdd={handleAddPlaylist} glassNavigation={glassNavigation} />
                         </View>
                         {playlists.length === 0 ? (
-                            <View className="px-2 py-1">
-                                <Text className="text-sm text-white/40">No playlists yet</Text>
+                            <View className={cn("py-1", !glassNavigation && "px-2")}>
+                                <Text className={cn("text-sm", glassNavigation ? glassLabel : "text-white/40", glassNavigation && "self-start px-2 py-1")}>
+                                    No playlists yet
+                                </Text>
                             </View>
                         ) : (
                             playlists.map((playlist) => {
-                                return <LibraryPlaylistRow key={playlist.id} playlist={playlist} editing$={editing$}
+                                return <LibraryPlaylistRow key={playlist.id} playlist={playlist} editing$={editing$} glassNavigation={glassNavigation}
                                     finalizeTempPlaylist={finalizeTempPlaylist} finalizeRename={finalizeRename}
                                     handlePlaylistDoubleClick={handlePlaylistDoubleClick} handlePlaylistContextMenu={handlePlaylistContextMenu}
                                     handleAddTracks={handleAddTracks} />;
@@ -407,38 +422,38 @@ export function MediaLibrarySidebar({ glassNavigation, navTextClassName }: {
 
                 {providerPlaylists.length > 0 ? (
                     <View className="pt-2 pb-1">
-                        <Text className="h-7 px-2 text-xs font-semibold leading-7 text-white/40 uppercase tracking-wider">
+                        <Text className={cn("h-7 px-2 leading-7", headingClassName, glassNavigation && "h-5 self-start leading-5 mt-1 mb-1")}>
                             Streaming Playlists
                         </Text>
                         {providerPlaylists.map((playlist) => (
                             <ProviderPlaylistRow key={`${playlist.provider}:${playlist.id}`} playlist={playlist}
-                                onSelect={handleSelectProviderPlaylist} />
+                                onSelect={handleSelectProviderPlaylist} glassNavigation={glassNavigation} />
                         ))}
                     </View>
                 ) : null}
 
                 <View className="pt-2 pb-2">
-                    <Text className="h-6 px-2 text-xs font-semibold leading-6 text-white/40 uppercase tracking-wider">
+                    <Text className={cn("h-6 px-2 leading-6", headingClassName, glassNavigation && "h-5 self-start leading-5 mb-1")}>
                         Sources
                     </Text>
-                    <View className="h-7 justify-center px-2">
-                        <Text className="text-sm text-white/70">✓ Local Music</Text>
+                    <View className={cn("h-7 justify-center px-2", glassNavigation && "rounded-md bg-white/50")}>
+                        <Text className={cn("text-sm", sourceInk)}>✓ Local Music</Text>
                     </View>
                     <Button
-                        className="h-7 flex-row items-center gap-2 rounded-md px-2 hover:bg-white/10"
+                        className={sourceRowClassName}
                         onClick={() => state$.assign({ showSettings: true, showSettingsPage: "spotify" })}
                     >
                         <ProviderBadge provider="spotify" compact />
-                        <Text className="flex-1 text-sm text-white/70">{spotifyStatus.authenticated ? "✓ Spotify" : "Spotify"}</Text>
-                        {!spotifyStatus.enabled || !spotifyStatus.authenticated ? <Text className="text-xs text-white/35">Set up</Text> : null}
+                        <Text className={cn("flex-1 text-sm", sourceInk)}>{spotifyStatus.authenticated ? "✓ Spotify" : "Spotify"}</Text>
+                        {!spotifyStatus.enabled || !spotifyStatus.authenticated ? <Text className={cn("text-xs", setupInk)}>Set up</Text> : null}
                     </Button>
                     <Button
-                        className="h-7 flex-row items-center gap-2 rounded-md px-2 hover:bg-white/10"
+                        className={sourceRowClassName}
                         onClick={() => state$.assign({ showSettings: true, showSettingsPage: "apple-music" })}
                     >
                         <ProviderBadge provider="appleMusic" compact />
-                        <Text className="flex-1 text-sm text-white/70">{appleMusicStatus.authenticated ? "✓ Apple Music" : "Apple Music"}</Text>
-                        {!appleMusicStatus.enabled || !appleMusicStatus.authenticated ? <Text className="text-xs text-white/35">Set up</Text> : null}
+                        <Text className={cn("flex-1 text-sm", sourceInk)}>{appleMusicStatus.authenticated ? "✓ Apple Music" : "Apple Music"}</Text>
+                        {!appleMusicStatus.enabled || !appleMusicStatus.authenticated ? <Text className={cn("text-xs", setupInk)}>Set up</Text> : null}
                     </Button>
                 </View>
             </ScrollView>
@@ -446,8 +461,9 @@ export function MediaLibrarySidebar({ glassNavigation, navTextClassName }: {
     );
 }
 
-const ProviderPlaylistRow = memo(function ProviderPlaylistRow({ playlist, onSelect }: {
+const ProviderPlaylistRow = memo(function ProviderPlaylistRow({ playlist, onSelect, glassNavigation }: {
     playlist: ProviderPlaylist;
+    glassNavigation?: boolean;
     onSelect: (playlist: ProviderPlaylist) => void;
 }) {
     const isSelected = useValue(() => libraryUI$.selectedView.get() === "provider-playlist"
@@ -455,7 +471,11 @@ const ProviderPlaylistRow = memo(function ProviderPlaylistRow({ playlist, onSele
         && providerLibrary$.selectedPlaylist.id.get() === playlist.id);
     const listItemStyles = useListItemStyles();
     return <Button
-        className={listItemStyles.getRowClassName({ variant: "compact", isSelected, className: "h-7 rounded-md px-2 gap-2" })}
+        className={listItemStyles.getRowClassName({
+            variant: "compact",
+            isSelected,
+            className: cn("h-7 rounded-md px-2 gap-2", glassNavigation && (isSelected ? glassSelectedRow : glassRow)),
+        })}
         onClick={() => void onSelect(playlist)}
         onDoubleClick={() => {
             void selectProviderPlaylist(playlist)
@@ -467,10 +487,10 @@ const ProviderPlaylistRow = memo(function ProviderPlaylistRow({ playlist, onSele
         }}
     >
         <ProviderBadge provider={playlist.provider} compact />
-        <Text className={cn("flex-1 text-sm", isSelected ? listItemStyles.text.primary : listItemStyles.text.secondary)} numberOfLines={1}>
+        <Text className={cn("flex-1 text-sm", glassNavigation ? "text-black" : isSelected ? listItemStyles.text.primary : listItemStyles.text.secondary)} numberOfLines={1}>
             {playlist.name}
         </Text>
-        <Text className={listItemStyles.getMetaClassName()}>{playlist.trackCount || ""}</Text>
+        <Text className={listItemStyles.getMetaClassName({ className: glassNavigation ? "text-black" : undefined })}>{playlist.trackCount || ""}</Text>
     </Button>;
 });
 
@@ -482,10 +502,18 @@ type PlaylistEditingState = {
     activeNativeDropPlaylistId: string | null;
 };
 
-function AddPlaylistButton({ editing$, onAdd }: { editing$: Observable<PlaylistEditingState>; onAdd: () => void }) {
+function AddPlaylistButton({ editing$, onAdd, glassNavigation }: {
+    editing$: Observable<PlaylistEditingState>;
+    onAdd: () => void;
+    glassNavigation?: boolean;
+}) {
     const disabled = useValue(() => editing$.tempPlaylistId.get() !== null);
-    return <Button icon="plus" variant="icon" size="small" accessibilityLabel="Add playlist"
-        disabled={disabled} onClick={onAdd} className="bg-transparent hover:bg-white/10" />;
+    return <Button icon={glassNavigation ? undefined : "plus"} variant="icon" size="small" accessibilityLabel="Add playlist"
+        disabled={disabled} onClick={onAdd}
+        className={glassNavigation ? cn("items-center justify-center", glassRow) : "bg-transparent hover:bg-white/10"}
+    >
+        {glassNavigation ? <Icon name="plus" size={14} color="black" /> : null}
+    </Button>;
 }
 
 function PlaylistNameInput({ value$, ...props }: ComponentProps<typeof TextInput> & { value$: Observable<string> }) {
@@ -493,8 +521,9 @@ function PlaylistNameInput({ value$, ...props }: ComponentProps<typeof TextInput
     return <TextInput {...props} value={value} onChangeText={value$.set} />;
 }
 
-function LibraryPlaylistRow({ playlist, editing$, finalizeTempPlaylist, finalizeRename, handlePlaylistDoubleClick, handlePlaylistContextMenu, handleAddTracks }: {
+function LibraryPlaylistRow({ playlist, editing$, glassNavigation, finalizeTempPlaylist, finalizeRename, handlePlaylistDoubleClick, handlePlaylistContextMenu, handleAddTracks }: {
     playlist: LocalPlaylist;
+    glassNavigation?: boolean;
     editing$: Observable<PlaylistEditingState>;
     finalizeTempPlaylist: () => Promise<void>;
     finalizeRename: () => Promise<void>;
@@ -518,7 +547,7 @@ function LibraryPlaylistRow({ playlist, editing$, finalizeTempPlaylist, finalize
                     variant: "compact",
                     isSelected: true,
                     isInteractive: false,
-                    className: "h-7 rounded-md px-2",
+                    className: cn("h-7 rounded-md px-2", glassNavigation && glassSelection),
                 })}
             >
                 <PlaylistNameInput
@@ -528,7 +557,7 @@ function LibraryPlaylistRow({ playlist, editing$, finalizeTempPlaylist, finalize
                     autoFocus
                     selectTextOnFocus
                     placeholder="New Playlist"
-                    className="flex-1 text-sm text-text-primary"
+                    className={cn("flex-1 text-sm", glassNavigation ? "text-black" : "text-text-primary")}
                 />
             </View>
         );
@@ -542,7 +571,7 @@ function LibraryPlaylistRow({ playlist, editing$, finalizeTempPlaylist, finalize
                     variant: "compact",
                     isSelected: true,
                     isInteractive: false,
-                    className: "h-7 rounded-md px-2",
+                    className: cn("h-7 rounded-md px-2", glassNavigation && glassSelection),
                 })}
             >
                 <PlaylistNameInput
@@ -552,7 +581,7 @@ function LibraryPlaylistRow({ playlist, editing$, finalizeTempPlaylist, finalize
                     autoFocus
                     selectTextOnFocus
                     placeholder="Playlist name"
-                    className="flex-1 text-sm text-text-primary"
+                    className={cn("flex-1 text-sm", glassNavigation ? "text-black" : "text-text-primary")}
                 />
             </View>
         );
@@ -564,7 +593,7 @@ function LibraryPlaylistRow({ playlist, editing$, finalizeTempPlaylist, finalize
                 listItemStyles.getRowClassName({
                     variant: "compact",
                     isSelected,
-                    className: "h-7 rounded-md px-2",
+                    className: cn("h-7 rounded-md px-2", glassNavigation && (isSelected ? glassSelectedRow : glassRow)),
                 }),
                 className,
             )}
@@ -576,15 +605,13 @@ function LibraryPlaylistRow({ playlist, editing$, finalizeTempPlaylist, finalize
                 <Text
                     className={cn(
                         "text-sm truncate flex-1 pr-2",
-                        isSelected
-                            ? listItemStyles.text.primary
-                            : listItemStyles.text.secondary,
+                        glassNavigation ? "text-black" : isSelected ? listItemStyles.text.primary : listItemStyles.text.secondary,
                     )}
                     numberOfLines={1}
                 >
                     {playlist.name}
                 </Text>
-                <Text className={listItemStyles.getMetaClassName()}>
+                <Text className={listItemStyles.getMetaClassName({ className: glassNavigation ? "text-black" : undefined })}>
                     {playlist.trackCount}
                 </Text>
             </View>
