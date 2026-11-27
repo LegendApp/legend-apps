@@ -3,9 +3,9 @@ import { HotkeyCapture } from "@legendapp/spark/shortcuts/commands";
 import { Button } from "@legendapp/spark/ui";
 import { Linking, PlatformColor, StyleSheet, Text, View } from "react-native";
 
-import { SettingsCaption, SettingsRow, SettingsSection, SettingsSwitchRow } from "./components";
+import { SettingsRow, SettingsSection, SettingsSwitchRow } from "./components";
 import { globalHotkeyStatus$ } from "../systems/GlobalHotkey";
-import { AI_SOURCE_IDS, AI_SOURCE_LABELS, normalizeAISources, settings$, type MusicProviderId } from "../systems/Settings";
+import { settings$ } from "../systems/Settings";
 import { state$ } from "../systems/State";
 import packageJson from "../../package.json";
 
@@ -15,16 +15,6 @@ export function GeneralSettingsContent() {
     const globalHotkeyEnabled = useValue(settings$.general.globalHotkeyEnabled);
     const globalHotkey = useValue(settings$.general.globalHotkey);
     const globalHotkeyError = useValue(globalHotkeyStatus$.error);
-    const aiToolbarEnabled = useValue(settings$.ai.toolbarEnabled);
-    const defaultAISources = normalizeAISources(useValue(settings$.ai.defaultSources));
-
-    const toggleDefaultAISource = (source: MusicProviderId, checked: boolean) => {
-        const currentSources = normalizeAISources(settings$.ai.defaultSources.peek());
-        const nextSources = checked
-            ? AI_SOURCE_IDS.filter((candidate) => candidate === source || currentSources.includes(candidate))
-            : currentSources.filter((candidate) => candidate !== source);
-        if (nextSources.length > 0) settings$.ai.defaultSources.set(nextSources);
-    };
 
     return (
         <>
@@ -41,34 +31,6 @@ export function GeneralSettingsContent() {
                     value={showTitleBarOnHover}
                     onValueChange={(value) => settings$.general.showTitleBarOnHover.set(value)}
                 />
-            </SettingsSection>
-
-            <SettingsSection title="AI playlists">
-                <SettingsSwitchRow
-                    label="Enable AI playlists"
-                    description="Adds a small AI button to the playlist for adding songs automatically or from a prompt."
-                    value={aiToolbarEnabled}
-                    onValueChange={(value) => settings$.ai.toolbarEnabled.set(value)}
-                />
-                {aiToolbarEnabled ? (
-                    <SettingsCaption>
-                        Find songs in these sources. A matching local copy is always preferred.
-                    </SettingsCaption>
-                ) : null}
-                {aiToolbarEnabled
-                    ? AI_SOURCE_IDS.map((source) => {
-                          const enabled = defaultAISources.includes(source);
-                          return (
-                              <SettingsSwitchRow
-                                  key={source}
-                                  label={AI_SOURCE_LABELS[source]}
-                                  value={enabled}
-                                  disabled={enabled && defaultAISources.length === 1}
-                                  onValueChange={(value) => toggleDefaultAISource(source, value)}
-                              />
-                          );
-                      })
-                    : null}
             </SettingsSection>
 
             <SettingsSection title="Shortcuts">

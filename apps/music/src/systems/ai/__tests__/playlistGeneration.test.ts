@@ -1,5 +1,6 @@
-import type { CodexRunResult } from "@legendapp/spark/ai/codex";
-import { generatePlaylistExtension, type PlaylistCodexClient } from "../playlistGeneration";
+import { generatePlaylistExtension } from "../playlistGeneration";
+import { runPlaylistAIProvider } from "../playlistProviders";
+import { getAvailableSourceProviders, searchProviders } from "../../../providers/registry";
 import type { LocalPlaylist, LocalTrack } from "../../LocalMusicState";
 
 const track = (overrides: Partial<LocalTrack>): LocalTrack => ({
@@ -23,144 +24,84 @@ const playlist = (overrides: Partial<LocalPlaylist> = {}): LocalPlaylist => ({
     ...overrides,
 });
 
-const codexResult = (output: string): CodexRunResult => ({
-    model: "test-model",
-    output,
-    threadId: "thread-1",
-    turnId: "turn-1",
-    userAgent: "codex-test",
+jest.mock("../playlistProviders", () => ({ runPlaylistAIProvider: jest.fn() }));
+jest.mock("../../../providers/registry", () => ({
+    getAvailableSourceProviders: jest.fn(),
+    getProviderFixMessage: jest.fn(),
+    searchProviders: jest.fn(),
+}));
+
+const run = jest.mocked(runPlaylistAIProvider);
+const getAvailable = jest.mocked(getAvailableSourceProviders);
+const search = jest.mocked(searchProviders);
+
+beforeEach(() => {
+    jest.resetAllMocks();
+    getAvailable.mockReturnValue([]);
 });
 
-function createMockCodexClient({
-    available = true,
-    message = "Codex is ready.",
-    runPrompt = async () => codexResult('{"tracks":[]}'),
-}: {
-    available?: boolean;
-    message?: string;
-    runPrompt?: PlaylistCodexClient["runPrompt"];
-} = {}): PlaylistCodexClient {
-    return {
-        getAvailability: async () => ({ available, codexPath: "/usr/bin/codex", message, userAgent: "codex-test" }),
-        runPrompt,
-    };
-}
+it.each(["codex", "claude"] as const)("uses %s with the same local matching and exclusions", async (provider) => {
+    run.mockResolvedValue({
+        tracks: [
+            { filePath: "/music/a.mp3" },
+            { filePath: "/music/b.mp3" },
+            { filePath: "/music/missing.mp3" },
+        ],
+    });
+    const libraryTracks = [track({ filePath: "/music/a.mp3" }), track({ filePath: "/music/b.mp3" })];
 
-describe("generatePlaylistExtension", () => {
-    it("runs the preferred AI tool and resolves local tracks", async () => {
-        const runPrompt = jest.fn(async () =>
-            codexResult(JSON.stringify({ tracks: [{ filePath: "/music/b.mp3" }] })),
-        );
-        const codexClient = createMockCodexClient({
-            runPrompt,
-        });
+    const result = await generatePlaylistExtension({ provider, libraryTracks, playlist: playlist(), targetCount: 10 });
 
-        const result = await generatePlaylistExtension({
-            libraryTracks: [
-                track({ filePath: "/music/a.mp3", title: "Song A", artist: "Artist A" }),
-                track({ filePath: "/music/b.mp3", title: "Song B", artist: "Artist B" }),
-            ],
-            playlist: playlist(),
-            codexClient,
-            targetCount: 10,
-        });
+    expect(result).toEqual({ tracks: [libraryTracks[1]], unresolvedCount: 1 });
+    expect(run).toHaveBeenCalledWith(provider, expect.stringContaining("Local library catalog"), expect.objectContaining({
+        outputSchema: expect.objectContaining({ type: "object" }),
+    }));
+});
 
-        expect(result.tracks.map((item) => item.filePath)).toEqual(["/music/b.mp3"]);
-        expect(result.rawResult.threadId).toBe("thread-1");
-        expect(runPrompt).toHaveBeenCalledWith(
-            expect.stringContaining("Local library catalog"),
-            expect.objectContaining({
-                outputSchema: expect.objectContaining({ type: "object" }),
-                reasoningEffort: "low",
-            }),
-        );
+it.each(["codex", "claude"] as const)("uses %s with local-first and streaming matching", async (provider) => {
+    getAvailable.mockReturnValue([{ id: "spotify" }] as ReturnType<typeof getAvailableSourceProviders>);
+    const local = track({ filePath: "/music/b.mp3", title: "Local B", artist: "Artist B" });
+    const streaming = track({ filePath: "spotify:track:c", title: "Stream C", artist: "Artist C" });
+    run.mockResolvedValue({
+        tracks: [
+            { title: "Local B", artist: "Artist B", album: "" },
+            { title: "Stream C", artist: "Artist C", album: "" },
+        ],
+    });
+    search.mockResolvedValue([streaming]);
+
+    const result = await generatePlaylistExtension({
+        provider, libraryTracks: [local], playlist: playlist(), sources: ["local", "spotify"],
     });
 
-    it("throws when no AI tool is available", async () => {
-        await expect(
-            generatePlaylistExtension({
-                libraryTracks: [track({ filePath: "/music/b.mp3" })],
-                playlist: playlist(),
-                codexClient: createMockCodexClient({
-                    available: false,
-                    message: "Codex CLI was not found. Install Codex, then reopen the app.",
-                }),
-            }),
-        ).rejects.toThrow("Codex CLI was not found. Install Codex, then reopen the app.");
-    });
+    expect(result).toEqual({ tracks: [local, streaming], unresolvedCount: 0 });
+    expect(search).toHaveBeenCalledTimes(1);
+    expect(search).toHaveBeenCalledWith("Stream C Artist C", ["spotify"], 10);
+});
 
-    it("throws when auto mode has no playlist context", async () => {
-        await expect(
-            generatePlaylistExtension({
-                libraryTracks: [track({ filePath: "/music/b.mp3" })],
-                playlist: playlist({ trackPaths: [], tracks: [], trackCount: 0 }),
-                codexClient: createMockCodexClient(),
-            }),
-        ).rejects.toThrow("Add tracks to the playlist or enter a prompt first.");
-    });
+it("requires a prompt for an empty playlist", async () => {
+    const empty = playlist({ trackPaths: [], tracks: [], trackCount: 0 });
+    const libraryTracks = [track({ filePath: "/music/b.mp3" })];
+    const options = { provider: "codex", libraryTracks, playlist: empty } as const;
 
-    it("allows an empty playlist with a user prompt", async () => {
-        const codexClient = createMockCodexClient({
-            runPrompt: async () => codexResult(JSON.stringify({ tracks: [{ filePath: "/music/b.mp3" }] })),
-        });
+    await expect(generatePlaylistExtension(options)).rejects.toThrow("Add tracks to the playlist or enter a prompt first.");
+    expect(run).not.toHaveBeenCalled();
+    run.mockResolvedValue({ tracks: [{ filePath: "/music/b.mp3" }] });
+    await expect(generatePlaylistExtension({ ...options, userPrompt: "make it energetic" }))
+        .resolves.toEqual({ tracks: libraryTracks, unresolvedCount: 0 });
+});
 
-        const result = await generatePlaylistExtension({
-            libraryTracks: [track({ filePath: "/music/b.mp3" })],
-            playlist: playlist({ trackPaths: [], tracks: [], trackCount: 0 }),
-            codexClient,
-            userPrompt: "make it energetic",
-        });
+it("propagates the selected provider failure without trying another provider", async () => {
+    run.mockRejectedValue(new Error("Claude Code timed out."));
+    await expect(generatePlaylistExtension({
+        provider: "claude", libraryTracks: [track({ filePath: "/music/b.mp3" })], playlist: playlist(),
+    })).rejects.toThrow("Claude Code timed out.");
+    expect(run).toHaveBeenCalledTimes(1);
+});
 
-        expect(result.tracks.map((item) => item.filePath)).toEqual(["/music/b.mp3"]);
-    });
-
-    it("includes AI command output when generation fails", async () => {
-        const codexClient = createMockCodexClient({
-            runPrompt: async () => {
-                throw new Error("Authentication required. Run `codex login` in Terminal.");
-            },
-        });
-
-        await expect(
-            generatePlaylistExtension({
-                libraryTracks: [
-                    track({ filePath: "/music/a.mp3" }),
-                    track({ filePath: "/music/b.mp3" }),
-                ],
-                playlist: playlist(),
-                codexClient,
-            }),
-        ).rejects.toThrow("Authentication required. Run `codex login` in Terminal.");
-    });
-
-    it("suggests recovery steps when generation times out", async () => {
-        const codexClient = createMockCodexClient({
-            runPrompt: async () => {
-                throw new Error(
-                    "Codex did not finish within 120 seconds. Try a shorter prompt; if Codex is also stuck in Terminal, run `codex login`.",
-                );
-            },
-        });
-
-        await expect(
-            generatePlaylistExtension({
-                libraryTracks: [
-                    track({ filePath: "/music/a.mp3" }),
-                    track({ filePath: "/music/b.mp3" }),
-                ],
-                playlist: playlist(),
-                codexClient,
-            }),
-        ).rejects.toThrow("run `codex login`");
-    });
-
-    it("throws when suggestions do not resolve to new local tracks", async () => {
-        await expect(
-            generatePlaylistExtension({
-                codexClient: createMockCodexClient(),
-                libraryTracks: [track({ filePath: "/music/a.mp3" })],
-                playlist: playlist(),
-            }),
-        ).rejects.toThrow("No new local library tracks are available for this playlist.");
-    });
+it("does not call the provider when no new local songs are available", async () => {
+    await expect(generatePlaylistExtension({
+        provider: "codex", libraryTracks: [track({ filePath: "/music/a.mp3" })], playlist: playlist(),
+    })).rejects.toThrow("No new local library tracks are available for this playlist.");
+    expect(run).not.toHaveBeenCalled();
 });

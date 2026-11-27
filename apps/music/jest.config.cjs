@@ -10,7 +10,6 @@ module.exports = require("../../scripts/jest/spark.cjs")({
     moduleNameMapper: {
         "^@legend-apps/crypto$": "<rootDir>/apps/music/jest/mocks/cryptoMock.cjs",
         "^@legend-apps/apple-music$": "<rootDir>/apps/music/jest/mocks/appleMusicMock.cjs",
-        "^@legendapp/spark/ai/codex$": "<rootDir>/apps/music/jest/mocks/codexMock.cjs",
         "^@legend-apps/markdown-document$": "<rootDir>/apps/music/jest/mocks/markdownDocumentMock.cjs",
         "^@legend-apps/oauth-loopback$": "<rootDir>/apps/music/jest/mocks/oauthLoopbackMock.cjs",
         "^@legendapp/spark/secure-storage$": "<rootDir>/apps/music/jest/mocks/secureStorageMock.cjs",

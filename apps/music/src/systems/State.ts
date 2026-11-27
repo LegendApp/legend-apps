@@ -1,7 +1,7 @@
 import { observable } from "@legendapp/state";
 import { createObservableFile } from "@legend-apps/storage";
 
-type SettingsPage = "account" | "general" | "library" | "spotify" | "apple-music" | "overlay" | "theme" | "ui-customize" | "open-source";
+export type MusicSettingsPage = "ai-playlists" | "account" | "general" | "library" | "spotify" | "apple-music" | "overlay" | "theme" | "ui-customize" | "open-source";
 
 export const state$ = observable({
     isDropdownOpen: false,
@@ -10,7 +10,7 @@ export const state$ = observable({
     lastNavTime: 0,
     titleBarHovered: false,
     showSettings: false,
-    showSettingsPage: undefined as SettingsPage | undefined,
+    showSettingsPage: undefined as MusicSettingsPage | undefined,
     songId: undefined as string | undefined,
     listeningForKeyPress: false,
     isWindowHovered: false,

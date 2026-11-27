@@ -125,11 +125,22 @@ describe("AI music sources", () => {
         expect(normalizeAISettings({ source: "spotify" })).toEqual({
             defaultSources: ["spotify"],
             playlistSourceOverrides: {},
+            providers: { claude: false, codex: true },
             toolbarEnabled: false,
         });
     });
 
-    it("preserves a disabled AI toolbar setting", () => {
-        expect(normalizeAISettings({ toolbarEnabled: false }).toolbarEnabled).toBe(false);
+    it("preserves existing preferences and normalizes each provider independently", () => {
+        const current = {
+            toolbarEnabled: true,
+            defaultSources: ["local", "appleMusic"],
+            playlistSourceOverrides: { queue: ["spotify"] },
+            providers: { claude: true, codex: false },
+        };
+        expect(normalizeAISettings(current)).toEqual(current);
+        expect(normalizeAISettings({ ...current, providers: { codex: false } }).providers)
+            .toEqual({ claude: false, codex: false });
+        expect(normalizeAISettings({ ...current, providers: { codex: "off" } }).providers)
+            .toEqual({ claude: false, codex: true });
     });
 });

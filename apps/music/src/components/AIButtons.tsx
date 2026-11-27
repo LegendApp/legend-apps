@@ -1,13 +1,14 @@
-import { getCodexAvailability } from "@legendapp/spark/ai/codex";
 import { type MenuItem, showContextMenu } from "@legendapp/spark/context-menu";
 import { useWindowId } from "@legendapp/spark/windows";
-import { useCallback, useEffect } from "react";
+import { useCallback } from "react";
 import { ActivityIndicator, TextInput, View } from "react-native";
 
 import { Button } from "./Button";
 import { useToast } from "./Toast";
 import { state$ as appState$ } from "../systems/State";
 import type { NativeMouseEvent } from "../types/NativeMouseEvent";
+import { WindowsNavigator } from "../windows";
+import { checkPlaylistAIProvider, playlistAIProviderStatusLabel } from "../systems/ai/playlistProviders";
 import { generatePlaylistExtension } from "../systems/ai/playlistGeneration";
 import type { PlaylistAIContext } from "../systems/ai/playlistContext";
 import type { LocalTrack } from "../systems/LocalMusicState";
@@ -18,10 +19,13 @@ import { appleMusicStatus$ } from "../providers/appleMusic/provider";
 import {
     AI_SOURCE_IDS,
     AI_SOURCE_LABELS,
+    PLAYLIST_AI_PROVIDERS,
+    PLAYLIST_AI_PROVIDER_LABELS,
     normalizeAISources,
     settings$,
     type AITrackSources,
     type MusicProviderId,
+    type PlaylistAIProvider,
 } from "../systems/Settings";
 
 export type AIButtonsAddResult = {
@@ -38,15 +42,6 @@ export type AIButtonsProps = {
     playlist: PlaylistAIContext;
 };
 
-type AIToolState =
-    | { status: "checking" }
-    | { status: "available" }
-    | { message: string; status: "unavailable" };
-
-function errorMessage(error: unknown) {
-    return error instanceof Error ? error.message : String(error);
-}
-
 export function AIButtons(props: AIButtonsProps) {
     const toolbarEnabled = useValue(settings$.ai.toolbarEnabled);
     return toolbarEnabled ? <AIButtonsContent {...props} /> : null;
@@ -56,13 +51,13 @@ function AIButtonsContent({ canUseAI, disabledReason, libraryTracks, onAddTracks
     const showToast = useToast();
     const windowId = useWindowId();
     const state$ = useObservable({
-        isPromptOpen: false,
+        promptProvider: null as PlaylistAIProvider | null,
         prompt: "",
         isGenerating: false,
-        aiToolState: { status: "checking" } as AIToolState,
     });
     const isGenerating = useValue(state$.isGenerating);
-    const aiToolState = useValue(state$.aiToolState);
+    const promptProvider = useValue(state$.promptProvider);
+    const promptProviderEnabled = useValue(() => promptProvider !== null && settings$.ai.providers[promptProvider].get());
     const defaultSources = useValue(settings$.ai.defaultSources);
     const overrideSources = useValue(settings$.ai.playlistSourceOverrides[playlist.id]);
     const spotifyStatus = useValue(spotifyStatus$);
@@ -75,10 +70,6 @@ function AIButtonsContent({ canUseAI, disabledReason, libraryTracks, onAddTracks
     let unavailableMessage: string | null = null;
     if (!canUseAI) {
         unavailableMessage = disabledReason ?? "AI cannot edit this playlist in its current state.";
-    } else if (aiToolState.status === "checking") {
-        unavailableMessage = "Checking Codex…";
-    } else if (aiToolState.status === "unavailable") {
-        unavailableMessage = aiToolState.message;
     } else if (sources.length === 1 && sources[0] === "local" && libraryTracks.length === 0) {
         unavailableMessage = "No local songs are available. Add or re-authorize a folder in Settings → Library, then rescan.";
     } else if (sources.length === 1 && sources[0] === "spotify" && (!spotifyStatus.enabled || !spotifyStatus.authenticated)) {
@@ -93,38 +84,10 @@ function AIButtonsContent({ canUseAI, disabledReason, libraryTracks, onAddTracks
         unavailableMessage = "None of the selected music sources are available. Add a local library, connect a selected service, or choose other sources.";
     }
 
-    const canGenerate = unavailableMessage === null && !isGenerating;
-
-    useEffect(() => {
-        let isMounted = true;
-
-        getCodexAvailability()
-            .then((availability) => {
-                if (isMounted) {
-                    state$.aiToolState.set(availability.available
-                        ? { status: "available" }
-                        : {
-                            message: availability.message,
-                            status: "unavailable",
-                        });
-                }
-            })
-            .catch((error: unknown) => {
-                if (isMounted) {
-                    state$.aiToolState.set({
-                        message: `Could not start Codex: ${errorMessage(error)}`,
-                        status: "unavailable",
-                    });
-                }
-            });
-
-        return () => {
-            isMounted = false;
-        };
-    }, [state$]);
+    const canGenerate = unavailableMessage === null && promptProviderEnabled && !isGenerating;
 
     const handleGenerate = useCallback(
-        async (userPrompt?: string) => {
+        async (provider: PlaylistAIProvider, userPrompt?: string) => {
             if (unavailableMessage !== null || state$.isGenerating.peek()) {
                 return;
             }
@@ -134,6 +97,7 @@ function AIButtonsContent({ canUseAI, disabledReason, libraryTracks, onAddTracks
                 const result = await generatePlaylistExtension({
                     libraryTracks,
                     playlist,
+                    provider,
                     sources,
                     userPrompt,
                 });
@@ -183,23 +147,45 @@ function AIButtonsContent({ canUseAI, disabledReason, libraryTracks, onAddTracks
             showToast("Enter a prompt first", "error");
             return;
         }
-        if (!canGenerate) {
+        if (!promptProvider || !canGenerate) {
             const message = unavailableMessage ?? "AI playlist generation is unavailable.";
             showToast(message, "error");
             return;
         }
 
         batch(() => {
-            state$.isPromptOpen.set(false);
+            state$.promptProvider.set(null);
             state$.prompt.set("");
         });
-        void handleGenerate(trimmedPrompt);
-    }, [canGenerate, handleGenerate, showToast, unavailableMessage, state$]);
+        void handleGenerate(promptProvider, trimmedPrompt);
+    }, [canGenerate, handleGenerate, promptProvider, showToast, unavailableMessage, state$]);
 
     const handleOpenMenu = useCallback(async (event: NativeMouseEvent) => {
+        const enabledProviders = PLAYLIST_AI_PROVIDERS.filter((provider) => settings$.ai.providers[provider].peek());
+        const checkedProviders = await Promise.all(enabledProviders.map(async (provider) => ({
+            provider,
+            status: await checkPlaylistAIProvider(provider),
+        })));
+        const ready = checkedProviders.filter(({ provider, status }) =>
+            status.state === "ready" && settings$.ai.providers[provider].peek()
+        );
+        const generationItems = ready.flatMap(({ provider }): MenuItem[] => {
+            const suffix = ready.length > 1 ? ` with ${PLAYLIST_AI_PROVIDER_LABELS[provider]}` : "";
+            return [
+                { type: "action", id: `auto:${provider}`, label: `Add Similar Songs${suffix}`, disabled: !!unavailableMessage || playlist.trackPaths.length === 0 },
+                { type: "action", id: `prompt:${provider}`, label: `Add Songs from Prompt${suffix}…`, disabled: !!unavailableMessage },
+            ];
+        });
         const items: MenuItem[] = [
-            { type: "action", id: "auto", label: "Add Similar Songs", disabled: playlist.trackPaths.length === 0 },
-            { type: "action", id: "prompt", label: "Add Songs from Prompt…" },
+            ...generationItems,
+            ...checkedProviders.filter(({ status }) => status.state !== "ready").map(({ provider, status }): MenuItem => ({
+                type: "action",
+                id: `status:${provider}`,
+                label: `${PLAYLIST_AI_PROVIDER_LABELS[provider]} · ${playlistAIProviderStatusLabel(status)}`,
+                disabled: true,
+            })),
+            ...(enabledProviders.length === 0 ? [{ type: "action", id: "no-providers", label: "Enable a provider in AI Settings", disabled: true } as const] : []),
+            ...(unavailableMessage ? [{ type: "action", id: "source-unavailable", label: unavailableMessage, disabled: true } as const] : []),
             { type: "separator" },
             ...AI_SOURCE_IDS.map((source): MenuItem => ({
                 type: "checkbox",
@@ -219,7 +205,11 @@ function AIButtonsContent({ canUseAI, disabledReason, libraryTracks, onAddTracks
         if (selection.canceled) return;
         const { itemId } = selection;
         if (itemId === "settings") {
-            appState$.assign({ showSettings: true, showSettingsPage: "general" });
+            const alreadyOpen = appState$.showSettings.peek();
+            appState$.assign({ showSettings: true, showSettingsPage: "ai-playlists" });
+            if (alreadyOpen) {
+                void WindowsNavigator.show("SettingsWindow").catch(() => showToast("Could not show Settings.", "error"));
+            }
         } else if (itemId === "defaults") {
             settings$.ai.playlistSourceOverrides[playlist.id].delete();
         } else if (itemId.startsWith("source:")) {
@@ -232,18 +222,20 @@ function AIButtonsContent({ canUseAI, disabledReason, libraryTracks, onAddTracks
             } else {
                 settings$.ai.playlistSourceOverrides[playlist.id].set(nextSources);
             }
-        } else if (unavailableMessage !== null) {
-            showToast(unavailableMessage, "error");
-        } else if (itemId === "auto") {
-            void handleGenerate();
-        } else {
-            state$.isPromptOpen.set(true);
+        } else if (!unavailableMessage) {
+            for (const { provider } of ready) {
+                if (itemId === `auto:${provider}` && playlist.trackPaths.length > 0) {
+                    void handleGenerate(provider);
+                } else if (itemId === `prompt:${provider}`) {
+                    state$.promptProvider.set(provider);
+                }
+            }
         }
     }, [handleGenerate, hasSourceOverride, playlist, showToast, sources, state$, unavailableMessage, windowId]);
 
     return (
         <Show
-            if={state$.isPromptOpen}
+            if={promptProvider !== null}
             else={
                 <View className="absolute bottom-2 right-3 z-10">
                     {isGenerating ? (
@@ -266,7 +258,11 @@ function AIButtonsContent({ canUseAI, disabledReason, libraryTracks, onAddTracks
             }
         >
             <View className="px-3 py-2 flex-row items-center gap-2 border-t border-border-primary">
-                <PromptInput prompt$={state$.prompt} onSubmit={handleSubmitPrompt} />
+                <PromptInput
+                    prompt$={state$.prompt}
+                    onSubmit={handleSubmitPrompt}
+                    provider={promptProvider}
+                />
                 <Button
                     size="small"
                     variant="icon"
@@ -275,30 +271,30 @@ function AIButtonsContent({ canUseAI, disabledReason, libraryTracks, onAddTracks
                     accessibilityLabel="Cancel prompt"
                     accessibilityRole="button"
                     onClick={() => {
-                        state$.isPromptOpen.set(false);
+                        state$.promptProvider.set(null);
                         state$.prompt.set("");
                     }}
                 />
-                <PromptSubmit prompt$={state$.prompt} canGenerate={canGenerate} onSubmit={handleSubmitPrompt} />
+                <PromptSubmit prompt$={state$.prompt} canGenerate={canGenerate} onSubmit={handleSubmitPrompt} provider={promptProvider} />
             </View>
         </Show>
     );
 }
 
-function PromptInput({ prompt$, onSubmit }: { prompt$: Observable<string>; onSubmit: () => void }) {
+function PromptInput({ prompt$, onSubmit, provider }: { prompt$: Observable<string>; onSubmit: () => void; provider: PlaylistAIProvider | null }) {
     const prompt = useValue(prompt$);
     return <TextInput
         autoFocus value={prompt} onChangeText={(value) => prompt$.set(value)} onSubmitEditing={onSubmit}
-        placeholder="Describe songs to add…"
+        placeholder={provider ? `Describe songs to add with ${PLAYLIST_AI_PROVIDER_LABELS[provider]}…` : undefined}
         accessibilityLabel="AI prompt"
         className="h-7 min-w-0 flex-1 rounded-md border border-border-primary bg-black/20 px-2 text-sm text-text-primary"
     />;
 }
 
-function PromptSubmit({ prompt$, canGenerate, onSubmit }: { prompt$: Observable<string>; canGenerate: boolean; onSubmit: () => void }) {
+function PromptSubmit({ prompt$, canGenerate, onSubmit, provider }: { prompt$: Observable<string>; canGenerate: boolean; onSubmit: () => void; provider: PlaylistAIProvider | null }) {
     const enabled = useValue(() => canGenerate && prompt$.get().trim().length > 0);
     return <Button size="small" variant="primary" accessibilityLabel="Generate playlist" accessibilityRole="button"
         disabled={!enabled} className={!enabled ? "opacity-50" : undefined} onClick={onSubmit}>
-        Generate
+        {provider ? `Generate with ${PLAYLIST_AI_PROVIDER_LABELS[provider]}` : "Generate"}
     </Button>;
 }

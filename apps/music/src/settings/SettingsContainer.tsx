@@ -6,6 +6,8 @@ import {
 } from "@legendapp/spark/ui/settings";
 import { TooltipProvider } from "../components/TooltipProvider";
 import { ToastProvider } from "../components/Toast";
+import { AIPlaylistsSettingsContent } from "./AIPlaylistsSettings";
+import { state$, type MusicSettingsPage } from "../systems/State";
 import { AccountSettingsContent } from "./AccountSettings";
 import { CustomizeUISettingsContent } from "./CustomizeUISettings";
 import { GeneralSettingsContent } from "./GeneralSettings";
@@ -27,6 +29,7 @@ const SETTINGS_WINDOW_IDENTIFIER = WindowsNavigator.getId("SettingsWindow");
 const settingsPages = [
     { id: "general", title: "General", icon: "gearshape", Content: GeneralSettingsContent },
     { id: "hotkeys", title: "Hotkeys", icon: "keyboard", Content: HotkeysSettingsContent },
+    { id: "ai-playlists", title: "AI Playlists", icon: "sparkles", Content: AIPlaylistsSettingsContent },
     { id: "library", title: "Library", icon: "music.note.list", Content: LibrarySettingsContent },
     { id: "spotify", title: "Spotify", icon: "music.note", Content: SpotifySettingsContent },
     { id: "apple-music", title: "Apple Music", icon: "music.note", Content: AppleMusicSettingsContent },
@@ -43,8 +46,15 @@ const settingsPages = [
     </SettingsPage>
 ));
 
-export default function SettingsContainer({ initialPage }: { initialPage?: string }) {
-    const initialSettingsPage = settingsPages.some(page => page.props.id === initialPage) ? initialPage : "general";
+function selectSettingsPage(page: MusicSettingsPage) {
+    state$.showSettingsPage.set(page);
+}
+
+export default function SettingsContainer({ initialPage }: { initialPage?: MusicSettingsPage }) {
+    const requestedPage = useValue(state$.showSettingsPage) ?? initialPage;
+    const selectedPageId = settingsPages.some((page) => page.props.id === requestedPage)
+        ? requestedPage ?? "general"
+        : "general";
     const appearanceSettings = normalizeMusicAppearanceSettings(useValue(settings$.appearance));
     const splitViewAppearance = getMusicWindowAppearance(appearanceSettings.theme);
 
@@ -53,9 +63,10 @@ export default function SettingsContainer({ initialPage }: { initialPage?: strin
             <PortalProvider>
                 <TooltipProvider>
                     <ToastProvider>
-                        <VirtualizedSettingsWindow
+                        <VirtualizedSettingsWindow<MusicSettingsPage>
                             appearance={splitViewAppearance}
-                            defaultPageId={initialSettingsPage}
+                            selectedPageId={selectedPageId}
+                            onSelectionChange={selectSettingsPage}
                             windowId={SETTINGS_WINDOW_IDENTIFIER}
                         >
                             {settingsPages}
