@@ -198,18 +198,17 @@ describe("MarkdownEditorWindow e2e launch routing", () => {
     });
   });
 
-  it.each([["light", 0.8], ["dark", 0.88]])("configures native %s glass behind the pane cards", async (theme, opacity) => {
+  it.each(["light", "dark"])("shares native %s glass behind the sidebar and pane cards", async (theme) => {
     mockDisplayTheme = theme;
     const view = await render(<MarkdownEditorWindow files={["/Alpha.md", "/Beta.md"]} />);
     const splitView = view.root!.children[0] as TestInstance;
-    expect(splitView.props.contentGlassTint).toEqual({ color: expect.stringMatching(/^#[\da-f]{6}$/i), opacity });
+    expect(splitView.props.sharedGlassTint).toEqual({ color: expect.stringMatching(/^#[\da-f]{6}$/i), opacity: 0.8 });
     expect(splitView.props.dividerColor).toBe("#00000000");
     expect(splitView.props.onResize).toBeUndefined();
     expect(within(splitView).getAllByLabelText("Beta.md").some(node => node.props.accessibilityRole === "tab")).toBe(true);
     expect(within(splitView).getByTestId("markdown-pane-p0")).toBeTruthy();
     const sidebar = splitView.children[0] as TestInstance;
     expect(within(sidebar).getByText("Add Folder…")).toBeTruthy();
-    expect(StyleSheet.flatten((sidebar.children[0] as TestInstance).props.style).opacity).toBe(0.8);
     await view.unmount();
   });
 

@@ -1,6 +1,6 @@
 import { showContextMenu, type MenuItem } from "@legendapp/spark/context-menu";
 import { revealInFileManager, watch } from "@legendapp/spark/files";
-import { Sidebar, SidebarItem } from "@legendapp/spark/ui/sidebar";
+import { Sidebar, SidebarItem, type SidebarListStyle } from "@legendapp/spark/ui/sidebar";
 import { SFSymbol } from "@legendapp/spark/ui/symbol";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
@@ -20,6 +20,7 @@ export type WorkspaceSidebarProps = {
   folderMenu?: { newFileName: string; onRemoveFolder: (path: string) => void; windowId: string };
   /** Rows for other files are shown dimmed and cannot be opened. */
   isDocumentPath?: (path: string) => boolean;
+  listStyle?: SidebarListStyle;
   /** Shows an Add Folder… button while there are no folders. */
   onAddFolder?: () => void;
   onError: (error: unknown) => void;
@@ -42,7 +43,7 @@ const folderMenuItems: MenuItem[] = [
 ];
 const rootFolderMenuItems: MenuItem[] = [...folderMenuItems, { type: "separator" }, { type: "action", id: "remove", label: "Remove Folder from Sidebar" }];
 
-export function WorkspaceSidebar({ activePath, colors, files, folderMenu, folders, isDocumentPath, onAddFolder, onError, onOpenFile, onToggleSidebar, titleBarHeight }: WorkspaceSidebarProps) {
+export function WorkspaceSidebar({ activePath, colors, files, folderMenu, folders, isDocumentPath, listStyle, onAddFolder, onError, onOpenFile, onToggleSidebar, titleBarHeight }: WorkspaceSidebarProps) {
   const [listings, setListings] = useState<ReadonlyMap<string, DirectoryListing>>(new Map());
   // Root folders start expanded and other directories collapsed; a toggle flips that.
   const [toggled, setToggled] = useState<ReadonlySet<string>>(new Set());
@@ -123,6 +124,7 @@ export function WorkspaceSidebar({ activePath, colors, files, folderMenu, folder
         : null}
       <Sidebar
         defaultRowHeight={rowHeight}
+        listStyle={listStyle}
         onSelectionChange={({ id }) => { if (id && id !== activePath) onOpenFile(id); }}
         selectedId={selectedId}
         style={styles.list}

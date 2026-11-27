@@ -265,7 +265,6 @@ export function MarkdownEditorWindow({ files, folders, launchArguments, windowId
   const displayTheme = getLegendDisplayTheme(displayThemeSetting);
   const layoutTheme = getMarkdownLayoutTheme(layoutThemeSetting);
   const nativeWindowAppearance = getLegendDisplayThemeAppearance(displayThemeSetting);
-  const backgroundStyle = useMemo(() => ({ backgroundColor: displayTheme.colors.background }), [displayTheme.colors.background]);
   const cardColor = getPaneCardColor(displayTheme.colors.background, nativeWindowAppearance);
   const cardStyle = useMemo(() => ({ backgroundColor: cardColor }), [cardColor]);
   const documentTheme = useMemo(() => ({ ...displayTheme.markdownDocument, backgroundColor: cardColor }), [cardColor, displayTheme.markdownDocument]);
@@ -409,29 +408,23 @@ export function MarkdownEditorWindow({ files, folders, launchArguments, windowId
       <SidebarSplitView
         appearance={nativeWindowAppearance}
         content={content}
-        contentGlassTint={{
-          color: backgroundStyle.backgroundColor,
-          // AppKit's sidebar glass frosts more than the content glass in dark mode.
-          opacity: nativeWindowAppearance === "dark" ? 0.88 : 0.8,
-        }}
+        sharedGlassTint={{ color: displayTheme.colors.background, opacity: 0.8 }}
         dividerColor="#00000000"
         sidebar={(
-          <View style={styles.root}>
-            <ChromeTint backgroundStyle={backgroundStyle} />
-            <WorkspaceSidebar
-              activePath={currentFile}
-              colors={workspaceColors}
-              files={workspace.state.files}
-              folderMenu={{ newFileName: newMarkdownFileName, onRemoveFolder: workspace.removeFolder, windowId }}
-              folders={workspaceFolders}
-              isDocumentPath={isMarkdownPath}
-              onAddFolder={addFolder}
-              onError={reportError}
-              onOpenFile={openInFocusedPane}
-              onToggleSidebar={workspace.toggleSidebar}
-              titleBarHeight={titleBarHeight}
-            />
-          </View>
+          <WorkspaceSidebar
+            activePath={currentFile}
+            colors={workspaceColors}
+            files={workspace.state.files}
+            folderMenu={{ newFileName: newMarkdownFileName, onRemoveFolder: workspace.removeFolder, windowId }}
+            folders={workspaceFolders}
+            isDocumentPath={isMarkdownPath}
+            listStyle="inset"
+            onAddFolder={addFolder}
+            onError={reportError}
+            onOpenFile={openInFocusedPane}
+            onToggleSidebar={workspace.toggleSidebar}
+            titleBarHeight={titleBarHeight}
+          />
         )}
         onSidebarCollapsedChange={collapsed => workspace.setSidebarOpen(!collapsed)}
         sidebarCollapsed={!sidebarOpen}
@@ -440,10 +433,6 @@ export function MarkdownEditorWindow({ files, folders, launchArguments, windowId
       />
     </View>
   );
-}
-
-function ChromeTint({ backgroundStyle }: { backgroundStyle: { backgroundColor: string } }) {
-  return <View pointerEvents="none" style={[StyleSheet.absoluteFillObject, backgroundStyle, { opacity: 0.8 }]} />;
 }
 
 type WindowMenuOptions = Pick<Parameters<typeof useMarkdownMenus>[0], "hasFolders" | "onAddFolder" | "onNewFile" | "onNewFolder" | "onOpenSettings" | "onSaveWorkspace">;

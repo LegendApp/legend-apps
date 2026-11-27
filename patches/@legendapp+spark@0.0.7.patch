@@ -1,5 +1,32 @@
+diff --git a/vendor/node_modules/@legendapp/spark-ui/macos/sidebar/RNSidebar.mm b/vendor/node_modules/@legendapp/spark-ui/macos/sidebar/RNSidebar.mm
+index 3a00ed7..cb52a77 100644
+--- a/vendor/node_modules/@legendapp/spark-ui/macos/sidebar/RNSidebar.mm
++++ b/vendor/node_modules/@legendapp/spark-ui/macos/sidebar/RNSidebar.mm
+@@ -959,7 +959,21 @@ - (void)updateProps:(Props::Shared const &)props oldProps:(Props::Shared const &
+   _tableView.allowsMultipleSelection = newProps.allowsMultipleSelection;
+   _scrollView.contentInsets = NSEdgeInsetsMake(_contentInsetTop, 0, 0, 0);
+   if (!previous || newProps.listStyle != previous->listStyle) {
+-    _tableView.style = newProps.listStyle == SidebarListStyle::Plain ? NSTableViewStylePlain : NSTableViewStyleSourceList;
++    switch (newProps.listStyle) {
++      case SidebarListStyle::Plain:
++        if (_tableView.style == NSTableViewStyleInset) {
++          _tableView.backgroundColor = NSColor.controlBackgroundColor;
++        }
++        _tableView.style = NSTableViewStylePlain;
++        break;
++      case SidebarListStyle::Inset:
++        _tableView.style = NSTableViewStyleInset;
++        _tableView.backgroundColor = NSColor.clearColor;
++        break;
++      case SidebarListStyle::Sidebar:
++        _tableView.style = NSTableViewStyleSourceList;
++        break;
++    }
+     [self setNeedsLayout:YES];
+   }
+   if (rowsChanged) [self reloadRows];
 diff --git a/vendor/node_modules/@legendapp/spark-ui/macos/appkit-split-view/RNSidebarSplitViewComponent.mm b/vendor/node_modules/@legendapp/spark-ui/macos/appkit-split-view/RNSidebarSplitViewComponent.mm
-index d122726..3cf4cf2 100644
+index d122726..4a9f493 100644
 --- a/vendor/node_modules/@legendapp/spark-ui/macos/appkit-split-view/RNSidebarSplitViewComponent.mm
 +++ b/vendor/node_modules/@legendapp/spark-ui/macos/appkit-split-view/RNSidebarSplitViewComponent.mm
 @@ -125,7 +125,9 @@ static NSVisualEffectMaterial RNSidebarSplitViewMaterialForName(NSString *value)
@@ -73,7 +100,7 @@ index d122726..3cf4cf2 100644
  @interface RNSidebarSplitViewController : NSSplitViewController
 +- (void)setSharedGlassWindow:(NSWindow *)window;
  @end
-
+ 
 -@implementation RNSidebarSplitViewController
 +// Use the existing View command while the shared-glass split is in the key window.
 +static NSMenuItem *RNSidebarSplitViewFindSidebarCommand(NSMenu *menu)
@@ -163,10 +190,10 @@ index d122726..3cf4cf2 100644
 +  return [super validateUserInterfaceItem:item];
 +}
  @end
-
+ 
  // Startup must stay entirely in AppKit: constructing a Fabric view here would
 @@ -483,7 +579,7 @@ @interface RNSidebarSplitViewComponent () <RCTSidebarSplitViewViewProtocol>
-
+ 
  @implementation RNSidebarSplitViewComponent {
  #if TARGET_OS_OSX
 -  NSSplitViewController *_splitViewController;
@@ -174,7 +201,7 @@ index d122726..3cf4cf2 100644
    NSViewController *_sidebarViewController;
    NSViewController *_contentViewController;
    NSViewController *_listViewController;
-@@ -553,6 +649,11 @@ @implementation RNSidebarSplitViewComponent {
+@@ -553,6 +649,13 @@ @implementation RNSidebarSplitViewComponent {
    NSString *_sidebarTitlebarOverlayColorValue;
    CGFloat _sidebarTitlebarOverlayOpacity;
    NSView *_sidebarTitlebarMaterialView;
@@ -183,10 +210,12 @@ index d122726..3cf4cf2 100644
 +  NSView *_contentGlassView;
 +  NSHashTable<NSView *> *_contentGlassUnclippedViews;
 +  BOOL _contentGlassUnderSidebar;
++  NSColor *_sharedGlassTint;
++  NSView *_sharedGlassView;
    NSSplitViewItemAccessoryViewController *_sidebarScrollEdgeAccessory API_AVAILABLE(macos(26.0));
    NSLayoutConstraint *_sidebarScrollEdgeHeight;
  #else
-@@ -932,6 +1033,82 @@ - (void)layoutSidebarTitlebarMaterialWithHeight:(CGFloat)titlebarHeight
+@@ -932,6 +1035,105 @@ - (void)layoutSidebarTitlebarMaterialWithHeight:(CGFloat)titlebarHeight
                       relativeTo:_sidebarHost];
  }
  
@@ -220,14 +249,18 @@ index d122726..3cf4cf2 100644
 +  _contentGlassView.frame = frame;
 +}
 +
-+// AppKit wraps a sidebar-behavior item in its own glass, which brightens toward the divider. Under the shared
-+// content glass the sidebar is a plain collapsible item instead, and the controller keeps the sidebar toggle.
-+- (void)replaceSidebarItem
++// AppKit wraps a sidebar-behavior item in its own glass, which brightens toward the divider.
++- (void)replaceSidebarItemWithPlain:(BOOL)plain allowsWindowCollapse:(BOOL)allowsWindowCollapse
 +{
-+  NSSplitViewItem *item = _contentGlassUnderSidebar
++  NSSplitViewItem *item = plain
 +    ? [NSSplitViewItem splitViewItemWithViewController:_sidebarViewController]
 +    : [NSSplitViewItem sidebarWithViewController:_sidebarViewController];
 +  item.canCollapse = YES;
++  if (allowsWindowCollapse) {
++    [self removeSidebarTitlebarMaterial];
++    item.canCollapseFromWindowResize = YES;
++    _needsPreferredDividerPositions = YES;
++  }
 +  item.collapsed = _sidebarItem.collapsed;
 +  if (@available(macOS 11.0, *)) {
 +    item.allowsFullHeightLayout = YES;
@@ -266,10 +299,37 @@ index d122726..3cf4cf2 100644
 +  }
 +}
 +
++- (void)setSharedGlassTint:(NSColor *)tint
++{
++  if (_sharedGlassTint == tint || [_sharedGlassTint isEqual:tint]) {
++    return;
++  }
++  _sharedGlassTint = tint;
++  [_sharedGlassView removeFromSuperview];
++  _sharedGlassView = nil;
++  if (tint) {
++    NSRect frame = _splitViewController.view.frame;
++    if (@available(macOS 26.0, *)) {
++      _sharedGlassView = RNSidebarSplitViewCreateGlassMaterialView(frame, tint, tint.alphaComponent, YES);
++    } else {
++      _sharedGlassView = RNSidebarSplitViewCreateMaterialContainer(frame, nil, tint, tint.alphaComponent);
++    }
++    [self addSubview:_sharedGlassView positioned:NSWindowBelow relativeTo:_splitViewController.view];
++  }
++}
++
  - (void)layoutContentTitlebarMaterial
  {
    if (_contentTitlebarHeight <= 0 ||
-@@ -1290,6 +1467,7 @@ - (void)applyDividerPositionForBounds:(CGRect)bounds
+@@ -1156,6 +1358,7 @@ - (BOOL)applyEstimatedSplitViewLayoutForBounds:(CGRect)bounds layoutReady:(BOOL)
+     inspectorX = 0;
+   }
+   _splitViewController.view.frame = bounds;
++  _sharedGlassView.frame = bounds;
+   _splitViewController.splitView.frame = bounds;
+   [self setPane:_sidebarContainer splitViewFrame:CGRectMake(sidebarX, 0, sidebarWidth, bounds.size.height)];
+   [self setPane:_listContainer splitViewFrame:CGRectMake(listX, 0, listWidth, bounds.size.height)];
+@@ -1290,6 +1493,7 @@ - (void)applyDividerPositionForBounds:(CGRect)bounds
  
  - (void)splitViewDidResize
  {
@@ -277,7 +337,15 @@ index d122726..3cf4cf2 100644
    if (_layingOutSplitView) {
      return;
    }
-@@ -1341,6 +1519,7 @@ - (void)layoutSplitView
+@@ -1327,6 +1531,7 @@ - (void)layoutSplitView
+   _layingOutSplitView = YES;
+   CGRect bounds = [self currentLayoutBounds];
+   _splitViewController.view.frame = bounds;
++  _sharedGlassView.frame = bounds;
+   _splitViewController.splitView.frame = bounds;
+   [self updateSplitItemSizing];
+   [self updateListItem];
+@@ -1341,6 +1546,7 @@ - (void)layoutSplitView
    }
    [self applyDividerPositionForBounds:bounds];
    [_splitViewController.view layoutSubtreeIfNeeded];
@@ -285,7 +353,7 @@ index d122726..3cf4cf2 100644
    [self layoutContentTitlebarMaterial];
    _layingOutSplitView = NO;
    [self publishSplitViewLayoutAllowEstimatedReady:YES];
-@@ -1527,6 +1706,20 @@ - (void)updateProps:(Props::Shared const &)props oldProps:(Props::Shared const &
+@@ -1527,6 +1733,20 @@ - (void)updateProps:(Props::Shared const &)props oldProps:(Props::Shared const &
  }
  
  #if TARGET_OS_OSX
@@ -306,20 +374,25 @@ index d122726..3cf4cf2 100644
  - (void)flushSplitViewProps
  {
    if (_splitViewPropsScheduled) [self applySplitViewProps];
-@@ -1625,6 +1818,12 @@ - (void)applySplitViewProps
+@@ -1625,6 +1845,17 @@ - (void)applySplitViewProps
    if (collapsedPropChanged) {
      _sidebarCollapsed = newProps.sidebarCollapsed;
    }
++  NSColor *sharedGlassColor = RNSidebarSplitViewColorFromHexString([NSString stringWithUTF8String:newProps.sharedGlassTintColor.c_str()]);
++  BOOL wasPlainSidebar = _contentGlassUnderSidebar || _sharedGlassTint != nil;
++  BOOL plainSidebar = newProps.contentGlassUnderSidebar || sharedGlassColor != nil;
++  if (wasPlainSidebar != plainSidebar) {
++    [self replaceSidebarItemWithPlain:plainSidebar allowsWindowCollapse:sharedGlassColor != nil || _sharedGlassTint != nil];
++    shouldRelayout = YES;
++  }
 +  if (_contentGlassUnderSidebar != newProps.contentGlassUnderSidebar) {
 +    _contentGlassUnderSidebar = newProps.contentGlassUnderSidebar;
-+    [self replaceSidebarItem];
 +    [_splitViewController setSharedGlassWindow:_contentGlassUnderSidebar ? self.window : nil];
-+    shouldRelayout = YES;
 +  }
    // Apply the winning prop before accessory/list mutations can trigger resize observers. A prop can match the
    // adopted effective state while overriding a newer, unobserved native toggle; that still needs final metrics.
    shouldRelayout = shouldRelayout || _sidebarItem.collapsed != _sidebarCollapsed || _inspectorItem.collapsed != _inspectorCollapsed;
-@@ -1639,6 +1838,12 @@ - (void)applySplitViewProps
+@@ -1639,6 +1870,12 @@ - (void)applySplitViewProps
    _contentTitlebarOverlayOpacity = nextContentTitlebarOverlayOpacity;
    _sidebarTitlebarOverlayColorValue = nextSidebarTitlebarOverlayColorValue;
    _sidebarTitlebarOverlayOpacity = nextSidebarTitlebarOverlayOpacity;
@@ -332,52 +405,59 @@ index d122726..3cf4cf2 100644
    if (shouldRecreateContentTitlebarMaterial) {
      [self removeContentTitlebarMaterial];
    }
-@@ -1649,6 +1854,9 @@ - (void)applySplitViewProps
+@@ -1649,6 +1886,11 @@ - (void)applySplitViewProps
      _appearanceName = nextAppearanceName;
      [self applyAppearance];
    }
 +  NSColor *contentGlassColor = RNSidebarSplitViewColorFromHexString([NSString stringWithUTF8String:newProps.contentGlassTintColor.c_str()]);
 +  CGFloat contentGlassOpacity = contentGlassColor.alphaComponent * RNSidebarSplitViewClampedUnitValue(newProps.contentGlassTintOpacity);
 +  [self setContentGlassTint:[contentGlassColor colorWithAlphaComponent:contentGlassOpacity]];
++  CGFloat sharedGlassOpacity = sharedGlassColor.alphaComponent * RNSidebarSplitViewClampedUnitValue(newProps.sharedGlassTintOpacity);
++  [self setSharedGlassTint:[sharedGlassColor colorWithAlphaComponent:sharedGlassOpacity]];
    _layingOutSplitView = wasLayingOutSplitView;
    if (shouldRelayout || shouldRecreateContentTitlebarMaterial || shouldRecreateSidebarTitlebarMaterial) {
      [self invalidatePublishedLayout];
-@@ -1697,6 +1905,9 @@ - (void)viewDidMoveToWindow
+@@ -1697,6 +1939,9 @@ - (void)viewDidMoveToWindow
  {
    [super viewDidMoveToWindow];
-
+ 
 +  if (_contentGlassUnderSidebar) {
 +    [_splitViewController setSharedGlassWindow:self.window];
 +  }
    if (self.window) {
      dispatch_async(dispatch_get_main_queue(), ^{
        if (self.window) {
-@@ -1768,6 +1979,14 @@ - (void)prepareForRecycle
+@@ -1768,6 +2013,17 @@ - (void)prepareForRecycle
    _contentTitlebarOverlayOpacity = 0;
    _sidebarTitlebarOverlayColorValue = nil;
    _sidebarTitlebarOverlayOpacity = 0;
 +  _dividerColorValue = nil;
 +  [self applyDividerColor:nil dark:nil];
-+  if (_contentGlassUnderSidebar) {
++  if (_contentGlassUnderSidebar || _sharedGlassTint) {
 +    [_splitViewController setSharedGlassWindow:nil];
 +    _contentGlassUnderSidebar = NO;
-+    [self replaceSidebarItem];
++    _layingOutSplitView = _sharedGlassTint != nil;
++    [self replaceSidebarItemWithPlain:NO allowsWindowCollapse:_layingOutSplitView];
++    [self setSharedGlassTint:nil];
++    _layingOutSplitView = NO;
 +  }
 +  [self setContentGlassTint:nil];
    [self removeContentTitlebarMaterial];
    [self removeSidebarTitlebarMaterial];
    [self applyAppearance];
 diff --git a/vendor/node_modules/@legendapp/spark-ui/src/appkit-split-view/SidebarSplitViewNativeComponent.ts b/vendor/node_modules/@legendapp/spark-ui/src/appkit-split-view/SidebarSplitViewNativeComponent.ts
-index dcfcd48..f4a8014 100644
+index dcfcd48..c485a29 100644
 --- a/vendor/node_modules/@legendapp/spark-ui/src/appkit-split-view/SidebarSplitViewNativeComponent.ts
 +++ b/vendor/node_modules/@legendapp/spark-ui/src/appkit-split-view/SidebarSplitViewNativeComponent.ts
-@@ -34,7 +34,12 @@ export interface NativeProps extends ViewProps {
+@@ -34,7 +34,14 @@ export interface NativeProps extends ViewProps {
    contentTitlebarMaterial?: string;
    contentTitlebarOverlayColor?: string;
    contentTitlebarOverlayOpacity?: Double;
 +  contentGlassTintColor?: string;
 +  contentGlassTintOpacity?: Double;
 +  contentGlassUnderSidebar?: boolean;
++  sharedGlassTintColor?: string;
++  sharedGlassTintOpacity?: Double;
    contentMinWidth?: Double;
 +  dividerColor?: string;
 +  dividerColorDark?: string;
@@ -385,7 +465,7 @@ index dcfcd48..f4a8014 100644
    hasList?: boolean;
    inspectorCollapsed?: boolean;
 diff --git a/vendor/node_modules/@legendapp/spark-ui/src/appkit-split-view/index.tsx b/vendor/node_modules/@legendapp/spark-ui/src/appkit-split-view/index.tsx
-index 907b58a..240f548 100644
+index 907b58a..b3f3f37 100644
 --- a/vendor/node_modules/@legendapp/spark-ui/src/appkit-split-view/index.tsx
 +++ b/vendor/node_modules/@legendapp/spark-ui/src/appkit-split-view/index.tsx
 @@ -10,6 +10,8 @@ export interface SidebarSplitViewPaneMetrics { contentHeight: number; contentWid
@@ -397,7 +477,7 @@ index 907b58a..240f548 100644
  export interface SplitViewTitleBarOverlay { color: string; opacity?: number }
  export interface SplitViewTitleBarOptions {
    content?: { height?: number; material?: SidebarSplitViewTitlebarMaterial; overlay?: SplitViewTitleBarOverlay };
-@@ -18,6 +20,10 @@ export interface SplitViewTitleBarOptions {
+@@ -18,6 +20,12 @@ export interface SplitViewTitleBarOptions {
  export interface SidebarSplitViewProps extends Omit<SpecializedViewProps, "children"> {
    sidebar: ReactNode;
    content: ReactNode;
@@ -405,10 +485,12 @@ index 907b58a..240f548 100644
 +  contentGlassTint?: SplitViewTitleBarOverlay;
 +  /** Extends the content glass under the sidebar in place of AppKit's own sidebar glass. */
 +  contentGlassUnderSidebar?: boolean;
++  /** One tinted glass background behind the split, with a clear, collapsible leading pane. */
++  sharedGlassTint?: SplitViewTitleBarOverlay;
    /** Optional middle column (AppKit content list, as in Mail): sidebar | list | content in one native split. */
    list?: ReactNode;
    children?: never;
-@@ -39,6 +45,8 @@ export interface SidebarSplitViewProps extends Omit<SpecializedViewProps, "child
+@@ -39,6 +47,8 @@ export interface SidebarSplitViewProps extends Omit<SpecializedViewProps, "child
    /** Used only for initial layout, before native measurements arrive. */
    initialPaneMetrics?: SidebarSplitViewPaneMetrics;
    titleBar?: SplitViewTitleBarOptions;
@@ -417,7 +499,7 @@ index 907b58a..240f548 100644
    onResize?: (event: SidebarSplitViewResizeEvent) => void;
    /** Fires when AppKit collapses or expands the sidebar itself (View > Hide Sidebar, the toolbar button). Not called for `sidebarCollapsed` changes. */
    onSidebarCollapsedChange?: (collapsed: boolean) => void;
-@@ -57,13 +65,19 @@ function keys(value: unknown, allowed: readonly string[]) {
+@@ -57,13 +67,19 @@ function keys(value: unknown, allowed: readonly string[]) {
    if (!value || typeof value !== "object" || Array.isArray(value)) throw new SparkError("E_INVALID_ARGUMENT", "Expected title-bar options");
    for (const key of Object.keys(value)) if (!allowed.includes(key)) throw new SparkError("E_UNSUPPORTED_OPTION", `Unknown title-bar option: ${key}`);
  }
@@ -435,27 +517,29 @@ index 907b58a..240f548 100644
    if (value.opacity !== undefined) finite(value.opacity, "overlay opacity", 0, 1);
  }
 -export function SidebarSplitView({ sidebar, content, list, children, appearance: theme = "system", contentMinWidth = 320, sidebarMinWidth = 180, sidebarWidth, listMinWidth = 240, listWidth, inspector, inspectorMinWidth = 220, inspectorWidth, inspectorCollapsed = false, sidebarCollapsed = false, initialPaneMetrics, titleBar = {}, onResize, onSidebarCollapsedChange, onInspectorCollapsedChange, ref, onError, ...props }: SidebarSplitViewProps) {
-+export function SidebarSplitView({ sidebar, content, contentGlassTint, contentGlassUnderSidebar, list, children, appearance: theme = "system", contentMinWidth = 320, sidebarMinWidth = 180, sidebarWidth, listMinWidth = 240, listWidth, inspector, inspectorMinWidth = 220, inspectorWidth, inspectorCollapsed = false, sidebarCollapsed = false, initialPaneMetrics, titleBar = {}, dividerColor, onResize, onSidebarCollapsedChange, onInspectorCollapsedChange, ref, onError, ...props }: SidebarSplitViewProps) {
++export function SidebarSplitView({ sidebar, content, contentGlassTint, contentGlassUnderSidebar, sharedGlassTint, list, children, appearance: theme = "system", contentMinWidth = 320, sidebarMinWidth = 180, sidebarWidth, listMinWidth = 240, listWidth, inspector, inspectorMinWidth = 220, inspectorWidth, inspectorCollapsed = false, sidebarCollapsed = false, initialPaneMetrics, titleBar = {}, dividerColor, onResize, onSidebarCollapsedChange, onInspectorCollapsedChange, ref, onError, ...props }: SidebarSplitViewProps) {
    appearance(theme); finite(contentMinWidth, "minimum content width"); finite(sidebarMinWidth, "minimum sidebar width"); finite(listMinWidth, "minimum list width");
    if (sidebarWidth !== undefined) finite(sidebarWidth, "sidebar width", sidebarMinWidth);
    if (listWidth !== undefined) finite(listWidth, "list width", listMinWidth);
-@@ -77,7 +91,9 @@ export function SidebarSplitView({ sidebar, content, list, children, appearance:
+@@ -77,7 +93,10 @@ export function SidebarSplitView({ sidebar, content, list, children, appearance:
    keys(titleBar, ["content", "sidebar"]);
    if (titleBar.content !== undefined) { keys(titleBar.content, ["height", "material", "overlay"]); if (titleBar.content.height !== undefined) finite(titleBar.content.height, "title-bar height"); }
    if (titleBar.sidebar !== undefined) keys(titleBar.sidebar, ["overlay"]);
 +  overlay(contentGlassTint);
++  overlay(sharedGlassTint);
    overlay(titleBar.content?.overlay); overlay(titleBar.sidebar?.overlay);
 +  const [dividerLight, dividerDark] = dividerColors(dividerColor);
    const material = titleBar.content?.material ?? "none";
    if (!["none", "glass", "titlebar", "headerView", "hudWindow", "sidebar", "windowBackground"].includes(material)) throw new SparkError("E_INVALID_ARGUMENT", "Invalid title-bar material");
    callback(onResize, "resize"); callback(onSidebarCollapsedChange, "sidebar collapsed change"); callback(onInspectorCollapsedChange, "inspector collapsed change");
-@@ -102,7 +118,8 @@ export function SidebarSplitView({ sidebar, content, list, children, appearance:
+@@ -102,7 +121,9 @@ export function SidebarSplitView({ sidebar, content, list, children, appearance:
    };
    if (control.failed) return <View {...props} ref={control.ref} style={[{ flexDirection: "row" }, props.style]}>{sidebarCollapsed ? null : sidebar}{list}{content}{inspectorCollapsed ? null : inspector}</View>;
    return <NativeSplitView {...props} ref={control.ref} appearance={theme} contentMinWidth={contentMinWidth} sidebarMinWidth={sidebarMinWidth} sidebarWidth={sidebarWidth} hasList={hasList} listMinWidth={listMinWidth} listWidth={listWidth} sidebarCollapsed={sidebarCollapsed} onSplitViewDidResize={resize} onSidebarCollapsedChange={collapsedChange("sidebar", onSidebarCollapsedChange)}
 -    hasInspector={hasInspector} inspectorMinWidth={inspectorMinWidth} inspectorWidth={inspectorWidth} inspectorCollapsed={inspectorCollapsed} onInspectorCollapsedChange={collapsedChange("inspector", onInspectorCollapsedChange)}
 +    dividerColor={dividerLight} dividerColorDark={dividerDark} hasInspector={hasInspector} inspectorMinWidth={inspectorMinWidth} inspectorWidth={inspectorWidth} inspectorCollapsed={inspectorCollapsed} onInspectorCollapsedChange={collapsedChange("inspector", onInspectorCollapsedChange)}
 +    contentGlassTintColor={contentGlassTint?.color} contentGlassTintOpacity={contentGlassTint?.opacity ?? 1} contentGlassUnderSidebar={contentGlassUnderSidebar}
++    sharedGlassTintColor={sharedGlassTint?.color} sharedGlassTintOpacity={sharedGlassTint?.opacity ?? 1}
      contentTitlebarHeight={titleBar.content?.height ?? 0} contentTitlebarMaterial={material} contentTitlebarOverlayColor={titleBar.content?.overlay?.color} contentTitlebarOverlayOpacity={titleBar.content?.overlay?.opacity ?? (titleBar.content?.overlay ? 1 : 0)}
      sidebarTitlebarOverlayColor={titleBar.sidebar?.overlay?.color} sidebarTitlebarOverlayOpacity={titleBar.sidebar?.overlay?.opacity ?? (titleBar.sidebar?.overlay ? 1 : 0)}>
      <View key="sidebar" style={{ position: "absolute", top: paneMetrics?.sidebarY ?? 0, left: paneMetrics?.sidebarX ?? 0, minWidth: 0, height: paneMetrics?.sidebarHeight, width: paneMetrics?.sidebarWidth ?? (sidebarCollapsed ? 0 : sidebarWidth ?? sidebarMinWidth) }}>{sidebar}</View>
@@ -611,3 +695,42 @@ index 2ef36591..2b8aff94 100644
    pageBody: { gap: 20 },
    sidebarRow: { flexDirection: "row", alignItems: "center", height: 30, gap: 10, paddingHorizontal: 10 },
    sidebarIcon: { width: 20, height: 20, alignItems: "center", justifyContent: "center" },
+diff --git a/vendor/node_modules/@legendapp/spark-ui/src/sidebar/SidebarNativeComponent.ts b/vendor/node_modules/@legendapp/spark-ui/src/sidebar/SidebarNativeComponent.ts
+index b8c6e66..cefa44c 100644
+--- a/vendor/node_modules/@legendapp/spark-ui/src/sidebar/SidebarNativeComponent.ts
++++ b/vendor/node_modules/@legendapp/spark-ui/src/sidebar/SidebarNativeComponent.ts
+@@ -31,7 +31,7 @@ export interface NativeProps extends ViewProps {
+   contentInsetTop?: Double;
+   defaultRowHeight?: Double;
+   itemsJson?: string;
+-  listStyle?: WithDefault<"sidebar" | "plain", "sidebar">;
++  listStyle?: WithDefault<"sidebar" | "plain" | "inset", "sidebar">;
+   onSidebarDoubleClick?: DirectEventHandler<SidebarDoubleClickEvent>;
+   onSidebarExpandedChange?: DirectEventHandler<SidebarExpandedChangeEvent>;
+   onSidebarLayout?: DirectEventHandler<SidebarLayoutEvent>;
+diff --git a/vendor/node_modules/@legendapp/spark-ui/src/sidebar/index.tsx b/vendor/node_modules/@legendapp/spark-ui/src/sidebar/index.tsx
+index 23be243..e762b78 100644
+--- a/vendor/node_modules/@legendapp/spark-ui/src/sidebar/index.tsx
++++ b/vendor/node_modules/@legendapp/spark-ui/src/sidebar/index.tsx
+@@ -28,10 +28,10 @@ export interface SidebarContextMenuEvent {
+   windowPosition: { x: number; y: number };
+   modifiers: { alt: boolean; control: boolean; meta: boolean; shift: boolean };
+ }
+-export type SidebarListStyle = "sidebar" | "plain";
++export type SidebarListStyle = "sidebar" | "plain" | "inset";
+ export interface SidebarBaseProps extends Omit<SpecializedViewProps, "children"> {
+   contentInsetTop?: number;
+-  /** `sidebar` (default) is the source list for window sidebars; `plain` is a content list with standard selection. */
++  /** `sidebar` (default) is the source list for window sidebars; `plain` is a content list with standard selection. `inset` has rounded selection over a clear background. */
+   listStyle?: SidebarListStyle;
+   defaultRowHeight?: number;
+   /** IDs of collapsed rows. Applied when the value changes; the user's toggles report through `onExpandedChange`. */
+@@ -97,7 +97,7 @@ function childRows(children: ReactNode): ReactElement<SidebarItemProps>[] {
+ export function Sidebar({ items, children, selectedId, selectedIds, collapsedIds, contentInsetTop = 0, defaultRowHeight = 28, listStyle = "sidebar", onContentLayout, onDoubleClick, onExpandedChange, onSelectionChange, ref, onError, ...props }: SidebarProps) {
+   finite(contentInsetTop, "content inset"); finite(defaultRowHeight, "row height", 1);
+   callback(onContentLayout, "content layout"); callback(onDoubleClick, "double click"); callback(onExpandedChange, "expanded change");
+-  if (listStyle !== "sidebar" && listStyle !== "plain") throw new SparkError("E_INVALID_ARGUMENT", "Invalid sidebar list style");
++  if (listStyle !== "sidebar" && listStyle !== "plain" && listStyle !== "inset") throw new SparkError("E_INVALID_ARGUMENT", "Invalid sidebar list style");
+   if (typeof onSelectionChange !== "function") throw new SparkError("E_INVALID_ARGUMENT", "Sidebar selection is controlled and requires onSelectionChange");
+   if (items !== undefined && (children !== undefined || !Array.isArray(items))) throw new SparkError("E_INVALID_ARGUMENT", "Use either items or SidebarItem children");
+   const multiple = selectedIds !== undefined;
