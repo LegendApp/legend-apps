@@ -1,6 +1,7 @@
 import { getLegendDisplayTheme } from "@legend-apps/theme";
 import type { NavigatorWindowOptions } from "@legendapp/spark/windows";
 import { processColor } from "react-native";
+import { defaultMusicBackground } from "../systems/Settings";
 import type { getMusicWindowAppearance, MusicTheme } from "../theme/musicThemes";
 
 export const LIBRARY_SIDEBAR_WIDTH = 220;
@@ -24,9 +25,12 @@ export function getLibraryInitialPaneMetrics({ width, height }: { width: number;
 const LIGHT_GLASS_GRAY = 0x88;
 const LIGHT_GLASS_OPACITY = 0.95;
 
-// Spark's native glass takes #RRGGBBAA, while the saved Music tint may be any CSS color React Native parses.
+// Spark's native glass takes #RRGGBBAA, while the saved Music tint may be any color Settings accepts, in any case.
 export function getLibraryChromeTint(color: string, appearance: MusicTheme["appearance"]): string {
-    const argb = processColor(color) as number;
+    const argb = processColor(color.toLowerCase());
+    if (typeof argb !== "number") {
+        return getLibraryChromeTint(defaultMusicBackground.color, appearance);
+    }
     let alpha = (argb >>> 24) / 255;
     let rgb = [16, 8, 0].map(shift => (argb >>> shift) & 255);
     if (appearance === "light") {
@@ -35,6 +39,20 @@ export function getLibraryChromeTint(color: string, appearance: MusicTheme["appe
         rgb = rgb.map(channel => (channel * tintAlpha + LIGHT_GLASS_GRAY * LIGHT_GLASS_OPACITY * (1 - tintAlpha)) / alpha);
     }
     return `#${[...rgb, alpha * 255].map(value => Math.round(value).toString(16).padStart(2, "0")).join("")}`;
+}
+
+// Light glass rows sit on that near-opaque chrome, and a selected row adds the list's 10% white highlight, so rows take
+// the ink whose weaker contrast across both backgrounds is higher.
+export function getLibraryLightGlassInk(chromeTint: string): string {
+    const luminance = (highlight: number) => {
+        const [r, g, b] = [1, 3, 5].map(i => {
+            const chrome = parseInt(chromeTint.slice(i, i + 2), 16) / 255;
+            const channel = chrome + (1 - chrome) * highlight;
+            return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+        });
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    return 1.05 / (luminance(0.1) + 0.05) > (luminance(0) + 0.05) / 0.05 ? "text-white" : "text-black";
 }
 
 export function createLibraryWindowStyle(theme: MusicTheme, appearance: ReturnType<typeof getMusicWindowAppearance>, glassEnabled: boolean): NavigatorWindowOptions {

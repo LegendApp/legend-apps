@@ -18,7 +18,7 @@ import { stateSaved$ } from "../systems/State";
 import { ThemeProvider } from "../theme/ThemeProvider";
 import { getMusicTheme, getMusicWindowAppearance } from "../theme/musicThemes";
 import { WindowProvider, WindowsNavigator } from "../windows";
-import { createLibraryWindowStyle, getLibraryInitialPaneMetrics, getLibraryChromeTint, LIBRARY_SIDEBAR_WIDTH } from "./libraryWindowStyle";
+import { createLibraryWindowStyle, getLibraryInitialPaneMetrics, getLibraryChromeTint, getLibraryLightGlassInk, LIBRARY_SIDEBAR_WIDTH } from "./libraryWindowStyle";
 const MEDIA_LIBRARY_WINDOW_ID = WindowsNavigator.getId("MediaLibraryWindow");
 export default function MediaLibraryWindow() {
     const isMacOS = Platform.OS === "macos";
@@ -59,7 +59,7 @@ export default function MediaLibraryWindow() {
                     <TooltipProvider>
                         <DragDropProvider>
                             {isMacOS ? (<SidebarSplitView appearance={windowAppearance} className={cn(!glassEnabled && "bg-background-primary")} contentGlassTint={glassEnabled ? { color: tintColor } : undefined} contentMinWidth={360} dividerColor={glassEnabled ? "#00000000" : undefined} initialPaneMetrics={initialPaneMetrics} onLayout={handleLayout} onResize={event => { if (event.phase === "ready") handleSplitViewReady(); }} sidebarMinWidth={LIBRARY_SIDEBAR_WIDTH} style={styles.root}
-                                  sidebar={<View className={cn("min-w-0 flex-1", !glassEnabled && "bg-background-secondary")} style={[styles.sidebarPane, glassEnabled && { backgroundColor: tintColor }]}><MediaLibrarySidebar /></View>}
+                                  sidebar={<View className={cn("min-w-0 flex-1", !glassEnabled && "bg-background-secondary")} style={[styles.sidebarPane, glassEnabled && { backgroundColor: tintColor }]}><MediaLibrarySidebar navTextClassName={glassEnabled && musicTheme.appearance === "light" ? getLibraryLightGlassInk(tintColor) : undefined} /></View>}
                                   content={<View className="min-w-0 flex-1 bg-background-primary" style={glassEnabled && styles.contentChrome}><ToastProvider><TrackList /></ToastProvider></View>}
                                 />) : (<MediaLibraryView />)}
                         </DragDropProvider>

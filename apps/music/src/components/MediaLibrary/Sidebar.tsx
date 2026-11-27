@@ -9,7 +9,6 @@ import {
     ScrollView,
     Text,
     TextInput,
-    useColorScheme,
     View,
 } from "react-native";
 import type { NativeMouseEvent } from "../../types/NativeMouseEvent";
@@ -47,9 +46,7 @@ import { appleMusicStatus$ } from "../../providers/appleMusic/provider";
 import { providerLibrary$, selectProviderPlaylist } from "../../providers/registry";
 import { spotifyStatus$ } from "../../providers/spotify/provider";
 import type { ProviderPlaylist } from "../../providers/types";
-import { normalizeMusicAppearanceSettings, settings$ } from "../../systems/Settings";
 import { state$ } from "../../systems/State";
-import { getMusicTheme } from "../../theme/musicThemes";
 import { ProviderBadge } from "../ProviderBadge";
 
 const LIBRARY_VIEWS: { id: LibraryView; label: string; disabled?: boolean }[] = [
@@ -59,7 +56,8 @@ const LIBRARY_VIEWS: { id: LibraryView; label: string; disabled?: boolean }[] = 
     { id: "starred", label: "Starred", disabled: true },
 ];
 
-export function MediaLibrarySidebar() {
+// The glass library window passes the row ink its tinted chrome needs.
+export function MediaLibrarySidebar({ navTextClassName }: { navTextClassName?: string } = {}) {
     const windowId = useWindowId();
     perfCount("MediaLibrary.Sidebar.render");
     const selectedView = useValue(libraryUI$.selectedView);
@@ -68,10 +66,6 @@ export function MediaLibrarySidebar() {
     const spotifyStatus = useValue(spotifyStatus$);
     const appleMusicStatus = useValue(appleMusicStatus$);
     const listItemStyles = useListItemStyles();
-    const appearance = normalizeMusicAppearanceSettings(useValue(settings$.appearance));
-    const musicTheme = getMusicTheme(appearance.theme, useColorScheme());
-    // Light glass chrome is a mid-tone tint, so its rows take the white ink the rest of this sidebar uses; the row highlight marks selection.
-    const isLightGlass = appearance.background.glassEnabled && musicTheme.appearance === "light";
     const searchInputRef = useRef<TextInputSearchRef | null>(null);
     const editing$ = useObservable<PlaylistEditingState>({
         tempPlaylistId: null,
@@ -368,7 +362,7 @@ export function MediaLibrarySidebar() {
                                 <Text
                                     className={cn(
                                         "text-sm truncate flex-1 pr-4",
-                                        isLightGlass ? "text-white" : isSelected ? listItemStyles.text.primary : listItemStyles.text.secondary,
+                                        navTextClassName ?? (isSelected ? listItemStyles.text.primary : listItemStyles.text.secondary),
                                         view.disabled ? "opacity-40" : "",
                                     )}
                                     numberOfLines={1}

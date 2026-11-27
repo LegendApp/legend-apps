@@ -61,8 +61,32 @@ test("puts Music's tint on the native content glass and clears the divider only 
     expect(splitViews.at(-1).contentGlassTint).toEqual({ color: "#0080ffff" });
     expect(settings$.appearance.background.color.peek()).toBe("rgb(0, 128, 255)");
 
+    await act(() => settings$.appearance.background.color.set("RGBA(37, 99, 235, 0.6)"));
+    expect(splitViews.at(-1).contentGlassTint).toEqual({ color: "#2563eb99" });
+    expect(settings$.appearance.background.color.peek()).toBe("RGBA(37, 99, 235, 0.6)");
+
     await act(() => settings$.appearance.background.glassEnabled.set(false));
     expect(splitViews.at(-1).contentGlassTint).toBeUndefined();
     expect(splitViews.at(-1).dividerColor).toBeUndefined();
+    await act(() => tree.unmount());
+});
+
+test("passes Light glass row ink to the sidebar from the window and leaves Dark and glass off to the sidebar", async () => {
+    settings$.appearance.set({ background: { color: "#00000044", glassEnabled: true }, theme: "light" });
+    let tree;
+    await act(() => {
+        tree = create(React.createElement(MediaLibraryWindow));
+    });
+    const navTextClassName = () => splitViews.at(-1).sidebar.props.children.props.navTextClassName;
+    expect(navTextClassName()).toBe("text-white");
+
+    await act(() => settings$.appearance.background.color.set("#ffffff"));
+    expect(navTextClassName()).toBe("text-black");
+
+    await act(() => settings$.appearance.background.glassEnabled.set(false));
+    expect(navTextClassName()).toBeUndefined();
+
+    await act(() => settings$.appearance.set({ background: { color: "#00000044", glassEnabled: true }, theme: "dark" }));
+    expect(navTextClassName()).toBeUndefined();
     await act(() => tree.unmount());
 });
