@@ -101,7 +101,7 @@ it("reads only a completed Codex turn and cleans up its output schema", async ()
     expect(run.mock.calls.at(-1)?.[0]).toMatchObject({
         target: { type: "executable", path: "/bin/codex" },
         input: "prompt",
-        args: expect.arrayContaining(["--ignore-user-config", "--output-schema", "--json", "-"]),
+        args: expect.arrayContaining(["--ignore-user-config", "--disable", "view_image", "--output-schema", "--json", "-"]),
     });
     expect(remove).toHaveBeenCalledWith(jest.mocked(writeChunks).mock.calls[0][0]);
 

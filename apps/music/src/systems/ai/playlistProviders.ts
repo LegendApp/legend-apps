@@ -116,7 +116,7 @@ export async function runPlaylistAIProvider(
                 ...codexAuthArgs, "--ask-for-approval", "never", "exec",
                 "--ephemeral", "--ignore-user-config", "--ignore-rules", "--skip-git-repo-check",
                 "--sandbox", "read-only", "--disable", "shell_tool", "--disable", "shell_snapshot",
-                "--disable", "apps", "--disable", "plugins", "--disable", "remote_plugin",
+                "--disable", "view_image", "--disable", "apps", "--disable", "plugins", "--disable", "remote_plugin",
                 "-c", "mcp_servers={}", "-c", 'web_search="disabled"', "-c", 'model_reasoning_effort="low"',
                 "-c", `developer_instructions=${JSON.stringify(instructions)}`,
                 "--output-schema", schemaPath, "--json", "-",
