@@ -32,3 +32,45 @@ test("streaming selection updates only its previous and next buttons without sta
         log.mockRestore();
     }
 });
+
+test("sidebar headings preserve the original line heights and center compact glass labels", async () => {
+    const { twMerge } = require("tailwind-merge");
+    const log = jest.spyOn(console, "error").mockImplementation(() => {});
+    global.IS_REACT_ACT_ENVIRONMENT = true;
+    const { React, act, create, getMediaLibrarySidebar } = createHarness();
+    const Sidebar = getMediaLibrarySidebar();
+    const heading = (label) => tree.root.findAllByType("text").find((node) => node.props.children === label);
+    let tree;
+    try {
+        await act(() => { tree = create(React.createElement(Sidebar)); });
+        const originalHeading = "text-xs font-semibold text-white/40 uppercase tracking-wider";
+        const headings = [
+            ["Library", "h-6 px-2 leading-6"],
+            ["Playlists", ""],
+            ["Streaming Playlists", "h-7 px-2 leading-7"],
+            ["Sources", "h-6 px-2 leading-6"],
+        ];
+        for (const [label, layout] of headings) {
+            expect(twMerge(heading(label).props.className).split(" ").sort()).toEqual(
+                [originalHeading, layout].filter(Boolean).join(" ").split(" ").sort(),
+            );
+        }
+
+        await act(() => tree.update(React.createElement(Sidebar, { glassNavigation: true })));
+        for (const label of ["Library", "Playlists", "Sources"]) {
+            const text = heading(label);
+            expect(text.props.className).toContain("text-black");
+            const pill = text.parent;
+            expect(pill.type).toBe("view");
+            expect(pill.props.className.split(" ")).toEqual(expect.arrayContaining([
+                "items-center", "justify-center", "px-2", "rounded-md", "bg-white/50",
+            ]));
+        }
+        expect(twMerge(heading("Streaming Playlists").props.className)).toBe(
+            "px-2 text-xs font-semibold uppercase tracking-wider rounded-md bg-white/50 text-black h-5 self-start leading-5 mt-1 mb-1",
+        );
+    } finally {
+        if (tree) await act(() => tree.unmount());
+        log.mockRestore();
+    }
+});

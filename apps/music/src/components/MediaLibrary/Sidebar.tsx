@@ -60,8 +60,29 @@ const LIBRARY_VIEWS: { id: LibraryView; label: string; disabled?: boolean }[] = 
 const glassRow = "bg-white/50 hover:bg-white/60 active:bg-white/65";
 const glassSelection = "border-black/30 bg-white/75";
 const glassSelectedRow = cn(glassSelection, "hover:bg-white/80 active:bg-white/85 hover:border-black/30");
-const glassLabel = "rounded-md bg-white/50 text-black";
+const glassLabelBacking = "rounded-md bg-white/50";
+const glassLabel = `${glassLabelBacking} text-black`;
 const sectionHeading = "text-xs font-semibold uppercase tracking-wider";
+
+function SidebarHeading({ children, glassNavigation, inHeaderRow }: {
+    children: string;
+    glassNavigation?: boolean;
+    inHeaderRow?: boolean;
+}) {
+    if (glassNavigation) {
+        return (
+            <View className={cn(glassLabelBacking, "items-center justify-center px-2", inHeaderRow ? "h-6" : "h-5 self-start mb-1")}>
+                <Text className={cn(sectionHeading, "text-black")}>{children}</Text>
+            </View>
+        );
+    }
+
+    return (
+        <Text className={cn(sectionHeading, "text-white/40", !inHeaderRow && "h-6 px-2 leading-6")}>
+            {children}
+        </Text>
+    );
+}
 
 export function MediaLibrarySidebar({ glassNavigation, navTextClassName }: {
     glassNavigation?: boolean;
@@ -342,7 +363,6 @@ export function MediaLibrarySidebar({ glassNavigation, navTextClassName }: {
         [setEditingPlaylistId, setEditingPlaylistName, windowId],
     );
 
-    const headingClassName = cn(sectionHeading, glassNavigation ? glassLabel : "text-white/40");
     const sourceRowClassName = cn(
         "h-7 flex-row items-center gap-2 rounded-md px-2 hover:bg-white/10",
         glassNavigation && glassRow,
@@ -359,9 +379,7 @@ export function MediaLibrarySidebar({ glassNavigation, navTextClassName }: {
                 showsVerticalScrollIndicator={false}
             >
                 <View className="pb-1">
-                    <Text className={cn("h-6 px-2 leading-6", headingClassName, glassNavigation && "h-5 self-start leading-5 mb-1")}>
-                        Library
-                    </Text>
+                    <SidebarHeading glassNavigation={glassNavigation}>Library</SidebarHeading>
                     {LIBRARY_VIEWS.map((view) => {
                         const isSelected = selectedView === view.id;
                         return (
@@ -398,9 +416,7 @@ export function MediaLibrarySidebar({ glassNavigation, navTextClassName }: {
                 {SUPPORT_PLAYLISTS ? (
                     <View className="pt-2 pb-1">
                         <View className={cn("h-7 flex-row items-center justify-between px-2", glassNavigation && "pl-0")}>
-                            <Text className={cn(headingClassName, glassNavigation && "px-2 py-1")}>
-                                Playlists
-                            </Text>
+                            <SidebarHeading glassNavigation={glassNavigation} inHeaderRow>Playlists</SidebarHeading>
                             <AddPlaylistButton editing$={editing$} onAdd={handleAddPlaylist} glassNavigation={glassNavigation} />
                         </View>
                         {playlists.length === 0 ? (
@@ -422,7 +438,12 @@ export function MediaLibrarySidebar({ glassNavigation, navTextClassName }: {
 
                 {providerPlaylists.length > 0 ? (
                     <View className="pt-2 pb-1">
-                        <Text className={cn("h-7 px-2 leading-7", headingClassName, glassNavigation && "h-5 self-start leading-5 mt-1 mb-1")}>
+                        <Text className={cn(
+                            "h-7 px-2",
+                            sectionHeading,
+                            glassNavigation ? glassLabel : "text-white/40",
+                            glassNavigation ? "h-5 self-start leading-5 mt-1 mb-1" : "leading-7",
+                        )}>
                             Streaming Playlists
                         </Text>
                         {providerPlaylists.map((playlist) => (
@@ -433,9 +454,7 @@ export function MediaLibrarySidebar({ glassNavigation, navTextClassName }: {
                 ) : null}
 
                 <View className="pt-2 pb-2">
-                    <Text className={cn("h-6 px-2 leading-6", headingClassName, glassNavigation && "h-5 self-start leading-5 mb-1")}>
-                        Sources
-                    </Text>
+                    <SidebarHeading glassNavigation={glassNavigation}>Sources</SidebarHeading>
                     <View className={cn("h-7 justify-center px-2", glassNavigation && "rounded-md bg-white/50")}>
                         <Text className={cn("text-sm", sourceInk)}>✓ Local Music</Text>
                     </View>
