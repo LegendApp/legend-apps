@@ -19,12 +19,13 @@ export function getLibraryInitialPaneMetrics({ width, height }: { width: number;
     };
 }
 
-export function createLibraryWindowStyle(theme: MusicTheme, appearance: ReturnType<typeof getMusicWindowAppearance>): NavigatorWindowOptions {
+export function createLibraryWindowStyle(theme: MusicTheme, appearance: ReturnType<typeof getMusicWindowAppearance>, glassEnabled: boolean): NavigatorWindowOptions {
     // The library panes use the shared Uniwind background tokens.
     const { colors } = getLegendDisplayTheme(theme.appearance);
     return {
         appearance,
-        backgroundColor: theme.colors.background.secondary,
+        // Clear with glass on, so the library's Liquid Glass chrome shows what is behind the window.
+        backgroundColor: glassEnabled ? "#00000000" : theme.colors.background.secondary,
         macos: {
             startupSplitView: {
                 appearance: theme.appearance,

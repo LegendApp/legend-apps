@@ -91,7 +91,7 @@ export const MediaLibraryWindowManager = () => {
                     options: {
                         position: { displayId: mainFrame.displayId, x, y },
                         ...{
-                            ...createLibraryWindowStyle(getMusicTheme(appearance.theme), getMusicWindowAppearance(appearance.theme)),
+                            ...createLibraryWindowStyle(getMusicTheme(appearance.theme), getMusicWindowAppearance(appearance.theme), appearance.background.glassEnabled),
                             size: { width, height }
                         }
                     }

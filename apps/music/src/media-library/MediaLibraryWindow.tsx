@@ -1,5 +1,6 @@
 import { PortalProvider } from "@gorhom/portal";
 import { useValue } from "@legendapp/state/react";
+import { cn } from "@legendapp/spark/ui/classnames";
 import { SidebarSplitView, } from "@legendapp/spark/ui/split-view";
 import { setWindowOptions, showWindow } from "@legendapp/spark/windows";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -24,11 +25,12 @@ export default function MediaLibraryWindow() {
     const appearanceSettings = normalizeMusicAppearanceSettings(useValue(settings$.appearance));
     const musicTheme = getMusicTheme(appearanceSettings.theme, useColorScheme());
     const windowAppearance = getMusicWindowAppearance(appearanceSettings.theme);
+    const { color: tintColor, glassEnabled } = appearanceSettings.background;
     const windowShownRef = useRef(false);
     const [initialPaneMetrics] = useState(() => getLibraryInitialPaneMetrics(stateSaved$.libraryWindowSize.peek()));
     const updateWindowStyle = useCallback(() => setWindowOptions(MEDIA_LIBRARY_WINDOW_ID, {
-        ...createLibraryWindowStyle(musicTheme, windowAppearance),
-    }), [musicTheme, windowAppearance]);
+        ...createLibraryWindowStyle(musicTheme, windowAppearance, glassEnabled),
+    }), [glassEnabled, musicTheme, windowAppearance]);
     const handleLayout = useCallback((event: LayoutChangeEvent) => {
         const { width, height } = event.nativeEvent.layout;
         if (width > 0 && height > 0) {
@@ -57,9 +59,9 @@ export default function MediaLibraryWindow() {
                 <PortalProvider>
                     <TooltipProvider>
                         <DragDropProvider>
-                            {isMacOS ? (<SidebarSplitView appearance={windowAppearance} className="flex-1 bg-background-primary" contentMinWidth={360} initialPaneMetrics={initialPaneMetrics} onLayout={handleLayout} onResize={event => { if (event.phase === "ready") handleSplitViewReady(); }} sidebarMinWidth={LIBRARY_SIDEBAR_WIDTH} style={styles.root}
-                                  sidebar={<View className="min-w-0 flex-1 bg-background-secondary" style={styles.sidebarPane}><MediaLibrarySidebar /></View>}
-                                  content={<View className="min-w-0 flex-1 bg-background-primary"><ToastProvider><TrackList /></ToastProvider></View>}
+                            {isMacOS ? (<SidebarSplitView appearance={windowAppearance} className={cn("flex-1", !glassEnabled && "bg-background-primary")} contentGlassTint={glassEnabled ? { color: tintColor } : undefined} contentMinWidth={360} dividerColor={glassEnabled ? "#00000000" : undefined} initialPaneMetrics={initialPaneMetrics} onLayout={handleLayout} onResize={event => { if (event.phase === "ready") handleSplitViewReady(); }} sidebarMinWidth={LIBRARY_SIDEBAR_WIDTH} style={styles.root}
+                                  sidebar={<View className={cn("min-w-0 flex-1", !glassEnabled && "bg-background-secondary")} style={[styles.sidebarPane, glassEnabled && { backgroundColor: tintColor }]}><MediaLibrarySidebar /></View>}
+                                  content={<View className="min-w-0 flex-1" style={glassEnabled && styles.contentChrome}><View className="flex-1 bg-background-primary"><ToastProvider><TrackList /></ToastProvider></View></View>}
                                 />) : (<MediaLibraryView />)}
                         </DragDropProvider>
                     </TooltipProvider>
@@ -67,11 +69,16 @@ export default function MediaLibraryWindow() {
             </ThemeProvider>
         </WindowProvider>);
 }
+const TITLE_BAR_HEIGHT = 52;
+
 const styles = StyleSheet.create({
+    contentChrome: {
+        paddingTop: TITLE_BAR_HEIGHT,
+    },
     root: {
         flex: 1,
     },
     sidebarPane: {
-        paddingTop: 52,
+        paddingTop: TITLE_BAR_HEIGHT,
     },
 });

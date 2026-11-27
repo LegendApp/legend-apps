@@ -27,6 +27,7 @@ jest.mock("react-native", () => ({
     Platform: { OS: "macos", select: (options) => options.macos ?? options.default },
 }));
 
+const { settings$ } = require("../../systems/Settings");
 const { stateSaved$ } = require("../../systems/State");
 const MediaLibraryWindow = require("../MediaLibraryWindow").default;
 
@@ -43,5 +44,20 @@ test("sizes the library panes from the saved window size before native metrics a
         contentWidth: 635,
         contentHeight: 960,
     });
+    await act(() => tree.unmount());
+});
+
+test("puts Music's tint on the native content glass and clears the divider only while glass is enabled", async () => {
+    settings$.appearance.background.glassEnabled.set(true);
+    let tree;
+    await act(() => {
+        tree = create(React.createElement(MediaLibraryWindow));
+    });
+    expect(splitViews.at(-1).contentGlassTint).toEqual({ color: settings$.appearance.background.color.peek() });
+    expect(splitViews.at(-1).dividerColor).toBe("#00000000");
+
+    await act(() => settings$.appearance.background.glassEnabled.set(false));
+    expect(splitViews.at(-1).contentGlassTint).toBeUndefined();
+    expect(splitViews.at(-1).dividerColor).toBeUndefined();
     await act(() => tree.unmount());
 });
