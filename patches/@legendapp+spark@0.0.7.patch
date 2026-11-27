@@ -193,7 +193,7 @@ index 97e22806..6dec8892 100644
    section: { fontSize: 13, lineHeight: 16, fontWeight: "600" },
  });
 diff --git a/vendor/node_modules/@legendapp/spark-settings-ui/src/index.tsx b/vendor/node_modules/@legendapp/spark-settings-ui/src/index.tsx
-index 2ef36591..7f4ab669 100644
+index 2ef36591..2b8aff94 100644
 --- a/vendor/node_modules/@legendapp/spark-settings-ui/src/index.tsx
 +++ b/vendor/node_modules/@legendapp/spark-settings-ui/src/index.tsx
 @@ -1,18 +1,18 @@
@@ -207,7 +207,7 @@ index 2ef36591..7f4ab669 100644
  import { Children, Fragment, isValidElement, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
  import { Platform, PlatformColor, StyleSheet, Text, View } from "react-native";
 -import { SettingsHeading, settingsHeadingGap } from "./heading";
-+import { SettingsHeading, settingsHeadingGap, settingsTitleBarHeight } from "./heading";
++import { SettingsHeading, settingsTitleBarHeight } from "./heading";
  
  export * from "./options";
  export * from "./rows";
@@ -223,7 +223,7 @@ index 2ef36591..7f4ab669 100644
    const { selected, requestSelection, revision } = useSettingsSelection(props, pages);
    const listRef = useRef<LegendListRef | null>(null);
    const pageIndex = pages.findIndex(page => page.id === selected);
-+  const title = pages[pageIndex].title;
++  const { title, heading = title } = pages[pageIndex];
    const lastPageIndex = pages.length - 1;
 -  const anchoredEndSpace = useMemo(() => ({ anchorIndex: lastPageIndex, anchorOffset: TITLEBAR_HEIGHT }), [lastPageIndex]);
 -  const { onResize, markContentReady, report } = useSettingsWindow(windowId, pages[pageIndex].title, appearance, onError);
@@ -277,37 +277,34 @@ index 2ef36591..7f4ab669 100644
 -          contentContainerStyle={styles.listContent} contentInsetAdjustmentBehavior="never"
 -          onFirstVisibleItemChanged={onScroll} onScroll={onScroll} onScrollBeginDrag={onScrollBeginDrag} scrollEventThrottle={16} style={styles.fill} />
 +        <View style={styles.fill}>
-+          <LegendList ref={listRef} data={pages} keyExtractor={pageKey} renderItem={renderPage} anchoredEndSpace={anchoredEndSpace} alwaysRender={alwaysRender}
++          <LegendList ref={listRef} data={pages} keyExtractor={pageKey} renderItem={renderPage} extraData={selected} anchoredEndSpace={anchoredEndSpace} alwaysRender={alwaysRender}
 +            contentContainerStyle={styles.listContent} contentInsetAdjustmentBehavior="never"
 +            onFirstVisibleItemChanged={onScroll} onScroll={onScroll} onScrollBeginDrag={onScrollBeginDrag} scrollEventThrottle={16} style={styles.fill} />
 +          <View pointerEvents="none" style={styles.titleBar}>
-+            <View style={styles.page}><SettingsHeading title={title} variant="page" /></View>
++            {heading !== false && <View style={styles.page}><SettingsHeading title={heading} variant="page" /></View>}
 +            {scrolled && <View style={styles.titleBarRule} />}
 +          </View>
 +        </View>
        ) : null}
      />
    );
-@@ -239,11 +248,15 @@ export { VirtualizedSettingsWindow as SettingsWindow };
+@@ -239,11 +248,12 @@ export { VirtualizedSettingsWindow as SettingsWindow };
  
  const pageKey = (page: SettingsPageProps) => page.id;
  
 -function renderPage({ item }: LegendListRenderItemProps<SettingsPageProps>) {
 -  const { heading = item.title, children } = item;
-+function renderPage({ item, index }: LegendListRenderItemProps<SettingsPageProps>) {
-+  const { title, heading, children } = item;
++function renderPage({ item, index, extraData: selected }: LegendListRenderItemProps<SettingsPageProps>) {
++  const { id, heading = item.title, children } = item;
    return (
      <View style={styles.page}>
 -      {heading !== false && <SettingsHeading title={heading} variant="page" />}
 +      {index > 0 && <View style={styles.pageRule} />}
-+      {index > 0 && heading !== false ? <SettingsHeading title={title} variant="page" /> : <View style={styles.titleSpace} />}
-+      {heading && heading !== title ? (
-+        <View style={styles.customHeading}><SettingsHeading title={heading} variant="section" /></View>
-+      ) : null}
++      {index > 0 && id !== selected && heading !== false ? <SettingsHeading title={heading} variant="page" /> : <View style={styles.titleSpace} />}
        <View style={styles.pageBody}>{children}</View>
      </View>
    );
-@@ -251,9 +264,14 @@ function renderPage({ item }: LegendListRenderItemProps<SettingsPageProps>) {
+@@ -251,8 +261,12 @@ function renderPage({ item }: LegendListRenderItemProps<SettingsPageProps>) {
  
  const styles = StyleSheet.create({
    fill: { flex: 1, minWidth: 0 },
@@ -316,11 +313,9 @@ index 2ef36591..7f4ab669 100644
 +  listContent: { paddingBottom: 20 },
 +  page: { alignSelf: "center", width: "100%", maxWidth: 760, paddingHorizontal: 20 },
 +  titleSpace: { height: settingsTitleBarHeight },
-+  titleBar: { position: "absolute", top: 0, left: 0, right: 0, backgroundColor: PlatformColor("windowBackgroundColor") },
++  titleBar: { position: "absolute", top: 0, left: 0, right: 0, height: settingsTitleBarHeight, backgroundColor: PlatformColor("windowBackgroundColor") },
 +  titleBarRule: { position: "absolute", bottom: 0, left: 0, right: 0, height: StyleSheet.hairlineWidth, backgroundColor: PlatformColor("separatorColor") },
 +  pageRule: { marginTop: PAGE_SPACING, height: StyleSheet.hairlineWidth, backgroundColor: PlatformColor("separatorColor") },
    pageBody: { gap: 20 },
-+  customHeading: { marginBottom: settingsHeadingGap },
    sidebarRow: { flexDirection: "row", alignItems: "center", height: 30, gap: 10, paddingHorizontal: 10 },
    sidebarIcon: { width: 20, height: 20, alignItems: "center", justifyContent: "center" },
-   sidebarLabel: { fontSize: 13, flexShrink: 1 },
