@@ -90,10 +90,8 @@ export const MediaLibraryWindowManager = () => {
                 await WindowsNavigator.open(MEDIA_LIBRARY_WINDOW_KEY, {
                     options: {
                         position: { displayId: mainFrame.displayId, x, y },
-                        ...{
-                            ...createLibraryWindowStyle(getMusicTheme(appearance.theme), getMusicWindowAppearance(appearance.theme), appearance.background.glassEnabled),
-                            size: { width, height }
-                        }
+                        ...createLibraryWindowStyle(getMusicTheme(appearance.theme), getMusicWindowAppearance(appearance.theme), appearance.background.glassEnabled),
+                        size: { width, height },
                     }
                 });
             }

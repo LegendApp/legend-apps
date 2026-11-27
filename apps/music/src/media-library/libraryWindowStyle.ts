@@ -1,5 +1,6 @@
 import { getLegendDisplayTheme } from "@legend-apps/theme";
 import type { NavigatorWindowOptions } from "@legendapp/spark/windows";
+import { processColor } from "react-native";
 import type { getMusicWindowAppearance, MusicTheme } from "../theme/musicThemes";
 
 export const LIBRARY_SIDEBAR_WIDTH = 220;
@@ -17,6 +18,23 @@ export function getLibraryInitialPaneMetrics({ width, height }: { width: number;
         contentWidth: Math.max(0, windowWidth - LIBRARY_SIDEBAR_WIDTH - SPLIT_DIVIDER_WIDTH),
         contentHeight: windowHeight,
     };
+}
+
+// AppKit's light sidebar glass brightens its trailing ~54 pt, so Light chrome lays the tint over a near-opaque gray matching that glass.
+const LIGHT_GLASS_GRAY = 0x88;
+const LIGHT_GLASS_OPACITY = 0.95;
+
+// Spark's native glass takes #RRGGBBAA, while the saved Music tint may be any CSS color React Native parses.
+export function getLibraryChromeTint(color: string, appearance: MusicTheme["appearance"]): string {
+    const argb = processColor(color) as number;
+    let alpha = (argb >>> 24) / 255;
+    let rgb = [16, 8, 0].map(shift => (argb >>> shift) & 255);
+    if (appearance === "light") {
+        const tintAlpha = alpha;
+        alpha = tintAlpha + LIGHT_GLASS_OPACITY * (1 - tintAlpha);
+        rgb = rgb.map(channel => (channel * tintAlpha + LIGHT_GLASS_GRAY * LIGHT_GLASS_OPACITY * (1 - tintAlpha)) / alpha);
+    }
+    return `#${[...rgb, alpha * 255].map(value => Math.round(value).toString(16).padStart(2, "0")).join("")}`;
 }
 
 export function createLibraryWindowStyle(theme: MusicTheme, appearance: ReturnType<typeof getMusicWindowAppearance>, glassEnabled: boolean): NavigatorWindowOptions {

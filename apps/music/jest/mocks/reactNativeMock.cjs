@@ -1,4 +1,5 @@
 const React = require("react");
+const normalizeColor = require("@react-native/normalize-colors");
 
 const createComponent = (name) =>
     React.forwardRef(({ children, ...props }, ref) => React.createElement(name, { ...props, ref }, children));
@@ -37,6 +38,11 @@ module.exports = {
     },
     Appearance: { getColorScheme: () => "dark" },
     PlatformColor: (name) => name,
+    // React Native's own parser, packed 0xAARRGGBB as processColor returns it on Apple platforms.
+    processColor: (color) => {
+        const rgba = normalizeColor(color);
+        return rgba == null ? rgba : ((rgba << 24) | (rgba >>> 8)) >>> 0;
+    },
     useColorScheme: () => "dark",
     ActivityIndicator: createComponent("ActivityIndicator"),
     Pressable: createComponent("Pressable"),

@@ -1,5 +1,5 @@
 import { getMusicTheme } from "../../theme/musicThemes";
-import { createLibraryWindowStyle } from "../libraryWindowStyle";
+import { createLibraryWindowStyle, getLibraryChromeTint } from "../libraryWindowStyle";
 
 // Opening and restyling the window replaces its registered `macos` options, so the style must carry the whole title bar.
 test("keeps the library title bar transparent and untitled over the full-size content", () => {
@@ -20,4 +20,17 @@ test("clears the library window behind glass and keeps it opaque with glass off"
 
     expect(createLibraryWindowStyle(theme, "dark", true).backgroundColor).toBe("#00000000");
     expect(createLibraryWindowStyle(theme, "dark", false).backgroundColor).toBe(theme.colors.background.secondary);
+});
+
+test("passes every saved tint form to Spark's glass as #RRGGBBAA, unchanged in Dark", () => {
+    expect(getLibraryChromeTint("#00000044", "dark")).toBe("#00000044");
+    expect(getLibraryChromeTint("#123456", "dark")).toBe("#123456ff");
+    expect(getLibraryChromeTint("rgb(255, 0, 128)", "dark")).toBe("#ff0080ff");
+    expect(getLibraryChromeTint("rgba(0, 0, 0, 0)", "dark")).toBe("#00000000");
+});
+
+test("lays the tint over near-opaque glass gray in Light, keeping opaque tints as saved", () => {
+    expect(getLibraryChromeTint("#00000044", "light")).toBe("#626262f6");
+    expect(getLibraryChromeTint("rgba(0, 0, 0, 0)", "light")).toBe("#888888f2");
+    expect(getLibraryChromeTint("rgb(255, 0, 128)", "light")).toBe("#ff0080ff");
 });

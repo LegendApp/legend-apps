@@ -48,13 +48,18 @@ test("sizes the library panes from the saved window size before native metrics a
 });
 
 test("puts Music's tint on the native content glass and clears the divider only while glass is enabled", async () => {
-    settings$.appearance.background.glassEnabled.set(true);
+    // A saved functional color must reach Spark as the hex it validates, keeping its alpha.
+    settings$.appearance.background.set({ color: "rgba(255, 0, 0, 0.5)", glassEnabled: true });
     let tree;
     await act(() => {
         tree = create(React.createElement(MediaLibraryWindow));
     });
-    expect(splitViews.at(-1).contentGlassTint).toEqual({ color: settings$.appearance.background.color.peek() });
+    expect(splitViews.at(-1).contentGlassTint).toEqual({ color: "#ff000080" });
     expect(splitViews.at(-1).dividerColor).toBe("#00000000");
+
+    await act(() => settings$.appearance.background.color.set("rgb(0, 128, 255)"));
+    expect(splitViews.at(-1).contentGlassTint).toEqual({ color: "#0080ffff" });
+    expect(settings$.appearance.background.color.peek()).toBe("rgb(0, 128, 255)");
 
     await act(() => settings$.appearance.background.glassEnabled.set(false));
     expect(splitViews.at(-1).contentGlassTint).toBeUndefined();
