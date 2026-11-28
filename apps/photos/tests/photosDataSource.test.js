@@ -1,32 +1,36 @@
 import { expect, test } from "bun:test";
+import { failOnReinsertedKeys } from "@legend-apps/runtime-utils/tests/reinsertedKeys";
 const { deletePhoto, photosDataSource, setPhotos, state$ } = await import("../src/systems/State");
 
 const photo = (id) => ({ id, name: `${id}.jpg`, path: `/p/${id}.jpg` });
 const keys = () => Array.from({ length: photosDataSource.getLength() }, (_, i) => photosDataSource.getKey(i));
 const record = () => {
   const batches = [];
+  const unsubscribeInvariant = failOnReinsertedKeys(photosDataSource);
   const unsubscribe = photosDataSource.subscribe((batch) => {
     // Storage must already be readable when the batch arrives.
     expect(photosDataSource.getLength()).toBe(batch.length);
     expect(photosDataSource.getRevision()).toBe(batch.revision);
     batches.push(batch);
   });
-  return { batches, unsubscribe };
+  return { batches, unsubscribe: () => { unsubscribe(); unsubscribeInvariant(); } };
 };
 
-test("folder changes publish a full replace over state$.photos", () => {
+test("folder changes and reloads publish a reset over state$.photos", () => {
   const { batches, unsubscribe } = record();
   const revision = photosDataSource.getRevision();
   setPhotos([photo("a"), photo("b"), photo("c")]);
+  setPhotos([photo("b"), photo("c"), photo("d")]);
   setPhotos([]);
   setPhotos([photo("x"), photo("y")]);
   unsubscribe();
   expect(keys()).toEqual(["x", "y"]);
   expect(photosDataSource.getItem(1)).toBe(state$.photos.peek()[1]);
   expect(batches.map((b) => [b.previousRevision, b.revision, b.previousLength, b.length, b.operations])).toEqual([
-    [revision, revision + 1, 0, 3, [{ type: "splice", index: 0, deleteCount: 0, insertCount: 3 }]],
-    [revision + 1, revision + 2, 3, 0, [{ type: "splice", index: 0, deleteCount: 3, insertCount: 0 }]],
-    [revision + 2, revision + 3, 0, 2, [{ type: "splice", index: 0, deleteCount: 0, insertCount: 2 }]],
+    [revision, revision + 1, 0, 3, [{ type: "reset" }]],
+    [revision + 1, revision + 2, 3, 3, [{ type: "reset" }]],
+    [revision + 2, revision + 3, 3, 0, [{ type: "reset" }]],
+    [revision + 3, revision + 4, 0, 2, [{ type: "reset" }]],
   ]);
 });
 

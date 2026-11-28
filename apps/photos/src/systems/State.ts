@@ -83,9 +83,8 @@ export const photosDataSource = new PhotosDataSource();
 export function setPhotos(photos: PhotoInfo[]) {
   const previousLength = photosDataSource.getLength();
   state$.photos.set(photos);
-  photosDataSource.publish(previousLength, [
-    { type: 'splice', index: 0, deleteCount: previousLength, insertCount: photos.length },
-  ]);
+  // Reloading a folder keeps its photo IDs, so a new list resets rather than re-inserting them.
+  photosDataSource.publish(previousLength, [{ type: 'reset' }]);
 }
 
 /** Deletes the photo with `photoId` if it is still in the open folder's list. */
