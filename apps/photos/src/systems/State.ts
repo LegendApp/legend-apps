@@ -88,16 +88,19 @@ export function setPhotos(photos: PhotoInfo[]) {
   ]);
 }
 
-/** Deletes the selected photo at `index`. */
-export function deletePhoto(index: number) {
+/** Deletes the photo with `photoId` if it is still in the open folder's list. */
+export function deletePhoto(photoId: string) {
   const photos = [...state$.photos.peek()];
+  const index = photos.findIndex((photo) => photo.id === photoId);
+  if (index === -1) return;
   const previousLength = photos.length;
   photos.splice(index, 1);
   state$.photos.set(photos);
   photosDataSource.publish(previousLength, [{ type: 'splice', index, deleteCount: 1, insertCount: 0 }]);
 
-  // The deleted photo was selected: the selection stays on its slot (the next photo), else the new last one.
-  if (index >= photos.length) {
-    state$.selectedPhotoIndex.set(photos.length - 1);
+  // Selection follows its photo; a deleted selection moves to the next photo, else the new last one.
+  const selected = state$.selectedPhotoIndex.peek();
+  if (index < selected || selected >= photos.length) {
+    state$.selectedPhotoIndex.set(selected - 1);
   }
 }

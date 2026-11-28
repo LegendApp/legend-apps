@@ -24,13 +24,12 @@ const deleteCurrentPhoto = () => {
     return;
   }
 
-  // Get the photo details
-  const photoName = photosList[index];
+  const photo = photosList[index];
 
   // Show confirmation dialog
   Alert.alert(
     'Delete Photo',
-    `Are you sure you want to delete "${photoName}"?`,
+    `Are you sure you want to delete "${photo.name}"?`,
     [
       {
         text: 'Cancel',
@@ -42,7 +41,7 @@ const deleteCurrentPhoto = () => {
         onPress: () => {
           // Note: In a real implementation, you would also delete the file from disk
           // But that's outside the scope of this example
-          deletePhoto(index);
+          deletePhoto(photo.id);
         },
       },
     ],

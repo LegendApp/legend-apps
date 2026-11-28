@@ -37,7 +37,7 @@ test.each([
   setPhotos(["a", "b", "c", "d", "e"].map(photo));
   state$.selectedPhotoIndex.set(selected);
   const { batches, unsubscribe } = record();
-  deletePhoto(deleteIndex);
+  deletePhoto(photo(["a", "b", "c", "d", "e"][deleteIndex]).id);
   unsubscribe();
   expect(batches).toHaveLength(1);
   expect(batches[0]).toMatchObject({ previousLength: 5, length: 4, operations: [{ type: "splice", index: deleteIndex, deleteCount: 1, insertCount: 0 }] });
@@ -49,7 +49,34 @@ test.each([
 test("deleting the only photo clears selection", () => {
   setPhotos([photo("a")]);
   state$.selectedPhotoIndex.set(0);
-  deletePhoto(0);
+  deletePhoto("a");
   expect(photosDataSource.getLength()).toBe(0);
   expect(state$.selectedPhotoIndex.peek()).toBe(-1);
+});
+
+test("a confirmation that outlived its folder publishes nothing", () => {
+  setPhotos([photo("first/a"), photo("first/b")]);
+  state$.selectedPhotoIndex.set(1);
+  const confirmedId = state$.selectedPhoto.peek().id;
+  setPhotos([photo("second/a")]);
+  const { batches, unsubscribe } = record();
+  deletePhoto(confirmedId);
+  unsubscribe();
+  expect(batches).toEqual([]);
+  expect(keys()).toEqual(["second/a"]);
+});
+
+test("a confirmation deletes its photo after the selection moved", () => {
+  setPhotos(["a", "b", "c", "d"].map(photo));
+  state$.selectedPhotoIndex.set(1);
+  const confirmedId = state$.selectedPhoto.peek().id;
+  state$.selectedPhotoIndex.set(3);
+  const { batches, unsubscribe } = record();
+  deletePhoto(confirmedId);
+  unsubscribe();
+  expect(batches.map((b) => [b.previousLength, b.length, b.operations])).toEqual([
+    [4, 3, [{ type: "splice", index: 1, deleteCount: 1, insertCount: 0 }]],
+  ]);
+  expect(keys()).toEqual(["a", "c", "d"]);
+  expect(photosDataSource.getKey(state$.selectedPhotoIndex.peek())).toBe("d");
 });
