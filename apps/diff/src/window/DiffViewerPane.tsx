@@ -18,7 +18,7 @@ import { diffAdaptiveRender, diffLineOverscan, diffOverscanRequestDelayMs, diffS
 import { type DiffSplitPaneMetrics, useDiffViewerModel } from "../viewer/diffViewerModel";
 import { DiffProgressiveLoadingBanner } from "./DiffWindowChrome";
 import { DiffSidebarDataSource } from "./diffSidebarDataSource";
-import { createDiffSearchHighlightPayload, emptyDiffListIndexByFileIndex } from "./diffWindowRendering";
+import { createDiffSearchHighlightPayload } from "./diffWindowRendering";
 import { styles } from "./diffWindowStyles";
 import { type DiffLoadedContentPaneProps, type DiffLoadedSidebarPaneProps, type DiffNativeRowConfigProps, type DiffSidebarEntry, type DiffSidebarFileRowProps, type DiffSidebarFolderRowProps, type DiffSplitBodyProps } from "./diffWindowTypes";
 import { getActiveMergeFile, getMergeConflictFileForDiffFile, useDiffInlineMergeModel } from "./useDiffInlineMergeModel";
@@ -114,7 +114,7 @@ export const DiffSplitBody = memo(function DiffSplitBody({ backgroundColor, cont
       <SidebarSplitView titleBar={titleBar} appearance={syntaxAppearance} contentMinWidth={diffContentMinWidth} initialPaneMetrics={splitPaneMetrics ?? undefined} onResize={handleSplitViewResize} sidebarCollapsed={sidebarCollapsed} sidebarMinWidth={defaultDiffSidebarWidth} sidebarWidth={sidebarWidth} style={styles.content} sidebar={sidebar} content={<View style={styles.diffWorkspace}>{content}</View>} />
     </View>);
 });
-export const DiffLoadedContentPane = memo(function DiffLoadedContentPane({ activeFileIndex$, activeItemCount, diffPaneHeight$, diffTopChromeHeight, diffRows, documentErrorBody, floatingDocumentBanner, getItemSize, getItemType, getRow, getSideBySideItemSize, getSideBySideItemType, getSideBySideRow, handleDiffPaneLayout, handleSideBySideTopItemChanged, handleSideBySideVisibleRowsRequested, handleTopItemChanged, handleVisibleRowsRequested, rowConfig, listRef, mergeState, mergeState$, nativeSideBySideRowConfig, nativeUnifiedRowConfig, noChangesBody, onInlineListIndexesChanged, renderRow, renderSideBySideRow, requestSideBySideRange, resolvingMergeConflictKeys$, onResolveMergeConflict, rowHeight, sideBySideDataSource, splitPaneMetrics$, state, adaptiveLightModeEnabled, syntaxTokenizationState$, viewMode, }: DiffLoadedContentPaneProps) {
+export const DiffLoadedContentPane = memo(function DiffLoadedContentPane({ activeFileIndex$, activeItemCount, diffPaneHeight$, diffTopChromeHeight, diffRows, documentErrorBody, floatingDocumentBanner, getItemSize, getItemType, getRow, getSideBySideItemSize, getSideBySideItemType, getSideBySideRow, handleDiffPaneLayout, handleSideBySideTopItemChanged, handleSideBySideVisibleRowsRequested, handleTopItemChanged, handleVisibleRowsRequested, rowConfig, listRef, mergeState, mergeState$, nativeSideBySideRowConfig, nativeUnifiedRowConfig, noChangesBody, onInlineListSourceChanged, renderRow, renderSideBySideRow, requestSideBySideRange, resolvingMergeConflictKeys$, onResolveMergeConflict, rowHeight, sideBySideDataSource, splitPaneMetrics$, state, adaptiveLightModeEnabled, syntaxTokenizationState$, viewMode, }: DiffLoadedContentPaneProps) {
     const diffPaneHeight = useValue(diffPaneHeight$);
     const splitPaneMetrics = useValue(splitPaneMetrics$);
     const diffContentHeight = diffPaneHeight;
@@ -136,15 +136,15 @@ export const DiffLoadedContentPane = memo(function DiffLoadedContentPane({ activ
         syntaxHighlightingEnabled: rowConfig.syntaxHighlightingEnabled,
         syntaxThemeName: rowConfig.syntaxTheme,
         unifiedItemCount: diffRows.itemCount,
-        viewMode,
     });
     const inlineMergeModelRef = useRenderLatestRef(inlineMergeModel);
+    const inlineListSource = viewMode === "unified" ? inlineMergeModel.unifiedDataSource : inlineMergeModel.sideBySideDataSource;
     useLayoutEffect(() => {
-        onInlineListIndexesChanged(inlineMergeModel.getListIndexByFileIndex());
+        onInlineListSourceChanged(inlineListSource);
         return () => {
-            onInlineListIndexesChanged(emptyDiffListIndexByFileIndex);
+            onInlineListSourceChanged(null);
         };
-    }, [inlineMergeModel.getListIndexByFileIndex, onInlineListIndexesChanged]);
+    }, [inlineListSource, onInlineListSourceChanged]);
     const nativeRowsRef = useRenderLatestRef({ nativeSideBySideRows, nativeUnifiedRows });
     const getItemSizeRef = useRenderLatestRef(getItemSize);
     const getItemTypeRef = useRenderLatestRef(getItemType);

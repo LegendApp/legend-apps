@@ -5,7 +5,6 @@ import {
   createSideBySideFileHeaderIndexes,
   createSideBySideLayoutMetadata,
   createSideBySideListIndexByRowIndex,
-  createVisibleDiffRowIndexes,
   findFileIndexForRow,
   getBoundedSideBySideFileHeaders,
   getBoundedSideBySideRowCount,
@@ -73,27 +72,6 @@ function createSideBySideRow(overrides: {
 }
 
 describe("diffLoadedDocumentModel", () => {
-  it("keeps file headers visible while hiding collapsed file bodies", () => {
-    const files = [
-      createFile({ index: 0, path: "src/App.tsx", rowCount: 3, rowStart: 0 }),
-      createFile({ index: 1, path: "src/Collapsed.ts", rowCount: 4, rowStart: 3 }),
-      createFile({ index: 2, path: "src/Next.ts", rowCount: 2, rowStart: 7 }),
-    ];
-
-    expect(createVisibleDiffRowIndexes(files, new Set([1]), [])).toEqual([
-      0,
-      1,
-      2,
-      3,
-      7,
-      8,
-    ]);
-  });
-
-  it("falls back to identity indexes when file summaries are unavailable", () => {
-    expect(createVisibleDiffRowIndexes([], new Set([0]), [undefined, 4, undefined])).toEqual([0, 4, 2]);
-  });
-
   it("sorts collapsed file indexes for native document calls", () => {
     expect(createCollapsedFileIndexList(new Set([7, 1, 4]))).toEqual([1, 4, 7]);
   });

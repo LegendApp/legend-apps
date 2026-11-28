@@ -9,7 +9,6 @@ import { type ReactElement, useCallback, useEffect, useLayoutEffect, useMemo, us
 import { Pressable, Text, View } from "react-native";
 import { type DiffMergeConflictBlock, type DiffMergeConflictChoice, type DiffMergeConflictFile, type DiffMergeConflictRange, type DiffMergeDisplayModel, type DiffMergeDisplayRow, type DiffMergeHunkHeaderInfo, type DiffMergeSideChangeType, type DiffMergeState, createDiffMergeHunkDisplayModel } from "../diffMerge";
 import { diffMergeSaveConflictKey, getMergeConflictKey } from "../diffMergeControls";
-import { getDiffViewModeSetting } from "../diffSettings";
 import { getActiveDiffFile } from "../viewer/diffFilePresentation";
 import { type DiffInlineMergeItemIndexAllocator, type DiffInlineMergeRow, createDiffInlineMergeItemIndexAllocator, createInlineRowsForFile, getMergeFileForDiffFile } from "../viewer/diffInlineMergeModel";
 import { diffHunkHeaderHeight, diffSideBySideLineNumberWidth, getDiffRowPalette } from "../viewer/DiffRows";
@@ -294,7 +293,7 @@ function DiffMergeObservableLineRow({ itemIndex, mergeFileRenderByPath$, mergeIt
     }
     return content;
 }
-export function useDiffInlineMergeModel({ collapsedFileIndexes, documentId, files, horizontalConfigId, mergeState, onResolveMergeConflict, resolvingMergeConflictKeys$, rowHeight, showOnlyHunks, sideBySideDataSource, syntaxHighlightingEnabled, syntaxThemeName, unifiedItemCount, viewMode, }: {
+export function useDiffInlineMergeModel({ collapsedFileIndexes, documentId, files, horizontalConfigId, mergeState, onResolveMergeConflict, resolvingMergeConflictKeys$, rowHeight, showOnlyHunks, sideBySideDataSource, syntaxHighlightingEnabled, syntaxThemeName, unifiedItemCount, }: {
     collapsedFileIndexes: ReadonlySet<number>;
     documentId: number;
     files: readonly DiffFileSummary[];
@@ -308,7 +307,6 @@ export function useDiffInlineMergeModel({ collapsedFileIndexes, documentId, file
     syntaxHighlightingEnabled: boolean;
     syntaxThemeName: string;
     unifiedItemCount: number;
-    viewMode: ReturnType<typeof getDiffViewModeSetting>;
 }) {
     const mergeSyntaxByPath$ = useObservable<DiffMergeSyntaxByPath>({});
     const mergeRenderInitialState = useMemo(() => createDiffMergeRenderState(), []);
@@ -429,11 +427,6 @@ export function useDiffInlineMergeModel({ collapsedFileIndexes, documentId, file
     useLayoutEffect(() => {
         unifiedDataSource.update(unifiedLayout);
     }, [unifiedDataSource, unifiedLayout]);
-    // Read after the layout effects above have applied the current layout to the active source.
-    const getListIndexByFileIndex = useCallback(() => (viewMode === "unified"
-        ? unifiedDataSource.getListIndexByFileIndex()
-        : sideBySideInlineDataSource?.getListIndexByFileIndex() ?? new Map<number, number>()
-    ), [sideBySideInlineDataSource, unifiedDataSource, unifiedLayout, viewMode]);
     const mergeFileRenderByPath$ = useObservable<DiffMergeFileRenderByPath>(() => Object.fromEntries([...mergeFileRenderByPath].map(([path, model]) => [path, ObservableHint.opaque(model)])));
     useLayoutEffect(() => {
         const previous = mergeFileRenderByPath$.peek();
@@ -542,7 +535,6 @@ export function useDiffInlineMergeModel({ collapsedFileIndexes, documentId, file
         getSideBySideDocumentIndex,
         sideBySideDataSource: sideBySideInlineDataSource,
         unifiedDataSource,
-        getListIndexByFileIndex,
         renderMergeRow,
     };
 }

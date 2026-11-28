@@ -27,7 +27,6 @@ import {
   createCollapsedFileIndexList,
   createSideBySideFileHeaderIndexes,
   createSideBySideListIndexByRowIndex,
-  createVisibleDiffRowIndexes,
   findFileIndexForRow,
 } from "./diffLoadedDocumentIndexes";
 import type { DiffViewerState } from "./diffViewerModel";
@@ -39,7 +38,6 @@ export {
   createIdentityDiffRowIndexes,
   createSideBySideFileHeaderIndexes,
   createSideBySideListIndexByRowIndex,
-  createVisibleDiffRowIndexes,
   findFileIndexForRow,
   getBoundedSideBySideFileHeaders,
   getBoundedSideBySideLayoutMetadata,
@@ -253,32 +251,6 @@ export function useDiffLoadedModel({
     }
     return indexes;
   }, [state]);
-  const visibleItemIndexes = useMemo(
-    () => {
-      const indexes = state.status === "loaded" && collapsedFileIndexes.size > 0
-        ? createVisibleDiffRowIndexes(state.files, collapsedFileIndexes, diffRows.itemIndexes)
-        : diffRows.itemIndexes;
-      return indexes;
-    },
-    [collapsedFileIndexes, diffRows.itemIndexes, state],
-  );
-  const visibleListIndexByRowIndex = useMemo(() => {
-    let indexes: Map<number, number> | null = null;
-    if (collapsedFileIndexes.size > 0) {
-      indexes = new Map<number, number>();
-      visibleItemIndexes.forEach((rowIndex, listIndex) => {
-        indexes?.set(rowIndex ?? listIndex, listIndex);
-      });
-    }
-    return indexes;
-  }, [collapsedFileIndexes, visibleItemIndexes]);
-  const getVisibleListIndex = useCallback((rowIndex: number) => (
-    visibleListIndexByRowIndex
-      ? visibleListIndexByRowIndex.get(rowIndex)
-      : rowIndex >= 0 && rowIndex < visibleItemIndexes.length
-        ? rowIndex
-        : undefined
-  ), [visibleItemIndexes.length, visibleListIndexByRowIndex]);
   const collapsedFileIndexList = useMemo(
     () => createCollapsedFileIndexList(collapsedFileIndexes),
     [collapsedFileIndexes],
@@ -377,13 +349,11 @@ export function useDiffLoadedModel({
     diffRows,
     fileHeaderRowIndexes,
     getRow,
-    getVisibleListIndex,
     sideBySideFileHeaderIndexes,
     sideBySideHunkHeaderIndexes,
     sideBySideDataSource,
     sideBySideListIndexByRowIndex,
     sideBySideRowCount,
-    visibleItemIndexes,
   };
 }
 

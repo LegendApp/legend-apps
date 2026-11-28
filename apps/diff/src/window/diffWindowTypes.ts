@@ -11,9 +11,13 @@ import { type DiffOpenSource } from "../diffFiles";
 import { type DiffMergeConflictBlock, type DiffMergeConflictChoice, type DiffMergeConflictFile, type DiffMergeDisplayModel, type DiffMergeState } from "../diffMerge";
 import { getDiffViewModeSetting, type DiffSettingsFile } from "../diffSettings";
 import { type DiffSideBySideDataSource } from "../viewer/diffSideBySideDataSource";
+import { type DiffSideBySideInlineMergeDataSource } from "../viewer/diffSideBySideInlineMergeDataSource";
+import { type DiffUnifiedInlineMergeDataSource } from "../viewer/diffUnifiedInlineMergeDataSource";
 import { type DiffLoadedState, type DiffSplitPaneMetrics } from "../viewer/diffViewerModel";
 
 export type DiffLoadedPayload = DiffLoadResult | DiffLoadProgress;
+/** The mounted list's source; navigation reads its indexes when it jumps. */
+export type DiffInlineListSource = DiffUnifiedInlineMergeDataSource | DiffSideBySideInlineMergeDataSource;
 export type DiffLoadedCacheEntry = {
     loaded: DiffLoadedPayload;
     loadComplete: boolean;
@@ -98,7 +102,7 @@ type DiffLoadedBodyProps = {
     mergeState$: Observable<DiffMergeState>;
     nativeSideBySideRowConfig: DiffNativeRowConfigProps;
     nativeUnifiedRowConfig: DiffNativeRowConfigProps;
-    onInlineListIndexesChanged: (indexes: ReadonlyMap<number, number>) => void;
+    onInlineListSourceChanged: (source: DiffInlineListSource | null) => void;
     adaptiveLightModeEnabled: boolean;
     mutedColor: string;
     noChangesBody: ReactElement;

@@ -11,7 +11,6 @@ import { type DiffViewerState } from "../viewer/diffViewerModel";
 export const diffActiveSearchHighlightColor = "#ff7a00d9";
 export const diffActiveSearchRowHighlightColor = "#ff950038";
 export const diffSearchHighlightColor = "#ffcc336b";
-export const emptyDiffListIndexByFileIndex: ReadonlyMap<number, number> = new Map();
 export function getBackgroundTokenizationPlan(files: readonly DiffFileSummary[]) {
     const selectedFiles: DiffFileSummary[] = [];
     let sourceLineCount = 0;

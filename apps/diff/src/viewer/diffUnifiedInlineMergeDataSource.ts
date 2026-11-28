@@ -72,6 +72,28 @@ function lengthOf(segments: readonly Segment[]) {
   return last ? last.outputStart + last.outputCount : 0;
 }
 
+function findSegment(
+  segments: readonly Segment[],
+  index: number,
+  start: "outputStart" | "rowStart",
+  count: "outputCount" | "rowCount",
+) {
+  let low = 0;
+  let high = segments.length;
+  while (low < high) {
+    const middle = low + Math.floor((high - low) / 2);
+    const segment = segments[middle];
+    if (index < segment[start]) {
+      high = middle;
+    } else if (index >= segment[start] + segment[count]) {
+      low = middle + 1;
+    } else {
+      return segment;
+    }
+  }
+  return undefined;
+}
+
 function isSameSegment(left: Segment, right: Segment) {
   return left.fileIndex === right.fileIndex
     && left.rowStart === right.rowStart
@@ -95,7 +117,7 @@ export class DiffUnifiedInlineMergeDataSource implements LegendListDataSource<Un
   }
 
   getItem(index: number) {
-    const segment = this.findSegment(index);
+    const segment = findSegment(this.segments, index, "outputStart", "outputCount");
     if (!segment) {
       return undefined;
     }
@@ -131,6 +153,15 @@ export class DiffUnifiedInlineMergeDataSource implements LegendListDataSource<Un
       }
     }
     return indexes;
+  }
+
+  /** The list index of a document row, or undefined while it is collapsed, replaced by merge rows, or not loaded. */
+  getListIndexForRow(rowIndex: number) {
+    const segment = findSegment(this.segments, rowIndex, "rowStart", "rowCount");
+    const localIndex = segment ? rowIndex - segment.rowStart : -1;
+    return segment && (localIndex === 0 || (!segment.collapsed && !segment.mergeItemIndexes))
+      ? segment.outputStart + localIndex
+      : undefined;
   }
 
   update(layout: DiffUnifiedLayout) {
@@ -195,23 +226,6 @@ export class DiffUnifiedInlineMergeDataSource implements LegendListDataSource<Un
         insertCount: length - start,
       }]);
     }
-  }
-
-  private findSegment(index: number) {
-    let low = 0;
-    let high = this.segments.length;
-    while (low < high) {
-      const middle = low + Math.floor((high - low) / 2);
-      const segment = this.segments[middle];
-      if (index < segment.outputStart) {
-        high = middle;
-      } else if (index >= segment.outputStart + segment.outputCount) {
-        low = middle + 1;
-      } else {
-        return segment;
-      }
-    }
-    return undefined;
   }
 
   private publish(previousLength: number, operations: DataSourceOperation[]) {
