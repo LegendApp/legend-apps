@@ -379,3 +379,22 @@ index 4e12be7..aa92db0 100644
    }
  
   private:
+diff --git a/React/Fabric/Mounting/ComponentViews/TextInput/RCTTextInputComponentView.mm b/React/Fabric/Mounting/ComponentViews/TextInput/RCTTextInputComponentView.mm
+--- a/React/Fabric/Mounting/ComponentViews/TextInput/RCTTextInputComponentView.mm
++++ b/React/Fabric/Mounting/ComponentViews/TextInput/RCTTextInputComponentView.mm
+@@ -767,6 +767,15 @@
+       [self textInputDidChange];
+     }
+   }
++}
++
++- (BOOL)hasKeyDownEventOrKeyUpEvent:(NSString *)key
++{
++  const auto keyName = RCTStringFromNSString(key);
++  const auto &props = static_cast<const TextInputProps &>(*_props);
++  const auto matchesKey = [&keyName](const auto &event) { return event.key == keyName; };
++  return std::any_of(props.keyDownEvents.cbegin(), props.keyDownEvents.cend(), matchesKey) ||
++      std::any_of(props.keyUpEvents.cbegin(), props.keyUpEvents.cend(), matchesKey);
+ }
+ 
+ - (void)textInputDidCancel

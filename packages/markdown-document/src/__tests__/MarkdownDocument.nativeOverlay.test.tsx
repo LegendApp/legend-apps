@@ -509,6 +509,102 @@ describe("shared Markdown files", () => {
     }
   });
 
+  it("rekeys the shared native view and orders queued saves around a rename", async () => {
+    const adapter = new NativeOverlayAdapter(snapshot([block("first", 0, "Original")]));
+    jest.spyOn(adapter, "resolveFilePath").mockImplementation(path => path.replace(/^\/directory-alias\//, "/docs/"));
+    const operations: string[] = [];
+    let path = "/docs/original.md";
+    let releaseSave!: () => void;
+    let beginSave!: () => void;
+    const saveStarted = new Promise<void>(resolve => { beginSave = resolve; });
+    jest.spyOn(adapter, "save").mockImplementation(async () => { operations.push(`save:${path}:${adapter.sourceMarkdown}`); })
+      .mockImplementationOnce(async () => {
+        beginSave();
+        await new Promise<void>(resolve => { releaseSave = resolve; });
+        operations.push(`save:${path}:${adapter.sourceMarkdown}`);
+      });
+    const rename = jest.fn((_id: string, destination: string) => {
+      operations.push(`rename:${path}:${destination}`);
+      path = destination;
+    });
+    Object.assign(adapter, { renameFile: rename });
+    const load = jest.spyOn(adapter, "load");
+    const left = React.createRef<MarkdownDocumentCommands>();
+    const right = React.createRef<MarkdownDocumentCommands>();
+    const policy = { autosave: false };
+    const onRenamed = jest.fn();
+    const panes = (filename: string) => <>
+      <MarkdownDocument adapter={adapter} filename={filename.replace("/docs/", "/directory-alias/")} shareFile autoFocusFirstBlock
+        ref={left} onFileRenamed={onRenamed} savePolicy={policy} />
+      <MarkdownDocument adapter={adapter} filename={filename} shareFile
+        ref={right} onFileRenamed={onRenamed} savePolicy={policy} />
+    </>;
+    let renderer!: TestRenderer.ReactTestRenderer;
+    await act(async () => { renderer = TestRenderer.create(panes(path)); });
+    try {
+      const view = left.current!.getCloseState();
+      await act(async () => editorInput(renderer).props.onChangeMarkdown("Local edit"));
+      expect(adapter.sourceMarkdown).toBe("Local edit");
+      await act(async () => {
+        const saving = right.current!.save();
+        await saveStarted;
+        const renaming = left.current!.renameFile("renamed.md");
+        expect(rename).not.toHaveBeenCalled();
+        releaseSave();
+        await Promise.all([saving, renaming]);
+        renderer.update(panes(path));
+      });
+      expect(rename).toHaveBeenCalledWith("test-document", "/docs/renamed.md", "/directory-alias/original.md");
+      expect(onRenamed.mock.calls).toEqual([["/directory-alias/renamed.md"], ["/docs/renamed.md"]]);
+      expect(left.current!.getCloseState()?.view).toBe(view?.view);
+      expect(right.current!.getCloseState()?.document).toBe(view?.document);
+      expect(load).toHaveBeenCalledTimes(1);
+      expect(adapter.sourceMarkdown).toBe("Local edit");
+      await act(async () => { right.current!.undo(); await left.current!.save(); });
+      expect(operations).toEqual([
+        "save:/docs/original.md:Local edit",
+        "rename:/docs/original.md:/docs/renamed.md",
+        "save:/docs/renamed.md:Original",
+      ]);
+    } finally {
+      await act(async () => renderer.unmount());
+    }
+  });
+
+  it("discards an in-flight watch result for the old filename and checks the shared renamed file", async () => {
+    const adapter = new NativeOverlayAdapter(snapshot([block("first", 0, "Original")]));
+    Object.assign(adapter, { renameFile: jest.fn() });
+    let finishCheck!: (status: string) => void;
+    let startCheck!: () => void;
+    const checkingFile = new Promise<void>(resolve => { startCheck = resolve; });
+    const checkFile = jest.spyOn(adapter, "getFileStatus")
+      .mockImplementationOnce(() => new Promise(resolve => { finishCheck = resolve; startCheck(); }))
+      .mockResolvedValue("changed");
+    const commands = React.createRef<MarkdownDocumentCommands>();
+    const conflict = jest.fn();
+    let renderer!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = TestRenderer.create(<MarkdownDocument adapter={adapter} filename="/docs/original.md" shareFile
+        onConflictChange={conflict} autoFocusFirstBlock ref={commands} savePolicy={{ autosave: false }} />);
+    });
+    try {
+      await act(async () => editorInput(renderer).props.onChangeMarkdown("Local edit"));
+      await act(async () => {
+        const watching = commands.current!.checkForExternalChanges();
+        await checkingFile;
+        await commands.current!.renameFile("renamed.md");
+        finishCheck("missing");
+        await watching;
+      });
+      expect(checkFile).toHaveBeenCalledTimes(2);
+      expect(conflict).not.toHaveBeenCalledWith("missing");
+      expect(conflict).toHaveBeenLastCalledWith("changed");
+      expect(adapter.sourceMarkdown).toBe("Local edit");
+    } finally {
+      await act(async () => renderer.unmount());
+    }
+  });
+
   it("loads the new watch path when another pane opens a sole view's Save As destination", async () => {
     const adapter = new NativeOverlayAdapter(snapshot([block("first", 0, "Original")]));
     Object.assign(adapter, { saveAsSync: jest.fn() });

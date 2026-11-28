@@ -1,0 +1,109 @@
+import { defaultMarkdownLayout, type MarkdownDocumentLayout } from "@legend-apps/markdown-document";
+import { useValue } from "@legendapp/state/react";
+import { useRef, useState } from "react";
+import { StyleSheet, Text, TextInput, View } from "react-native";
+import { getMarkdownFilenameParts } from "./markdownFiles";
+import type { useMarkdownDocumentSession } from "./useMarkdownDocumentSession";
+
+type TitleEdit = { text: string; rejected?: boolean };
+
+export function MarkdownDocumentTitle({ filename, foregroundColor, dangerColor, layout, session }: {
+  filename: string;
+  foregroundColor: string;
+  dangerColor: string;
+  layout?: MarkdownDocumentLayout;
+  session: ReturnType<typeof useMarkdownDocumentSession>;
+}) {
+  const title = useValue(session.sessionState$.draftTitle) ?? getMarkdownFilenameParts(filename).basename;
+  const { horizontalPadding, maxWidth } = { ...defaultMarkdownLayout.content, ...layout?.content };
+  const edit = useRef<TitleEdit | null>(null);
+  const request = useRef<{ showAfterBlur: boolean } | null>(null);
+  const [value, setValue] = useState<string>();
+  const [error, setError] = useState<string>();
+
+  function revert() {
+    edit.current = null;
+    setValue(undefined);
+    setError(undefined);
+  }
+
+  async function commit(blurred: boolean) {
+    const proposal = edit.current;
+    if (blurred) revert();
+    if (!proposal || (blurred && proposal.rejected)) return;
+    if (request.current) {
+      request.current.showAfterBlur = blurred;
+      return;
+    }
+
+    const submission = { showAfterBlur: blurred };
+    request.current = submission;
+    try {
+      await session.renameCurrentDocument(proposal.text);
+      if (edit.current === proposal) revert();
+    } catch (error) {
+      if (edit.current === proposal || (!edit.current && submission.showAfterBlur)) {
+        proposal.rejected = true;
+        setError(error instanceof Error ? error.message : String(error));
+      }
+    } finally {
+      request.current = null;
+    }
+  }
+
+  return (
+    <View style={[styles.column, { maxWidth, paddingHorizontal: horizontalPadding }]}>
+      <View>
+        <TextInput
+          accessibilityLabel="Document filename"
+          autoCapitalize="none"
+          autoCorrect={false}
+          spellCheck={false}
+          style={[styles.input, { color: foregroundColor }]}
+          submitBehavior="submit"
+          value={value ?? title}
+          onFocus={() => setError(undefined)}
+          onChangeText={text => {
+            edit.current = { text };
+            setValue(text);
+            setError(undefined);
+          }}
+          onBlur={() => { void commit(true); }}
+          onSubmitEditing={() => { void commit(false); }}
+          onKeyPress={({ nativeEvent: { key } }) => {
+            if (key !== "Escape") return;
+            if (request.current) request.current.showAfterBlur = false;
+            revert();
+          }}
+        />
+        {error && (
+          <Text accessibilityRole="alert" style={[styles.error, { color: dangerColor }]}>
+            {error}
+          </Text>
+        )}
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  column: {
+    alignSelf: "center",
+    paddingTop: 24,
+    width: "100%",
+    zIndex: 1,
+  },
+  input: {
+    fontSize: 28,
+    fontWeight: "600",
+    padding: 0,
+  },
+  error: {
+    fontSize: 12,
+    left: 0,
+    marginTop: 4,
+    position: "absolute",
+    right: 0,
+    top: "100%",
+  },
+});

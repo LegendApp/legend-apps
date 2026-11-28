@@ -12,7 +12,7 @@ import { useCallback, useRef } from "react";
 import { markdownFileTypes } from "./appConstants";
 import { addRecentMarkdownFile, removeRecentMarkdownFile } from "./appMetadata";
 import { confirmDirtyDocumentTransition } from "./confirmDirtyDocumentTransition";
-import { getDirectory, getFilename, isMarkdownPath } from "./markdownFiles";
+import { getDirectory, getFilename, getMarkdownFilenameParts, isMarkdownPath } from "./markdownFiles";
 import { clearLastMarkdownDocumentPath, setLastMarkdownDocumentPath } from "./markdownSettings";
 import { isMarkdownDraft, removeMarkdownDraft } from "./markdownDrafts";
 
@@ -27,6 +27,7 @@ export type MarkdownDocumentSessionState = {
   conflict: "changed" | "missing" | null;
   commandState: MarkdownDocumentCommandState;
   documentSource: DocumentSource;
+  draftTitle?: string;
   filename: string | null;
   isDirty: boolean;
   watchedFilename: string | null;
@@ -39,6 +40,7 @@ export type MarkdownDocumentSessionState$ = Observable<MarkdownDocumentSessionSt
 export type MarkdownDocumentSessionOptions = {
   onOpenFile: (path: string) => void;
   onFileSavedAs: (from: string, to: string) => void;
+  onFileRenamed?: (from: string, to: string) => void;
   /** The window that owns the Open dialog. */
   windowId: string;
 };
@@ -49,7 +51,7 @@ function markOpenedFile(path: string) {
   noteRecentDocument(path);
 }
 
-export function useMarkdownDocumentSession({ onOpenFile, onFileSavedAs, windowId }: MarkdownDocumentSessionOptions) {
+export function useMarkdownDocumentSession({ onOpenFile, onFileSavedAs, onFileRenamed, windowId }: MarkdownDocumentSessionOptions) {
   const sessionState$ = useObservable<MarkdownDocumentSessionState>({
     conflict: null,
     commandState: { canCommitAndBlur: false, canRedo: false, canUndo: false },
@@ -115,6 +117,7 @@ export function useMarkdownDocumentSession({ onOpenFile, onFileSavedAs, windowId
     sessionState$.assign({
       conflict: null,
       documentSource: isMarkdownDraft(path) ? "draft" : "file",
+      draftTitle: undefined,
       filename: path,
       watchedFilename: null,
       isDirty: false,
@@ -137,6 +140,7 @@ export function useMarkdownDocumentSession({ onOpenFile, onFileSavedAs, windowId
     sessionState$.assign({
       conflict: null,
       documentSource: "file",
+      draftTitle: undefined,
       filename: path,
       watchedFilename: path,
       isDirty: false,
@@ -147,6 +151,38 @@ export function useMarkdownDocumentSession({ onOpenFile, onFileSavedAs, windowId
     onFileSavedAs(from, path);
   }, [onFileSavedAs, sessionState$]);
 
+  const handleDocumentRenamed = useCallback((path: string) => {
+    const from = sessionState$.filename.peek();
+    if (!from || from === path) return;
+    sessionState$.assign({ filename: path, watchedFilename: path });
+    onFileRenamed?.(from, path);
+    try {
+      removeRecentMarkdownFile(from);
+      markOpenedFile(path);
+    } catch (error) {
+      handleError(error);
+    }
+  }, [handleError, onFileRenamed, sessionState$]);
+
+  const renameCurrentDocument = useCallback(async (title: string) => {
+    const { documentSource, draftTitle, filename } = sessionState$.peek();
+    if (!filename) return;
+    const { basename, extension } = getMarkdownFilenameParts(filename);
+    if (title === (draftTitle ?? basename)) return;
+    const newTitle = title.trim();
+    if (!newTitle) throw new Error("Enter a filename.");
+    if (newTitle === "." || newTitle === ".." || /[/:\x00-\x1f\x7f]/.test(title)) {
+      throw new Error("Choose a valid filename without slashes, colons, or control characters.");
+    }
+    if (documentSource === "draft") {
+      sessionState$.draftTitle.set(newTitle);
+    } else {
+      const commands = documentCommandsRef.current;
+      if (!commands) throw new Error("Wait for the document to load before renaming.");
+      await commands.renameFile(newTitle + extension);
+    }
+  }, [sessionState$]);
+
   const saveCurrentDocumentAs = useCallback(async (saveSeparately = false) => {
     const state = sessionState$.peek();
     if (!state.filename || !documentCommandsRef.current) {
@@ -155,9 +191,10 @@ export function useMarkdownDocumentSession({ onOpenFile, onFileSavedAs, windowId
 
     const documentGeneration = documentGenerationRef.current;
     const originalFilename = state.filename;
-    const isCurrentDocument = () => sessionState$.filename.peek() === originalFilename
-      && documentGenerationRef.current === documentGeneration;
-    let defaultName = getFilename(originalFilename);
+    const currentDocumentFilename = () => documentGenerationRef.current === documentGeneration && documentCommandsRef.current
+      ? sessionState$.filename.peek() : null;
+    let defaultName = state.draftTitle === undefined
+      ? getFilename(originalFilename) : state.draftTitle + getMarkdownFilenameParts(originalFilename).extension;
     if (saveSeparately) defaultName = defaultName.replace(/(\.[^.]+)?$/, " copy$1");
     const isDraft = state.documentSource === "draft";
     const directory = isDraft ? undefined : getDirectory(originalFilename);
@@ -170,22 +207,24 @@ export function useMarkdownDocumentSession({ onOpenFile, onFileSavedAs, windowId
       });
 
       const path = result.canceled ? null : result.path;
-      if (!path || !isCurrentDocument() || !documentCommandsRef.current) {
+      const currentFilename = currentDocumentFilename();
+      const commands = documentCommandsRef.current;
+      if (!path || !currentFilename || !commands) {
         return false;
       }
 
       if (isMarkdownDraft(path)) {
         throw new Error("Choose a destination outside Markdown's drafts folder.");
       }
-      if (saveSeparately && path === originalFilename) {
+      if (saveSeparately && path === currentFilename) {
         throw new Error("Choose a different filename to save your local version separately.");
       }
-      const commands = documentCommandsRef.current;
       const original = commands.getCloseState?.();
       if (saveSeparately) await commands.saveAs(path, true);
       else await commands.saveAs(path);
-      if (!isCurrentDocument()) return false;
-      completeSaveAs(originalFilename, path);
+      const from = currentDocumentFilename();
+      if (!from) return false;
+      completeSaveAs(from, path);
       if (isDraft && (!original || ![...original.views].some(view => view !== original.view))) {
         try {
           removeMarkdownDraft(originalFilename);
@@ -195,7 +234,7 @@ export function useMarkdownDocumentSession({ onOpenFile, onFileSavedAs, windowId
       }
       return true;
     } catch (error) {
-      if (isCurrentDocument()) handleError(error);
+      if (currentDocumentFilename()) handleError(error);
       return false;
     }
   }, [completeSaveAs, handleError, sessionState$]);
@@ -311,9 +350,11 @@ export function useMarkdownDocumentSession({ onOpenFile, onFileSavedAs, windowId
     handleError,
     handleDocumentLoaded,
     handleDocumentLoadError,
+    handleDocumentRenamed,
     openMarkdownDialog,
     openSelectedFile,
     prepareCurrentDocumentForClose,
+    renameCurrentDocument,
     saveCurrentDocument,
     saveCurrentDocumentAs,
     sessionState$,

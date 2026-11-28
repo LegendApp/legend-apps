@@ -30,6 +30,7 @@ namespace margelo::nitro::legendapps::markdownparser {
       prototype.registerHybridMethod("save", &HybridMarkdownDocumentSpec::save);
       prototype.registerHybridMethod("saveAs", &HybridMarkdownDocumentSpec::saveAs);
       prototype.registerHybridMethod("saveCopy", &HybridMarkdownDocumentSpec::saveCopy);
+      prototype.registerHybridMethod("renameFile", &HybridMarkdownDocumentSpec::renameFile);
     });
   }
 

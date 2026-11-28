@@ -28,3 +28,11 @@ export function getFilename(path: string) {
   const separatorIndex = path.lastIndexOf("/");
   return separatorIndex >= 0 ? path.slice(separatorIndex + 1) : path;
 }
+
+export function getMarkdownFilenameParts(path: string) {
+  const name = getFilename(path);
+  const separator = name.lastIndexOf(".");
+  return separator < 0
+    ? { basename: name, extension: "" }
+    : { basename: name.slice(0, separator), extension: name.slice(separator) };
+}

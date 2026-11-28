@@ -36,3 +36,14 @@ export function registerMarkdownEditorRecentDocumentHandler(windowId: string, ha
 export function getMarkdownEditorRecentDocumentHandler() {
   return recentDocumentWindows.active() ?? null;
 }
+
+const fileRenameHandlers = new Set<(from: string, to: string) => void>();
+
+export function registerMarkdownFileRenameHandler(handler: (from: string, to: string) => void) {
+  fileRenameHandlers.add(handler);
+  return () => { fileRenameHandlers.delete(handler); };
+}
+
+export function notifyMarkdownFileRenamed(from: string, to: string) {
+  fileRenameHandlers.forEach(handler => handler(from, to));
+}

@@ -232,10 +232,35 @@ describe("useMarkdownDocumentSession", () => {
     session.sessionState$.filename.set("/tmp/first.md");
     (saveFileDialog as jest.Mock).mockImplementationOnce(() => new Promise((resolve) => { resolveDialog = resolve; }));
     const save = session.saveCurrentDocumentAs(true);
-    session.sessionState$.filename.set("/tmp/second.md");
+    session.openSelectedFile("/tmp/second.md");
     resolveDialog({ canceled: false, path: "/tmp/copy.md" });
     expect(await save).toBe(false);
     expect(saveAs).not.toHaveBeenCalled();
+    await view.unmount();
+  });
+
+  it.each([false, true])("uses the renamed source when Save As resolves (choose source: %s)", async chooseSource => {
+    let session!: MarkdownDocumentSession;
+    let resolveDialog!: (result: import("@legendapp/spark/dialogs").SaveFileDialogResult) => void;
+    const onFileSavedAs = jest.fn();
+    const options = { ...defaultOptions, onFileSavedAs };
+    const view = await render(<SessionApiHarness onSession={value => { session = value; }} options={options} />);
+    const saveAs = jest.fn(async () => {});
+    session.documentCommandsRef.current = { saveAs } as unknown as MarkdownDocumentCommands;
+    session.openSelectedFile("/tmp/first.md");
+    jest.mocked(saveFileDialog).mockImplementationOnce(() => new Promise(resolve => { resolveDialog = resolve; }));
+    const saving = session.saveCurrentDocumentAs(true);
+    session.handleDocumentRenamed("/tmp/renamed.md");
+    const destination = chooseSource ? "/tmp/renamed.md" : "/tmp/copy.md";
+    resolveDialog({ canceled: false, path: destination });
+    expect(await saving).toBe(!chooseSource);
+    if (chooseSource) {
+      expect(saveAs).not.toHaveBeenCalled();
+      expect(session.sessionState$.lastError.peek()).toMatch("Choose a different filename");
+    } else {
+      expect(saveAs).toHaveBeenCalledWith("/tmp/copy.md", true);
+      expect(onFileSavedAs).toHaveBeenCalledWith("/tmp/renamed.md", "/tmp/copy.md");
+    }
     await view.unmount();
   });
 

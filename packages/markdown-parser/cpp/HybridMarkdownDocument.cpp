@@ -14,6 +14,7 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <system_error>
 #include <unordered_map>
 #include <unistd.h>
 #include <sys/stat.h>
@@ -917,6 +918,32 @@ void HybridMarkdownDocument::saveCopy(const std::string& filePath) {
   }
 
   writeToFilePath(filePath);
+}
+
+void HybridMarkdownDocument::renameFile(const std::string& filePath, const std::string& openedPath) {
+#if defined(__APPLE__)
+  std::lock_guard<std::mutex> lock(documentMutex_);
+  if (filePath_.empty() || filePath.empty()) {
+    throw std::runtime_error("Cannot rename a Markdown document without a file path.");
+  }
+  if (std::filesystem::is_symlink(::legendapps::nativetextsource::normalizeTextFilePath(openedPath))) {
+    throw std::runtime_error("Open the original file to rename it.");
+  }
+  if (filePath == filePath_) return;
+  auto destination = filePath;
+  // RENAME_EXCL allows a spelling change of the same directory entry on a case-insensitive volume.
+  if (renamex_np(filePath_.c_str(), destination.c_str(), RENAME_EXCL) != 0) {
+    const int error = errno;
+    if (error == EEXIST) throw std::runtime_error("That filename already exists. Choose another name.");
+    if (error == ENOENT) throw std::runtime_error("The source file is missing.");
+    throw std::system_error(error, std::system_category(), "Could not rename the file");
+  }
+  filePath_.swap(destination);
+#else
+  (void)filePath;
+  (void)openedPath;
+  throw std::runtime_error("Renaming Markdown files is unavailable on this platform.");
+#endif
 }
 
 const std::string& HybridMarkdownDocument::documentId() const noexcept {

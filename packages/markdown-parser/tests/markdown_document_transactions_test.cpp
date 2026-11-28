@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstdint>
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <optional>
@@ -999,6 +1000,115 @@ void testSharedFileIdentityAndSaveCopy() {
   expectEqual(separate->getFileStatus()->get(), "unchanged", "saving the original does not alter the copy");
 }
 
+#if defined(__APPLE__)
+void testRenameFilePreservesBytesAndDocument() {
+  LoadedDocument loaded("# Heading\n\nOriginal");
+  TempFile destination("Other file");
+  auto document = loaded.document;
+  const auto blockId = document->getBlockKey(1);
+  document->applyTransaction(updateBlock(blockId, "Local edit"));
+  const auto read = [](const std::string& path) {
+    std::ifstream input(path, std::ios::binary);
+    return std::string(std::istreambuf_iterator<char>(input), {});
+  };
+  const auto rejects = [&](const std::string& message) {
+    try {
+      document->renameFile(destination.path, loaded.file.path);
+    } catch (const std::exception& error) {
+      expect(std::string(error.what()).find(message) != std::string::npos, error.what());
+      return;
+    }
+    throw std::runtime_error("Rename unexpectedly succeeded");
+  };
+  rejects("already");
+  expectEqual(read(loaded.file.path), "# Heading\n\nOriginal", "duplicate keeps source bytes");
+  expectEqual(read(destination.path), "Other file", "duplicate keeps destination bytes");
+  document->save();
+  expectEqual(read(loaded.file.path), "# Heading\n\nLocal edit", "failed rename still saves at the source");
+
+  std::remove(destination.path.c_str());
+  expect(link(loaded.file.path.c_str(), destination.path.c_str()) == 0, "create a distinct hard link");
+  rejects("already");
+  std::remove(destination.path.c_str());
+  document->applyTransaction(updateBlock(blockId, "Pending edit"));
+  std::ofstream(loaded.file.path) << "External version";
+  document->renameFile(destination.path, loaded.file.path);
+  expect(access(loaded.file.path.c_str(), F_OK) != 0, "old path is gone");
+  expectEqual(read(destination.path), "External version", "rename moves existing disk bytes");
+  expectEqual(pathForRegisteredBlockId(blockId), destination.path, "registered blocks keep their IDs and use the new path");
+  expectEqual(document->getRenderBlockById(blockId).markdown, "Pending edit", "rename preserves dirty text");
+  expectEqual(document->getFileStatus()->get(), "changed", "rename preserves the old disk baseline");
+  document->overwrite();
+  expectEqual(read(destination.path), "# Heading\n\nPending edit", "explicit conflict resolution uses renamed path");
+  expect(access(loaded.file.path.c_str(), F_OK) != 0, "save does not recreate old path");
+}
+
+void testRenameFileRejectsOpenedSymlink() {
+  LoadedDocument loaded("Original");
+  TempFile alias;
+  TempFile destination;
+  std::remove(alias.path.c_str());
+  std::remove(destination.path.c_str());
+  expect(symlink(loaded.file.path.c_str(), alias.path.c_str()) == 0, "create an opened file alias");
+  bool rejected = false;
+  try {
+    loaded.document->renameFile(destination.path, alias.path);
+  } catch (const std::exception& error) {
+    rejected = std::string(error.what()).find("Open the original") != std::string::npos;
+  }
+  expect(rejected, "renaming an opened symlink rejects with guidance");
+  expect(access(alias.path.c_str(), F_OK) == 0, "the link remains valid");
+  expect(access(destination.path.c_str(), F_OK) != 0, "rename does not move the target");
+  expectEqual(loaded.document->getFileStatus()->get(), "unchanged", "original stays at its source");
+}
+
+void testRenameFileCaseOnly() {
+  TempFile file("Original");
+  const auto upper = file.path + "-Note.md";
+  const auto lower = file.path + "-note.md";
+  expect(std::rename(file.path.c_str(), upper.c_str()) == 0, "create mixed-case file");
+  file.path = upper;
+  HybridMarkdownParser parser;
+  auto document = parser.loadMarkdownFile(upper, 1)->get().document;
+  if (!std::filesystem::exists(lower)) {
+    TempFile occupied("Other file");
+    expect(std::rename(occupied.path.c_str(), lower.c_str()) == 0, "create lowercase neighbor");
+    occupied.path = lower;
+    bool rejected = false;
+    try {
+      document->renameFile(lower, upper);
+    } catch (const std::exception& error) {
+      rejected = std::string(error.what()).find("already") != std::string::npos;
+    }
+    expect(rejected, "distinct case-sensitive destination rejects");
+    expectEqual(document->getFileStatus()->get(), "unchanged", "case-sensitive source is unchanged");
+    std::ifstream input(lower);
+    expectEqual(std::string(std::istreambuf_iterator<char>(input), {}), "Other file", "case-sensitive neighbor is unchanged");
+  }
+  document->renameFile(lower, upper);
+  file.path = lower;
+  expectEqual(document->getFileStatus()->get(), "unchanged", "case-only rename preserves baseline");
+  const auto path = std::filesystem::path(lower);
+  bool found = false;
+  for (const auto& entry : std::filesystem::directory_iterator(path.parent_path())) {
+    if (entry.path().filename() == path.filename()) found = true;
+  }
+  expect(found, "directory entry uses the requested spelling");
+}
+
+void testRenameFileMissingSource() {
+  LoadedDocument loaded("Original");
+  TempFile destination;
+  std::remove(destination.path.c_str());
+  std::remove(loaded.file.path.c_str());
+  bool rejected = false;
+  try { loaded.document->renameFile(destination.path, loaded.file.path); } catch (const std::exception&) { rejected = true; }
+  expect(rejected, "a source deleted before commit must reject");
+  expect(access(destination.path.c_str(), F_OK) != 0, "rename does not create a destination");
+  expectEqual(pathForRegisteredBlockId(loaded.document->getBlockKey(0)), loaded.file.path, "failed rename keeps native path");
+}
+#endif
+
 using TestFunction = void (*)();
 
 struct TestCase {
@@ -1011,6 +1121,12 @@ struct TestCase {
 int main() {
   const TestCase tests[] = {
       {"external file conflicts", testExternalFileConflicts},
+#if defined(__APPLE__)
+      {"rename preserves disk bytes and document", testRenameFilePreservesBytesAndDocument},
+      {"rename rejects a missing source", testRenameFileMissingSource},
+      {"rename through a file symlink rejects", testRenameFileRejectsOpenedSymlink},
+      {"rename preserves requested case", testRenameFileCaseOnly},
+#endif
       {"shared file identity and Save As copy", testSharedFileIdentityAndSaveCopy},
       {"loads baseline blocks", testLoadsBaselineBlocks},
       {"empty documents remain editable", testEmptyDocumentsRemainEditable},
