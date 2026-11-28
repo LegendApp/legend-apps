@@ -67,7 +67,7 @@ export function TrackList(_props: TrackListProps) {
         syncSelectionAfterReorder,
         handleNativeDragStart,
         buildDragData,
-        keyExtractor,
+        trackDataSource,
     } = useLibraryTrackList();
 
     const selectedView = useValue(libraryUI$.selectedView);
@@ -280,8 +280,8 @@ export function TrackList(_props: TrackListProps) {
     );
 
     const renderTrack = useCallback(
-        ({ item: trackId, index }: { item: string; index: number }) => {
-            const item = trackById.get(trackId);
+        ({ item: trackId, index }: { item: string | undefined; index: number }) => {
+            const item = trackId === undefined ? undefined : trackById.get(trackId);
             if (!item) {
                 return null;
             }
@@ -384,9 +384,8 @@ export function TrackList(_props: TrackListProps) {
                 }
             >
                 <LegendList
-                    data={trackIds}
+                    dataSource={trackDataSource}
                     dataKey={listDataKey}
-                    keyExtractor={keyExtractor}
                     renderItem={renderTrack}
                     getItemType={getItemType}
                     getFixedItemSize={getFixedItemSize}

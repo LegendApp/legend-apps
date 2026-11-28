@@ -2,13 +2,14 @@ import { useWindowId } from "@legendapp/spark/windows";
 import { useStableCallback } from "@legend-apps/runtime-utils";
 import type { Observable } from "@legendapp/state";
 import { useObserveEffect, useValue } from "@legendapp/state/react";
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { NativeMouseEvent } from "../../types/NativeMouseEvent";
 
 import type { MediaLibraryDragData } from "../dnd";
 import { localAudioControls } from "../LocalAudioPlayer";
 import { showToast } from "../Toast";
 import type { TrackData } from "../TrackItem";
+import { LibraryTrackDataSource } from "./LibraryTrackDataSource";
 import { usePlaylistSelection } from "../../hooks/usePlaylistSelection";
 import { type MenuItem, showContextMenu } from "@legendapp/spark/context-menu";
 import {
@@ -202,7 +203,7 @@ interface UseLibraryTrackListResult {
     syncSelectionAfterReorder: (fromIndex: number, toIndex: number) => void;
     handleNativeDragStart: () => void;
     buildDragData: (activeIndex: number) => MediaLibraryDragData;
-    keyExtractor: (item: string) => string;
+    trackDataSource: LibraryTrackDataSource;
 }
 
 interface BuildTrackItemsInput {
@@ -540,6 +541,10 @@ export function useLibraryTrackList(): UseLibraryTrackListResult {
     );
 
     const trackIds = useMemo(() => trackItems.map((track) => track.id), [trackItems]);
+    const [trackDataSource] = useState(() => new LibraryTrackDataSource(trackIds));
+    useLayoutEffect(() => {
+        trackDataSource.setTrackIds(trackIds);
+    }, [trackDataSource, trackIds]);
 
     const trackById = useMemo(() => {
         const byId = new Map<string, TrackData>();
@@ -827,8 +832,6 @@ export function useLibraryTrackList(): UseLibraryTrackListResult {
         [handleSelectionClick, handleTrackAction],
     );
 
-    const keyExtractor = useCallback((item: string) => item, []);
-
     return {
         tracks: trackItems,
         trackIds,
@@ -841,7 +844,7 @@ export function useLibraryTrackList(): UseLibraryTrackListResult {
         syncSelectionAfterReorder,
         handleNativeDragStart,
         buildDragData,
-        keyExtractor,
+        trackDataSource,
     };
 }
 
