@@ -119,8 +119,8 @@ export class ListedCommitSource implements LegendListDataSource<ListedCommit> {
     this.listeners.add(listener);
     return () => { this.listeners.delete(listener); };
   }
-  /** Publishes the change from `previousLength` rows; without operations, every row is replaced. */
-  publish(previousLength: number, operations: DataSourceOperation[] = [{ type: "splice", index: 0, deleteCount: previousLength, insertCount: this.getLength() }]) {
+  /** Publishes the change from `previousLength` rows; without operations, the list resets, since listed commits can return in a new order. */
+  publish(previousLength: number, operations: DataSourceOperation[] = [{ type: "reset" }]) {
     const batch = { length: this.getLength(), operations, previousLength, previousRevision: this.revision, revision: ++this.revision };
     this.listeners.forEach(listener => listener(batch));
   }

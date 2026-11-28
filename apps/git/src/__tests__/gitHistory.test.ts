@@ -8,6 +8,7 @@ import { fixtureGit } from "../../../../packages/git-core/test/fixtures/make-rep
 import { realRunner } from "../../../../packages/git-core/test/fixtures/realRunner";
 import type { DataSourceMutationBatch } from "@legendapp/list/react-native";
 import { createGitHistory, refreshOperations, relativeDate, splitCommitPatch, type HistoryState } from "../gitHistory";
+import { failOnReinsertedKeys } from "../../../../packages/runtime-utils/tests/reinsertedKeys";
 
 jest.mock("@legend-apps/diff-parser", () => ({ gitHistoryPageSize: 500, openGitHistory: jest.fn(), blameLine: jest.fn() }));
 
@@ -537,6 +538,7 @@ it("lists a branch's outgoing commits as a range, re-reads it when the base move
 /** Records the source's batches, checking each continues the last as LegendList's observer requires. */
 function recordBatches(source: ReturnType<typeof createGitHistory>["source"]) {
   const batches: DataSourceMutationBatch[] = [];
+  failOnReinsertedKeys(source);
   let length = source.getLength(), revision = source.getRevision();
   source.subscribe(batch => {
     expect(batch).toMatchObject({ previousLength: length, previousRevision: revision, length: source.getLength(), revision: source.getRevision() });
@@ -552,7 +554,7 @@ it("publishes a tail splice per page, the new head commits on a refresh, and a r
   const t = setup(path);
   const batches = recordBatches(t.controller.source);
   await t.controller.activate();
-  expect(batches.at(-1)).toMatchObject({ previousLength: 0, length: 500, operations: [{ type: "splice", index: 0, deleteCount: 0, insertCount: 500 }] });
+  expect(batches.at(-1)).toMatchObject({ previousLength: 0, length: 500, operations: [{ type: "reset" }] });
   batches.length = 0;
   await t.controller.loadMore();
   expect(batches).toEqual([expect.objectContaining({ previousLength: 500, length: 1000, operations: [{ type: "splice", index: 500, deleteCount: 0, insertCount: 500 }] })]);
@@ -573,12 +575,12 @@ it("publishes a tail splice per page, the new head commits on a refresh, and a r
   expect(t.controller.source.getItem(0)!.summary).toBe("New work");
   expect(sourceOids(t.controller.source)).toEqual(oids(t.state()));
 
-  // A rewrite that drops the old head replaces every row.
+  // A rewrite that drops the old head resets the list.
   batches.length = 0;
   fixtureGit(path, "switch", "-q", "--orphan", "fresh");
   fixtureGit(path, "commit", "-q", "--allow-empty", "-m", "Fresh start");
   await t.controller.refresh();
-  expect(batches).toEqual([expect.objectContaining({ previousLength: 1000, length: 1, operations: [{ type: "splice", index: 0, deleteCount: 1000, insertCount: 1 }] })]);
+  expect(batches).toEqual([expect.objectContaining({ previousLength: 1000, length: 1, operations: [{ type: "reset" }] })]);
   expect(t.controller.source.getItem(0)!.summary).toBe("Fresh start");
   t.controller.dispose();
 });
@@ -592,8 +594,8 @@ it("lists a search through the same source: a replace in, a tail splice per page
   await until(() => t.state().search?.loading === false);
   // Searching empties the list, then lists the first page.
   expect(batches.map(batch => batch.operations)).toEqual([
-    [{ type: "splice", index: 0, deleteCount: 500, insertCount: 0 }],
-    [{ type: "splice", index: 0, deleteCount: 0, insertCount: 500 }],
+    [{ type: "reset" }],
+    [{ type: "reset" }],
   ]);
   batches.length = 0;
   await t.controller.loadMore();
@@ -601,7 +603,7 @@ it("lists a search through the same source: a replace in, a tail splice per page
   expect(sourceOids(t.controller.source)).toEqual(t.state().search!.commits.map(commit => commit.oid));
   batches.length = 0;
   t.controller.closeSearch();
-  expect(batches).toEqual([expect.objectContaining({ previousLength: 1000, length: 500, operations: [{ type: "splice", index: 0, deleteCount: 1000, insertCount: 500 }] })]);
+  expect(batches).toEqual([expect.objectContaining({ previousLength: 1000, length: 500, operations: [{ type: "reset" }] })]);
   expect(sourceOids(t.controller.source)).toEqual(oids(t.state()));
   t.controller.dispose();
 });
