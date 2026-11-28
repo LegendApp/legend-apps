@@ -134,7 +134,10 @@ describe("DiffSideBySideInlineMergeDataSource", () => {
       revision: 1,
       previousLength: 6,
       length: 7,
-      operations: [{ type: "splice", index: 3, deleteCount: 0, insertCount: 1 }],
+      operations: [
+        { type: "update", index: 1, count: 2, layout: "invalidate" },
+        { type: "splice", index: 3, deleteCount: 0, insertCount: 1 },
+      ],
     });
   });
 
@@ -182,8 +185,8 @@ describe("DiffSideBySideInlineMergeDataSource", () => {
 
     expect(base.fileLocationReads).toBe(reads);
     expect(mirror.getOperations()).toEqual([
-      [{ type: "splice", index: 4, deleteCount: 2, insertCount: 1 }],
-      [{ type: "splice", index: 1, deleteCount: 2, insertCount: 4 }],
+      [{ type: "update", index: 1, count: 2, layout: "invalidate" }, { type: "splice", index: 4, deleteCount: 2, insertCount: 1 }],
+      [{ type: "splice", index: 1, deleteCount: 2, insertCount: 4 }, { type: "update", index: 6, count: 1, layout: "invalidate" }],
     ]);
     expect(Array.from({ length: source.getLength() }, (_, index) => source.getItem(index))).toEqual([0, 1, 2, 3, 4, 5, -3]);
     expect([...source.getListIndexByFileIndex()]).toEqual([[0, 0], [1, 5]]);

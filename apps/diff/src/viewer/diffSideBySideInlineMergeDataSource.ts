@@ -1,6 +1,6 @@
 import type { DataSourceMutationBatch, DataSourceOperation, LegendListDataSource } from "@legendapp/list/react-native";
 import type { DiffFileSummary } from "@legend-apps/diff-parser";
-import { createFileBodySplice } from "./diffInlineMergeModel";
+import { createFileBodyOperations } from "./diffInlineMergeModel";
 
 type MutationListener = (batch: DataSourceMutationBatch) => void;
 
@@ -232,7 +232,7 @@ export class DiffSideBySideInlineMergeDataSource implements LegendListDataSource
     for (let ordinal = 0; ordinal < this.layouts.length; ordinal += 1) {
       const layout = this.layouts[ordinal];
       const next = this.createFileLayout(layout, layout.baseCount, layout.collapsed);
-      if (next.outputCount !== layout.outputCount || (next.mergeItemIndexes === null) !== (layout.mergeItemIndexes === null)) {
+      if (next.mergeItemIndexes !== layout.mergeItemIndexes) {
         this.pushBodySplice(operations, layout, next);
         this.replaceLayout(ordinal, next, 0);
       }
@@ -252,14 +252,11 @@ export class DiffSideBySideInlineMergeDataSource implements LegendListDataSource
   }
 
   private pushBodySplice(operations: DataSourceOperation[], previous: FileLayout, next: FileLayout) {
-    const operation = createFileBodySplice(
+    operations.push(...createFileBodyOperations(
       previous.outputStart,
-      { bodyCount: previous.outputCount - 1, isMerge: previous.mergeItemIndexes !== null },
-      { bodyCount: next.outputCount - 1, isMerge: next.mergeItemIndexes !== null },
-    );
-    if (operation) {
-      operations.push(operation);
-    }
+      { bodyCount: previous.outputCount - 1, mergeItemIndexes: previous.mergeItemIndexes },
+      { bodyCount: next.outputCount - 1, mergeItemIndexes: next.mergeItemIndexes },
+    ));
   }
 
   private replaceLayout(ordinal: number, next: FileLayout, baseDelta: number) {

@@ -4,7 +4,7 @@ import type {
   DataSourceOperation,
   LegendListDataSource,
 } from "@legendapp/list/react-native";
-import { createFileBodySplice } from "./diffInlineMergeModel";
+import { createFileBodyOperations } from "./diffInlineMergeModel";
 
 type MutationListener = (batch: DataSourceMutationBatch) => void;
 type UnifiedItemIndex = number | undefined;
@@ -154,14 +154,11 @@ export class DiffUnifiedInlineMergeDataSource implements LegendListDataSource<Un
         const collapsed = collapsedFileIndexes.has(segment.fileIndex);
         const mergeItemIndexes = mergeItemIndexesByFileIndex.get(segment.fileIndex) ?? null;
         const nextBodyCount = getBodyCount({ collapsed, mergeItemIndexes, rowCount: segment.rowCount });
-        const operation = createFileBodySplice(
+        operations.push(...createFileBodyOperations(
           outputStart,
-          { bodyCount: getBodyCount(segment), isMerge: segment.mergeItemIndexes !== null },
-          { bodyCount: nextBodyCount, isMerge: mergeItemIndexes !== null },
-        );
-        if (operation) {
-          operations.push(operation);
-        }
+          { bodyCount: getBodyCount(segment), mergeItemIndexes: segment.mergeItemIndexes },
+          { bodyCount: nextBodyCount, mergeItemIndexes },
+        ));
         segment.collapsed = collapsed;
         segment.mergeItemIndexes = mergeItemIndexes;
         segment.outputCount = 1 + nextBodyCount;

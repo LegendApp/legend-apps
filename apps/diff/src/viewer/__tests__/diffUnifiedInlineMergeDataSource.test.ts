@@ -79,7 +79,7 @@ describe("DiffUnifiedInlineMergeDataSource", () => {
 
     expect(mirror.getOperations()).toEqual([
       [{ type: "splice", index: 4, deleteCount: 3, insertCount: 2 }],
-      [{ type: "splice", index: 6, deleteCount: 0, insertCount: 1 }],
+      [{ type: "update", index: 4, count: 2, layout: "invalidate" }, { type: "splice", index: 6, deleteCount: 0, insertCount: 1 }],
       [{ type: "splice", index: 4, deleteCount: 3, insertCount: 0 }],
       [{ type: "splice", index: 4, deleteCount: 0, insertCount: 1 }],
       [{ type: "splice", index: 4, deleteCount: 1, insertCount: 3 }],

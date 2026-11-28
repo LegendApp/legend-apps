@@ -83,20 +83,26 @@ export function getMergeFileForDiffFile(
   return mergeFileByPath.get(file.path) ?? (file.oldPath ? mergeFileByPath.get(file.oldPath) : undefined);
 }
 
-// Splices a file's body after its header row. Document rows and positional merge rows keep their
-// keys up to the shorter body, so only a switch between the two replaces the whole body.
-export function createFileBodySplice(
-  headerIndex: number,
-  previous: { bodyCount: number; isMerge: boolean },
-  next: { bodyCount: number; isMerge: boolean },
-): DataSourceOperation | null {
-  const retainedCount = previous.isMerge === next.isMerge ? Math.min(previous.bodyCount, next.bodyCount) : 0;
-  return previous.bodyCount === retainedCount && next.bodyCount === retainedCount
-    ? null
-    : {
-        type: "splice",
-        index: headerIndex + 1 + retainedCount,
-        deleteCount: previous.bodyCount - retainedCount,
-        insertCount: next.bodyCount - retainedCount,
-      };
+type FileBody = { bodyCount: number; mergeItemIndexes: readonly number[] | null };
+
+// Operations for a file's body after its header row. Document rows and positional merge rows keep
+// their keys up to the shorter body, so only a switch between the two replaces the whole body. A new
+// merge model can change a retained merge row's height (a hunk header), so retained merge rows are
+// invalidated.
+export function createFileBodyOperations(headerIndex: number, previous: FileBody, next: FileBody) {
+  const isMerge = next.mergeItemIndexes !== null;
+  const retainedCount = (previous.mergeItemIndexes !== null) === isMerge ? Math.min(previous.bodyCount, next.bodyCount) : 0;
+  const operations: DataSourceOperation[] = [];
+  if (isMerge && retainedCount > 0 && previous.mergeItemIndexes !== next.mergeItemIndexes) {
+    operations.push({ type: "update", index: headerIndex + 1, count: retainedCount, layout: "invalidate" });
+  }
+  if (previous.bodyCount !== retainedCount || next.bodyCount !== retainedCount) {
+    operations.push({
+      type: "splice",
+      index: headerIndex + 1 + retainedCount,
+      deleteCount: previous.bodyCount - retainedCount,
+      insertCount: next.bodyCount - retainedCount,
+    });
+  }
+  return operations;
 }

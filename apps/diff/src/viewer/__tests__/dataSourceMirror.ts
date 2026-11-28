@@ -35,3 +35,26 @@ export function mirrorDataSource(source: LegendListDataSource<unknown>) {
     getOperations: () => batches.map((batch) => batch.operations),
   };
 }
+
+// Caches measured sizes the way a list does: splices shift them, invalidating updates drop them.
+export function measureDataSource(source: LegendListDataSource<unknown>, getSize: (index: number) => number) {
+  const sizes: (number | undefined)[] = [];
+  source.subscribe((batch) => {
+    for (const operation of batch.operations) {
+      if (operation.type === "splice") {
+        sizes.splice(operation.index, operation.deleteCount, ...new Array<undefined>(operation.insertCount));
+      } else if (operation.type === "update" && operation.layout === "invalidate") {
+        sizes.fill(undefined, operation.index, operation.index + operation.count);
+      }
+    }
+  });
+  const sizeAt = (index: number) => sizes[index] ?? getSize(index);
+  return {
+    measureAll: () => {
+      for (let index = 0; index < source.getLength(); index += 1) {
+        sizes[index] = sizeAt(index);
+      }
+    },
+    offsetOf: (index: number) => Array.from({ length: index }, (_, before) => sizeAt(before)).reduce((sum, size) => sum + size, 0),
+  };
+}
