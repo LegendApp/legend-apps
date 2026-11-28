@@ -110,9 +110,7 @@ export type VirtualizedFixedDocumentListProps<TRow> = {
   getItemType?: (index: number) => string | undefined;
   getDocumentIndex?: VirtualizedFixedDocumentListDocumentIndexMapper;
   initialRequestRowCount?: number;
-  dataSource?: LegendListDataSource<number | undefined>;
-  itemIndexes?: Array<number | undefined>;
-  itemKeyVersion?: string | number;
+  dataSource: LegendListDataSource<number | undefined>;
   ListHeaderComponent?: ReactElement;
   listHeaderHeight?: number;
   listRef?: Ref<LegendListRef>;
@@ -425,8 +423,6 @@ export function VirtualizedFixedDocumentList<TRow>({
   getItemSize,
   getItemType,
   initialRequestRowCount,
-  itemIndexes,
-  itemKeyVersion,
   ListHeaderComponent,
   listHeaderHeight = 0,
   listRef,
@@ -444,11 +440,8 @@ export function VirtualizedFixedDocumentList<TRow>({
   viewabilityConfig,
 }: VirtualizedFixedDocumentListProps<TRow>) {
   const adaptiveRenderEnabled = adaptiveRender !== undefined;
-  const itemCount = dataSource?.getLength() ?? itemIndexes?.length ?? 0;
-  const getItemIndex = useCallback(
-    (index: number) => dataSource?.getItem(index) ?? itemIndexes?.[index],
-    [dataSource, itemIndexes],
-  );
+  const itemCount = dataSource.getLength();
+  const getItemIndex = useCallback((index: number) => dataSource.getItem(index), [dataSource]);
   const hasRequestedInitialRangeRef = useRef(false);
   const viewportHeightRef = useRef(0);
   const overscanTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -459,11 +452,9 @@ export function VirtualizedFixedDocumentList<TRow>({
   const hasLoggedFirstRenderItemRef = useRef(false);
   const hasLoggedFirstGetItemSizeRef = useRef(false);
   const hasLoggedFirstGetItemTypeRef = useRef(false);
-  const hasLoggedFirstKeyExtractorRef = useRef(false);
   const renderItemBatchRef = useRef<RenderItemDebugBatch | null>(null);
   const getItemSizeBatchRef = useRef<CallbackDebugBatch | null>(null);
   const getItemTypeBatchRef = useRef<CallbackDebugBatch | null>(null);
-  const keyExtractorBatchRef = useRef<CallbackDebugBatch | null>(null);
   const renderItemCallbackBatchRef = useRef<CallbackDebugBatch | null>(null);
   const renderCountRef = useRef(0);
   const internalListRef = useRef<LegendListRef | null>(null);
@@ -479,8 +470,6 @@ export function VirtualizedFixedDocumentList<TRow>({
     initialRequestRowCount,
     itemCount,
     getItemIndex,
-    itemIndexes,
-    itemKeyVersion,
     lineOverscan,
     listHeaderHeight,
     listRef,
@@ -802,60 +791,28 @@ export function VirtualizedFixedDocumentList<TRow>({
     return itemType;
   }, [latestPropsRef]);
 
-  const keyExtractor = useCallback((item: number | undefined, index: number) => {
-    const { dataKey, dataVersion, debugName, itemKeyVersion } = latestPropsRef.current;
-    const keyVersion = itemKeyVersion ?? dataVersion;
-    const dataKeyPrefix = dataKey === undefined ? "" : `${dataKey}:`;
-    const startedAt = instrumentationNowMs();
-    const rowIndex = item ?? index;
-    const key = keyVersion === undefined
-      ? `${dataKeyPrefix}${rowIndex}`
-      : `${dataKeyPrefix}${keyVersion}:${rowIndex}`;
-    if (!hasLoggedFirstKeyExtractorRef.current) {
-      hasLoggedFirstKeyExtractorRef.current = true;
-      debugLog(debugName, "list.keyExtractor.first", {
-        elapsedSinceMountMs: Number((startedAt - mountStartedAtRef.current).toFixed(1)),
-        index: rowIndex,
-        listIndex: index,
-      });
-    }
-    recordCallbackDebug(debugName, "list.keyExtractorFrame", keyExtractorBatchRef, rowIndex, startedAt);
-    return key;
-  }, [latestPropsRef]);
-
-  const sharedProps = {
-    contentContainerStyle,
-    contentInset,
-    dataKey,
-    dataVersion,
-    estimatedItemSize: estimatedItemSize ?? rowHeight,
-    experimental_adaptiveRender: adaptiveRender,
-    getFixedItemSize,
-    getItemType: getLegendItemType,
-    ListHeaderComponent,
-    ref: setListRef,
-    onLayout: handleLayout,
-    onFirstVisibleItemChanged: handleFirstVisibleItemChanged,
-    onScroll: handleScroll,
-    recycleItems,
-    renderItem,
-    style,
-    viewabilityConfig,
-  };
   return (
     <VirtualizedFixedDocumentListRowRendererContext.Provider value={rowRenderer as unknown as VirtualizedFixedDocumentListRowRenderer<never>}>
-      {dataSource ? (
-        <LegendList
-          {...sharedProps}
-          dataSource={dataSource}
-        />
-      ) : (
-        <LegendList
-          {...sharedProps}
-          data={itemIndexes ?? []}
-          keyExtractor={keyExtractor}
-        />
-      )}
+      <LegendList
+        contentContainerStyle={contentContainerStyle}
+        contentInset={contentInset}
+        dataKey={dataKey}
+        dataSource={dataSource}
+        dataVersion={dataVersion}
+        estimatedItemSize={estimatedItemSize ?? rowHeight}
+        experimental_adaptiveRender={adaptiveRender}
+        getFixedItemSize={getFixedItemSize}
+        getItemType={getLegendItemType}
+        ListHeaderComponent={ListHeaderComponent}
+        ref={setListRef}
+        onLayout={handleLayout}
+        onFirstVisibleItemChanged={handleFirstVisibleItemChanged}
+        onScroll={handleScroll}
+        recycleItems={recycleItems}
+        renderItem={renderItem}
+        style={style}
+        viewabilityConfig={viewabilityConfig}
+      />
     </VirtualizedFixedDocumentListRowRendererContext.Provider>
   );
 }
