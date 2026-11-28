@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import type { DataSourceMutationBatch } from "@legendapp/list/react-native";
 import type { MarkdownTransactionResult } from "@legend-apps/markdown-parser";
 import { MarkdownParserDataSource } from "../src/examples/MarkdownParserDataSource";
+import { failOnReinsertedKeys } from "@legend-apps/runtime-utils/tests/reinsertedKeys";
 
 // The parser document is native; this stand-in applies the changed ranges that
 // packages/markdown-parser/tests/markdown_document_transactions_test.cpp asserts for each transaction.
@@ -12,8 +13,8 @@ function createDocument(ids: string[]) {
     },
     getBlockKey: (index: number) => ids[index]!,
     apply(startBlockIndex: number, deleteCount: number, blockIds: string[], retainsFirstChangedBlock: boolean) {
-      ids.splice(startBlockIndex, deleteCount, ...blockIds);
-      return { changedRange: { startBlockIndex, deleteCount, blockIds, retainsFirstChangedBlock } } as MarkdownTransactionResult;
+      const retiredBlockIds = ids.splice(startBlockIndex, deleteCount, ...blockIds).filter((id) => !blockIds.includes(id));
+      return { changedRange: { startBlockIndex, deleteCount, blockIds, retainsFirstChangedBlock }, retiredBlockIds } as MarkdownTransactionResult;
     },
   };
 }
@@ -22,6 +23,7 @@ test("publishes each parser transaction as ordered batches over block-ID keys", 
   const document = createDocument(["a", "b", "c"]);
   const source = new MarkdownParserDataSource(document);
   const batches: DataSourceMutationBatch[] = [];
+  failOnReinsertedKeys(source);
   source.subscribe((batch) => {
     expect(source.getLength()).toBe(batch.length);
     expect(source.getRevision()).toBe(batch.revision);
@@ -35,7 +37,7 @@ test("publishes each parser transaction as ordered batches over block-ID keys", 
   source.applyTransactionResult(document.apply(1, 1, ["b", "b2"], true));
   // Range replace keeps the first selected block and retires the next.
   source.applyTransactionResult(document.apply(1, 2, ["b"], true));
-  // A move reports its range as a splice.
+  // A move reports its range without retiring the moved blocks, so the list resets.
   source.applyTransactionResult(document.apply(0, 2, ["b", "a"], false));
 
   expect(keys()).toEqual(["b", "a", "c"]);
@@ -53,7 +55,7 @@ test("publishes each parser transaction as ordered batches over block-ID keys", 
       { type: "splice", index: 2, deleteCount: 1, insertCount: 0 },
     ] },
     { previousLength: 3, length: 3, previousRevision: 3, revision: 4, operations: [
-      { type: "splice", index: 0, deleteCount: 2, insertCount: 2 },
+      { type: "reset" },
     ] },
   ]);
 });

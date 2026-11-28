@@ -1,4 +1,5 @@
 import type { DataSourceMutationBatch } from "@legendapp/list/react-native";
+import { failOnReinsertedKeys } from "../../../runtime-utils/tests/reinsertedKeys";
 import { MarkdownBlockDataSource } from "../MarkdownBlockDataSource";
 import type {
   MarkdownBlockSnapshot,
@@ -65,6 +66,7 @@ describe("MarkdownBlockDataSource", () => {
     const source = new MarkdownBlockDataSource(adapter, "d1", snapshot(ids.map((id, index) => block(id, index))));
     const retainedBlock = { blockId: "active", index: source.getIndexForBlockId("active") };
     const mutations = jest.fn();
+    failOnReinsertedKeys(source);
     source.subscribe(mutations);
     ids.splice(1, 2, "active");
     source.applyTransactionResult(result(1, 2, [block("active", 1, "typed")], ["empty"], false), undefined, retainedBlock);
@@ -88,6 +90,7 @@ describe("MarkdownBlockDataSource", () => {
       snapshot(nativeBlockIds.map((blockId, index) => block(blockId, index))),
     );
     const batches: DataSourceMutationBatch[] = [];
+    failOnReinsertedKeys(dataSource);
     dataSource.subscribe((batch) => batches.push(batch));
 
     nativeBlockIds.splice(1, 1, "b", "inserted");
@@ -113,6 +116,7 @@ describe("MarkdownBlockDataSource", () => {
     const adapter = {} as MarkdownDocumentAdapter;
     const dataSource = new MarkdownBlockDataSource(adapter, "d1", snapshot(blocks));
     const batches: DataSourceMutationBatch[] = [];
+    failOnReinsertedKeys(dataSource);
     dataSource.subscribe((batch) => batches.push(batch));
 
     dataSource.applyTransactionResult(result(0, 1, [block("a", 0, "updated")]));
@@ -131,6 +135,7 @@ describe("MarkdownBlockDataSource", () => {
     const adapter = {} as MarkdownDocumentAdapter;
     const dataSource = new MarkdownBlockDataSource(adapter, "d1", snapshot(blocks));
     const batches: DataSourceMutationBatch[] = [];
+    failOnReinsertedKeys(dataSource);
     dataSource.subscribe((batch) => batches.push(batch));
 
     dataSource.applyTransactionResult(result(0, 2, [block("a", 0, "ab")], ["b"]));
@@ -152,6 +157,7 @@ describe("MarkdownBlockDataSource", () => {
     } : {}) as MarkdownDocumentAdapter;
     const dataSource = new MarkdownBlockDataSource(adapter, "d1", snapshot(ids.map((id, index) => block(id, index))));
     const batches: DataSourceMutationBatch[] = [];
+    failOnReinsertedKeys(dataSource);
     dataSource.subscribe((batch) => batches.push(batch));
     if (indexed) ids.splice(0, 3, "b", "c", "a");
     dataSource.applyTransactionResult(result(0, 3, [block("b", 0), block("c", 1), block("a", 2)], [], false), {
@@ -169,6 +175,7 @@ describe("MarkdownBlockDataSource", () => {
     const adapter = {} as MarkdownDocumentAdapter;
     const dataSource = new MarkdownBlockDataSource(adapter, "d1", snapshot(blocks));
     const batches: DataSourceMutationBatch[] = [];
+    failOnReinsertedKeys(dataSource);
     dataSource.subscribe((batch) => batches.push(batch));
 
     dataSource.applyTransactionResult(result(
@@ -179,11 +186,6 @@ describe("MarkdownBlockDataSource", () => {
       false,
     ));
 
-    expect(batches[0]?.operations).toEqual([{
-      type: "splice",
-      index: 0,
-      deleteCount: 2,
-      insertCount: 2,
-    }]);
+    expect(batches[0]?.operations).toEqual([{ type: "reset" }]);
   });
 });

@@ -36,13 +36,15 @@ export class MarkdownParserDataSource implements LegendListDataSource<string> {
     };
   }
 
-  applyTransactionResult({ changedRange }: MarkdownTransactionResult) {
+  applyTransactionResult({ changedRange, retiredBlockIds }: MarkdownTransactionResult) {
     const { blockIds, deleteCount, retainsFirstChangedBlock, startBlockIndex } = changedRange;
     const retained = retainsFirstChangedBlock ? 1 : 0;
-    const operations: DataSourceOperation[] = retained
-      ? [{ type: "update", index: startBlockIndex, count: 1, layout: "invalidate" }]
-      : [];
-    if (deleteCount > retained || blockIds.length > retained) {
+    // Blocks the range neither retires nor retains in place were moved, and only a reset keeps their rows.
+    const moved = deleteCount - retained > retiredBlockIds.length;
+    const operations: DataSourceOperation[] = moved
+      ? [{ type: "reset" }]
+      : retained ? [{ type: "update", index: startBlockIndex, count: 1, layout: "invalidate" }] : [];
+    if (!moved && (deleteCount > retained || blockIds.length > retained)) {
       operations.push({
         type: "splice",
         index: startBlockIndex + retained,
