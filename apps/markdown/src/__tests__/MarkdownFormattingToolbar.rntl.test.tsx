@@ -1,7 +1,11 @@
+import { getLegendDisplayTheme } from "@legend-apps/theme";
+import { StyleSheet } from "react-native";
 import { fireEvent, render } from "@testing-library/react-native";
 import React, { createRef } from "react";
 import type { MarkdownDocumentCommands } from "@legend-apps/markdown-document";
 import { MarkdownFormattingToolbar } from "../MarkdownFormattingToolbar";
+import { MarkdownPluginReviewBar } from "../MarkdownPluginReviewBar";
+import { MarkdownWindowTheme } from "../markdownWindowTheme";
 
 const mockToolbarLayouts = {
   selection: {
@@ -91,6 +95,31 @@ describe("MarkdownFormattingToolbar", () => {
     for (const label of ["Paragraph", "Bold", "Italic", "Link"]) {
       expect(view.getAllByLabelText(label)[0].props.tooltip).toBe(label);
     }
+    await view.unmount();
+  });
+
+  it("colors the toolbar and plugin review in the previewing window", async () => {
+    const { commandsRef } = commandsRefFixture();
+    const { createMarkdownPluginReview } = jest.requireActual<typeof import("../markdownPluginHost")>("../markdownPluginHost");
+    const review = createMarkdownPluginReview(commandsRef);
+    review.proposal$.set({ message: "Plugin result" });
+    const dark = getLegendDisplayTheme("dark");
+    const light = getLegendDisplayTheme("light");
+    const view = await render(
+      <>
+        <MarkdownWindowTheme.Provider value={dark}>
+          <MarkdownFormattingToolbar commandsRef={commandsRef} />
+          <MarkdownPluginReviewBar review={review} />
+        </MarkdownWindowTheme.Provider>
+        <MarkdownFormattingToolbar commandsRef={commandsRef} />
+        <MarkdownPluginReviewBar review={review} />
+      </>,
+    );
+
+    expect(view.getAllByLabelText("Paragraph").map(button => StyleSheet.flatten(button.props.style).backgroundColor))
+      .toEqual([dark.colors.surfaceMuted, light.colors.surfaceMuted]);
+    expect(view.getAllByLabelText("Plugin result").map(label => StyleSheet.flatten(label.props.style).color))
+      .toEqual([dark.colors.foreground, light.colors.foreground]);
     await view.unmount();
   });
 

@@ -11,12 +11,66 @@ import {
   type PaneRect,
   type SplitFrame,
 } from "@legend-apps/workspace";
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Animated, Easing, PanResponder, StyleSheet, View, type LayoutChangeEvent, type ViewStyle } from "react-native";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { AccessibilityInfo, Animated, Easing, PanResponder, StyleSheet, View, type LayoutChangeEvent, type ViewStyle } from "react-native";
 
 /** Silica's pane glide: 300 ms that settles without overshoot. */
 const paneAnimationDuration = 300;
 const paneEasing = Easing.bezier(0.25, 0.1, 0.25, 1);
+function animatePaneLayout(value: Animated.Value, toValue: number) {
+  return Animated.timing(value, { duration: paneAnimationDuration, easing: paneEasing, toValue, useNativeDriver: false });
+}
+
+/** The dock and the existing pane cards share the same layout animation. */
+export function useAssistantDock(open: boolean, width: number, layout: PaneNode, animateLayout: boolean) {
+  const [animatedWidth] = useState(() => new Animated.Value(0));
+  const [reduceMotion, setReduceMotion] = useState(true);
+  const latest = useRef({ open: false, moving: false });
+  const [motion, setMotion] = useState(latest.current);
+  const previous = useRef({ layout, width, glidingWithPanes: false });
+  const glidingWithPanes = animateLayout && previous.current.layout !== layout && previous.current.width !== width;
+  const gliding = !reduceMotion && (motion.moving || motion.open !== open || glidingWithPanes);
+
+  useLayoutEffect(() => {
+    previous.current = { layout, width, glidingWithPanes };
+  }, [glidingWithPanes, layout, width]);
+
+  useEffect(() => {
+    let active = true;
+    let changed = false;
+    const subscription = AccessibilityInfo.addEventListener("reduceMotionChanged", enabled => {
+      changed = true;
+      setReduceMotion(enabled);
+    });
+    void AccessibilityInfo.isReduceMotionEnabled().then(enabled => {
+      if (active && !changed) setReduceMotion(enabled);
+    }, () => {});
+    return () => {
+      active = false;
+      subscription.remove();
+    };
+  }, []);
+
+  useEffect(() => {
+    const updateMotion = (moving: boolean) => {
+      if (latest.current.open === open && latest.current.moving === moving) return;
+      latest.current = { open, moving };
+      setMotion(latest.current);
+    };
+    if (reduceMotion || (latest.current.open === open && !latest.current.moving && !previous.current.glidingWithPanes)) {
+      animatedWidth.setValue(width);
+      updateMotion(false);
+      return;
+    }
+    updateMotion(true);
+    const animation = animatePaneLayout(animatedWidth, width);
+    animation.start(({ finished }) => { if (finished) updateMotion(false); });
+    return () => animation.stop();
+  }, [animatedWidth, open, reduceMotion, width]);
+
+  return { animatedWidth, gliding, reduceMotion };
+}
+
 const cardRadius = 10;
 const doubleClickMs = 350;
 // react-native-macos draws these cursors; the shared React Native types only list auto and pointer.
@@ -32,7 +86,8 @@ type MarkdownPaneAreaProps = {
   frames: PaneFrame[];
   hairlineColor: string;
   onResize: (splitId: string, fraction: number, animate: boolean) => void;
-  onSizeChange: (size: { height: number; width: number }) => void;
+  dockGliding: boolean;
+  reduceMotion: boolean;
   /** The shortest a pane can be: its tab bar plus room for Open File. */
   paneMinHeight: number;
   renderPane: (frame: PaneFrame) => ReactNode;
@@ -61,14 +116,14 @@ type LeavingPane = { from: PaneFrame; to: PaneRect };
  * Lays document panes out as rounded cards over the window's glass. Split, close and even-out glide;
  * a new pane grows from its outer edge and a closing one shrinks back into it.
  */
-export function MarkdownPaneArea({ animate, cardColor, frames, hairlineColor, onResize, onSizeChange, paneMinHeight, renderPane, root, splits, tabBarHeight }: MarkdownPaneAreaProps) {
+export function MarkdownPaneArea({ animate, cardColor, frames, hairlineColor, onResize, dockGliding, paneMinHeight, reduceMotion, renderPane, root, splits, tabBarHeight }: MarkdownPaneAreaProps) {
   const previous = useRef<{ frames: PaneFrame[]; root: PaneNode } | null>(null);
   // Closing panes render in the same commit that removes them, so they shrink from where they were.
   const leaving = useRef<LeavingPane[]>([]);
   const [, expire] = useState(0);
   const before = previous.current;
   // Only a layout change glides; a window resize or a divider drag moves the cards directly.
-  const glide = animate && !!before && before.root !== root;
+  const glide = !reduceMotion && animate && !!before && before.root !== root;
   const enterFrom = new Map<string, PaneRect>();
   if (before && glide) {
     for (const frame of frames) {
@@ -94,19 +149,21 @@ export function MarkdownPaneArea({ animate, cardColor, frames, hairlineColor, on
   }, [leavingCount]);
 
   return (
-    <View onLayout={(event: LayoutChangeEvent) => onSizeChange(event.nativeEvent.layout)} style={styles.area} testID="markdown-pane-area">
+    <View style={[styles.area, dockGliding && styles.clip]} testID="markdown-pane-area">
       {leaving.current.map(pane => (
         <AnimatedRect animate enterFrom={pane.from} key={`leaving-${pane.from.id}`} rect={pane.to}>
           {() => <View style={[styles.card, { backgroundColor: cardColor, borderColor: hairlineColor, marginTop: tabBarHeight }]} />}
         </AnimatedRect>
       ))}
       {frames.map(frame => (
-        <AnimatedRect animate={glide} enterFrom={enterFrom.get(frame.id)} key={frame.id} rect={frame}>
+        <AnimatedRect animate={glide || dockGliding} enterFrom={enterFrom.get(frame.id)} immediate={reduceMotion} key={frame.id} rect={frame}>
           {content => renderPane({ ...content, id: frame.id })}
         </AnimatedRect>
       ))}
       {splits.map(split => (
-        <SplitDivider key={split.id} minHeight={paneMinHeight} onResize={onResize} root={root} split={split} />
+        <AnimatedRect animate={dockGliding} immediate={reduceMotion} key={split.id} rect={split.divider} style={styles.dividerLayer}>
+          {() => <SplitDivider minHeight={paneMinHeight} onResize={onResize} root={root} split={split} />}
+        </AnimatedRect>
       ))}
     </View>
   );
@@ -146,7 +203,14 @@ function sameRect(a: PaneRect, b: PaneRect) {
  * Glides a pane between frames. During a glide its content keeps the size it was laid out at and re-lays
  * out once when the glide ends: an editor reflowing at a new width holds the JS thread, which drives the glide.
  */
-function AnimatedRect({ animate, children, enterFrom, rect }: { animate: boolean; children: (content: PaneRect) => ReactNode; enterFrom?: PaneRect; rect: PaneRect }) {
+function AnimatedRect({ animate, children, enterFrom, immediate, rect, style }: {
+  animate: boolean;
+  children: (content: PaneRect) => ReactNode;
+  enterFrom?: PaneRect;
+  immediate?: boolean;
+  rect: PaneRect;
+  style?: ViewStyle;
+}) {
   const [values] = useState(() => {
     const start = enterFrom ?? rect;
     return { height: new Animated.Value(start.height), width: new Animated.Value(start.width), x: new Animated.Value(start.x), y: new Animated.Value(start.y) };
@@ -154,6 +218,7 @@ function AnimatedRect({ animate, children, enterFrom, rect }: { animate: boolean
   const laidOut = useRef(rect);
   const glidingTo = useRef<PaneRect | null>(null);
   const [, settle] = useState(0);
+  if (immediate) glidingTo.current = null;
   if (animate && !sameRect(laidOut.current, rect)) glidingTo.current = rect;
   const gliding = glidingTo.current !== null && sameRect(glidingTo.current, rect);
   if (!gliding) laidOut.current = rect;
@@ -164,17 +229,11 @@ function AnimatedRect({ animate, children, enterFrom, rect }: { animate: boolean
   useEffect(() => {
     const targets = { height, width, x, y };
     const keys = Object.keys(targets) as (keyof typeof targets)[];
-    if (!animateRef.current) {
+    if (immediate || !animateRef.current) {
       keys.forEach(key => values[key].setValue(targets[key]));
       return;
     }
-    const animation = Animated.parallel(keys.map(key => Animated.timing(values[key], {
-      duration: paneAnimationDuration,
-      easing: paneEasing,
-      toValue: targets[key],
-      // Frames are layout props, which the native driver cannot animate.
-      useNativeDriver: false,
-    })));
+    const animation = Animated.parallel(keys.map(key => animatePaneLayout(values[key], targets[key])));
     animation.start(({ finished }) => {
       // A glide stopped for a newer one leaves the content to that one.
       if (!finished || !glidingTo.current) return;
@@ -183,9 +242,9 @@ function AnimatedRect({ animate, children, enterFrom, rect }: { animate: boolean
       settle(count => count + 1);
     });
     return () => animation.stop();
-  }, [height, values, width, x, y]);
+  }, [height, immediate, values, width, x, y]);
   return (
-    <Animated.View style={[styles.rect, { height: values.height, left: values.x, top: values.y, width: values.width }]}>
+    <Animated.View style={[styles.rect, style, { height: values.height, left: values.x, top: values.y, width: values.width }]}>
       {children(laidOut.current)}
     </Animated.View>
   );
@@ -289,12 +348,11 @@ function SplitDivider({ minHeight, onResize, root, split }: { minHeight: number;
       drag.current.lastRelease = drag.current.moved ? 0 : now;
     },
   }));
-  const { divider } = split;
   return (
     <View
       {...responder.panHandlers}
       accessibilityLabel={split.axis === "horizontal" ? "Resize panes side by side" : "Resize stacked panes"}
-      style={[styles.divider, { cursor: resizeCursors[split.axis], height: divider.height, left: divider.x, top: divider.y, width: divider.width }]}
+      style={[styles.divider, { cursor: resizeCursors[split.axis] }]}
     />
   );
 }
@@ -319,16 +377,15 @@ const styles = StyleSheet.create({
     flex: 1,
     overflow: "hidden",
   },
+  clip: { overflow: "hidden" },
   dropZone: {
     borderCurve: "continuous",
     borderRadius: cardRadius - 4,
     borderWidth: 1,
     flex: 1,
   },
-  divider: {
-    position: "absolute",
-    zIndex: 1,
-  },
+  divider: StyleSheet.absoluteFillObject,
+  dividerLayer: { zIndex: 1 },
   pane: {
     left: 0,
     position: "absolute",

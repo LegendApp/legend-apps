@@ -7,6 +7,7 @@ import { getRecentMarkdownFiles } from "./appMetadata";
 import { isMarkdownPath } from "./markdownFiles";
 import { markdownHotkeyRouter } from "./markdownHotkeys";
 import { findOpenFileResults } from "./markdownOpenFile";
+import { useMarkdownWindowTheme } from "./markdownWindowTheme";
 
 const rowHeight = 28;
 /** The pane body Open File needs: its 26 pt of margins, 2 pt of borders, the 38 pt search header, a 22 pt results viewport and the 32 pt footer. */
@@ -30,6 +31,7 @@ export type MarkdownOpenFilePanelProps = {
 
 /** Open File over a pane: searches the Markdown files of every workspace folder, recent ones first. */
 export function MarkdownOpenFilePanel({ folders, onBrowse, onDismiss, onError, onOpen, windowId }: MarkdownOpenFilePanelProps) {
+  const { colors } = useMarkdownWindowTheme();
   const [files, setFiles] = useState<string[] | null>(null);
   const [query, setQuery] = useState("");
   const [highlighted, setHighlighted] = useState(0);
@@ -81,9 +83,9 @@ export function MarkdownOpenFilePanel({ folders, onBrowse, onDismiss, onError, o
     <View style={StyleSheet.absoluteFill}>
       <Pressable accessible={false} onPress={onDismiss} style={StyleSheet.absoluteFill} />
       {/* The shadow sits outside the clipped panel, which would clip it too. */}
-      <View className="bg-surface" style={styles.shadow}>
-        <View accessibilityLabel="Open File" accessibilityRole="menu" className="border border-border" style={styles.panel}>
-          <View className="border-b border-border" style={styles.header}>
+      <View style={[styles.shadow, { backgroundColor: colors.surface }]}>
+        <View accessibilityLabel="Open File" accessibilityRole="menu" className="border" style={[styles.panel, { borderColor: colors.border }]}>
+          <View className="border-b" style={[styles.header, { borderColor: colors.border }]}>
             <TextInputSearch
               accessibilityLabel="Search Markdown files"
               onChangeText={text => { setQuery(text); setHighlighted(0); }}
@@ -106,22 +108,21 @@ export function MarkdownOpenFilePanel({ folders, onBrowse, onDismiss, onError, o
                 accessibilityLabel={`${result.name}, ${result.directory}`}
                 accessibilityRole="menuitem"
                 accessibilityState={{ selected: result === selected }}
-                className={result === selected ? "bg-surface-muted" : undefined}
                 key={result.path}
                 onHoverIn={() => setHighlighted(results.indexOf(result))}
                 onPress={() => onOpen(result.path)}
-                style={styles.row}
+                style={[styles.row, result === selected && { backgroundColor: colors.surfaceMuted }]}
               >
-                <Text className="text-foreground" numberOfLines={1} style={styles.name}>{result.name}</Text>
-                <Text className="text-muted" numberOfLines={1} style={styles.directory}>{result.directory}</Text>
+                <Text numberOfLines={1} style={[styles.name, { color: colors.foreground }]}>{result.name}</Text>
+                <Text numberOfLines={1} style={[styles.directory, { color: colors.muted }]}>{result.directory}</Text>
               </Pressable>
             ))}
             {files && results.length === 0
-              ? <Text className="text-muted" style={styles.empty}>{query.trim() ? "No matching files" : "No recent files"}</Text>
+              ? <Text style={[styles.empty, { color: colors.muted }]}>{query.trim() ? "No matching files" : "No recent files"}</Text>
               : null}
           </ScrollView>
-          <Pressable accessibilityRole="button" className="border-t border-border" onPress={onBrowse} style={styles.footer}>
-            <Text className="text-foreground" style={styles.name}>Open File</Text>
+          <Pressable accessibilityRole="button" className="border-t" onPress={onBrowse} style={[styles.footer, { borderColor: colors.border }]}>
+            <Text style={[styles.name, { color: colors.foreground }]}>Open File</Text>
           </Pressable>
         </View>
       </View>

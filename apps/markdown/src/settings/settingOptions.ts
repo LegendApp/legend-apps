@@ -1,48 +1,69 @@
-import type {
-  MarkdownContentWidthSetting,
-  MarkdownDocumentDensitySetting,
-  MarkdownFontFamilySetting,
-  MarkdownFontSizeSetting,
-  MarkdownFormattingToolbarModeSetting,
-  MarkdownLineHeightSetting,
+import { preferenceSpecs } from "./preferenceSpecs";
+import {
+  getMarkdownAutosaveSetting,
+  getMarkdownChromeTheme,
+  getMarkdownToolbarLayoutSetting,
+  getMarkdownContentWidthSetting,
+  getMarkdownDisplayThemeSetting,
+  getMarkdownDocumentDensitySetting,
+  getMarkdownFontFamilySetting,
+  getMarkdownFontSizeSetting,
+  getMarkdownFormattingToolbarModeSetting,
+  getMarkdownLayoutThemeSetting,
+  getMarkdownLineHeightSetting,
+  getMarkdownStartupBehaviorSetting,
+  setMarkdownAutosaveSetting,
+  setMarkdownChromeTheme,
+  setMarkdownToolbarLayoutSetting,
+  setMarkdownContentWidthSetting,
+  setMarkdownDisplayThemeSetting,
+  setMarkdownDocumentDensitySetting,
+  setMarkdownFontFamilySetting,
+  setMarkdownFontSizeSetting,
+  setMarkdownFormattingToolbarModeSetting,
+  setMarkdownLayoutThemeSetting,
+  setMarkdownLineHeightSetting,
+  setMarkdownStartupBehaviorSetting,
 } from "../markdownSettings";
 
-/** The choices and labels the Settings window and the Assistant show for each preference. */
-export const fontFamilyOptions = [
-  { label: "Theme", value: "system" },
-  { label: "Serif", value: "serif" },
-  { label: "Mono", value: "mono" },
-] as const satisfies readonly { label: string; value: MarkdownFontFamilySetting }[];
+export { themeOptions } from "./preferenceSpecs";
 
-export const fontSizeOptions = [
-  { label: "Small", value: "small" },
-  { label: "Default", value: "default" },
-  { label: "Large", value: "large" },
-  { label: "XL", value: "xlarge" },
-] as const satisfies readonly { label: string; value: MarkdownFontSizeSetting }[];
+function preference<T, Spec extends { isValue(value: unknown): value is T; valueLabel(value: T): string }>(
+  spec: Spec,
+  read: () => T,
+  write: (value: NoInfer<T>) => void,
+) {
+  return {
+    ...spec,
+    read,
+    setFromSettings: write,
+    labelValue(value: unknown) {
+      return spec.isValue(value) ? spec.valueLabel(value) : "Custom theme";
+    },
+    set(value: unknown) {
+      if (spec.isValue(value)) write(value);
+    },
+  };
+}
 
-export const lineHeightOptions = [
-  { label: "Compact", value: "compact" },
-  { label: "Normal", value: "normal" },
-  { label: "Relaxed", value: "relaxed" },
-] as const satisfies readonly { label: string; value: MarkdownLineHeightSetting }[];
-
-export const contentWidthOptions = [
-  { label: "Narrow", value: "narrow" },
-  { label: "Standard", value: "standard" },
-  { label: "Wide", value: "wide" },
-  { label: "Full", value: "full" },
-] as const satisfies readonly { label: string; value: MarkdownContentWidthSetting }[];
-
-export const densityOptions = [
-  { label: "Compact", value: "compact" },
-  { label: "Comfortable", value: "comfortable" },
-  { label: "Spacious", value: "spacious" },
-] as const satisfies readonly { label: string; value: MarkdownDocumentDensitySetting }[];
-
-export const formattingToolbarModeOptions = [
-  { label: "Floating", value: "selection" },
-  { label: "Top", value: "top" },
-  { label: "Bottom", value: "bottom" },
-  { label: "Hidden", value: "hidden" },
-] as const satisfies readonly { label: string; value: MarkdownFormattingToolbarModeSetting }[];
+export const markdownPreferences = {
+  displayTheme: preference(preferenceSpecs.displayTheme, getMarkdownDisplayThemeSetting, setMarkdownDisplayThemeSetting),
+  layoutTheme: preference(preferenceSpecs.layoutTheme, getMarkdownLayoutThemeSetting, setMarkdownLayoutThemeSetting),
+  fontFamily: preference(preferenceSpecs.fontFamily, getMarkdownFontFamilySetting, setMarkdownFontFamilySetting),
+  fontSize: preference(preferenceSpecs.fontSize, getMarkdownFontSizeSetting, setMarkdownFontSizeSetting),
+  lineHeight: preference(preferenceSpecs.lineHeight, getMarkdownLineHeightSetting, setMarkdownLineHeightSetting),
+  contentWidth: preference(preferenceSpecs.contentWidth, getMarkdownContentWidthSetting, setMarkdownContentWidthSetting),
+  density: preference(preferenceSpecs.density, getMarkdownDocumentDensitySetting, setMarkdownDocumentDensitySetting),
+  formattingToolbarMode: preference(preferenceSpecs.formattingToolbarMode, getMarkdownFormattingToolbarModeSetting, setMarkdownFormattingToolbarModeSetting),
+  startupBehavior: preference(preferenceSpecs.startupBehavior, getMarkdownStartupBehaviorSetting, setMarkdownStartupBehaviorSetting),
+  autosave: preference(preferenceSpecs.autosave, getMarkdownAutosaveSetting, setMarkdownAutosaveSetting),
+  titleBarHeight: preference(preferenceSpecs.titleBarHeight,
+    () => getMarkdownChromeTheme().titleBarHeight,
+    titleBarHeight => setMarkdownChromeTheme({ ...getMarkdownChromeTheme(), titleBarHeight })),
+  topToolbarLayout: preference(preferenceSpecs.topToolbarLayout,
+    () => getMarkdownToolbarLayoutSetting("top").shown,
+    shown => setMarkdownToolbarLayoutSetting("top", { shown })),
+  selectionToolbarLayout: preference(preferenceSpecs.selectionToolbarLayout,
+    () => getMarkdownToolbarLayoutSetting("selection").shown,
+    shown => setMarkdownToolbarLayoutSetting("selection", { shown })),
+} satisfies Record<keyof typeof preferenceSpecs, { read(): unknown; set(value: unknown): void }>;

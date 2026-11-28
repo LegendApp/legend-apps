@@ -4,6 +4,7 @@ import { SidebarSplitView } from "@legendapp/spark/ui/split-view";
 import {
   MarkdownDocument,
   nativeMarkdownDocumentAdapter,
+  type MarkdownDocumentCommands,
   type MarkdownDocumentProps,
   type MarkdownSelectionAnchor,
 } from "@legend-apps/markdown-document";
@@ -22,6 +23,7 @@ import {
   getNewEntryDirectory,
   getPaneHeir,
   getPaneIds,
+  getPaneMinimumWidth,
   layoutPanes,
   movePaneTab,
   openPaneTab,
@@ -40,10 +42,10 @@ import {
   type PaneLayout,
 } from "@legend-apps/workspace";
 import { closeWindow } from "@legendapp/spark/windows";
-import { getPaneCardColor, MarkdownPaneArea, MarkdownPaneChrome, PaneTabDropTarget, type TabDropZone } from "./MarkdownPaneArea";
+import { getPaneCardColor, MarkdownPaneArea, MarkdownPaneChrome, PaneTabDropTarget, useAssistantDock, type TabDropZone } from "./MarkdownPaneArea";
 import { useValue } from "@legendapp/state/react";
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Animated, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import {
   MarkdownE2EEditorSmoke,
   type MarkdownE2EEditorSmokeVariant,
@@ -103,6 +105,10 @@ import { MarkdownOpenFilePanel, openFilePanelMinHeight } from "./MarkdownOpenFil
 import { refreshMarkdownEditorMenuState } from "./markdownEditorActions";
 import { createMarkdownAssistant } from "./markdownAssistant";
 import { MarkdownAssistantPanel } from "./MarkdownAssistantPanel";
+import { MarkdownWindowTheme, useMarkdownWindowTheme } from "./markdownWindowTheme";
+
+const minAssistantWidth = 160;
+const assistantWidth = 320;
 
 const newMarkdownFileName = "Untitled.md";
 /** A dragged tab carries its path under this type. */
@@ -276,16 +282,39 @@ export function MarkdownEditorWindow({ files, folders, launchArguments, windowId
     return () => clearTimeout(timeout);
   }, [keepsFolders, layout]);
 
+  const [assistant] = useState(createMarkdownAssistant);
+  const [assistantOpen, setAssistantOpen] = useState(false);
+  const assistantOpenRef = useRef(false);
+  const focusedDocument = useRef<React.RefObject<MarkdownDocumentCommands | null> | null>(null);
+  useEffect(() => () => assistant.close(), [assistant]);
+
   const [areaSize, setAreaSize] = useState({ height: 0, width: 0 });
   const sidebarOpen = workspace.state.sidebarOpen;
   const { titleBarHeight } = useMarkdownChromeTheme();
   const paneMinHeight = titleBarHeight + openFilePanelMinHeight;
+  const dockWidth = Math.min(assistantWidth, areaSize.width / 2, areaSize.width - 2 * paneGap - getPaneMinimumWidth(layout.root));
+  const assistantFits = dockWidth >= minAssistantWidth;
+  const assistantVisible = assistantOpen && assistantFits;
+  const toggleAssistant = useCallback(() => {
+    if (assistantOpenRef.current) {
+      assistantOpenRef.current = false;
+      assistant.close();
+      focusedDocument.current?.current?.focus();
+      setAssistantOpen(false);
+    } else if (assistantFits) {
+      assistantOpenRef.current = true;
+      setAssistantOpen(true);
+    }
+  }, [assistant, assistantFits]);
+  const allocatedDockWidth = assistantVisible ? dockWidth : 0;
+  const dock = useAssistantDock(assistantVisible, allocatedDockWidth, layout.root, animate);
+  const paneAreaWidth = areaSize.width - allocatedDockWidth;
   const { panes: frames, splits } = useMemo(() => layoutPanes(layout.root, {
     height: Math.max(0, areaSize.height - paneGap),
-    width: Math.max(0, areaSize.width - 2 * paneGap),
+    width: Math.max(0, paneAreaWidth - 2 * paneGap),
     x: paneGap,
     y: 0,
-  }, paneMinHeight), [areaSize, layout.root, paneMinHeight]);
+  }, paneMinHeight), [areaSize.height, layout.root, paneAreaWidth, paneMinHeight]);
   const framesRef = useRef(frames);
   framesRef.current = frames;
   const focusedFrame = frames.find(frame => frame.id === layout.focused);
@@ -398,23 +427,16 @@ export function MarkdownEditorWindow({ files, folders, launchArguments, windowId
     setLayout(current => setSplitFraction(current, splitId, fraction), animated);
   }, [setLayout]);
 
-  const displayThemeSetting = useMarkdownDisplayThemeSetting();
-  const layoutThemeSetting = useMarkdownLayoutThemeSetting();
+  const preview = useValue(() => assistantVisible ? assistant.preview$.get() : undefined);
+  const storedDisplayTheme = useMarkdownDisplayThemeSetting();
+  const storedLayoutTheme = useMarkdownLayoutThemeSetting();
+  const displayThemeSetting = preview?.displayTheme ?? storedDisplayTheme;
   const displayTheme = getLegendDisplayTheme(displayThemeSetting);
-  const layoutTheme = getMarkdownLayoutTheme(layoutThemeSetting);
+  const layoutTheme = getMarkdownLayoutTheme(preview?.layoutTheme ?? storedLayoutTheme);
   const nativeWindowAppearance = getLegendDisplayThemeAppearance(displayThemeSetting);
   const cardColor = getPaneCardColor(displayTheme.colors.background, nativeWindowAppearance);
   const cardStyle = useMemo(() => ({ backgroundColor: cardColor }), [cardColor]);
   const documentTheme = useMemo(() => ({ ...displayTheme.markdownDocument, backgroundColor: cardColor }), [cardColor, displayTheme.markdownDocument]);
-  const [assistant] = useState(createMarkdownAssistant);
-  const [assistantOpen, setAssistantOpen] = useState(false);
-  const toggleAssistant = useCallback(() => {
-    if (assistantOpen) assistant.close();
-    setAssistantOpen(!assistantOpen);
-  }, [assistant, assistantOpen]);
-  useEffect(() => () => assistant.close(), [assistant]);
-  // While the Assistant's After is selected, the editor shows its proposal over the stored settings.
-  const preview = useValue(assistant.preview$);
   const storedToolbarMode = useMarkdownFormattingToolbarModeSetting();
   const formattingToolbarMode = preview?.formattingToolbarMode ?? storedToolbarMode;
   const autosave = useMarkdownAutosaveSetting();
@@ -430,7 +452,7 @@ export function MarkdownEditorWindow({ files, folders, launchArguments, windowId
     [markdownLayout, markdownStyle],
   );
   const openSettingsWindow = useMarkdownSettingsWindow({
-    backgroundColor: displayTheme.colors.windowBackground,
+    backgroundColor: getLegendDisplayTheme(storedDisplayTheme).colors.windowBackground,
     onError: reportError,
   });
 
@@ -472,6 +494,8 @@ export function MarkdownEditorWindow({ files, folders, launchArguments, windowId
     if (newEntryDirectory) createWorkspaceFolder(newEntryDirectory).catch(reportError);
   }, [newEntryDirectory, reportError]);
   const windowMenus = useMemo<WindowMenuOptions>(() => ({
+    assistantEnabled: assistantFits || assistantOpen,
+    assistantOpen,
     hasFolders: workspaceFolders.length > 0,
     onAddFolder: addFolder,
     onNewFile: newFile,
@@ -481,7 +505,8 @@ export function MarkdownEditorWindow({ files, folders, launchArguments, windowId
     onSaveWorkspace: workspace.saveWorkspace,
     onToggleAssistant: toggleAssistant,
     composerFocused$: assistant.state$.composerFocused,
-  }), [addFolder, assistant, newFile, newFolder, openInFocusedPane, openSettingsWindow, toggleAssistant, workspace.saveWorkspace, workspaceFolders.length]);
+    focusedDocument,
+  }), [addFolder, assistant, assistantFits, assistantOpen, newFile, newFolder, openInFocusedPane, openSettingsWindow, toggleAssistant, workspace.saveWorkspace, workspaceFolders.length]);
 
   const e2eRun = getMarkdownE2ERunFromLaunchArguments(launchArguments);
   const newOnLaunch = useRef(shouldLaunchNewMarkdownDocument(launchArguments) || (
@@ -532,14 +557,14 @@ export function MarkdownEditorWindow({ files, folders, launchArguments, windowId
 
   const hairlineColor = displayTheme.colors.border;
   const content = (
-    <View style={styles.row}>
+    <View onLayout={event => setAreaSize(event.nativeEvent.layout)} style={styles.row} testID="markdown-editor-area">
       <MarkdownPaneArea
         animate={animate}
         cardColor={cardColor}
+        dockGliding={dock.gliding}
         frames={frames}
         hairlineColor={hairlineColor}
         onResize={resize}
-        onSizeChange={setAreaSize}
         renderPane={frame => (
           <MarkdownPane
             actions={paneActions}
@@ -567,11 +592,18 @@ export function MarkdownEditorWindow({ files, folders, launchArguments, windowId
           />
         )}
         paneMinHeight={paneMinHeight}
+        reduceMotion={dock.reduceMotion}
         root={layout.root}
         splits={splits}
         tabBarHeight={titleBarHeight}
       />
-      {assistantOpen ? <MarkdownAssistantPanel assistant={assistant} onClose={toggleAssistant} /> : null}
+      {assistantOpen || dock.gliding ? (
+        <Animated.View style={[styles.assistantDock, { width: dock.animatedWidth }]} testID="markdown-assistant-dock">
+          <View style={{ width: Math.max(minAssistantWidth, dockWidth), flex: 1 }}>
+            <MarkdownAssistantPanel assistant={assistant} colors={displayTheme.colors} onClose={toggleAssistant} open={assistantVisible} />
+          </View>
+        </Animated.View>
+      ) : null}
     </View>
   );
 
@@ -579,7 +611,7 @@ export function MarkdownEditorWindow({ files, folders, launchArguments, windowId
     <View style={styles.root}>
       <SidebarSplitView
         appearance={nativeWindowAppearance}
-        content={content}
+        content={<MarkdownWindowTheme.Provider value={displayTheme}>{content}</MarkdownWindowTheme.Provider>}
         sharedGlassTint={{ color: displayTheme.colors.background, opacity: 0.8 }}
         dividerColor="#00000000"
         sidebar={(
@@ -607,7 +639,7 @@ export function MarkdownEditorWindow({ files, folders, launchArguments, windowId
   );
 }
 
-type WindowMenuOptions = Pick<Parameters<typeof useMarkdownMenus>[0], "composerFocused$" | "hasFolders" | "onAddFolder" | "onNewFile" | "onNewFolder" | "onNewTab" | "onOpenSettings" | "onSaveWorkspace" | "onToggleAssistant">;
+type WindowMenuOptions = { assistantOpen: boolean; focusedDocument: React.RefObject<React.RefObject<MarkdownDocumentCommands | null> | null> } & Pick<Parameters<typeof useMarkdownMenus>[0], "assistantEnabled" | "composerFocused$" | "hasFolders" | "onAddFolder" | "onNewFile" | "onNewFolder" | "onNewTab" | "onOpenSettings" | "onSaveWorkspace" | "onToggleAssistant">;
 
 type MarkdownPaneProps = {
   actions: PaneActions;
@@ -853,6 +885,7 @@ function MarkdownTabEditor({
     if (!visible) documentCommandsRef.current?.commitAndBlurActiveBlock();
   }, [documentCommandsRef, visible]);
 
+  const { colors } = useMarkdownWindowTheme();
   const [findVisible, setFindVisible] = useState(false);
   const [findQuery, setFindQuery] = useState("");
   const [findStatus, setFindStatus] = useState("");
@@ -906,13 +939,13 @@ function MarkdownTabEditor({
         />
       ) : null}
       <MarkdownFileWatcher session={session} />
-      {findVisible && <View className="flex-row items-center gap-3 border-b border-border bg-background px-4 py-2">
-        <TextInput accessibilityLabel="Find in document" autoFocus className="flex-1 text-foreground"
+      {findVisible && <View className="flex-row items-center gap-3 border-b px-4 py-2" style={{ backgroundColor: colors.background, borderColor: colors.border }}>
+        <TextInput accessibilityLabel="Find in document" autoFocus className="flex-1" placeholderTextColor={colors.muted} style={{ color: colors.foreground }}
           value={findQuery} onChangeText={setFindQuery} onSubmitEditing={() => { void find(); }} placeholder="Find…" />
-        <Pressable accessibilityRole="button" accessibilityLabel="Previous match" onPress={() => { void find(true); }}><Text className="text-foreground">Previous</Text></Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel="Next match" onPress={() => { void find(); }}><Text className="text-foreground">Next</Text></Pressable>
-        <Text className="text-muted">{findStatus}</Text>
-        <Pressable accessibilityRole="button" accessibilityLabel="Close Find" onPress={() => setFindVisible(false)}><Text className="text-foreground">Done</Text></Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel="Previous match" onPress={() => { void find(true); }}><Text style={{ color: colors.foreground }}>Previous</Text></Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel="Next match" onPress={() => { void find(); }}><Text style={{ color: colors.foreground }}>Next</Text></Pressable>
+        <Text style={{ color: colors.muted }}>{findStatus}</Text>
+        <Pressable accessibilityRole="button" accessibilityLabel="Close Find" onPress={() => setFindVisible(false)}><Text style={{ color: colors.foreground }}>Done</Text></Pressable>
       </View>}
       {!documentPath ? (
         <View style={styles.idlePane}>
@@ -934,6 +967,7 @@ function MarkdownTabEditor({
           onCancelLink={() => setIsLinkPopoverOpen(false)}
           onInsertLink={insertLink}
           pluginReview={pluginReview}
+          preserveAssistantFocus={focused && windowMenus.assistantOpen}
           renderSelectionToolbar={renderSelectionToolbar}
           session={session}
           theme={theme}
@@ -957,6 +991,13 @@ function FocusedPaneBindings({ closeActiveTab, commandState, commands, nativeWin
   windowId: string;
   windowMenus: WindowMenuOptions;
 }) {
+  const { focusedDocument } = windowMenus;
+  useLayoutEffect(() => {
+    const commands = session.documentCommandsRef;
+    // The editor may register its commands after this binding mounts.
+    focusedDocument.current = commands;
+    return () => { focusedDocument.current = null; };
+  }, [focusedDocument, session.documentCommandsRef]);
   useRecentMarkdownDocumentOpener({
     openSelectedFile: onOpenFile,
     windowId,
@@ -1036,6 +1077,7 @@ type MarkdownEditorSessionContentProps = {
   onCancelLink: () => void;
   onInsertLink: () => void;
   pluginReview: MarkdownPluginReview;
+  preserveAssistantFocus: boolean;
   renderSelectionToolbar: NonNullable<MarkdownDocumentProps["renderSelectionToolbar"]>;
   session: MarkdownDocumentSession;
   theme: MarkdownDocumentProps["theme"];
@@ -1055,6 +1097,7 @@ function MarkdownEditorSessionContent({
   onCancelLink,
   onInsertLink,
   pluginReview,
+  preserveAssistantFocus,
   renderSelectionToolbar,
   session,
   theme,
@@ -1077,7 +1120,8 @@ function MarkdownEditorSessionContent({
       {formattingToolbarMode === "bottom" ? null : <MarkdownPluginReviewBar review={pluginReview} />}
       <View style={styles.documentFrame}>
         <MarkdownDocumentSurface
-          preserveEditingOnBlur={isLinkPopoverOpen}
+          linkPopoverOpen={isLinkPopoverOpen}
+          preserveEditingOnBlur={isLinkPopoverOpen || preserveAssistantFocus}
           autosaveEnabled={autosaveEnabled}
           backgroundStyle={backgroundStyle}
           filename={filename}
@@ -1157,6 +1201,7 @@ function MarkdownSessionError({
 }
 
 type MarkdownDocumentSurfaceProps = {
+  linkPopoverOpen: boolean;
   preserveEditingOnBlur: boolean;
   autosaveEnabled: boolean;
   backgroundStyle: { backgroundColor: string };
@@ -1172,6 +1217,7 @@ type MarkdownDocumentSurfaceProps = {
 };
 
 const MarkdownDocumentSurface = memo(function MarkdownDocumentSurface({
+  linkPopoverOpen,
   preserveEditingOnBlur,
   autosaveEnabled,
   backgroundStyle,
@@ -1192,8 +1238,9 @@ const MarkdownDocumentSurface = memo(function MarkdownDocumentSurface({
   );
 
   return (
-    <View pointerEvents={preserveEditingOnBlur ? "none" : "auto"} style={styles.document} testID="markdown-document-input-surface">
+    <View pointerEvents={linkPopoverOpen ? "none" : "auto"} style={styles.document} testID="markdown-document-input-surface">
       <MarkdownDocument
+        freezeSelection={linkPopoverOpen}
         preserveEditingOnBlur={preserveEditingOnBlur}
         adapter={nativeMarkdownDocumentAdapter}
         commandsRef={session.documentCommandsRef}
@@ -1222,6 +1269,7 @@ const MarkdownDocumentSurface = memo(function MarkdownDocumentSurface({
 });
 
 const styles = StyleSheet.create({
+  assistantDock: { overflow: "hidden" },
   hiddenTab: {
     display: "none",
   },

@@ -7,7 +7,6 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import {
   resetMarkdownToolbarLayoutSetting,
-  setMarkdownToolbarLayoutSetting,
   type MarkdownToolbarControlGroup,
   type MarkdownToolbarLayoutId,
   useMarkdownDisplayThemeSetting,
@@ -21,6 +20,8 @@ import {
   markdownToolbarItemMap,
   type MarkdownToolbarItemId,
 } from "../markdownToolbarItems";
+
+import { markdownPreferences } from "./settingOptions";
 
 type ToolbarDragData = {
   group: MarkdownToolbarControlGroup;
@@ -57,7 +58,8 @@ export function ToolbarLayoutEditor({ description, layoutId, title }: ToolbarLay
         targetGroup,
         targetIndex,
       });
-      setMarkdownToolbarLayoutSetting(layoutId, nextLayout);
+      const preference = layoutId === "top" ? markdownPreferences.topToolbarLayout : markdownPreferences.selectionToolbarLayout;
+      preference.set(nextLayout.shown);
     },
     [layout, layoutId],
   );

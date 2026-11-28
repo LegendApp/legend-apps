@@ -498,6 +498,7 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Omit<Ma
       backing,
       hasLoadedDocumentRef,
       preserveEditingOnBlur,
+      freezeSelection = preserveEditingOnBlur,
       commandsRef,
       commentAnchor,
       contentContainerStyle,
@@ -614,6 +615,7 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Omit<Ma
     const onLoadedRef = useLatestRef(onLoaded);
     const onSaveStateChangeRef = useLatestRef(onSaveStateChange);
     const preserveEditingOnBlurRef = useLatestRef(preserveEditingOnBlur);
+    const freezeSelectionRef = useLatestRef(freezeSelection);
     const onSelectionAnchorChangeRef = useLatestRef(onSelectionAnchorChange);
     const resolvedMarkdownLayout = markdownLayout ?? defaultMarkdownLayout;
     const resolvedMarkdownStyle = markdownStyle ?? defaultMarkdownStyle;
@@ -862,7 +864,7 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Omit<Ma
     }, [publishTextSelectionAnchor]);
 
     const updateTextSelectionAnchor = useCallback((selection: { start: number; end: number }) => {
-      if (preserveEditingOnBlurRef.current) return;
+      if (freezeSelectionRef.current) return;
       const previous = activeInputSelectionRef.current;
       if (previous.start !== selection.start || previous.end !== selection.end) {
         previousInputSelectionRef.current = previous;
@@ -937,7 +939,7 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Omit<Ma
           });
         }).catch(reportAsyncError);
       });
-    }, [preserveEditingOnBlurRef, getBlockIndexById,
+    }, [freezeSelectionRef, getBlockIndexById,
       inactiveOverlayWidth$,
       layoutMetrics$,
       publishTextSelectionAnchor,
@@ -2614,15 +2616,9 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Omit<Ma
       [commitActiveBlock, getBlockIdAtIndex, getBlockIndexById, reportAsyncError, setKeyboardBlockSelection, setNextBlockSelection, activeEditor$, draftMarkdown$, documentRenderState$],
     );
 
-    const runActiveInputCommand = useCallback((command: () => void, delimiter?: Parameters<typeof toggleInlineMarkdown>[1]) => {
-      if (delimiter && documentRenderState$.blockSelection.peek()) {
-        formatCurrentBlockRange((markdown) => toggleInlineMarkdown(markdown, delimiter));
-        return;
-      }
+    const focusActiveInput = useCallback(() => {
       const input = activeInputRef.current;
-      if (!input) {
-        return;
-      }
+      if (!input) return false;
 
       const selection = activeInputSelectionRef.current;
       const activeBlock = activeBlockSnapshotRef.current;
@@ -2631,8 +2627,16 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Omit<Ma
         activeInputSelectionForBlock(activeBlock, selection.start, draftMarkdown$.peek()),
         activeInputSelectionForBlock(activeBlock, selection.end, draftMarkdown$.peek()),
       );
-      command();
-    }, [draftMarkdown$, documentRenderState$, formatCurrentBlockRange]);
+      return true;
+    }, [draftMarkdown$]);
+
+    const runActiveInputCommand = useCallback((command: () => void, delimiter?: Parameters<typeof toggleInlineMarkdown>[1]) => {
+      if (delimiter && documentRenderState$.blockSelection.peek()) {
+        formatCurrentBlockRange((markdown) => toggleInlineMarkdown(markdown, delimiter));
+        return;
+      }
+      if (focusActiveInput()) command();
+    }, [documentRenderState$, focusActiveInput, formatCurrentBlockRange]);
 
     const handleBlockSelectionKeyPress = useCallback(
       (event: { nativeEvent: { key: string } }) => {
@@ -3226,7 +3230,7 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Omit<Ma
     const commands = useMemo<MarkdownDocumentCommands>(
       () => ({
         focus() {
-          activeInputRef.current?.focus();
+          focusActiveInput();
         },
         insertLink(options) {
           const url = (options?.url ?? "https://").trim();
@@ -3366,6 +3370,7 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Omit<Ma
         reportAsyncError,
         resolvedContentVerticalPadding,
         extendBlockSelection,
+        focusActiveInput,
         focusAdjacentBlock,
         focusBoundaryBlock,
         formatCurrentBlockRange,

@@ -742,6 +742,34 @@ describe("native document text selection", () => {
     await act(async () => renderer.unmount());
   });
 
+  it("restores the latest range when an external control releases focus", async () => {
+    const adapter = new NativeOverlayAdapter(snapshot([block("b", 0, "Selected text")]));
+    const commands = React.createRef<MarkdownDocumentCommands>();
+    let renderer!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = TestRenderer.create(<MarkdownDocument
+        ref={commands}
+        adapter={adapter}
+        filename="test.md"
+        freezeSelection={false}
+        preserveEditingOnBlur
+        savePolicy={{ autosave: false }}
+      />);
+    });
+    await flushPromises();
+    await act(async () => nativeHost(renderer).props.onBeginEditing({ nativeEvent: {
+      blockId: "b", markdown: "Selected text", height: 25, rowHeight: 25, width: 640, x: 0, y: 0,
+    } }));
+    await act(async () => editorInput(renderer).props.onChangeSelection({ start: 0, end: 8 }));
+    await act(async () => editorInput(renderer).props.onChangeSelection({ start: 9, end: 13 }));
+    const input = __enrichedMarkdownTestHooks.inputInstances().at(-1)!;
+    await act(async () => editorInput(renderer).props.onBlur());
+    await act(async () => commands.current!.focus());
+    expect(nativeHost(renderer).props.activeBlockId).toBe("b");
+    expect(input.setSelection).toHaveBeenLastCalledWith(9, 13);
+    await act(async () => renderer.unmount());
+  });
+
   it.each([
     ["toggleBold", "**"], ["toggleItalic", "*"], ["toggleUnderline", "_"],
     ["toggleStrikethrough", "~~"], ["toggleSpoiler", "||"],

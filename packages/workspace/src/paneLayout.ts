@@ -218,6 +218,10 @@ function minimumSize(node: PaneNode, axis: PaneAxis, minHeight: number): number 
   return node.axis === axis ? first + second + (axis === "horizontal" ? paneGap : 0) : Math.max(first, second);
 }
 
+export function getPaneMinimumWidth(node: PaneNode): number {
+  return minimumSize(node, "horizontal", 0);
+}
+
 /**
  * Clamps a split's fraction so both sides keep their minimum size inside `size`. When both minimums
  * cannot fit, neither side gets more than its minimum and the saved proportion holds between them.
