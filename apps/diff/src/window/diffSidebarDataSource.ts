@@ -96,12 +96,11 @@ export class DiffSidebarDataSource implements LegendListDataSource<DiffSidebarEn
     const previousCollapsedFolders = this.collapsedFolders;
     this.collapsedFolders = collapsedFolders;
     if (files !== this.files) {
-      // A new file list can regroup any folder; rows have fixed heights, so replacing them is exact.
+      // A new file list can regroup any folder and keeps most paths, so the list reconciles by key.
+      // Splicing out a key and back in within one batch leaves its old row rendered at its old offset.
       this.files = files;
       this.groups = createGroups(files, collapsedFolders);
-      if (previousLength > 0 || this.getLength() > 0) {
-        this.publish(previousLength, [{ type: "splice", index: 0, deleteCount: previousLength, insertCount: this.getLength() }]);
-      }
+      this.publish(previousLength, [{ type: "reset" }]);
     } else if (collapsedFolders !== previousCollapsedFolders) {
       this.applyFolderCollapse(previousLength, collapsedFolders);
     }

@@ -14,10 +14,12 @@ export function mirrorDataSource(source: LegendListDataSource<unknown>) {
     expect(batch.previousRevision).toBe(revision);
     expect(batch.previousLength).toBe(keys.length);
     for (const operation of batch.operations) {
-      if (operation.type === "move" || operation.type === "reset") {
-        throw new Error(`Unexpected ${operation.type} operation`);
+      if (operation.type === "move") {
+        throw new Error("Unexpected move operation");
       }
-      if (operation.type === "splice") {
+      if (operation.type === "reset") {
+        keys = new Array<null>(batch.length).fill(null);
+      } else if (operation.type === "splice") {
         keys.splice(operation.index, operation.deleteCount, ...new Array<null>(operation.insertCount).fill(null));
       }
     }

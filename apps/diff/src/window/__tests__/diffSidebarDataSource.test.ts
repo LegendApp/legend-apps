@@ -62,7 +62,7 @@ describe("DiffSidebarDataSource", () => {
     expect(source.getItem(4)).toMatchObject({ collapsed: false, title: "c", type: "folder" });
   });
 
-  it("replaces the rows when the file list changes and skips unchanged updates", () => {
+  it("resets the rows when the file list changes and skips unchanged updates", () => {
     const collapsed = new Set(["a/b"]);
     const source = new DiffSidebarDataSource(files, collapsed);
     const mirror = mirrorDataSource(source);
@@ -71,9 +71,20 @@ describe("DiffSidebarDataSource", () => {
     const nextFiles = createFiles(["a/x.ts", "a/b/y.ts", "a/b/u.ts"]);
     source.update(nextFiles, collapsed);
 
-    expect(mirror.getOperations()).toEqual([
-      [{ type: "splice", index: 0, deleteCount: 8, insertCount: 3 }],
-    ]);
+    expect(mirror.getOperations()).toEqual([[{ type: "reset" }]]);
     expect(mirror.getKeys()).toEqual(["folder:a:a/x.ts", "file:a/x.ts", "folder:a/b:a/b/y.ts"]);
+  });
+
+  // Show Only Hunks reloads the document: the same paths arrive as a new file list while a folder
+  // collapse resets. Splicing every row out and back in left the List rendering a surviving row at
+  // its old offset over the row now there, so a click landed on the wrong file.
+  it("resets rather than re-splicing surviving keys when a reload expands a collapsed folder", () => {
+    const source = new DiffSidebarDataSource(files, new Set(["a"]));
+    const mirror = mirrorDataSource(source);
+
+    source.update(createFiles(files.map((file) => file.path)), new Set());
+
+    expect(mirror.getOperations()).toEqual([[{ type: "reset" }]]);
+    expect(mirror.getKeys()).toEqual(mirrorDataSource(new DiffSidebarDataSource(files, new Set())).getKeys());
   });
 });
