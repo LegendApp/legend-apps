@@ -7,8 +7,8 @@ import type {
 type MutationListener = (batch: DataSourceMutationBatch) => void;
 
 // Reads the derived library view's track IDs in place. The view is rebuilt as a whole by
-// filter, sort and view changes, so a new ID order publishes a replace; the same order means
-// only row metadata changed and rerenders the rows with their layout kept.
+// filter, sort and view changes, so a new ID order publishes a reset (tracks can stay at new
+// positions); the same order means only row metadata changed and rerenders the rows with their layout kept.
 export class LibraryTrackDataSource implements LegendListDataSource<string> {
     private readonly listeners = new Set<MutationListener>();
     private revision = 0;
@@ -50,7 +50,7 @@ export class LibraryTrackDataSource implements LegendListDataSource<string> {
         }
         const operation: DataSourceOperation = sameOrder
             ? { type: "update", index: 0, count: trackIds.length, layout: "preserve" }
-            : { type: "splice", index: 0, deleteCount: previous.length, insertCount: trackIds.length };
+            : { type: "reset" };
         const previousRevision = this.revision;
         this.revision += 1;
         const batch: DataSourceMutationBatch = {

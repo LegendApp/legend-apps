@@ -14,12 +14,14 @@ jest.mock("../../TooltipProvider", () => ({
 const mockBatches: DataSourceMutationBatch[] = [];
 jest.mock("@legendapp/list/react-native", () => {
     const React = require("react");
+    const { failOnReinsertedKeys } = require("@legend-apps/runtime-utils/tests/reinsertedKeys");
     return {
         LegendList: ({ dataSource, renderItem }: {
             dataSource: LegendListDataSource<string>;
             renderItem: (info: { item: string | undefined; index: number }) => React.ReactNode;
         }) => {
             const [, rerender] = React.useReducer((count: number) => count + 1, 0);
+            React.useLayoutEffect(() => failOnReinsertedKeys(dataSource), [dataSource]);
             React.useLayoutEffect(() => dataSource.subscribe((batch) => {
                 mockBatches.push(batch);
                 rerender();
@@ -57,14 +59,14 @@ it("reuses the list across playlists and views while updating tracks and selecti
         expect(mountedList.props.dataKey).toBe("playlist:b");
         expect(labels()).toContain("Track b");
         expect(labels()).not.toContain("Track a");
-        expect(mockBatches.at(-1)?.operations).toEqual([{ type: "splice", index: 0, deleteCount: 1, insertCount: 1 }]);
+        expect(mockBatches.at(-1)?.operations).toEqual([{ type: "reset" }]);
         expect(renderer.root.findByType(TableRow).props.isSelected).toBe(false);
 
         await act(async () => selectLibraryView("songs"));
         expect(renderer.root.findByType(LegendList)).toBe(mountedList);
         expect(mountedList.props.dataKey).toBe("songs");
         expect(renderer.root.findAllByType(TableRow)).toHaveLength(2);
-        expect(mockBatches.at(-1)).toMatchObject({ previousLength: 1, length: 2, operations: [{ type: "splice", index: 0, deleteCount: 1, insertCount: 2 }] });
+        expect(mockBatches.at(-1)).toMatchObject({ previousLength: 1, length: 2, operations: [{ type: "reset" }] });
 
         const batchCount = mockBatches.length;
         await act(async () => library$.tracks.set([{ ...tracks[0], title: "Track a renamed" }, tracks[1]]));
