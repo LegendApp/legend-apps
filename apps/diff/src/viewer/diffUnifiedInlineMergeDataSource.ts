@@ -218,14 +218,25 @@ export class DiffUnifiedInlineMergeDataSource implements LegendListDataSource<Un
     const previousLength = lengthOf(previous);
     const length = lengthOf(next);
     this.segments = next;
+    // Retained merge rows that were rebuilt keep their keys, so their cached sizes need invalidating.
+    const operations: DataSourceOperation[] = [];
+    for (let retained = 0; retained < ordinal + (retainedCount > 0 ? 1 : 0); retained += 1) {
+      const bodyCount = retained < ordinal ? getBodyCount(next[retained]) : retainedCount - 1;
+      operations.push(...createFileBodyOperations(
+        next[retained].outputStart,
+        { bodyCount, mergeItemIndexes: previous[retained].mergeItemIndexes },
+        { bodyCount, mergeItemIndexes: next[retained].mergeItemIndexes },
+      ));
+    }
     if (previousLength - start > 0 || length - start > 0) {
-      this.publish(previousLength, [{
+      operations.push({
         type: "splice",
         index: start,
         deleteCount: previousLength - start,
         insertCount: length - start,
-      }]);
+      });
     }
+    this.publish(previousLength, operations);
   }
 
   private publish(previousLength: number, operations: DataSourceOperation[]) {

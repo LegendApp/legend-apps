@@ -281,15 +281,21 @@ export class DiffSideBySideInlineMergeDataSource implements LegendListDataSource
     ) {
       ordinal += 1;
     }
+    // Retained merge rows that were rebuilt keep their keys, so their cached sizes need invalidating.
+    const operations: DataSourceOperation[] = [];
+    for (let retained = 0; retained < ordinal; retained += 1) {
+      this.pushBodySplice(operations, previous[retained], next[retained]);
+    }
     const outputStart = next[ordinal]?.outputStart ?? this.lengthOf(next);
-    this.publish(previous, next, this.lengthOf(previous) - outputStart > 0 || this.lengthOf(next) - outputStart > 0
-      ? [{
-          type: "splice",
-          index: outputStart,
-          deleteCount: this.lengthOf(previous) - outputStart,
-          insertCount: this.lengthOf(next) - outputStart,
-        }]
-      : []);
+    if (this.lengthOf(previous) - outputStart > 0 || this.lengthOf(next) - outputStart > 0) {
+      operations.push({
+        type: "splice",
+        index: outputStart,
+        deleteCount: this.lengthOf(previous) - outputStart,
+        insertCount: this.lengthOf(next) - outputStart,
+      });
+    }
+    this.publish(previous, next, operations);
   }
 
   private publishDocumentRefresh(

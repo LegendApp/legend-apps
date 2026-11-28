@@ -53,35 +53,57 @@ function expectJumpBelowConflict(
   toggle(showOnlyHunks);
 
   // The header row keeps its key and count but grows by the hunk header height.
-  expect(Array.from({ length: source.getLength() }, (_, index) => source.getKey(index))).toEqual(keys);
+  expect(keys.map((_, index) => source.getKey(index))).toEqual(keys);
   const target = source.getListIndexByFileIndex().get(1)!;
   expect(measured.offsetOf(target)).toBe(3 * rowHeight + hunkHeaderHeight);
 }
 
+function expectUnifiedJump(initialItemCount: number) {
+  const initial = createMergeItems(false);
+  const layout = { collapsedFileIndexes: new Set<number>(), files, itemCount: 7 };
+  const source = new DiffUnifiedInlineMergeDataSource({
+    ...layout,
+    itemCount: initialItemCount,
+    mergeItemIndexesByFileIndex: initial.itemIndexesByFileIndex,
+  });
+  expectJumpBelowConflict(
+    source,
+    (items) => source.update({ ...layout, mergeItemIndexesByFileIndex: items.itemIndexesByFileIndex }),
+    initial.allocator,
+  );
+}
+
+function expectSideBySideJump(
+  toggle: (source: DiffSideBySideInlineMergeDataSource, items: ReturnType<typeof createMergeItems>) => void,
+) {
+  const base: DiffSideBySideProjectionDataSource = {
+    getDocumentGeneration: () => 0,
+    getFileLocation: (fileIndex) => ({ collapsed: false, listIndex: fileIndex === 0 ? 0 : 4 }),
+    getItem: (index) => index,
+    getKey: (index) => String(index),
+    getLength: () => 7,
+    getRevision: () => 0,
+    subscribe: (_listener: (batch: DataSourceMutationBatch) => void) => () => undefined,
+  };
+  const initial = createMergeItems(false);
+  const source = new DiffSideBySideInlineMergeDataSource(base, files, initial.itemIndexesByFileIndex);
+  expectJumpBelowConflict(source, (items) => toggle(source, items), initial.allocator);
+}
+
 describe("inline merge row geometry", () => {
   it("unified invalidates retained merge rows when Show Only Hunks adds a hunk header", () => {
-    const initial = createMergeItems(false);
-    const layout = { collapsedFileIndexes: new Set<number>(), files, itemCount: 7 };
-    const source = new DiffUnifiedInlineMergeDataSource({ ...layout, mergeItemIndexesByFileIndex: initial.itemIndexesByFileIndex });
-    expectJumpBelowConflict(
-      source,
-      (items) => source.update({ ...layout, mergeItemIndexesByFileIndex: items.itemIndexesByFileIndex }),
-      initial.allocator,
-    );
+    expectUnifiedJump(7);
+  });
+
+  it("unified invalidates retained merge rows rebuilt while the row cap grows", () => {
+    expectUnifiedJump(5);
   });
 
   it("side-by-side invalidates retained merge rows when Show Only Hunks adds a hunk header", () => {
-    const base: DiffSideBySideProjectionDataSource = {
-      getDocumentGeneration: () => 0,
-      getFileLocation: (fileIndex) => ({ collapsed: false, listIndex: fileIndex === 0 ? 0 : 4 }),
-      getItem: (index) => index,
-      getKey: (index) => String(index),
-      getLength: () => 7,
-      getRevision: () => 0,
-      subscribe: (_listener: (batch: DataSourceMutationBatch) => void) => () => undefined,
-    };
-    const initial = createMergeItems(false);
-    const source = new DiffSideBySideInlineMergeDataSource(base, files, initial.itemIndexesByFileIndex);
-    expectJumpBelowConflict(source, (items) => source.setMergeItemIndexes(items.itemIndexesByFileIndex), initial.allocator);
+    expectSideBySideJump((source, items) => source.setMergeItemIndexes(items.itemIndexesByFileIndex));
+  });
+
+  it("side-by-side invalidates retained merge rows rebuilt with new file summaries", () => {
+    expectSideBySideJump((source, items) => source.update([...files], items.itemIndexesByFileIndex));
   });
 });
