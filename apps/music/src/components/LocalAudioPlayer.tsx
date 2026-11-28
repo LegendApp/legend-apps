@@ -1,4 +1,5 @@
 import { ownRegistration } from "@legend-apps/runtime-utils";
+import type { DataSourceOperation } from "@legendapp/list/react-native";
 import { observable } from "@legendapp/state";
 import { File } from "../utils/fileSystem";
 import { beforeQuit } from "@legendapp/spark/app";
@@ -13,6 +14,7 @@ import { type RepeatMode, settings$ } from "../systems/Settings";
 import { stateSaved$ } from "../systems/State";
 import { getPersistPlugin } from "@legend-apps/storage";
 import { parseDurationToSeconds } from "../utils/m3u";
+import { QueueDataSource } from "./QueueDataSource";
 import { clearQueueM3U, loadQueueFromM3U, saveQueueToM3U } from "../utils/m3uManager";
 import { perfCount, perfDelta, perfLog, perfMark } from "@legend-apps/runtime-utils";
 import { runAfterInteractionsWithLabel } from "@legend-apps/runtime-utils";
@@ -55,6 +57,8 @@ export interface PlaybackQueueState {
 export const queue$ = observable<PlaybackQueueState>({
     tracks: [],
 });
+
+export const queueDataSource = new QueueDataSource(queue$.tracks);
 
 let queueEntryCounter = 0;
 let jsProgressTimer: ReturnType<typeof setTimeout> | null = null;
@@ -221,7 +225,7 @@ function updateQueueEntry(queueEntryId: string, updates: Partial<QueuedTrack>): 
 
     const nextQueue = [...tracks];
     nextQueue[index] = { ...nextQueue[index], ...updates };
-    setQueueTracks(nextQueue);
+    setQueueTracks(nextQueue, [{ type: "update", index, count: 1, layout: "preserve" }]);
 }
 
 const normalizeTrackPathForFs = (path: string): string => {
@@ -329,8 +333,18 @@ function getQueueSnapshot(): QueuedTrack[] {
     return queue$.tracks.peek();
 }
 
-function setQueueTracks(tracks: QueuedTrack[], options: { skipPersistence?: boolean } = {}): void {
+function replaceOperation(insertCount: number): DataSourceOperation {
+    return { type: "splice", index: 0, deleteCount: getQueueSnapshot().length, insertCount };
+}
+
+function setQueueTracks(
+    tracks: QueuedTrack[],
+    operations: DataSourceOperation[],
+    options: { skipPersistence?: boolean } = {},
+): void {
+    const previousLength = getQueueSnapshot().length;
     queue$.tracks.set(tracks);
+    queueDataSource.publish(previousLength, operations);
     if (!options.skipPersistence) {
         persistPlaybackIndex(localPlayerState$.currentIndex.peek());
     }
@@ -620,7 +634,7 @@ function queueReplace(tracksInput: LocalTrack[], options: QueueUpdateOptions = {
     perfLog("Queue.replace", { length: tracksInput.length, startIndex: options.startIndex });
     const tracks = tracksInput.map(createQueuedTrack);
     clearHistory();
-    setQueueTracks(tracks);
+    setQueueTracks(tracks, [replaceOperation(tracks.length)]);
 
     if (tracks.length === 0) {
         resetPlayerForEmptyQueue();
@@ -642,7 +656,7 @@ function queueAppend(input: QueueInput, options: QueueUpdateOptions = {}): void 
     const nextQueue = [...existing, ...queuedAdditions];
 
     perfLog("Queue.append", { additions: additions.length, wasEmpty });
-    setQueueTracks(nextQueue);
+    setQueueTracks(nextQueue, [{ type: "splice", index: existing.length, deleteCount: 0, insertCount: queuedAdditions.length }]);
 
     if (wasEmpty) {
         clearHistory();
@@ -674,7 +688,7 @@ function queueInsertNext(input: QueueInput, options: QueueUpdateOptions = {}): v
     const nextQueue = [...existing.slice(0, insertPosition), ...queuedAdditions, ...existing.slice(insertPosition)];
 
     perfLog("Queue.insertNext", { additions: additions.length, insertPosition, currentIndex });
-    setQueueTracks(nextQueue);
+    setQueueTracks(nextQueue, [{ type: "splice", index: insertPosition, deleteCount: 0, insertCount: queuedAdditions.length }]);
 
     if (currentIndex === -1) {
         playTrackFromQueue(0, {
@@ -700,7 +714,7 @@ function queueInsertAt(position: number, input: QueueInput, options: QueueUpdate
     const nextQueue = [...existing.slice(0, boundedPosition), ...queuedAdditions, ...existing.slice(boundedPosition)];
 
     perfLog("Queue.insertAt", { additions: additions.length, position: boundedPosition });
-    setQueueTracks(nextQueue);
+    setQueueTracks(nextQueue, [{ type: "splice", index: boundedPosition, deleteCount: 0, insertCount: queuedAdditions.length }]);
 
     const currentIndex = localPlayerState$.currentIndex.peek();
     if (currentIndex === -1) {
@@ -756,7 +770,7 @@ function queueReorder(fromIndex: number, toIndex: number): void {
     perfLog("Queue.reorder", { fromIndex: from, toIndex: boundedTarget, insertIndex });
 
     nextQueue.splice(insertIndex, 0, moved);
-    setQueueTracks(nextQueue);
+    setQueueTracks(nextQueue, [{ type: "move", from, to: insertIndex, count: 1 }]);
 
     const currentIndex = localPlayerState$.currentIndex.peek();
     if (currentIndex === -1) {
@@ -800,7 +814,11 @@ function queueRemoveIndices(indices: number[]): void {
 
     perfLog("Queue.removeIndices", { count: uniqueSorted.length });
     clearHistory();
-    setQueueTracks(nextQueue);
+    // Descending, so each splice index still refers to the queue before the earlier removals.
+    setQueueTracks(
+        nextQueue,
+        uniqueSorted.map((index): DataSourceOperation => ({ type: "splice", index, deleteCount: 1, insertCount: 0 })).reverse(),
+    );
 
     if (nextQueue.length === 0) {
         resetPlayerForEmptyQueue();
@@ -833,7 +851,7 @@ function queueRemoveIndices(indices: number[]): void {
 function queueClear(): void {
     perfLog("Queue.clear");
     clearHistory();
-    setQueueTracks([]);
+    setQueueTracks([], [replaceOperation(0)]);
     resetPlayerForEmptyQueue();
 
     // Clear the M3U file as well
@@ -858,7 +876,7 @@ function initializeQueueFromCache(): void {
             // Convert to queued tracks without triggering save
             clearHistory();
             const queuedTracks = savedTracks.map(createQueuedTrack);
-            setQueueTracks(queuedTracks, { skipPersistence: true });
+            setQueueTracks(queuedTracks, [replaceOperation(queuedTracks.length)], { skipPersistence: true });
 
             const resolvedIndex =
                 savedPlaybackIndex >= 0 && savedPlaybackIndex < queuedTracks.length ? savedPlaybackIndex : -1;

@@ -1,3 +1,4 @@
+import type { DataSourceOperation } from "@legendapp/list/react-native";
 import type { Observable } from "@legendapp/state";
 import { useObservable } from "@legendapp/state/react";
 import type { HotkeyHandlerContext } from "@legendapp/spark/shortcuts/commands";
@@ -17,7 +18,29 @@ interface UsePlaylistSelectionResult {
     selectedIndices$: Observable<Set<number>>;
     handleTrackClick: (index: number, event?: NativeMouseEvent) => void;
     syncSelectionAfterReorder: (fromIndex: number, toIndex: number) => void;
+    applySelectionOperations: (operations: DataSourceOperation[]) => void;
     clearSelection: () => void;
+}
+
+/** Maps an index through a list mutation; -1 when the item was removed. */
+export function mapIndexThroughOperation(index: number, operation: DataSourceOperation): number {
+    switch (operation.type) {
+        case "splice":
+            if (index < operation.index) return index;
+            if (index < operation.index + operation.deleteCount) return -1;
+            return index - operation.deleteCount + operation.insertCount;
+        case "move": {
+            if (index >= operation.from && index < operation.from + operation.count) {
+                return operation.to + index - operation.from;
+            }
+            const withoutRange = index >= operation.from + operation.count ? index - operation.count : index;
+            return withoutRange >= operation.to ? withoutRange + operation.count : withoutRange;
+        }
+        case "update":
+            return index;
+        case "reset":
+            return -1;
+    }
 }
 
 function createRangeSelection(start: number, end: number): Set<number> {
@@ -180,6 +203,25 @@ export function usePlaylistSelection<T extends { isSeparator?: boolean }>(
         return moveSelection("down", context.pressedKeys);
     });
 
+    const applySelectionOperations = useStableCallback((operations: DataSourceOperation[]) => {
+        const mapIndex = (index: number) =>
+            operations.reduce((mapped, operation) => (mapped === -1 ? -1 : mapIndexThroughOperation(mapped, operation)), index);
+
+        const currentSelection = selectedIndices$.peek();
+        if (currentSelection.size > 0) {
+            const nextSelection = new Set<number>();
+            currentSelection.forEach((index) => {
+                const mapped = mapIndex(index);
+                if (mapped !== -1) nextSelection.add(mapped);
+            });
+            updateSelectionState(nextSelection);
+        }
+
+        const anchor = selectionAnchor$.peek();
+        const focus = selectionFocus$.peek();
+        setAnchorAndFocus(anchor === -1 ? -1 : mapIndex(anchor), focus === -1 ? -1 : mapIndex(focus));
+    });
+
     const syncSelectionAfterReorder = useStableCallback((fromIndex: number, toIndex: number) => {
         const length = itemsLength;
         if (length === 0) {
@@ -193,57 +235,10 @@ export function usePlaylistSelection<T extends { isSeparator?: boolean }>(
             return;
         }
 
-        const isMovingDown = boundedFrom < boundedTarget;
-        const finalIndex = isMovingDown
+        const finalIndex = boundedFrom < boundedTarget
             ? Math.max(0, Math.min(boundedTarget - 1, length - 1))
             : Math.max(0, Math.min(boundedTarget, length - 1));
-
-        const currentSelection = selectedIndices$.get();
-
-        if (currentSelection.size === 0) {
-            return;
-        }
-
-        const nextSelection = new Set<number>();
-        currentSelection.forEach((index) => {
-            if (index === boundedFrom) {
-                nextSelection.add(finalIndex);
-            } else if (isMovingDown && index > boundedFrom && index < boundedTarget) {
-                nextSelection.add(index - 1);
-            } else if (!isMovingDown && index >= boundedTarget && index < boundedFrom) {
-                nextSelection.add(index + 1);
-            } else {
-                nextSelection.add(index);
-            }
-        });
-
-        updateSelectionState(nextSelection);
-
-        const adjustIndex = (index: number): number => {
-            if (index === boundedFrom) {
-                return finalIndex;
-            }
-
-            if (isMovingDown && index > boundedFrom && index < boundedTarget) {
-                return index - 1;
-            }
-
-            if (!isMovingDown && index >= boundedTarget && index < boundedFrom) {
-                return index + 1;
-            }
-
-            return index;
-        };
-
-        const anchor = selectionAnchor$.get();
-        if (anchor !== -1) {
-            selectionAnchor$.set(adjustIndex(anchor));
-        }
-
-        const focus = selectionFocus$.get();
-        if (focus !== -1) {
-            selectionFocus$.set(adjustIndex(focus));
-        }
+        applySelectionOperations([{ type: "move", from: boundedFrom, to: finalIndex, count: 1 }]);
     });
 
     const handleTrackClick = useStableCallback((index: number, event?: NativeMouseEvent) => {
@@ -368,6 +363,7 @@ export function usePlaylistSelection<T extends { isSeparator?: boolean }>(
         selectedIndices$,
         handleTrackClick,
         syncSelectionAfterReorder,
+        applySelectionOperations,
         clearSelection,
     };
 }

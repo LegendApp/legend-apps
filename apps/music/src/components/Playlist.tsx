@@ -1,11 +1,11 @@
 import { useWindowId } from "@legendapp/spark/windows";
-import { LegendList } from "@legendapp/list/react-native";
+import { LegendList, type LegendListDataSourceRenderItemProps } from "@legendapp/list/react-native";
 import { useObserveEffect, useValue } from "@legendapp/state/react";
-import { type ElementRef, memo, useCallback, useMemo, useRef, useState } from "react";
+import { type ElementRef, memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { findNodeHandle, type GestureResponderEvent, Platform, StyleSheet, Text, UIManager, View } from "react-native";
 import { AIButtons, type AIButtonsAddResult } from "./AIButtons";
 import { Button } from "./Button";
-import { localAudioControls, localPlayerState$, type QueuedTrack, queue$ } from "./LocalAudioPlayer";
+import { localAudioControls, localPlayerState$, type QueuedTrack, queue$, queueDataSource } from "./LocalAudioPlayer";
 import { showToast } from "./Toast";
 import { type TrackData, TrackItem } from "./TrackItem";
 import { usePlaylistSelection } from "../hooks/usePlaylistSelection";
@@ -43,15 +43,6 @@ import {
     type PlaylistDragData,
     useDragDrop,
 } from "./dnd";
-
-type PlaylistTrackWithSuggestions = TrackData & {
-    queueEntryId: string;
-    fromSuggestions?: true;
-    isSeparator?: boolean;
-    filePath: string;
-    fileName: string;
-    isMissing?: boolean;
-};
 
 interface DropFeedback {
     type: "success" | "warning";
@@ -138,31 +129,6 @@ export function Playlist() {
         });
     }, []);
 
-    // Render the active playback queue
-    const playlist: PlaylistTrackWithSuggestions[] = useMemo(
-        () =>
-            queueTracks.map((track, index) => {
-                const normalizedPath = normalizeTrackPath(track.filePath);
-                const isMissing =
-                    track.isMissing ||
-                    (!track.provider && hasLibraryTracks && normalizedPath ? !existingTrackPathSet.has(normalizedPath) : false);
-                return {
-                    id: track.id,
-                    title: track.title,
-                    artist: track.artist,
-                    duration: track.duration,
-                    thumbnail: track.thumbnail || "",
-                    filePath: track.filePath,
-                    fileName: track.fileName,
-                    index,
-                    queueEntryId: track.queueEntryId,
-                    isMissing,
-                    provider: track.provider,
-                };
-            }),
-        [queueTracks, hasLibraryTracks, existingTrackPathSet],
-    );
-
     const playlistContextMenuItems = useMemo(
         () =>
             buildTrackContextMenuItems({
@@ -183,12 +149,14 @@ export function Playlist() {
     const {
         selectedIndices$,
         handleTrackClick: handleTrackClickBase,
-        syncSelectionAfterReorder,
+        applySelectionOperations,
         clearSelection,
-    } = usePlaylistSelection({
-        items: playlist,
+    } = usePlaylistSelection<QueuedTrack & { isSeparator?: boolean }>({
+        items: queueTracks,
         onDeleteSelection: handleDeleteSelection,
     });
+
+    useEffect(() => queueDataSource.subscribe((batch) => applySelectionOperations(batch.operations)), [applySelectionOperations]);
 
     const handleTrackClick = useCallback(
         (index: number, event?: Parameters<typeof handleTrackClickBase>[1]) => {
@@ -210,7 +178,7 @@ export function Playlist() {
 
             await handleTrackContextMenuSelection({
                 selection: selection.canceled ? null : selection.itemId,
-                filePath: playlist[index]?.filePath,
+                filePath: queueTracks[index]?.filePath,
             });
         },
     );
@@ -413,12 +381,12 @@ export function Playlist() {
             }
 
             if (data.type === "playlist-track") {
-                const sourceIndex = playlist.findIndex((track) => track.queueEntryId === data.queueEntryId);
+                const sourceIndex = queueTracks.findIndex((track) => track.queueEntryId === data.queueEntryId);
                 if (sourceIndex === -1) {
                     return;
                 }
 
-                const boundedTarget = Math.max(0, Math.min(targetPosition, playlist.length));
+                const boundedTarget = Math.max(0, Math.min(targetPosition, queueTracks.length));
 
                 if (
                     sourceIndex === boundedTarget ||
@@ -428,7 +396,6 @@ export function Playlist() {
                 }
 
                 localAudioControls.queue.reorder(sourceIndex, boundedTarget);
-                syncSelectionAfterReorder(sourceIndex, boundedTarget);
                 return;
             }
 
@@ -603,13 +570,6 @@ export function Playlist() {
     );
 
     const handleTrackDoubleClick = useStableCallback((index: number) => {
-        const track = playlist[index];
-
-        // Don't allow clicking on separator items
-        if (track?.isSeparator) {
-            return;
-        }
-
         if (__DEV__) {
             console.log("Queue -> play index", index);
         }
@@ -813,7 +773,7 @@ export function Playlist() {
     //     playlistNavigationState$.hasSelection.set(playlist.length > 0 && selectedIndex !== -1);
     // }, [playlist.length, selectedIndex]);
 
-    const isQueueEmpty = playlist.length === 0;
+    const isQueueEmpty = queueLength === 0;
 
     const overlayClassName = cn(
         isQueueEmpty && !isDragOver && "bg-white/5",
@@ -828,15 +788,15 @@ export function Playlist() {
         return playlistStyle === "compact" ? 32 : 50;
     }, [playlistStyle]);
 
-    const keyExtractor = useCallback((track: PlaylistTrackWithSuggestions) => {
-        return `queue-${track.queueEntryId}`;
-    }, []);
-
+    // Library membership reaches mounted rows through extraData={existingTrackPathSet}.
     const renderPlaylistItem = useCallback(
-        ({ item: track, index }: { item: PlaylistTrackWithSuggestions; index: number }) => {
+        ({ item: track, index }: LegendListDataSourceRenderItemProps<QueuedTrack>) => {
+            if (!track) return null;
             const queueEntryId = track.queueEntryId;
+            const normalizedPath = normalizeTrackPath(track.filePath);
+            const isMissing = !track.provider && hasLibraryTracks && normalizedPath ? !existingTrackPathSet.has(normalizedPath) : false;
 
-            return <QueuePlaylistRow queueEntryId={queueEntryId} index={index} isMissing={Boolean(track.isMissing)}
+            return <QueuePlaylistRow queueEntryId={queueEntryId} index={index} isMissing={isMissing}
                 selectedIndices$={selectedIndices$} onClick={handleTrackClick} onDoubleClick={handleTrackDoubleClick}
                 onMouseDown={handleTrackMouseDown} onRightClick={handleTrackContextMenu}
                 onNativeDragStart={handleNativeDragStart} onReorderDragStart={handleReorderDragStart}
@@ -844,6 +804,7 @@ export function Playlist() {
         },
         [
             allowPlaylistDrop,
+            existingTrackPathSet,
             handleDropAtPosition,
             handleNativeDragStart,
             handleReorderDragStart,
@@ -851,6 +812,7 @@ export function Playlist() {
             handleTrackContextMenu,
             handleTrackDoubleClick,
             handleTrackMouseDown,
+            hasLibraryTracks,
             selectedIndices$,
         ],
     );
@@ -889,9 +851,9 @@ export function Playlist() {
                         )}
                         <LegendList
                             ref={listRef}
-                            data={playlist}
+                            dataSource={queueDataSource}
+                            extraData={existingTrackPathSet}
                             style={{ flex: 1 }}
-                            keyExtractor={keyExtractor}
                             contentContainerStyle={styles.container}
                             getFixedItemSize={getFixedItemSize}
                             ListHeaderComponent={
