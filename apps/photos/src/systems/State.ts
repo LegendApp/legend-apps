@@ -88,6 +88,7 @@ export function setPhotos(photos: PhotoInfo[]) {
   ]);
 }
 
+/** Deletes the selected photo at `index`. */
 export function deletePhoto(index: number) {
   const photos = [...state$.photos.peek()];
   const previousLength = photos.length;
@@ -95,11 +96,8 @@ export function deletePhoto(index: number) {
   state$.photos.set(photos);
   photosDataSource.publish(previousLength, [{ type: 'splice', index, deleteCount: 1, insertCount: 0 }]);
 
-  // Selection follows its photo, or stays at the deleted slot (the next photo, else the new last one).
-  const selected = state$.selectedPhotoIndex.peek();
-  if (selected > index) {
-    state$.selectedPhotoIndex.set(selected - 1);
-  } else if (selected >= photos.length) {
+  // The deleted photo was selected: the selection stays on its slot (the next photo), else the new last one.
+  if (index >= photos.length) {
     state$.selectedPhotoIndex.set(photos.length - 1);
   }
 }

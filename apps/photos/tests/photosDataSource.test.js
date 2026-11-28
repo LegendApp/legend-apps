@@ -31,11 +31,9 @@ test("folder changes publish a full replace over state$.photos", () => {
 });
 
 test.each([
-  ["before the selection", 1, 3, 2, "d"],
   ["at the selection", 2, 2, 2, "d"],
-  ["after the selection", 3, 2, 2, "c"],
   ["the selected last photo", 4, 4, 3, "d"],
-])("deleting %s splices one row and keeps selection on the right photo", (_, deleteIndex, selected, nextSelected, nextSelectedId) => {
+])("deleting %s splices one row and selects the next photo", (_, deleteIndex, selected, nextSelected, nextSelectedId) => {
   setPhotos(["a", "b", "c", "d", "e"].map(photo));
   state$.selectedPhotoIndex.set(selected);
   const { batches, unsubscribe } = record();

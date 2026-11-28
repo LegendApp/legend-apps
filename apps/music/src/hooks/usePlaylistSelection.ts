@@ -217,9 +217,7 @@ export function usePlaylistSelection<T extends { isSeparator?: boolean }>(
             updateSelectionState(nextSelection);
         }
 
-        const anchor = selectionAnchor$.peek();
-        const focus = selectionFocus$.peek();
-        setAnchorAndFocus(anchor === -1 ? -1 : mapIndex(anchor), focus === -1 ? -1 : mapIndex(focus));
+        setAnchorAndFocus(mapIndex(selectionAnchor$.peek()), mapIndex(selectionFocus$.peek()));
     });
 
     const syncSelectionAfterReorder = useStableCallback((fromIndex: number, toIndex: number) => {
