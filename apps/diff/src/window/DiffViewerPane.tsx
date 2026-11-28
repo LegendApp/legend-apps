@@ -135,7 +135,7 @@ export const DiffLoadedContentPane = memo(function DiffLoadedContentPane({ activ
         sideBySideDataSource,
         syntaxHighlightingEnabled: rowConfig.syntaxHighlightingEnabled,
         syntaxThemeName: rowConfig.syntaxTheme,
-        unifiedItemCount: diffRows.itemIndexes.length,
+        unifiedItemCount: diffRows.itemCount,
         viewMode,
     });
     const inlineMergeModelRef = useRenderLatestRef(inlineMergeModel);

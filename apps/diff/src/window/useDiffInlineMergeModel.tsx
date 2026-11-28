@@ -450,20 +450,19 @@ export function useDiffInlineMergeModel({ collapsedFileIndexes, documentId, file
             }
         });
     }, [mergeFileRenderByPath, mergeFileRenderByPath$]);
-    const activeRowByItemIndex = mergeItems.rowByItemIndex;
-    const getInlineMergeRow = useCallback((index: number) => activeRowByItemIndex.get(index), [activeRowByItemIndex]);
+    const getInlineMergeRow = useCallback((index: number) => mergeItems.rowByItemIndex.get(index), [mergeItems.rowByItemIndex]);
     const getDocumentIndex = useCallback((index: number) => {
-        const mergeRow = activeRowByItemIndex.get(index);
+        const mergeRow = mergeItems.rowByItemIndex.get(index);
         return mergeRow?.sourceRowIndex ?? index;
-    }, [activeRowByItemIndex]);
+    }, [mergeItems.rowByItemIndex]);
     const getSideBySideDocumentIndex = useCallback((_index: number, listIndex: number) => (sideBySideInlineDataSource?.getBaseRange(listIndex, 1).start ?? listIndex), [sideBySideInlineDataSource]);
     const getItemSize = useCallback((index: number, getNormalItemSize: (index: number) => number) => {
-        const mergeRow = activeRowByItemIndex.get(index);
+        const mergeRow = mergeItems.rowByItemIndex.get(index);
         return mergeRow
             ? rowHeight + (mergeRow.row.hunkHeader ? diffHunkHeaderHeight : 0)
             : getNormalItemSize(index);
-    }, [activeRowByItemIndex, rowHeight]);
-    const getItemType = useCallback((index: number, getNormalItemType: (index: number) => string) => (activeRowByItemIndex.has(index) ? "merge-line" : getNormalItemType(index)), [activeRowByItemIndex]);
+    }, [mergeItems.rowByItemIndex, rowHeight]);
+    const getItemType = useCallback((index: number, getNormalItemType: (index: number) => string) => (mergeItems.rowByItemIndex.has(index) ? "merge-line" : getNormalItemType(index)), [mergeItems.rowByItemIndex]);
     const renderMergeRow = useCallback(({ index }: VirtualizedFixedDocumentListRenderRowProps<DiffInlineMergeRow>) => {
         return (<DiffMergeObservableLineRow itemIndex={index} mergeFileRenderByPath$={mergeFileRenderByPath$} mergeItemIndexAllocator={mergeItemIndexAllocator} mergeRender$={mergeRender$} mergeSyntaxByPath$={mergeSyntaxByPath$} onResolveMergeConflict={onResolveMergeConflict} resolvingMergeConflictKeys$={resolvingMergeConflictKeys$}/>);
     }, [

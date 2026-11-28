@@ -216,20 +216,18 @@ module.exports = function createMusicRenderHarness({ cacheListItems = false } = 
       ProviderBadge: "badge"
     }
   });
-  // Array-mode LegendList caches rendered content by item identity, so a moved primitive key keeps its old index.
   // dataSource mode rerenders every row whose index a published operation shifted.
-  function ListCell({ item, index, renderItem, rerenderOnIndex }) {
-    return React.useMemo(() => renderItem({ item, index }), [item, rerenderOnIndex ? index : 0]);
+  function ListCell({ item, index, renderItem }) {
+    return React.useMemo(() => renderItem({ item, index }), [item, index]);
   }
-  const List = React.memo(props => {
+  const List = React.memo(({ dataSource, renderItem }) => {
     count("List");
-    const source = props.dataSource;
     const [, rerender] = React.useReducer(n => n + 1, 0);
-    React.useEffect(() => source?.subscribe(rerender), [source]);
-    listData = source ? Array.from({ length: source.getLength() }, (_, index) => source.getItem(index)) : props.data;
+    React.useEffect(() => dataSource.subscribe(rerender), [dataSource]);
+    listData = Array.from({ length: dataSource.getLength() }, (_, index) => dataSource.getItem(index));
     return React.createElement(React.Fragment, null, listData.slice(0, 20).map((item, index) => React.createElement(React.Fragment, {
-      key: source ? source.getKey(index) : props.keyExtractor(item, index)
-    }, cacheListItems ? React.createElement(ListCell, { item, index, renderItem: props.renderItem, rerenderOnIndex: !!source }) : props.renderItem({
+      key: dataSource.getKey(index)
+    }, cacheListItems ? React.createElement(ListCell, { item, index, renderItem }) : renderItem({
       item,
       index
     }))));

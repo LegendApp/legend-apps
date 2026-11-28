@@ -379,7 +379,7 @@ export function HistoryList({ history, source, actions, memory }: { history: His
         onEndReachedThreshold={2}
         initialScrollOffset={memory?.key === listKey ? memory.scrollOffset : undefined}
         onScroll={memory ? event => { memory.key = listKey; memory.scrollOffset = event.nativeEvent.contentOffset.y; } : undefined}
-        renderItem={({ item }) => item && <CommitRow commit={item} layout={layout} path={file?.path} selected={highlighted(item.oid)} refs={shownRefs.get(item.oid)} currentBranch={currentBranch} onSelect={onSelect} onCompare={onCompare} onContextMenu={onContextMenu} />}
+        renderItem={({ item }) => item ? <CommitRow commit={item} layout={layout} path={file?.path} selected={highlighted(item.oid)} refs={shownRefs.get(item.oid)} currentBranch={currentBranch} onSelect={onSelect} onCompare={onCompare} onContextMenu={onContextMenu} /> : null}
         ListFooterComponent={(filter ?? history).done ? null : <Text style={styles.footer}>Loading more…</Text>}
       />}
   </View>;
