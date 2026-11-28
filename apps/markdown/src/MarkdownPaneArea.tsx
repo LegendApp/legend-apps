@@ -178,6 +178,7 @@ function AnimatedRect({ animate, children, enterFrom, rect }: { animate: boolean
     animation.start(({ finished }) => {
       // A glide stopped for a newer one leaves the content to that one.
       if (!finished || !glidingTo.current) return;
+      laidOut.current = targets;
       glidingTo.current = null;
       settle(count => count + 1);
     });
