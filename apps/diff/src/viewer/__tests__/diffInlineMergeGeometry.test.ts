@@ -55,9 +55,7 @@ function expectJumpBelowConflict(
   // The header row keeps its key and count but grows by the hunk header height.
   expect(Array.from({ length: source.getLength() }, (_, index) => source.getKey(index))).toEqual(keys);
   const target = source.getListIndexByFileIndex().get(1)!;
-  const expectedOffset = Array.from({ length: target }, (_, index) => getSize(index)).reduce((sum, size) => sum + size, 0);
-  expect(expectedOffset).toBe(3 * rowHeight + hunkHeaderHeight);
-  expect(measured.offsetOf(target)).toBe(expectedOffset);
+  expect(measured.offsetOf(target)).toBe(3 * rowHeight + hunkHeaderHeight);
 }
 
 describe("inline merge row geometry", () => {

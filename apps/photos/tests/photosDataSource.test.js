@@ -37,7 +37,7 @@ test.each([
   setPhotos(["a", "b", "c", "d", "e"].map(photo));
   state$.selectedPhotoIndex.set(selected);
   const { batches, unsubscribe } = record();
-  deletePhoto(photo(["a", "b", "c", "d", "e"][deleteIndex]).id);
+  deletePhoto(["a", "b", "c", "d", "e"][deleteIndex]);
   unsubscribe();
   expect(batches).toHaveLength(1);
   expect(batches[0]).toMatchObject({ previousLength: 5, length: 4, operations: [{ type: "splice", index: deleteIndex, deleteCount: 1, insertCount: 0 }] });
