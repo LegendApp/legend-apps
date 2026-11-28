@@ -1,5 +1,6 @@
 import type { DiffSideBySideProjection } from "@legend-apps/diff-parser";
-import { buildStoryRows, nextStorySection } from "../storyRows";
+import { mirrorDataSource } from "../../viewer/__tests__/dataSourceMirror";
+import { buildStoryRows, nextStorySection, StoryRowsDataSource } from "../storyRows";
 import { createStoryReviewStore } from "../storyReview";
 import { fixtureInput, fixtureStory, memoryStorage } from "./storyFixtures";
 
@@ -71,4 +72,40 @@ it("bounds section shortcut navigation", () => {
   expect(nextStorySection([0, 5], 1, 1)).toBe(1);
   expect(nextStorySection([0, 5], 0, -1)).toBe(0);
   expect(nextStorySection([], 0, 1)).toBe(-1);
+});
+
+it("splices only the toggled hunk's lines and shifts later section indexes", () => {
+  const input = fixtureInput();
+  const story = fixtureStory([{ hunk: "h1", side: "new", startLine: 41, endLine: 41 }]);
+  story.sections.push({ id: "s2", title: "Later", description: "", refs: [{ hunk: "h2" }] });
+  const source = new StoryRowsDataSource();
+  const mirror = mirrorDataSource(source);
+
+  source.replace({ story, input });
+  const sections = [...source.getSectionListIndexes()];
+  const hunkIndex = mirror.getKeys().indexOf("s1:0");
+  expect(sections[0]).toBe(1);
+  expect(mirror.getKeys()[sections[1]]).toBe("section:s2");
+
+  source.toggleExpanded("s1:0");
+  expect(source.getItem(hunkIndex)).toMatchObject({ type: "hunk", expanded: true });
+  expect(mirror.getKeys()[source.getSectionListIndexes()[1]]).toBe("section:s2");
+  expect(source.getSectionListIndexes()[1]).toBe(sections[1] + 2);
+
+  source.toggleExpanded("s1:0");
+  expect(source.getSectionListIndexes()).toEqual(sections);
+
+  // Expanded context survives a new result for the same input, as when the view mode changes.
+  source.toggleExpanded("s1:0");
+  source.replace({ story, input });
+  expect(source.getItem(hunkIndex)).toMatchObject({ type: "hunk", expanded: true });
+  source.resetExpanded();
+  source.replace(null);
+  expect(mirror.getKeys()).toEqual(["header"]);
+
+  expect(mirror.getOperations().slice(0, 3)).toEqual([
+    [{ type: "update", index: 0, count: 1, layout: "invalidate" }, { type: "splice", index: 1, deleteCount: 0, insertCount: expect.any(Number) }],
+    [{ type: "update", index: hunkIndex, count: 1, layout: "preserve" }, { type: "splice", index: hunkIndex + 1, deleteCount: 1, insertCount: 3 }],
+    [{ type: "update", index: hunkIndex, count: 1, layout: "preserve" }, { type: "splice", index: hunkIndex + 1, deleteCount: 3, insertCount: 1 }],
+  ]);
 });
