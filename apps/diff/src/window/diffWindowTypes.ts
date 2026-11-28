@@ -2,7 +2,7 @@ import { type DiffFileSummary, type DiffLoadProgress, type DiffLoadResult, type 
 import { type SyntaxStyleMap } from "@legend-apps/source-viewer";
 import { type SyntaxRenderLine } from "@legend-apps/syntax-parser";
 import { type VirtualizedDocumentRequestOptions, type VirtualizedDocumentRowsState, type VirtualizedDocumentVisibleRangeInfo, type VirtualizedFixedDocumentListRef, type VirtualizedFixedDocumentListRenderRowProps } from "@legend-apps/virtualized-document";
-import { type LegendListRenderItemProps } from "@legendapp/list/react-native";
+import { type LegendListDataSourceRenderItemProps } from "@legendapp/list/react-native";
 import { type SidebarSplitViewResizeEvent } from "@legendapp/spark/ui/split-view";
 import { type Observable, type OpaqueObject } from "@legendapp/state";
 import { type ReactElement, type ReactNode, type RefObject } from "react";
@@ -104,7 +104,7 @@ type DiffLoadedBodyProps = {
     noChangesBody: ReactElement;
     primaryColor: string;
     renderRow: (props: VirtualizedFixedDocumentListRenderRowProps<DiffRenderRow>) => ReactElement;
-    renderSidebarEntry: (props: LegendListRenderItemProps<DiffSidebarEntry>) => ReactElement;
+    renderSidebarEntry: (props: LegendListDataSourceRenderItemProps<DiffSidebarEntry>) => ReactElement | null;
     renderSideBySideRow: (props: VirtualizedFixedDocumentListRenderRowProps<DiffSideBySideRenderRow>) => ReactElement;
     requestSideBySideRange: (lineStart: number, lineCount: number, options?: VirtualizedDocumentRequestOptions) => void;
     resolvingMergeConflictKeys$: Observable<Set<string>>;

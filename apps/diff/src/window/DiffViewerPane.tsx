@@ -1,22 +1,23 @@
-import { type DiffFileSummary, type DiffRenderRow, type DiffSideBySideRenderRow, DiffHorizontalScroller, DiffNativeRowConfig } from "@legend-apps/diff-parser";
+import { type DiffRenderRow, type DiffSideBySideRenderRow, DiffHorizontalScroller, DiffNativeRowConfig } from "@legend-apps/diff-parser";
 import { type VirtualizedDocumentRequestOptions, type VirtualizedFixedDocumentListRenderRowProps, VirtualizedFixedDocumentList } from "@legend-apps/virtualized-document";
 import { LegendList } from "@legendapp/list/react-native";
 import { SidebarSplitView } from "@legendapp/spark/ui/split-view";
 import { SFSymbol } from "@legendapp/spark/ui/symbol";
 import { type Observable } from "@legendapp/state";
 import { useValue } from "@legendapp/state/react";
-import { type ReactElement, memo, useCallback, useLayoutEffect, useMemo, useRef } from "react";
+import { type ReactElement, memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Platform, Pressable, Text, View } from "react-native";
 import { getFilename } from "../diffFiles";
 import { defaultDiffSidebarWidth } from "../diffSettings";
 import { diffContentMinWidth } from "../diffWindowControls";
-import { getConflictedFileStatusPresentation, getDirectoryPath, getFileStatusPresentation } from "../viewer/diffFilePresentation";
+import { getConflictedFileStatusPresentation, getFileStatusPresentation } from "../viewer/diffFilePresentation";
 import { DiffGrammarProgress } from "../viewer/DiffGrammarProgress";
 import { type DiffInlineMergeRow } from "../viewer/diffInlineMergeModel";
 import { createActiveDiffSearchHighlightMap, createDiffSearchHighlightMap } from "../viewer/diffSearch";
 import { diffAdaptiveRender, diffLineOverscan, diffOverscanRequestDelayMs, diffSidebarFileRowHeight, diffSidebarContentTopInset, diffSidebarTopInset, diffTitlebarTopInset } from "../viewer/diffViewerConstants";
 import { type DiffSplitPaneMetrics, useDiffViewerModel } from "../viewer/diffViewerModel";
 import { DiffProgressiveLoadingBanner } from "./DiffWindowChrome";
+import { DiffSidebarDataSource } from "./diffSidebarDataSource";
 import { createDiffSearchHighlightPayload, emptyDiffListIndexByFileIndex } from "./diffWindowRendering";
 import { styles } from "./diffWindowStyles";
 import { type DiffLoadedContentPaneProps, type DiffLoadedSidebarPaneProps, type DiffNativeRowConfigProps, type DiffSidebarEntry, type DiffSidebarFileRowProps, type DiffSidebarFolderRowProps, type DiffSplitBodyProps } from "./diffWindowTypes";
@@ -43,38 +44,6 @@ function getDiffSidebarItemSize() {
 }
 function getDiffSidebarItemType(entry: DiffSidebarEntry) {
     return entry.type;
-}
-function getDiffSidebarItemKey(entry: DiffSidebarEntry) {
-    return entry.id;
-}
-function getDiffSidebarFolderTitle(file: DiffFileSummary) {
-    return getDirectoryPath(file.path) || "Files";
-}
-function createDiffSidebarEntries(files: readonly DiffFileSummary[], collapsedFolders: ReadonlySet<string>) {
-    const entries: DiffSidebarEntry[] = [];
-    let currentFolder = "";
-    let currentFolderCollapsed = false;
-    for (const file of files) {
-        const folder = getDiffSidebarFolderTitle(file);
-        if (folder !== currentFolder) {
-            currentFolderCollapsed = collapsedFolders.has(folder);
-            entries.push({
-                collapsed: currentFolderCollapsed,
-                id: `folder:${folder}:${entries.length}`,
-                title: folder,
-                type: "folder",
-            });
-            currentFolder = folder;
-        }
-        if (!currentFolderCollapsed) {
-            entries.push({
-                file,
-                id: `file:${file.index}:${file.path}`,
-                type: "file",
-            });
-        }
-    }
-    return entries;
 }
 export const DiffSidebarFolderRow = memo(function DiffSidebarFolderRow({ collapsed, onToggleFolder, sidebarRender$, title, }: DiffSidebarFolderRowProps) {
     const color = useValue(() => sidebarRender$.sidebarFolderColor.get());
@@ -297,7 +266,10 @@ export const DiffLoadedSidebarPane = memo(function DiffLoadedSidebarPane({ backg
             minHeight: sidebarListHeight
         }], [sidebarListHeight]);
     const collapsedSidebarFolders = useValue(collapsedSidebarFolders$);
-    const sidebarEntries = useMemo(() => shouldRenderSidebarList ? createDiffSidebarEntries(state.files, collapsedSidebarFolders) : [], [collapsedSidebarFolders, shouldRenderSidebarList, state.files]);
+    const [sidebarDataSource] = useState(() => new DiffSidebarDataSource(state.files, collapsedSidebarFolders));
+    useLayoutEffect(() => {
+        sidebarDataSource.update(state.files, collapsedSidebarFolders);
+    }, [collapsedSidebarFolders, sidebarDataSource, state.files]);
     return (<View style={[
             styles.sidebar,
             {
@@ -306,7 +278,7 @@ export const DiffLoadedSidebarPane = memo(function DiffLoadedSidebarPane({ backg
                 minHeight: sidebarListHeight || undefined
             },
         ]}>
-      {shouldRenderSidebarList ? (state.files.length > 0 ? (<LegendList contentContainerStyle={styles.sidebarContent} data={sidebarEntries} estimatedItemSize={diffSidebarFileRowHeight} getFixedItemSize={getDiffSidebarItemSize} getItemType={getDiffSidebarItemType} keyExtractor={getDiffSidebarItemKey} onLayout={handleSidebarListLayout} recycleItems renderItem={renderSidebarEntry} style={sidebarListStyle}/>) : (<View style={[styles.sidebarEmpty, {
+      {shouldRenderSidebarList ? (state.files.length > 0 ? (<LegendList contentContainerStyle={styles.sidebarContent} dataSource={sidebarDataSource} estimatedItemSize={diffSidebarFileRowHeight} getFixedItemSize={getDiffSidebarItemSize} getItemType={getDiffSidebarItemType} onLayout={handleSidebarListLayout} recycleItems renderItem={renderSidebarEntry} style={sidebarListStyle}/>) : (<View style={[styles.sidebarEmpty, {
                 height: sidebarListHeight,
                 minHeight: sidebarListHeight
             }]}>

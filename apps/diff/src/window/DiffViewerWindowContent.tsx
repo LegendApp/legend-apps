@@ -3,7 +3,7 @@ import { decodeProcessText } from "@legend-apps/runtime-utils";
 import { nowMs } from "@legend-apps/source-viewer";
 import { getLegendDisplayTheme } from "@legend-apps/theme";
 import { type VirtualizedFixedDocumentListRef, type VirtualizedFixedDocumentListRenderRowProps } from "@legend-apps/virtualized-document";
-import { type LegendListRenderItemProps } from "@legendapp/list/react-native";
+import { type LegendListDataSourceRenderItemProps } from "@legendapp/list/react-native";
 import { type DropEvent } from "@legendapp/spark/drag-drop";
 import { runCommand } from "@legendapp/spark/processes";
 import { useRoutedHotkeys } from "@legendapp/spark/shortcuts/commands";
@@ -660,14 +660,13 @@ export function DiffViewerWindowContent({ focusUrlInputRequestId, folderPath, so
     }, [setCollapsedSidebarFolders]);
     const sidebarRenderInitialState = useMemo(createDiffSidebarRenderState, []);
     const sidebarRender$ = useObservable(sidebarRenderInitialState) as unknown as Observable<DiffSidebarRenderState>;
-    const renderSidebarEntry = useCallback(({ item }: LegendListRenderItemProps<DiffSidebarEntry>) => {
-        let row: ReactElement;
-        if (item.type === "folder") {
+    const renderSidebarEntry = useCallback(({ item }: LegendListDataSourceRenderItemProps<DiffSidebarEntry>) => {
+        let row: ReactElement | null = null;
+        if (item?.type === "folder") {
             row = (<DiffSidebarFolderRow collapsed={item.collapsed} onToggleFolder={toggleSidebarFolder} sidebarRender$={sidebarRender$} title={item.title}/>);
         }
-        else {
-            const file = item.file;
-            row = (<DiffSidebarFileRow activeFileIndex$={activeFileIndex$} file={file} mergeState$={mergeState$} onPressFile={handleSidebarFilePress} sidebarRender$={sidebarRender$}/>);
+        else if (item) {
+            row = (<DiffSidebarFileRow activeFileIndex$={activeFileIndex$} file={item.file} mergeState$={mergeState$} onPressFile={handleSidebarFilePress} sidebarRender$={sidebarRender$}/>);
         }
         return row;
     }, [activeFileIndex$, handleSidebarFilePress, mergeState$, sidebarRender$, toggleSidebarFolder]);
