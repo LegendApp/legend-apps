@@ -5,11 +5,11 @@ import { getOpenFolder, getPhotosInFolder, parseFolderId } from '../plugin-syste
 import { settings$ } from '../settings/SettingsFile';
 import { type PhotoInfo, getFolderName } from '../systems/FileManager';
 import { photoMetadatas$ } from '../systems/PhotoMetadata';
-import { state, state$ } from '../systems/State';
+import { photosDataSource, setPhotos, state, state$ } from '../systems/State';
 import { photoKitAlbumTitle } from "../utils/photoKitPaths";
 import { ax } from '../utils/ax';
 import { cn } from '../utils/cn';
-import { LegendList, type LegendListRef } from '@legendapp/list/react-native';
+import { LegendList, type LegendListDataSourceRenderItemProps, type LegendListRef } from '@legendapp/list/react-native';
 import { observe, syncState } from '@legendapp/state';
 import { observer, useValue } from '@legendapp/state/react';
 import React, { useCallback, useRef, useState } from 'react';
@@ -32,7 +32,7 @@ observe(async () => {
   state.photosViewScrollY = 0;
   if (!folder) {
     state$.openingFolder.set(false);
-    state$.photos.set([]);
+    setPhotos([]);
     return;
   }
 
@@ -41,7 +41,7 @@ observe(async () => {
 
   try {
     const photosList = await getPhotosInFolder(folder);
-    if (request === folderRequest) state$.photos.set(photosList);
+    if (request === folderRequest) setPhotos(photosList);
   } catch (err) {
     console.error('Error loading photos:', err);
   } finally {
@@ -49,8 +49,8 @@ observe(async () => {
   }
 });
 
-const renderPhoto = ({ item, index }: { item: PhotoInfo; index: number }) => {
-  return <Photo photo={item} index={index} />;
+const renderPhoto = ({ item, index }: LegendListDataSourceRenderItemProps<PhotoInfo>) => {
+  return <Photo photo={item!} index={index} />;
 };
 
 export const PhotosView = observer(function PhotosView() {
@@ -96,14 +96,13 @@ export const PhotosView = observer(function PhotosView() {
   return (
     <View className="flex-1 bg-background-primary">
       <LegendList
-        data={photos}
+        dataSource={photosDataSource}
         renderItem={renderPhoto}
         numColumns={numColumns}
         estimatedItemSize={200}
         automaticallyAdjustContentInsets={false}
         recycleItems
         //   drawDistance={1000}
-        keyExtractor={(item) => item.id}
         contentContainerStyle={styles.contentContainerStyle}
         columnWrapperStyle={styles.columnWrapperStyle}
         style={styles.legendListStyle}
