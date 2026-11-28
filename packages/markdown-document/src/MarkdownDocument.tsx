@@ -376,6 +376,23 @@ function waitForAnimationFrame() {
   return new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 }
 
+// Shared across editors, so a document generation from one editor instance never matches another's.
+let lastLoadVersion = 0;
+
+// Characters a paragraph can hold without Markdown syntax, other than ordered list markers.
+const plainParagraphText = /^[\p{L}\p{N} \n.,;:!?'’"()]*$/u;
+
+/**
+ * Whether editing a plain paragraph from `before` to `after` keeps it one paragraph: both are free of Markdown syntax,
+ * no line is added or removed, and every changed line starts with a letter, so it cannot become a list item.
+ */
+function isPlainParagraphEdit(before: string, after: string) {
+  const beforeLines = before.split("\n");
+  const afterLines = after.split("\n");
+  return plainParagraphText.test(before) && plainParagraphText.test(after) && beforeLines.length === afterLines.length &&
+    afterLines.every((line, index) => line === beforeLines[index] || /^\p{L}/u.test(line));
+}
+
 function activeInputMarkdownForBlock(_block: MarkdownBlockSnapshot | undefined, markdown: string) {
   return markdown;
 }
@@ -2644,7 +2661,7 @@ export const MarkdownDocument = forwardRef<MarkdownDocumentCommands, MarkdownDoc
         return;
       }
       savedAsRef.current = undefined;
-      loadVersionRef.current += 1;
+      loadVersionRef.current = ++lastLoadVersion;
       const loadVersion = loadVersionRef.current;
       conflictRef.current = false;
       onConflictChangeRef.current?.(null);
@@ -2774,7 +2791,7 @@ export const MarkdownDocument = forwardRef<MarkdownDocumentCommands, MarkdownDoc
 
       return () => {
         isCanceled = true;
-        loadVersionRef.current += 1;
+        loadVersionRef.current = ++lastLoadVersion;
         cancelHydration();
         cancelPendingVerticalNavigationFrame();
         clearAutosaveTimer();
@@ -3295,6 +3312,32 @@ export const MarkdownDocument = forwardRef<MarkdownDocumentCommands, MarkdownDoc
       selectDocument().catch(reportAsyncError);
     }, [commitActiveBlock, getBlockCount, getBlockIdAtIndex, reportAsyncError, setKeyboardBlockSelection]);
 
+    // Runs in one JS turn, so no typing, Return, focus change or load can interleave between the checks and the write.
+    const replaceBlockText = useCallback((generation: number, blockId: string, before: string, after: string) => {
+      const state = documentState$.peek();
+      if (!adapter.getBlockSync || !adapter.applyTransactionSync) throw new Error("This document can't apply fixes.");
+      if (state.status !== "loaded" || generation !== loadVersionRef.current) return false;
+      const isActive = activeEditor$.blockId.peek() === blockId;
+      if (isActive && draftMarkdown$.peek() !== committedMarkdownRef.current) return false;
+      const block = adapter.getBlockSync(state.snapshot.documentId, blockId);
+      if (block?.markdown !== before) return false;
+      if (before === after) return true;
+      if (block.type !== "paragraph" || !isPlainParagraphEdit(before, after)) throw new Error("This fix could change the document structure.");
+      const result = adapter.applyTransactionSync(state.snapshot.documentId, { type: "replaceBlockText", blockId, markdown: after });
+      validateTransactionResult(result);
+      pushUpdateBlockHistoryEntry({ type: "updateBlockMarkdown", blockId, beforeMarkdown: before, afterMarkdown: after });
+      applyTransactionResult(result);
+      const nextBlock = result.changedBlocks[0];
+      if (isActive && nextBlock) {
+        const caret = Math.min(activeInputSelectionRef.current.start, after.length);
+        setActiveBlock(nextBlock, caret);
+        activeInputRef.current?.setValue(activeInputMarkdownForBlock(nextBlock, after));
+        activeInputRef.current?.setSelection(caret, caret);
+      }
+      markDirty();
+      return true;
+    }, [adapter, activeEditor$, applyTransactionResult, documentState$, draftMarkdown$, markDirty, pushUpdateBlockHistoryEntry, setActiveBlock, validateTransactionResult]);
+
     const find = useCallback(async (query: string, backwards = false) => {
       if (!query) return false;
       await commitActiveBlock({ updateReactState: true });
@@ -3441,8 +3484,20 @@ export const MarkdownDocument = forwardRef<MarkdownDocumentCommands, MarkdownDoc
           formatCurrentBlockRange(toggleUnorderedListMarkdown);
         },
         undo,
+        async readBlocks() {
+          const generation = loadVersionRef.current;
+          await commitActiveBlock({ updateReactState: true, throwOnError: true });
+          const blocks = await loadBlocksForRange(0, getBlockCount());
+          if (generation !== loadVersionRef.current) throw new Error("The document changed while it was being read.");
+          return { generation, blocks: blocks.map(({ id, markdown }) => ({ id, markdown })) };
+        },
+        replaceBlockText,
       }),
       [commitAndBlurActiveBlock,
+        commitActiveBlock,
+        getBlockCount,
+        loadBlocksForRange,
+        replaceBlockText,
         getBlockIdAtIndex,
         getBlockIndexById,
         reportAsyncError,

@@ -36,7 +36,8 @@ export type MarkdownDocumentSnapshot = {
 
 export type MarkdownTransaction =
   | {
-      type: "updateBlockMarkdown";
+      // replaceBlockText refuses, without writing, a reparse that changes the block's id or type or any other row.
+      type: "updateBlockMarkdown" | "replaceBlockText";
       blockId: string;
       markdown: string;
     }
@@ -92,6 +93,7 @@ export type MarkdownDocumentAdapter = {
     documentId: string,
     transaction: MarkdownTransaction,
   ) => MarkdownTransactionResult | Promise<MarkdownTransactionResult>;
+  applyTransactionSync?: (documentId: string, transaction: MarkdownTransaction) => MarkdownTransactionResult;
 };
 
 export type MarkdownDocumentCommands = {
@@ -129,6 +131,15 @@ export type MarkdownDocumentCommands = {
   toggleUnorderedList(): void;
   insertThematicBreak(): void;
   insertLink(options?: { text?: string; url?: string }): void;
+  /** Commits the active draft and returns every block's current markdown with the loaded document's generation. */
+  readBlocks(): Promise<{ generation: number; blocks: { id: string; markdown: string }[] }>;
+  /**
+   * Synchronously replaces block `blockId` of document `generation` with `after` as one undoable edit when it still
+   * reads `before`; returns false when it doesn't. An identical `after` changes nothing. Throws without writing unless
+   * the edit keeps a plain paragraph one paragraph, leaves every other block unchanged, and the adapter has
+   * `getBlockSync` and `applyTransactionSync`.
+   */
+  replaceBlockText(generation: number, blockId: string, before: string, after: string): boolean;
 };
 
 export type MarkdownDocumentCommandState = {

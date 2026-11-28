@@ -371,6 +371,10 @@ class MountedEditorAdapter implements MarkdownDocumentAdapter {
     if (transactionGate) {
       await transactionGate.promise;
     }
+    return this.applyTransactionNow(transaction);
+  }
+
+  protected applyTransactionNow(transaction: MarkdownTransaction) {
     const index = this.blocks.findIndex((candidate) => candidate.id === transactionBlockId(transaction));
     if (index < 0) {
       throw new Error(`Markdown block not found: ${transactionBlockId(transaction)}`);
@@ -870,6 +874,253 @@ describe("MarkdownDocument mounted editing", () => {
   afterEach(() => {
     consoleErrorSpy.mockRestore();
     jest.useRealTimers();
+  });
+
+  describe("plugin text replacement", () => {
+    const original = "Please log in to continue.";
+    const fixed = "Please sign in to continue.";
+    const second = "Second paragraph.";
+
+    // The app's native adapter reads and writes synchronously; typing commits still use the async path.
+    class SyncEditorAdapter extends MountedEditorAdapter {
+      getBlockSync(_documentId: string, blockId: string) {
+        return this.blockSnapshots.find((candidate) => candidate.id === blockId);
+      }
+
+      applyTransactionSync(_documentId: string, transaction: MarkdownTransaction) {
+        this.applyTransactions.push(transaction);
+        // Like the native parser's replaceBlockText: reparsing beside the empty row Return leaves would drop that row.
+        const index = this.blockIds.indexOf(transactionBlockId(transaction));
+        if (transaction.type === "replaceBlockText" && [index - 1, index + 1].some((i) => this.blockSnapshots[i]?.markdown === "")) {
+          throw new Error("This fix could change the document structure.");
+        }
+        return this.applyTransactionNow(transaction);
+      }
+    }
+    const pluginDocument = (blocks = [original, second]) => new SyncEditorAdapter(snapshot(blocks.map((markdown, index) => markdownBlock(`d1:b${index}`, index, markdown))));
+
+    async function read(commandsRef: React.RefObject<MarkdownDocumentCommands | null>) {
+      let read: Awaited<ReturnType<MarkdownDocumentCommands["readBlocks"]>> | undefined;
+      await act(async () => { read = await commandsRef.current!.readBlocks(); });
+      return read!;
+    }
+
+    async function replace(commandsRef: React.RefObject<MarkdownDocumentCommands | null>, generation: number, blockId: string, before: string, after: string) {
+      let replaced: boolean | undefined;
+      await act(async () => { replaced = commandsRef.current!.replaceBlockText(generation, blockId, before, after); });
+      return replaced;
+    }
+
+    it("replaces a block as one undoable edit and rejects a replacement whose block changed", async () => {
+      const adapter = pluginDocument();
+      const { renderer, commandsRef } = await renderDocument({ adapter });
+      const { generation, blocks } = await read(commandsRef);
+      expect(blocks).toEqual([{ id: "d1:b0", markdown: original }, { id: "d1:b1", markdown: second }]);
+
+      expect(await replace(commandsRef, generation, "d1:b0", original, fixed)).toBe(true);
+      expect(adapter.sourceMarkdown).toBe(`${fixed}\n\n${second}`);
+      await undo(commandsRef);
+      expect(adapter.sourceMarkdown).toBe(`${original}\n\n${second}`);
+      await redo(commandsRef);
+      expect(adapter.sourceMarkdown).toBe(`${fixed}\n\n${second}`);
+      await undo(commandsRef);
+
+      await changeText(editorInput(renderer), "Please log in now.");
+      expect(await replace(commandsRef, generation, "d1:b0", original, fixed)).toBe(false);
+      await read(commandsRef);
+      expect(adapter.sourceMarkdown).toBe(`Please log in now.\n\n${second}`);
+    });
+
+    it("refuses a fix beside the row Return created, keeping its IDs, source and Undo", async () => {
+      const adapter = pluginDocument();
+      const { renderer, commandsRef } = await renderDocument({ adapter });
+      await changeText(editorInput(renderer), `${original}\n`);
+      const { generation, blocks } = await read(commandsRef);
+      const blockIds = adapter.blockIds;
+      expect(blocks.map((candidate) => candidate.markdown)).toEqual([original, "", second]);
+
+      expect(() => commandsRef.current!.replaceBlockText(generation, "d1:b0", original, fixed)).toThrow("structure");
+      expect(adapter.applyTransactions.at(-1)).toEqual({ type: "replaceBlockText", blockId: "d1:b0", markdown: fixed });
+      expect(adapter.blockIds).toEqual(blockIds);
+      expect(adapter.sourceMarkdown).toBe(`${original}\n\n\n\n${second}`);
+      await undo(commandsRef);
+      expect(adapter.sourceMarkdown).toBe(`${original}\n\n${second}`);
+      const restored = (await read(commandsRef)).blocks;
+      expect(restored.map((candidate) => candidate.markdown)).toEqual([original, second]);
+      expect(await replace(commandsRef, generation, restored[0]!.id, original, fixed)).toBe(true);
+      expect(adapter.sourceMarkdown).toBe(`${fixed}\n\n${second}`);
+    });
+
+    it("leaves the document, dirty state and Redo untouched for an identical replacement", async () => {
+      const adapter = pluginDocument();
+      const onCommandStateChange = jest.fn();
+      const onDirtyChange = jest.fn();
+      const { commandsRef } = await renderDocument({ adapter, onCommandStateChange, onDirtyChange });
+      const { generation } = await read(commandsRef);
+      await replace(commandsRef, generation, "d1:b0", original, fixed);
+      await undo(commandsRef);
+      expect(onCommandStateChange).toHaveBeenLastCalledWith(expect.objectContaining({ canRedo: true }));
+      const transactionCount = adapter.applyTransactions.length;
+      onDirtyChange.mockClear();
+
+      expect(await replace(commandsRef, generation, "d1:b0", original, original)).toBe(true);
+      expect(adapter.applyTransactions).toHaveLength(transactionCount);
+      expect(onDirtyChange).not.toHaveBeenCalled();
+      await redo(commandsRef);
+      expect(adapter.sourceMarkdown).toBe(`${fixed}\n\n${second}`);
+    });
+
+    it("shows the fix in the focused input and keeps it through the next keystroke", async () => {
+      const adapter = pluginDocument();
+      const { renderer, commandsRef } = await renderDocument({ adapter });
+      const { generation } = await read(commandsRef);
+      expect(await replace(commandsRef, generation, "d1:b0", original, fixed)).toBe(true);
+      expect(__enrichedMarkdownTestHooks.inputInstances().at(-1)!.setValue).toHaveBeenLastCalledWith(fixed);
+
+      await changeText(editorInput(renderer), `${fixed}!`);
+      await read(commandsRef);
+      expect(adapter.sourceMarkdown).toBe(`${fixed}!\n\n${second}`);
+      await undo(commandsRef);
+      expect(adapter.sourceMarkdown).toBe(`${fixed}\n\n${second}`);
+      await undo(commandsRef);
+      expect(adapter.sourceMarkdown).toBe(`${original}\n\n${second}`);
+    });
+
+    it("fixes another block without disturbing the focused block or its pending typing commit", async () => {
+      const adapter = pluginDocument([second, original]);
+      const { renderer, commandsRef } = await renderDocument({ adapter });
+      const { generation } = await read(commandsRef);
+      const gate = adapter.deferNextTransaction();
+      await changeText(editorInput(renderer), "Second paragraph, typed.");
+      const commit = commandsRef.current!.readBlocks();
+      await flushPromises();
+      // The typing commit is in flight; the focused block is not the target, so the fix applies at once.
+      expect(await replace(commandsRef, generation, "d1:b1", original, fixed)).toBe(true);
+      expect(adapter.sourceMarkdown).toBe(`${second}\n\n${fixed}`);
+      await act(async () => { gate.resolve(); await commit; });
+      expect(adapter.sourceMarkdown).toBe(`Second paragraph, typed.\n\n${fixed}`);
+
+      await changeText(editorInput(renderer), "Second paragraph, typed!");
+      await read(commandsRef);
+      expect(adapter.sourceMarkdown).toBe(`Second paragraph, typed!\n\n${fixed}`);
+      await undo(commandsRef);
+      expect(adapter.sourceMarkdown).toBe(`${second}\n\n${fixed}`);
+      await undo(commandsRef);
+      expect(adapter.sourceMarkdown).toBe(`${second}\n\n${original}`);
+    });
+
+    it("withdraws a fix to the focused block while its typing commit is in flight, keeping the typing", async () => {
+      const adapter = pluginDocument();
+      const { renderer, commandsRef } = await renderDocument({ adapter });
+      const { generation } = await read(commandsRef);
+      const gate = adapter.deferNextTransaction();
+      await changeText(editorInput(renderer), "Please log in now.");
+      const commit = commandsRef.current!.readBlocks();
+      await flushPromises();
+      expect(await replace(commandsRef, generation, "d1:b0", original, fixed)).toBe(false);
+      await act(async () => { gate.resolve(); await commit; });
+      expect(adapter.sourceMarkdown).toBe(`Please log in now.\n\n${second}`);
+    });
+
+    it.each([
+      ["a blank line, splitting the block", "Please sign in\n\nto continue."],
+      ["an unclosed fence that would absorb the tail", "Please sign in\n\n```"],
+      ["a line that starts a list", "Please sign in\n- to continue."],
+      ["a changed line that does not start with a letter", "1. Please sign in to continue."],
+      ["Markdown syntax", "Please <div>sign in</div> to continue."],
+    ])("rejects before writing a replacement with %s, keeping the tail, IDs and history", async (_case, after) => {
+      const adapter = pluginDocument([original, "Tail"]);
+      const { renderer, commandsRef } = await renderDocument({ adapter });
+      await changeText(editorInput(renderer), "Please log in to continue!");
+      const { generation } = await read(commandsRef);
+      const transactionCount = adapter.applyTransactions.length;
+      const blockIds = adapter.blockIds;
+
+      expect(() => commandsRef.current!.replaceBlockText(generation, "d1:b0", "Please log in to continue!", after)).toThrow("structure");
+      expect(adapter.applyTransactions).toHaveLength(transactionCount);
+      expect(adapter.blockIds).toEqual(blockIds);
+      expect(adapter.sourceMarkdown).toBe("Please log in to continue!\n\nTail");
+      await undo(commandsRef);
+      expect(adapter.sourceMarkdown).toBe(`${original}\n\nTail`);
+      expect(adapter.blockIds).toEqual(blockIds);
+    });
+
+    it("rejects before writing a replacement in a block that is not a paragraph", async () => {
+      const adapter = pluginDocument(["1. Please log in to continue."]);
+      const { commandsRef } = await renderDocument({ adapter });
+      const { generation } = await read(commandsRef);
+      expect(adapter.blockTypes).toEqual(["orderedList"]);
+      // Dropping the list marker could merge the line into a preceding paragraph.
+      expect(() => commandsRef.current!.replaceBlockText(generation, "d1:b0", "1. Please log in to continue.", "Please sign in to continue."))
+        .toThrow("structure");
+      expect(adapter.applyTransactions).toEqual([]);
+    });
+
+    it("rejects before writing on an adapter without synchronous writes, so Return or a focus change cannot interleave", async () => {
+      const adapter = new MountedEditorAdapter(snapshot([block("d1:b0", 0, original)]));
+      const { commandsRef } = await renderDocument({ adapter });
+      const { generation } = await read(commandsRef);
+      expect(() => commandsRef.current!.replaceBlockText(generation, "d1:b0", original, fixed)).toThrow("can't apply fixes");
+      expect(adapter.applyTransactions).toEqual([]);
+    });
+
+    it("withdraws a fix from a previous document without committing the new document's typing", async () => {
+      const adapter = pluginDocument();
+      const { commandsRef, renderer } = await renderDocument({ adapter });
+      const { generation } = await read(commandsRef);
+      await act(async () => renderer.update(<MarkdownDocument adapter={adapter} autoFocusFirstBlock
+        commandsRef={commandsRef} filename="other.md" savePolicy={{ autosave: false }} />));
+      await flushPromises();
+      await changeText(editorInput(renderer), "Please log in today.");
+      const transactionCount = adapter.applyTransactions.length;
+
+      expect(await replace(commandsRef, generation, "d1:b0", original, fixed)).toBe(false);
+      expect(adapter.applyTransactions).toHaveLength(transactionCount);
+      await read(commandsRef);
+      expect(adapter.sourceMarkdown).toBe(`Please log in today.\n\n${second}`);
+      await undo(commandsRef);
+      expect(adapter.sourceMarkdown).toBe(`${original}\n\n${second}`);
+    });
+
+    it("withdraws a fix after the pane loads a document with different block IDs", async () => {
+      const adapter = pluginDocument();
+      const { commandsRef, onError, renderer } = await renderDocument({ adapter });
+      const { generation } = await read(commandsRef);
+      const otherAdapter = new SyncEditorAdapter(snapshot([block("d2:b0", 0, original)]));
+      await act(async () => renderer.update(<MarkdownDocument adapter={otherAdapter} autoFocusFirstBlock commandsRef={commandsRef}
+        filename="other.md" onError={onError} savePolicy={{ autosave: false }} />));
+      await flushPromises();
+      expect(await replace(commandsRef, generation, "d1:b0", original, fixed)).toBe(false);
+      expect(otherAdapter.applyTransactions).toEqual([]);
+      expect(onError).not.toHaveBeenCalled();
+    });
+
+    it("does not apply a fix from a previous editor instance on the same commands ref", async () => {
+      const adapter = pluginDocument();
+      const { commandsRef, renderer } = await renderDocument({ adapter });
+      const { generation } = await read(commandsRef);
+      await act(async () => renderer.update(<MarkdownDocument key="remounted" adapter={adapter} autoFocusFirstBlock
+        commandsRef={commandsRef} filename="test.md" savePolicy={{ autosave: false }} />));
+      await flushPromises();
+      const transactionCount = adapter.applyTransactions.length;
+      expect(await replace(commandsRef, generation, "d1:b0", original, fixed)).toBe(false);
+      expect(adapter.applyTransactions).toHaveLength(transactionCount);
+    });
+
+    it("rejects a read that a document load interrupts", async () => {
+      const adapter = pluginDocument();
+      const { commandsRef, renderer } = await renderDocument({ adapter });
+      const gate = adapter.deferNextTransaction();
+      await changeText(editorInput(renderer), "Please log in today.");
+      const reading = commandsRef.current!.readBlocks().then(() => "read", (error: Error) => error.message);
+      await flushPromises();
+      await act(async () => renderer.update(<MarkdownDocument adapter={adapter} autoFocusFirstBlock commandsRef={commandsRef}
+        filename="other.md" savePolicy={{ autosave: false }} />));
+      await act(async () => { gate.resolve(); });
+      let message: string | undefined;
+      await act(async () => { message = await reading; });
+      expect(message).toMatch(/changed/);
+    });
   });
 
   it("reloads genuine external changes immediately but preserves history for own saves", async () => {
