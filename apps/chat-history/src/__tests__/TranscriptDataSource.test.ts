@@ -1,6 +1,7 @@
 import type { ChatDocument, ChatRowMetadata } from "@legend-apps/chat-history";
 import type { DataSourceMutationBatch } from "@legendapp/list/react-native";
 import { TranscriptDataSource } from "../TranscriptDataSource";
+import { failOnReinsertedKeys } from "@legend-apps/runtime-utils/tests/reinsertedKeys";
 
 function createDocument(rowCount = 2) {
   const getRowMetadata = jest.fn((index: number) => ({
@@ -21,6 +22,7 @@ describe("TranscriptDataSource", () => {
   it("appends demo messages after native transcript rows", () => {
     const dataSource = new TranscriptDataSource(createDocument());
     const batches: DataSourceMutationBatch[] = [];
+    failOnReinsertedKeys(dataSource);
     dataSource.subscribe((batch) => batches.push(batch));
 
     const index = dataSource.appendDemoMessage({
@@ -59,6 +61,7 @@ describe("TranscriptDataSource", () => {
       role: "assistant",
       text: "This",
     });
+    failOnReinsertedKeys(dataSource);
     dataSource.subscribe((batch) => batches.push(batch));
 
     dataSource.updateDemoMessage("demo-assistant-1", "This is streaming");

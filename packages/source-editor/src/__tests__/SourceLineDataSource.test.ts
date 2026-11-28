@@ -1,4 +1,5 @@
 import { SourceLineDataSource } from "../SourceLineDataSource";
+import { failOnReinsertedKeys } from "../../../runtime-utils/tests/reinsertedKeys";
 
 describe("SourceLineDataSource", () => {
   it.each([
@@ -10,6 +11,7 @@ describe("SourceLineDataSource", () => {
     const rows = new SourceLineDataSource(3);
     const first = rows.getItem(0);
     const listener = jest.fn();
+    failOnReinsertedKeys(rows);
     rows.subscribe(listener);
     expect(() => rows.apply({ startLine: 0, removedLineCount: 1,
       lines: [{ id: "4" }], revision: 1, lineCount: 3,
@@ -26,7 +28,7 @@ describe("SourceLineDataSource", () => {
     { lineCount: 10 },
   ])("rejects malformed loading packets atomically: %j", (override) => {
     const rows = new SourceLineDataSource(3);
-    const listener = jest.fn(); rows.subscribe(listener);
+    const listener = jest.fn(); failOnReinsertedKeys(rows); rows.subscribe(listener);
     expect(() => rows.append({ startLine: 2, retainedId: "3", firstId: 4,
       count: 2, revision: 1, lineCount: 5, ...override })).toThrow();
     expect(rows.getRevision()).toBe(0);
@@ -85,6 +87,7 @@ describe("SourceLineDataSource", () => {
     const rows = new SourceLineDataSource(3);
     const retained = rows.getItem(1)!;
     const listener = jest.fn(() => expect(rows.getLength()).toBe(4));
+    failOnReinsertedKeys(rows);
     rows.subscribe(listener);
     rows.apply({ startLine: 0, removedLineCount: 2,
       lines: [{ id: "1" }, { id: "4" }, { ...retained }],
@@ -101,6 +104,7 @@ describe("SourceLineDataSource", () => {
   it("retains mounted keys and measured heights for an in-line edit", () => {
     const rows = new SourceLineDataSource(3);
     const listener = jest.fn();
+    failOnReinsertedKeys(rows);
     rows.subscribe(listener);
     rows.apply({ startLine: 0, removedLineCount: 2,
       lines: [{ id: "1" }, rows.getItem(1)!],

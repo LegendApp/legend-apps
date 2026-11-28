@@ -1,4 +1,5 @@
 import type { DataSourceMutationBatch } from "@legendapp/list/react-native";
+import { failOnReinsertedKeys } from "@legend-apps/runtime-utils/tests/reinsertedKeys";
 import { localPlayerState$, queue$, queueControls, queueDataSource } from "../src/components/LocalAudioPlayer";
 import { mapIndexThroughOperation } from "../src/hooks/usePlaylistSelection";
 import type { LocalTrack } from "../src/systems/LocalMusicState";
@@ -20,11 +21,13 @@ const keys = () => Array.from({ length: queueDataSource.getLength() }, (_, index
 describe("queue dataSource", () => {
     let batches: DataSourceMutationBatch[];
     let unsubscribe: () => void;
+    let unsubscribeInvariant: () => void;
 
     beforeEach(() => {
         queueControls.replace(["a", "b", "c", "d", "e"].map(createTrack), { playImmediately: false });
         localPlayerState$.currentIndex.set(-1);
         batches = [];
+        unsubscribeInvariant = failOnReinsertedKeys(queueDataSource);
         unsubscribe = queueDataSource.subscribe((batch) => {
             // Each batch must arrive after the queue reached the state it describes.
             expect(queueDataSource.getLength()).toBe(batch.length);
@@ -35,6 +38,7 @@ describe("queue dataSource", () => {
 
     afterEach(() => {
         unsubscribe();
+        unsubscribeInvariant();
         queueControls.clear();
     });
 
