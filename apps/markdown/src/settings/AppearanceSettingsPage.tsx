@@ -8,9 +8,6 @@ import {
 import { useMemo } from "react";
 import { Text, View } from "react-native";
 import {
-  setMarkdownChromeTheme,
-  setMarkdownDisplayThemeSetting,
-  setMarkdownLayoutThemeSetting,
   useMarkdownChromeTheme,
   useMarkdownContentWidthSetting,
   useMarkdownDocumentDensitySetting,
@@ -55,7 +52,7 @@ export function AppearanceSettingsContent() {
           label={markdownPreferences.displayTheme.label}
           options={displayThemeOptions}
           value={getSelectedThemeValue(displayThemeOptions, selectedDisplayTheme)}
-          onValueChange={setMarkdownDisplayThemeSetting}
+          onValueChange={markdownPreferences.displayTheme.setFromSettings}
         />
         {userThemeLoadResult.displayThemes.issues.length > 0 ? (
           <ThemeIssueMessages issues={userThemeLoadResult.displayThemes.issues} />
@@ -64,13 +61,13 @@ export function AppearanceSettingsContent() {
           label={markdownPreferences.layoutTheme.label}
           options={layoutThemeOptions}
           value={getSelectedThemeValue(layoutThemeOptions, selectedLayoutTheme)}
-          onValueChange={setMarkdownLayoutThemeSetting}
+          onValueChange={markdownPreferences.layoutTheme.setFromSettings}
         />
         {userThemeLoadResult.layoutThemes.issues.length > 0 ? (
           <ThemeIssueMessages issues={userThemeLoadResult.layoutThemes.issues} />
         ) : null}
       </SettingsSection>
-      <ChromeSettingsSection chrome={chrome} onChromeChange={setMarkdownChromeTheme} />
+      <ChromeSettingsSection chrome={chrome} onChromeChange={({ titleBarHeight }) => markdownPreferences.titleBarHeight.set(titleBarHeight)} />
       <SettingsSection title="Document">
         <SettingsSegmentedRow
           description="Use the theme typeface, a serif reading face, or a fixed-width face."

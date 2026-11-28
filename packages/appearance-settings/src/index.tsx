@@ -1,4 +1,5 @@
 import { ColorValueInput } from "@legend-apps/design-system";
+import { titleBarHeightOptions } from "./chromeOptions";
 import { SettingsRow, SettingsSection, SettingsSelectRow, SettingsSwitchRow, SettingsSegmentedRow } from "@legendapp/spark/ui/settings";
 import type { LegendChromeTheme, LegendThemeBackground, LegendThemeBackgroundSource } from "@legend-apps/theme";
 import { Text, TextInput, Pressable, View } from "react-native";
@@ -270,11 +271,6 @@ export function BackgroundSettingsSection({
     </SettingsSection>
   );
 }
-
-const titleBarHeightOptions = [
-  { label: "Compact", value: "36" },
-  { label: "Regular", value: "52" },
-];
 
 export function ChromeSettingsSection({ chrome, onChromeChange }: { chrome: LegendChromeTheme; onChromeChange: (chrome: LegendChromeTheme) => void }) {
   const value = String(chrome.titleBarHeight);

@@ -6,6 +6,9 @@ import { resolveCommand, runCommand } from "@legendapp/spark/processes";
 import { createMarkdownAssistant, parseAssistantReply, readAssistantSettings, runAssistantModel, type AssistantMessage, type AssistantSettings } from "../markdownAssistant";
 import { MarkdownAssistantPanel } from "../MarkdownAssistantPanel";
 import {
+  getMarkdownToolbarLayoutSetting,
+  resetMarkdownToolbarLayoutSetting,
+  setMarkdownChromeTheme,
   setMarkdownAutosaveSetting,
   setMarkdownDisplayThemeSetting,
   setMarkdownLayoutThemeSetting,
@@ -55,7 +58,16 @@ jest.mock("react-native", () => {
 });
 
 const originalPreferences = { contentWidth: "standard", density: "comfortable", fontFamily: "system", fontSize: "default", formattingToolbarMode: "top", lineHeight: "normal" } as const;
-const defaults: AssistantSettings = { ...originalPreferences, displayTheme: "dark", layoutTheme: "default", startupBehavior: "newDocument", autosave: "enabled" };
+const defaults: AssistantSettings = {
+  ...originalPreferences,
+  displayTheme: "dark",
+  layoutTheme: "default",
+  startupBehavior: "newDocument",
+  autosave: "enabled",
+  titleBarHeight: 36,
+  topToolbarLayout: getMarkdownToolbarLayoutSetting("top").shown,
+  selectionToolbarLayout: getMarkdownToolbarLayoutSetting("selection").shown,
+};
 const colors = getLegendDisplayTheme("dark").colors;
 const longForm = JSON.stringify({
   message: "Here are 4 settings changes. Switch to After to see them in the editor.",
@@ -63,6 +75,9 @@ const longForm = JSON.stringify({
 });
 
 beforeEach(() => {
+  resetMarkdownToolbarLayoutSetting("top");
+  resetMarkdownToolbarLayoutSetting("selection");
+  setMarkdownChromeTheme({ titleBarHeight: defaults.titleBarHeight });
   setMarkdownAutosaveSetting(defaults.autosave);
   setMarkdownDisplayThemeSetting(defaults.displayTheme);
   setMarkdownLayoutThemeSetting(defaults.layoutTheme);
@@ -187,6 +202,26 @@ describe("createMarkdownAssistant", () => {
     expect(readAssistantSettings()).toMatchObject({
       displayTheme: "light", autosave: "disabled", layoutTheme: "my-private-layout-theme",
     });
+  });
+
+  it("applies the reviewed toolbar order and title bar height through their Settings setters", async () => {
+    const changes = { topToolbarLayout: ["link", "bold"], titleBarHeight: 52 };
+    const assistant = createMarkdownAssistant({ run: async () => JSON.stringify({ message: "I suggest a shorter toolbar.", changes }) });
+    await assistant.send("Set the top toolbar to Link and Bold, and use the regular title bar.");
+    assistant.setShowAfter(true);
+    expect(assistant.preview$.get()).toBeUndefined();
+    assistant.apply(assistant.state$.messages.peek().at(-1)!.id);
+    expect(readAssistantSettings()).toEqual({ ...defaults, ...changes });
+  });
+
+  it.each([
+    { topToolbarLayout: ["bold", "bold"] },
+    { topToolbarLayout: ["installed-plugin.command"] },
+    { titleBarHeight: "52" },
+    { titleBarHeight: 90 },
+    { hotkeys: { focusFirstBlock: ["Cmd+Up"] } },
+  ])("rejects an unvalidated or local-only preference %j", changes => {
+    expect(() => parseAssistantReply(JSON.stringify({ message: "Proposed.", changes }), defaults)).toThrow("unsupported setting");
   });
 
   it("rejects a proposal when a reviewed theme changed while the model was pending", async () => {

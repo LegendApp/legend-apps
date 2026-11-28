@@ -1,0 +1,209 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:legend:markdown:preferences:1",
+  "title": "Legend Markdown preferences preset",
+  "type": "object",
+  "required": [
+    "version",
+    "preferences"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "preferences": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "displayTheme": {
+          "title": "Display Theme",
+          "type": "string",
+          "enum": [
+            "light",
+            "dark",
+            "grey"
+          ],
+          "default": "light"
+        },
+        "layoutTheme": {
+          "title": "Layout Theme",
+          "type": "string",
+          "enum": [
+            "default",
+            "compact",
+            "reader",
+            "technical",
+            "wide"
+          ],
+          "default": "default"
+        },
+        "fontFamily": {
+          "title": "Font",
+          "type": "string",
+          "enum": [
+            "system",
+            "serif",
+            "mono"
+          ],
+          "default": "system"
+        },
+        "fontSize": {
+          "title": "Font Size",
+          "type": "string",
+          "enum": [
+            "small",
+            "default",
+            "large",
+            "xlarge"
+          ],
+          "default": "default"
+        },
+        "lineHeight": {
+          "title": "Line Height",
+          "type": "string",
+          "enum": [
+            "compact",
+            "normal",
+            "relaxed"
+          ],
+          "default": "normal"
+        },
+        "contentWidth": {
+          "title": "Maximum Width",
+          "type": "string",
+          "enum": [
+            "narrow",
+            "standard",
+            "wide",
+            "full"
+          ],
+          "default": "standard"
+        },
+        "density": {
+          "title": "Density",
+          "type": "string",
+          "enum": [
+            "compact",
+            "comfortable",
+            "spacious"
+          ],
+          "default": "comfortable"
+        },
+        "formattingToolbarMode": {
+          "title": "Formatting Toolbar",
+          "type": "string",
+          "enum": [
+            "selection",
+            "top",
+            "bottom",
+            "hidden"
+          ],
+          "default": "selection"
+        },
+        "startupBehavior": {
+          "title": "Startup",
+          "type": "string",
+          "enum": [
+            "newDocument",
+            "lastDocument"
+          ],
+          "default": "newDocument"
+        },
+        "autosave": {
+          "title": "Autosave",
+          "type": "string",
+          "enum": [
+            "enabled",
+            "disabled"
+          ],
+          "default": "enabled"
+        },
+        "titleBarHeight": {
+          "title": "Title Bar",
+          "type": "number",
+          "minimum": 28,
+          "maximum": 80,
+          "default": 36
+        },
+        "topToolbarLayout": {
+          "title": "Top and Bottom Toolbars",
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": [
+              "paragraph",
+              "heading-1",
+              "heading-2",
+              "heading-3",
+              "heading-4",
+              "heading-5",
+              "heading-6",
+              "bold",
+              "italic",
+              "underline",
+              "strikethrough",
+              "spoiler",
+              "link",
+              "blockquote",
+              "unordered-list",
+              "ordered-list",
+              "task-list",
+              "code-block",
+              "thematic-break"
+            ]
+          },
+          "default": [
+            "paragraph",
+            "heading-1",
+            "heading-2",
+            "heading-3",
+            "bold",
+            "italic",
+            "link",
+            "blockquote",
+            "unordered-list",
+            "ordered-list",
+            "code-block"
+          ]
+        },
+        "selectionToolbarLayout": {
+          "title": "Floating Toolbar",
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": [
+              "paragraph",
+              "heading-1",
+              "heading-2",
+              "heading-3",
+              "heading-4",
+              "heading-5",
+              "heading-6",
+              "bold",
+              "italic",
+              "underline",
+              "strikethrough",
+              "spoiler",
+              "link",
+              "blockquote",
+              "unordered-list",
+              "ordered-list",
+              "task-list",
+              "code-block",
+              "thematic-break"
+            ]
+          },
+          "default": [
+            "bold",
+            "italic",
+            "link",
+            "code-block"
+          ]
+        }
+      }
+    }
+  }
+}

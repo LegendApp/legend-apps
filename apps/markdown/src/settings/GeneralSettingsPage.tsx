@@ -46,12 +46,12 @@ export function GeneralSettingsContent() {
         <ToolbarLayoutEditor
           description="Choose the controls and order used by the top and bottom toolbars."
           layoutId="top"
-          title="Top and Bottom Toolbars"
+          title={markdownPreferences.topToolbarLayout.label}
         />
         <ToolbarLayoutEditor
           description="Choose the controls and order used by the floating toolbar above selected text."
           layoutId="selection"
-          title="Floating Toolbar"
+          title={markdownPreferences.selectionToolbarLayout.label}
         />
       </SettingsSection>
       <PluginSettingsSection />
