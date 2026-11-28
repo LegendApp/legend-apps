@@ -5,6 +5,7 @@
   "main": "src/index.ts",
   "react-native": "src/index.ts",
   "dependencies": {
+    "@legendapp/list": "catalog:",
     "@legendapp/state": "catalog:",
     "buffer": "5.7.1",
     "@legendapp/spark": "catalog:"

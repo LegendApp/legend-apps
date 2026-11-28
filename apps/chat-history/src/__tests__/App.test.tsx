@@ -186,6 +186,9 @@ describe("Chat History host window", () => {
         await act(async () => { renderer = create(<App />); });
         expect(openChat).toHaveBeenCalledTimes(1);
         const reopen = jest.mocked(addAppListener).mock.calls[0]![1];
+        const source = renderer!.root.findAllByType("LegendList" as never)[0]!.props.dataSource;
+        const batches: unknown[] = [];
+        source.subscribe((batch: unknown) => batches.push(batch));
         jest.mocked(getRecentChats).mockResolvedValueOnce([latest, { ...original }]);
         await act(async () => { reopen({ type: "reopen", mainWindowWasVisible: false, hasVisibleWindows: false }); });
         expect(getRecentChats).toHaveBeenCalledTimes(2);
@@ -194,9 +197,11 @@ describe("Chat History host window", () => {
         expect(sidebar.props.extraData).toBeUndefined();
         const row = sidebar.props.renderItem({ item: { type: "chat", id: original.id, summary: original } });
         expect(row.props.selectedId$.peek()).toBe(original.id);
-        expect(sidebar.props.data.some((entry: {
-            summary?: ChatSummary;
-        }) => entry.summary?.id === latest.id)).toBe(true);
+        // A refreshed catalog is a whole snapshot, so the sidebar source publishes one reset.
+        expect(sidebar.props.dataSource).toBe(source);
+        expect(batches).toEqual([{ length: 5, operations: [{ type: "reset" }], previousLength: 4, previousRevision: 1, revision: 2 }]);
+        expect(Array.from({ length: source.getLength() }, (_, index) => source.getKey(index)))
+            .toEqual(["provider-section:codex", "new", "old", "provider-section-spacer:claude", "provider-section:claude"]);
         await act(async () => { reopen({ type: "reopen", mainWindowWasVisible: false, hasVisibleWindows: true }); });
         expect(getRecentChats).toHaveBeenCalledTimes(2);
     });
