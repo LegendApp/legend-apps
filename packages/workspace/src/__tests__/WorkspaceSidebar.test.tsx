@@ -1,7 +1,7 @@
-import React from "react";
+import React, { Profiler } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { showContextMenu } from "@legendapp/spark/context-menu";
-import { list, mkdir, revealInFileManager, writeText } from "@legendapp/spark/files";
+import { list, mkdir, revealInFileManager, watch, writeText } from "@legendapp/spark/files";
 import { useWorkspaceWindow } from "../useWorkspaceWindow";
 import { WorkspaceSidebar } from "../WorkspaceSidebar";
 import type { WorkspaceWindowProps } from "../workspaceState";
@@ -16,10 +16,13 @@ jest.mock("@legendapp/spark/files", () => ({
   mkdir: jest.fn(async (path: string) => { mockTree[path] = null; }),
   readText: jest.fn(async (path: string) => mockTree[path]),
   revealInFileManager: jest.fn(async () => {}),
-  stat: jest.fn(async (path: string) => ({ type: mockTree[path] === null ? "directory" : "file" })),
+  stat: jest.fn(async (path: string) => {
+    if (!(path in mockTree)) throw Object.assign(new Error(`Not found: ${path}`), { code: "E_NOT_FOUND" });
+    return { type: mockTree[path] === null ? "directory" : "file" };
+  }),
   watch: jest.fn(async (_path: string, listener: (path: string) => void) => {
     mockWatchers.push(listener);
-    return { remove: async () => {} };
+    return { remove: async () => { mockWatchers.splice(mockWatchers.indexOf(listener), 1); } };
   }),
   writeText: jest.fn(async (path: string, text: string) => { if (!path.startsWith("/data/")) mockTree[path] = text; }),
 }));
@@ -40,6 +43,7 @@ const colors = { border: "#ccc", foreground: "#000", muted: "#888", selection: "
 let workspace: ReturnType<typeof useWorkspaceWindow>;
 
 const onAddFolder = jest.fn();
+const onError = jest.fn((error: unknown): void => { throw error; });
 
 function Harness({ props, sidebarOpenSetting = true, sidebarColors = colors }: { props: WorkspaceWindowProps; sidebarOpenSetting?: boolean; sidebarColors?: typeof colors }) {
   workspace = useWorkspaceWindow(props, { sidebarOpenSetting });
@@ -53,7 +57,7 @@ function Harness({ props, sidebarOpenSetting = true, sidebarColors = colors }: {
       folders={folders}
       isDocumentPath={path => path.endsWith(".md")}
       onAddFolder={onAddFolder}
-      onError={error => { throw error; }}
+      onError={onError}
       onOpenFile={workspace.openTab}
       titleBarHeight={36}
     />
@@ -77,8 +81,10 @@ describe("WorkspaceSidebar", () => {
   const sidebarItem = (id: string) => renderer.root.find(node => node.type === ("SidebarItem" as never) && node.props.id === id);
   const chooseMenuItem = (itemId: string) => jest.mocked(showContextMenu).mockResolvedValueOnce({ canceled: false, itemId });
 
+  const listImplementation = jest.mocked(list).getMockImplementation()!;
   beforeEach(() => {
     jest.clearAllMocks();
+    jest.mocked(list).mockImplementation(listImplementation);
     mockWatchers.length = 0;
     mockTree = {
       "/repo": null,
@@ -118,7 +124,7 @@ describe("WorkspaceSidebar", () => {
       .toEqual([["/repo", false], ["/repo/src", false], ["/repo/src/a.ts", false], ["/repo/notes.md", true]]);
     await press("repo");
     expect(labels().map(([label]) => label)).toEqual(["repo"]);
-    expect(list).toHaveBeenCalledTimes(2);
+    expect(list).not.toHaveBeenCalledWith("/repo/node_modules");
   });
 
   it("opens files as tabs and saves workspace folders without overwriting other fields", async () => {
@@ -183,8 +189,262 @@ describe("WorkspaceSidebar", () => {
 
     mockTree["/repo/later.md"] = "";
     expect(labels().map(([label]) => label)).not.toContain("later.md");
-    await act(async () => mockWatchers[0]("/repo/later.md"));
+    await changeOnDisk();
     expect(labels().map(([label]) => label)).toContain("later.md");
+  });
+
+  // Spark's recursive watch reports the watched root, whatever changed under it.
+  const notify = () => act(async () => mockWatchers.at(-1)!("/repo"));
+  const settle = () => act(() => new Promise<void>(resolve => setTimeout(resolve, 200)));
+  const changeOnDisk = async () => { await notify(); await settle(); };
+  const names = () => labels().map(([label]) => label);
+  /** Holds the next listing of `directory` until released, with the names it had when it was read. */
+  const holdListing = (directory: string) => {
+    const read = jest.mocked(list).getMockImplementation()!;
+    let release!: () => void;
+    const held = new Promise<void>(resolve => { release = resolve; });
+    let pending = true;
+    jest.mocked(list).mockImplementation(async path => {
+      const entries = await read(path);
+      if (pending && path === directory) {
+        pending = false;
+        await held;
+      }
+      return entries;
+    });
+    return () => act(async () => release());
+  };
+  const openRepo = async (onCommit = () => {}) => {
+    await act(async () => { renderer = create(<Profiler id="sidebar" onRender={onCommit}><Harness props={{ folders: ["/repo"] }} /></Profiler>); });
+    await press("src");
+    await press("notes.md");
+    await settle();
+  };
+  const selectedId = () => renderer.root.findByType("Sidebar" as never).props.selectedId;
+
+  it("keeps rows and selection mounted, and publishes nothing, when a save leaves the names unchanged", async () => {
+    const onCommit = jest.fn();
+    await openRepo(onCommit);
+    onCommit.mockClear();
+    const release = holdListing("/repo");
+    mockTree["/repo/notes.md"] = "typed";
+    await changeOnDisk();
+    expect(names()).toEqual(["repo", "src", "a.ts", "notes.md"]);
+    await release();
+    await changeOnDisk();
+    expect(names()).toEqual(["repo", "src", "a.ts", "notes.md"]);
+    expect(selectedId()).toBe("/repo/notes.md");
+    expect(onCommit).not.toHaveBeenCalled();
+  });
+
+  it("replaces nested rows in one step after a rename, create, delete or type change", async () => {
+    await openRepo();
+    delete mockTree["/repo/src/a.ts"];
+    mockTree["/repo/src/b.ts"] = "";
+    mockTree["/repo/src/lib"] = null;
+    const release = holdListing("/repo/src");
+    await changeOnDisk();
+    expect(names()).toEqual(["repo", "src", "a.ts", "notes.md"]);
+    await release();
+    expect(names()).toEqual(["repo", "src", "lib", "b.ts", "notes.md"]);
+    expect(selectedId()).toBe("/repo/notes.md");
+
+    delete mockTree["/repo/src/lib"];
+    mockTree["/repo/src/lib"] = "";
+    await changeOnDisk();
+    expect(sidebarItem("/repo/src/lib").props.selectable).toBe(false);
+    expect(renderer.root.findAll(node => node.type === ("Pressable" as never) && node.props.accessibilityLabel === "lib")).toHaveLength(0);
+
+    for (const path of ["/repo/src", "/repo/src/b.ts", "/repo/src/lib"]) delete mockTree[path];
+    await changeOnDisk();
+    expect(names()).toEqual(["repo", "notes.md"]);
+  });
+
+  it("applies .gitignore edits to expanded nested directories", async () => {
+    mockTree["/repo/.gitignore"] = "";
+    await openRepo();
+    mockTree["/repo/.gitignore"] = "*.ts\n";
+    await changeOnDisk();
+    expect(names()).not.toContain("a.ts");
+    mockTree["/repo/.gitignore"] = "";
+    await changeOnDisk();
+    expect(names()).toContain("a.ts");
+  });
+
+  it("reads again after a change that lands while a refresh or a first listing is in flight", async () => {
+    await act(async () => { renderer = create(<Harness props={{ folders: ["/repo"] }} />); });
+    const releaseFirst = holdListing("/repo/src");
+    await press("src");
+    mockTree["/repo/src/during-load.ts"] = "";
+    await changeOnDisk();
+    await releaseFirst();
+    await settle();
+    expect(names()).toContain("during-load.ts");
+
+    const releaseRefresh = holdListing("/repo/src");
+    await changeOnDisk();
+    mockTree["/repo/src/during-refresh.ts"] = "";
+    await notify();
+    await releaseRefresh();
+    await settle();
+    expect(names()).toContain("during-refresh.ts");
+  });
+
+  it("finishes a refresh that a change of folders interrupted", async () => {
+    await openRepo();
+    const release = holdListing("/repo/src");
+    mockTree["/repo/src/b.ts"] = "";
+    await changeOnDisk();
+    await act(async () => workspace.addFolders(["/other"]));
+    await release();
+    await settle();
+    expect(names()).toContain("b.ts");
+  });
+
+  it("does not keep a first listing that was read before a change to a directory collapsed meanwhile", async () => {
+    await act(async () => { renderer = create(<Harness props={{ folders: ["/repo"] }} />); });
+    const release = holdListing("/repo/src");
+    await press("src");
+    await press("src");
+    mockTree["/repo/src/b.ts"] = "";
+    await changeOnDisk();
+    await release();
+    await settle();
+    await press("src");
+    expect(names()).toContain("b.ts");
+  });
+
+  it("keeps rows of a cached directory expanded after the refresh read past its parent", async () => {
+    mockTree["/repo/zed"] = null;
+    mockTree["/repo/zed/z.ts"] = "";
+    await openRepo();
+    await press("zed");
+    await press("src");
+    const release = holdListing("/repo/zed");
+    await changeOnDisk();
+    await press("src");
+    // A reload would be held here, leaving the rows missing.
+    holdListing("/repo/src");
+    await release();
+    expect(names()).toEqual(["repo", "src", "a.ts", "zed", "z.ts", "notes.md"]);
+  });
+
+  it("does not keep a stale first listing under a directory collapsed while it loaded", async () => {
+    mockTree["/repo/src/lib"] = null;
+    await openRepo();
+    const release = holdListing("/repo/src/lib");
+    await press("lib");
+    await press("src");
+    mockTree["/repo/src/lib/new.ts"] = "";
+    await changeOnDisk();
+    await release();
+    await settle();
+    await press("src");
+    expect(names()).toContain("new.ts");
+  });
+
+  it("applies new parent ignore rules to a first listing that finished after the refresh passed it", async () => {
+    mockTree["/repo/.gitignore"] = "";
+    mockTree["/repo/zed"] = null;
+    mockTree["/repo/zed/z.ts"] = "";
+    await act(async () => { renderer = create(<Harness props={{ folders: ["/repo"] }} />); });
+    await press("zed");
+    await settle();
+    const release = holdListing("/repo/zed");
+    mockTree["/repo/.gitignore"] = "src/*.ts\n";
+    await changeOnDisk();
+    await press("src");
+    await release();
+    await settle();
+    expect(names()).not.toContain("a.ts");
+  });
+
+  it("re-reads a folder that changed while it was out of the sidebar", async () => {
+    await act(async () => { renderer = create(<Harness props={{ folders: ["/repo", "/other"] }} />); });
+    await act(async () => workspace.removeFolder("/repo"));
+    mockTree["/repo/late.md"] = "";
+    await act(async () => workspace.addFolders(["/repo"]));
+    await settle();
+    expect(names()).toContain("late.md");
+  });
+
+  it("picks up a change between the first listing and the start of the watch", async () => {
+    const start = jest.mocked(watch).getMockImplementation()!;
+    jest.mocked(watch).mockImplementationOnce(async (...args) => {
+      mockTree["/repo/before-watch.md"] = "";
+      return start(...args);
+    });
+    await act(async () => { renderer = create(<Harness props={{ folders: ["/repo"] }} />); });
+    await settle();
+    expect(names()).toContain("before-watch.md");
+  });
+
+  it("keeps rows and selection when a background read fails, and reports it", async () => {
+    await openRepo();
+    const failure = Object.assign(new Error("Read failed"), { code: "E_IO" });
+    onError.mockImplementationOnce(() => {});
+    jest.mocked(list).mockRejectedValueOnce(failure);
+    await changeOnDisk();
+    expect(onError).toHaveBeenCalledWith(failure);
+    expect(names()).toEqual(["repo", "src", "a.ts", "notes.md"]);
+    expect(selectedId()).toBe("/repo/notes.md");
+  });
+
+  it("keeps the same ignore result for a folder nested in another when nothing changed", async () => {
+    mockTree["/repo/.gitignore"] = "src/*.ts\n";
+    await act(async () => { renderer = create(<Harness props={{ folders: ["/repo", "/repo/src"] }} />); });
+    const initial = names();
+    const release = holdListing("/repo");
+    await changeOnDisk();
+    await release();
+    await settle();
+    expect(names()).toEqual(initial);
+  });
+
+  it("leaves a folder that is still loading to its first listing, so a slower one cannot replace newer rows", async () => {
+    const release = holdListing("/repo");
+    await act(async () => { renderer = create(<Harness props={{ folders: ["/repo"] }} />); });
+    mockTree["/repo/during-load.md"] = "";
+    await settle();
+    expect(names()).toEqual(["repo"]);
+    await release();
+    await settle();
+    expect(names()).toContain("during-load.md");
+  });
+
+  it("keeps first-loaded rows and selection when a refresh was in flight during the load", async () => {
+    mockTree["/other"] = null;
+    const releaseRepo = holdListing("/repo");
+    await act(async () => { renderer = create(<Harness props={{ folders: ["/repo", "/other"] }} />); });
+    onError.mockImplementationOnce(() => {});
+    jest.mocked(list).mockRejectedValueOnce(Object.assign(new Error("Read failed"), { code: "E_IO" }));
+    const releaseOther = holdListing("/other");
+    await settle();
+    await releaseRepo();
+    await press("notes.md");
+    await releaseOther();
+    expect(names()).toEqual(["repo", "src", "notes.md", "other"]);
+    expect(selectedId()).toBe("/repo/notes.md");
+  });
+
+  it("re-reads a collapsed directory that changed when it expands again", async () => {
+    await openRepo();
+    await press("src");
+    mockTree["/repo/src/b.ts"] = "";
+    await changeOnDisk();
+    await press("src");
+    expect(names()).toEqual(["repo", "src", "a.ts", "b.ts", "notes.md"]);
+  });
+
+  it("skips an entry that disappears between listing and stat, such as an atomic save's temporary file", async () => {
+    await openRepo();
+    const read = jest.mocked(list).getMockImplementation()!;
+    jest.mocked(list).mockImplementation(async path => [
+      ...await read(path),
+      ...path === "/repo" ? [{ name: ".dat.nosync1", path: "/repo/.dat.nosync1" }] : [],
+    ]);
+    await changeOnDisk();
+    expect(names()).toEqual(["repo", "src", "a.ts", "notes.md"]);
   });
 
   it("saves a new workspace and remembers the sidebar choice only for folders", async () => {

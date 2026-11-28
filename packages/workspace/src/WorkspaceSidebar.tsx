@@ -4,7 +4,8 @@ import { Sidebar, SidebarItem } from "@legendapp/spark/ui/sidebar";
 import { SFSymbol } from "@legendapp/spark/ui/symbol";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { flattenWorkspaceTree, getPathName, listWorkspaceDirectory, type DirectoryListing, type WorkspaceTreeRow } from "./fileTree";
+import { flattenWorkspaceTree, getPathName, isNotFoundError, isSameListing, listWorkspaceDirectory, type DirectoryListing, type WorkspaceTreeRow } from "./fileTree";
+import type { IgnoreScope } from "./gitignore";
 import { SidebarToggle, trafficLightsWidth, withAlpha } from "./titleBar";
 import { createWorkspaceFile, createWorkspaceFolder } from "./workspaceFiles";
 
@@ -33,6 +34,8 @@ export type WorkspaceSidebarProps = {
 const rowHeight = 24;
 const sectionHeight = 26;
 const indentation = 16;
+// Lets a save's burst of file events, and its temporary file, settle before reading.
+const refreshDelay = 100;
 
 const folderMenuItems: MenuItem[] = [
   { type: "action", id: "newFile", label: "New File" },
@@ -56,6 +59,11 @@ export function WorkspaceSidebar({ activePath, colors, files, folderMenu, folder
     ...files.map(path => ({ isDirectory: false, name: getPathName(path), path })),
   ], [files, folders]);
   const rows = useMemo(() => flattenWorkspaceTree(roots, listings, expanded), [expanded, listings, roots]);
+  // For the refresh below, which outlives renders.
+  const latestListings = useRef(listings);
+  latestListings.current = listings;
+  /** Requests a background read of the loaded directories. */
+  const refreshRef = useRef(() => {});
 
   useEffect(() => {
     for (const row of rows) {
@@ -64,22 +72,66 @@ export function WorkspaceSidebar({ activePath, colors, files, folderMenu, folder
       listWorkspaceDirectory(row.path, row.parent ? listings.get(row.parent)?.scopes : [])
         .catch((error: unknown) => { onError(error); return { entries: [], scopes: [] }; })
         .then(listing => { setListings(current => new Map(current).set(row.path, listing)); })
-        .finally(() => loading.current.delete(row.path));
+        // The directory or its parents' ignore rules may have changed while it loaded.
+        .finally(() => { loading.current.delete(row.path); refreshRef.current(); });
     }
   }, [listings, onError, rows]);
 
-  // Changes on disk reload the listings of the changed path and its parent.
+  // A watch event only says that something under a folder changed, saves of open files included. So every loaded
+  // directory, collapsed ones too, is read again while rows stay mounted, and only different listings replace them.
   useEffect(() => {
-    const registrations = folders.map(folder => watch(folder, changed => setListings(current => {
-      const parent = changed.slice(0, changed.lastIndexOf("/"));
-      if (!current.has(changed) && !current.has(parent)) return current;
-      const next = new Map(current);
-      next.delete(changed);
-      next.delete(parent);
-      return next;
-    }), { recursive: true }));
+    let mounted = true;
+    let refreshing = false;
+    let stale = false;
+    const read = async (path: string, parentScopes: readonly IgnoreScope[], next: Map<string, DirectoryListing>) => {
+      const listing = await listWorkspaceDirectory(path, parentScopes).catch((error: unknown) => {
+        const previous = latestListings.current.get(path);
+        const gone = isNotFoundError(error);
+        // A nested directory can disappear mid-refresh; a folder going away is reported while its rows still show.
+        if (!gone || (folders.includes(path) && previous?.entries.length)) onError(error);
+        // Only absence removes rows. Other failures keep them, and the next change reads again.
+        return (!gone && previous) || { entries: [], scopes: [] };
+      });
+      next.set(path, listing);
+      // A folder in the sidebar keeps its own ignore rules, also when another folder contains it.
+      const nested = listing.entries.filter(entry => entry.isDirectory && latestListings.current.has(entry.path) && !folders.includes(entry.path));
+      await Promise.all(nested.map(entry => read(entry.path, listing.scopes, next)));
+    };
+    const refresh = async () => {
+      if (refreshing) return;
+      refreshing = true;
+      // Events during a read run one more pass; each pass still publishes, so constant changes cannot starve the tree.
+      while (mounted && stale) {
+        await new Promise(resolve => setTimeout(resolve, refreshDelay));
+        if (!mounted) break;
+        stale = false;
+        const before = latestListings.current;
+        const next = new Map<string, DirectoryListing>();
+        // First loads own the directories not listed yet, and request another pass when they finish.
+        await Promise.all(folders.filter(folder => before.has(folder)).map(folder => read(folder, [], next)));
+        if (!mounted) break;
+        setListings(current => {
+          // Listings cached before this pass and not read by it are gone from the tree.
+          const merged = new Map([...current].filter(([path, listing]) => before.get(path) !== listing && !next.has(path)));
+          for (const [path, listing] of next) {
+            const previous = current.get(path);
+            merged.set(path, previous && isSameListing(previous, listing) ? previous : listing);
+          }
+          return merged.size === current.size && [...merged].every(([path, listing]) => current.get(path) === listing) ? current : merged;
+        });
+      }
+      refreshing = false;
+    };
+    const invalidate = () => { stale = true; refresh().catch(onError); };
+    refreshRef.current = invalidate;
+    const registrations = folders.map(folder => watch(folder, invalidate, { recursive: true }));
     for (const registration of registrations) registration.catch(onError);
-    return () => { for (const registration of registrations) registration.then(({ remove }) => remove()).catch(onError); };
+    // Changes before the watches started sent no event, as with a folder that was out of the sidebar.
+    Promise.allSettled(registrations).then(invalidate);
+    return () => {
+      mounted = false;
+      for (const registration of registrations) registration.then(({ remove }) => remove()).catch(onError);
+    };
   }, [folders, onError]);
 
   const toggle = (path: string) => setToggled(current => { const next = new Set(current); if (!next.delete(path)) next.add(path); return next; });
