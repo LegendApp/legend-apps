@@ -1,3 +1,4 @@
+import type { DiffFileSummary } from "@legend-apps/diff-parser";
 import { VirtualizedFixedDocumentList } from "@legend-apps/virtualized-document";
 import { render } from "@testing-library/react-native";
 import React, { useCallback } from "react";
@@ -177,18 +178,27 @@ describe("VirtualizedFixedDocumentList", () => {
   });
 
   it("keeps all rows rendered across structural data-source updates", async () => {
-    const dataSource = new DiffUnifiedInlineMergeDataSource([0, 1, 2, 3]);
+    const layout = {
+      collapsedFileIndexes: new Set([0]),
+      files: [
+        { index: 0, path: "a.ts", rowCount: 3, rowStart: 0 },
+        { index: 1, path: "b.ts", rowCount: 3, rowStart: 3 },
+      ] as DiffFileSummary[],
+      itemCount: 6,
+      mergeItemIndexesByFileIndex: new Map<number, readonly number[]>(),
+    };
+    const dataSource = new DiffUnifiedInlineMergeDataSource(layout);
     const view = await render(<DataSourceList dataSource={dataSource} />);
 
     expect(view.getAllByText(/^source-row-/)).toHaveLength(4);
 
     await React.act(async () => {
-      dataSource.update([10, 11, 0, 1, 2, 3]);
+      dataSource.update({ ...layout, collapsedFileIndexes: new Set() });
     });
 
     expect(view.getAllByText(/^source-row-/)).toHaveLength(6);
-    expect(view.getByText("source-row-10")).toBeTruthy();
-    expect(view.getByText("source-row-11")).toBeTruthy();
+    expect(view.getByText("source-row-1")).toBeTruthy();
+    expect(view.getByText("source-row-2")).toBeTruthy();
     expect(new Set(__legendListTestHooks.renderItems).size).toBe(1);
   });
 });

@@ -1,4 +1,4 @@
-import { type DiffFileSummary, DiffMergeNativePane, type DiffSideBySideFileHeader } from "@legend-apps/diff-parser";
+import { type DiffFileSummary, DiffMergeNativePane } from "@legend-apps/diff-parser";
 import { type SyntaxStyleMap } from "@legend-apps/source-viewer";
 import { type SyntaxRenderLine, type SyntaxStyle, detectGrammar, ensureTreeGrammarsForPaths, highlightTreeString } from "@legend-apps/syntax-parser";
 import { type VirtualizedFixedDocumentListRenderRowProps } from "@legend-apps/virtualized-document";
@@ -11,12 +11,12 @@ import { type DiffMergeConflictBlock, type DiffMergeConflictChoice, type DiffMer
 import { diffMergeSaveConflictKey, getMergeConflictKey } from "../diffMergeControls";
 import { getDiffViewModeSetting } from "../diffSettings";
 import { getActiveDiffFile } from "../viewer/diffFilePresentation";
-import { type DiffInlineMergeItemIndexAllocator, type DiffInlineMergeRow, createDiffInlineMergeItemIndexAllocator, createDiffInlineMergeList, createInlineRowsForFile, getMergeFileForDiffFile } from "../viewer/diffInlineMergeModel";
+import { type DiffInlineMergeItemIndexAllocator, type DiffInlineMergeRow, createDiffInlineMergeItemIndexAllocator, createInlineRowsForFile, getMergeFileForDiffFile } from "../viewer/diffInlineMergeModel";
 import { diffHunkHeaderHeight, diffSideBySideLineNumberWidth, getDiffRowPalette } from "../viewer/DiffRows";
 import { type DiffSideBySideDataSource } from "../viewer/diffSideBySideDataSource";
 import { DiffSideBySideInlineMergeDataSource } from "../viewer/diffSideBySideInlineMergeDataSource";
 import { DiffUnifiedInlineMergeDataSource } from "../viewer/diffUnifiedInlineMergeDataSource";
-import { createDiffMergeRenderState, emptyDiffItemIndexes, hashDiffNativeRowConfigVersion } from "./diffWindowRendering";
+import { createDiffMergeRenderState, hashDiffNativeRowConfigVersion } from "./diffWindowRendering";
 import { styles } from "./diffWindowStyles";
 import { type DiffMergeFileRenderByPath, type DiffMergeFileRenderModel, type DiffMergeRenderState, type DiffMergeSyntaxByPath } from "./diffWindowTypes";
 
@@ -294,7 +294,7 @@ function DiffMergeObservableLineRow({ itemIndex, mergeFileRenderByPath$, mergeIt
     }
     return content;
 }
-export function useDiffInlineMergeModel({ collapsedFileIndexes, documentId, files, horizontalConfigId, mergeState, onResolveMergeConflict, resolvingMergeConflictKeys$, rowHeight, showOnlyHunks, sideBySideFileHeaderByListIndex, sideBySideDataSource, syntaxHighlightingEnabled, syntaxThemeName, unifiedItemIndexes, viewMode, }: {
+export function useDiffInlineMergeModel({ collapsedFileIndexes, documentId, files, horizontalConfigId, mergeState, onResolveMergeConflict, resolvingMergeConflictKeys$, rowHeight, showOnlyHunks, sideBySideDataSource, syntaxHighlightingEnabled, syntaxThemeName, unifiedItemCount, viewMode, }: {
     collapsedFileIndexes: ReadonlySet<number>;
     documentId: number;
     files: readonly DiffFileSummary[];
@@ -304,11 +304,10 @@ export function useDiffInlineMergeModel({ collapsedFileIndexes, documentId, file
     resolvingMergeConflictKeys$: Observable<Set<string>>;
     rowHeight: number;
     showOnlyHunks: boolean;
-    sideBySideFileHeaderByListIndex: Map<number, DiffSideBySideFileHeader>;
     sideBySideDataSource: DiffSideBySideDataSource | null;
     syntaxHighlightingEnabled: boolean;
     syntaxThemeName: string;
-    unifiedItemIndexes: Array<number | undefined>;
+    unifiedItemCount: number;
     viewMode: ReturnType<typeof getDiffViewModeSetting>;
 }) {
     const mergeSyntaxByPath$ = useObservable<DiffMergeSyntaxByPath>({});
@@ -369,37 +368,35 @@ export function useDiffInlineMergeModel({ collapsedFileIndexes, documentId, file
     const getMergeItemIndex = mergeItemIndexAllocator.getItemIndex;
     const emptyMergeFileByPath = useMemo(() => new Map<string, DiffMergeConflictFile>(), []);
     const mergeFileByPath = mergeState.status === "ready" ? mergeState.fileByPath : emptyMergeFileByPath;
-    const sideBySideMergeItems = useMemo(() => {
+    const mergeItems = useMemo(() => {
         const itemIndexesByFileIndex = new Map<number, readonly number[]>();
         const rowByItemIndex = new Map<number, DiffInlineMergeRow>();
-        if (viewMode !== "unified") {
-            for (const file of files) {
-                const mergeFile = getMergeFileForDiffFile(mergeFileByPath, file);
-                if (mergeFile) {
-                    itemIndexesByFileIndex.set(file.index, createInlineRowsForFile({
-                        file: mergeFile,
-                        getMergeItemIndex,
-                        model: mergeDisplayModelByPath.get(mergeFile.path),
-                        rowByItemIndex,
-                        sourceFileIndex: file.index,
-                        sourceRowIndex: file.rowStart,
-                    }));
-                }
+        for (const file of files) {
+            const mergeFile = getMergeFileForDiffFile(mergeFileByPath, file);
+            if (mergeFile) {
+                itemIndexesByFileIndex.set(file.index, createInlineRowsForFile({
+                    file: mergeFile,
+                    getMergeItemIndex,
+                    model: mergeDisplayModelByPath.get(mergeFile.path),
+                    rowByItemIndex,
+                    sourceFileIndex: file.index,
+                    sourceRowIndex: file.rowStart,
+                }));
             }
         }
         return { itemIndexesByFileIndex, rowByItemIndex };
-    }, [files, getMergeItemIndex, mergeDisplayModelByPath, mergeFileByPath, viewMode]);
+    }, [files, getMergeItemIndex, mergeDisplayModelByPath, mergeFileByPath]);
     let [sideBySideSession, setSideBySideSession] = useState(() => ({
         base: sideBySideDataSource,
         source: sideBySideDataSource
-            ? new DiffSideBySideInlineMergeDataSource(sideBySideDataSource, files, sideBySideMergeItems.itemIndexesByFileIndex)
+            ? new DiffSideBySideInlineMergeDataSource(sideBySideDataSource, files, mergeItems.itemIndexesByFileIndex)
             : null,
     }));
     if (sideBySideSession.base !== sideBySideDataSource) {
         sideBySideSession = {
             base: sideBySideDataSource,
             source: sideBySideDataSource
-                ? new DiffSideBySideInlineMergeDataSource(sideBySideDataSource, files, sideBySideMergeItems.itemIndexesByFileIndex)
+                ? new DiffSideBySideInlineMergeDataSource(sideBySideDataSource, files, mergeItems.itemIndexesByFileIndex)
                 : null,
         };
         setSideBySideSession(sideBySideSession);
@@ -409,78 +406,34 @@ export function useDiffInlineMergeModel({ collapsedFileIndexes, documentId, file
         sideBySideInlineDataSource?.dispose();
     }, [sideBySideInlineDataSource]);
     useLayoutEffect(() => {
-        sideBySideInlineDataSource?.update(files, sideBySideMergeItems.itemIndexesByFileIndex);
-    }, [files, sideBySideInlineDataSource, sideBySideMergeItems.itemIndexesByFileIndex]);
-    const unifiedInlineList = useMemo(() => createDiffInlineMergeList({
+        sideBySideInlineDataSource?.update(files, mergeItems.itemIndexesByFileIndex);
+    }, [files, sideBySideInlineDataSource, mergeItems.itemIndexesByFileIndex]);
+    const unifiedLayout = useMemo(() => ({
         collapsedFileIndexes,
         files,
-        getMergeItemIndex,
-        mergeDisplayModelByPath,
-        mergeFileByPath,
-        sideBySideFileHeaderByListIndex,
-        sideBySideItemIndexes: emptyDiffItemIndexes,
-        unifiedItemIndexes,
-        viewMode: "unified",
-    }), [
-        collapsedFileIndexes,
-        files,
-        getMergeItemIndex,
-        mergeDisplayModelByPath,
-        mergeFileByPath,
-        sideBySideFileHeaderByListIndex,
-        unifiedItemIndexes,
-    ]);
+        itemCount: unifiedItemCount,
+        mergeItemIndexesByFileIndex: mergeItems.itemIndexesByFileIndex,
+    }), [collapsedFileIndexes, files, mergeItems.itemIndexesByFileIndex, unifiedItemCount]);
     let [unifiedSession, setUnifiedSession] = useState(() => ({
         documentId,
-        source: new DiffUnifiedInlineMergeDataSource(unifiedInlineList.itemIndexes),
+        source: new DiffUnifiedInlineMergeDataSource(unifiedLayout),
     }));
     if (unifiedSession.documentId !== documentId) {
         unifiedSession = {
             documentId,
-            source: new DiffUnifiedInlineMergeDataSource(unifiedInlineList.itemIndexes),
+            source: new DiffUnifiedInlineMergeDataSource(unifiedLayout),
         };
         setUnifiedSession(unifiedSession);
     }
     const unifiedDataSource = unifiedSession.source;
     useLayoutEffect(() => {
-        unifiedDataSource.update(unifiedInlineList.itemIndexes);
-    }, [unifiedDataSource, unifiedInlineList.itemIndexes]);
-    const inlineList = useMemo(() => viewMode === "unified"
-        ? unifiedInlineList
-        : {
-            itemIndexes: emptyDiffItemIndexes,
-            listIndexByFileIndex: new Map<number, number>(),
-            rowByItemIndex: new Map<number, DiffInlineMergeRow>(),
-            sourceRowByItemIndex: new Map<number, number>(),
-        }, [unifiedInlineList, viewMode]);
-    const listIndexByFileIndex = useMemo(() => {
-        if (!sideBySideDataSource || viewMode === "unified") {
-            return inlineList.listIndexByFileIndex;
-        }
-        const indexes = new Map<number, number>();
-        let outputOffset = 0;
-        for (let fileOrdinal = 0; fileOrdinal < files.length; fileOrdinal += 1) {
-            const file = files[fileOrdinal];
-            const location = sideBySideDataSource.getFileLocation(file.index);
-            if (location.listIndex >= 0) {
-                indexes.set(file.index, location.listIndex + outputOffset);
-                const mergeItems = sideBySideMergeItems.itemIndexesByFileIndex.get(file.index);
-                if (!location.collapsed && mergeItems) {
-                    const nextFile = files[fileOrdinal + 1];
-                    const nextLocation = nextFile ? sideBySideDataSource.getFileLocation(nextFile.index) : null;
-                    const baseCount = (nextLocation && nextLocation.listIndex >= 0 ? nextLocation.listIndex : sideBySideDataSource.getLength()) - location.listIndex;
-                    outputOffset += 1 + mergeItems.length - baseCount;
-                }
-            }
-        }
-        return indexes;
-    }, [
-        files,
-        inlineList.listIndexByFileIndex,
-        sideBySideDataSource,
-        sideBySideMergeItems.itemIndexesByFileIndex,
-        viewMode,
-    ]);
+        unifiedDataSource.update(unifiedLayout);
+    }, [unifiedDataSource, unifiedLayout]);
+    // Read after the layout effects above have applied the current layout to the active source.
+    const getListIndexByFileIndex = useCallback(() => (viewMode === "unified"
+        ? unifiedDataSource.getListIndexByFileIndex()
+        : sideBySideInlineDataSource?.getListIndexByFileIndex() ?? new Map<number, number>()
+    ), [sideBySideInlineDataSource, unifiedDataSource, unifiedLayout, viewMode]);
     const mergeFileRenderByPath$ = useObservable<DiffMergeFileRenderByPath>(() => Object.fromEntries([...mergeFileRenderByPath].map(([path, model]) => [path, ObservableHint.opaque(model)])));
     useLayoutEffect(() => {
         const previous = mergeFileRenderByPath$.peek();
@@ -497,14 +450,12 @@ export function useDiffInlineMergeModel({ collapsedFileIndexes, documentId, file
             }
         });
     }, [mergeFileRenderByPath, mergeFileRenderByPath$]);
-    const activeRowByItemIndex = viewMode === "unified"
-        ? inlineList.rowByItemIndex
-        : sideBySideMergeItems.rowByItemIndex;
+    const activeRowByItemIndex = mergeItems.rowByItemIndex;
     const getInlineMergeRow = useCallback((index: number) => activeRowByItemIndex.get(index), [activeRowByItemIndex]);
     const getDocumentIndex = useCallback((index: number) => {
         const mergeRow = activeRowByItemIndex.get(index);
-        return mergeRow?.sourceRowIndex ?? inlineList.sourceRowByItemIndex.get(index) ?? index;
-    }, [activeRowByItemIndex, inlineList.sourceRowByItemIndex]);
+        return mergeRow?.sourceRowIndex ?? index;
+    }, [activeRowByItemIndex]);
     const getSideBySideDocumentIndex = useCallback((_index: number, listIndex: number) => (sideBySideInlineDataSource?.getBaseRange(listIndex, 1).start ?? listIndex), [sideBySideInlineDataSource]);
     const getItemSize = useCallback((index: number, getNormalItemSize: (index: number) => number) => {
         const mergeRow = activeRowByItemIndex.get(index);
@@ -592,7 +543,7 @@ export function useDiffInlineMergeModel({ collapsedFileIndexes, documentId, file
         getSideBySideDocumentIndex,
         sideBySideDataSource: sideBySideInlineDataSource,
         unifiedDataSource,
-        listIndexByFileIndex,
+        getListIndexByFileIndex,
         renderMergeRow,
     };
 }

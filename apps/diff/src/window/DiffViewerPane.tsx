@@ -145,7 +145,7 @@ export const DiffSplitBody = memo(function DiffSplitBody({ backgroundColor, cont
       <SidebarSplitView titleBar={titleBar} appearance={syntaxAppearance} contentMinWidth={diffContentMinWidth} initialPaneMetrics={splitPaneMetrics ?? undefined} onResize={handleSplitViewResize} sidebarCollapsed={sidebarCollapsed} sidebarMinWidth={defaultDiffSidebarWidth} sidebarWidth={sidebarWidth} style={styles.content} sidebar={sidebar} content={<View style={styles.diffWorkspace}>{content}</View>} />
     </View>);
 });
-export const DiffLoadedContentPane = memo(function DiffLoadedContentPane({ activeFileIndex$, activeItemCount, diffPaneHeight$, diffTopChromeHeight, diffRows, documentErrorBody, floatingDocumentBanner, getItemSize, getItemType, getRow, getSideBySideItemSize, getSideBySideItemType, getSideBySideRow, handleDiffPaneLayout, handleSideBySideTopItemChanged, handleSideBySideVisibleRowsRequested, handleTopItemChanged, handleVisibleRowsRequested, rowConfig, listRef, mergeState, mergeState$, nativeSideBySideRowConfig, nativeUnifiedRowConfig, noChangesBody, onInlineListIndexesChanged, renderRow, renderSideBySideRow, requestSideBySideRange, resolvingMergeConflictKeys$, onResolveMergeConflict, rowHeight, sideBySideFileHeaderByListIndex, sideBySideDataSource, splitPaneMetrics$, state, adaptiveLightModeEnabled, syntaxTokenizationState$, viewMode, visibleItemIndexes, }: DiffLoadedContentPaneProps) {
+export const DiffLoadedContentPane = memo(function DiffLoadedContentPane({ activeFileIndex$, activeItemCount, diffPaneHeight$, diffTopChromeHeight, diffRows, documentErrorBody, floatingDocumentBanner, getItemSize, getItemType, getRow, getSideBySideItemSize, getSideBySideItemType, getSideBySideRow, handleDiffPaneLayout, handleSideBySideTopItemChanged, handleSideBySideVisibleRowsRequested, handleTopItemChanged, handleVisibleRowsRequested, rowConfig, listRef, mergeState, mergeState$, nativeSideBySideRowConfig, nativeUnifiedRowConfig, noChangesBody, onInlineListIndexesChanged, renderRow, renderSideBySideRow, requestSideBySideRange, resolvingMergeConflictKeys$, onResolveMergeConflict, rowHeight, sideBySideDataSource, splitPaneMetrics$, state, adaptiveLightModeEnabled, syntaxTokenizationState$, viewMode, }: DiffLoadedContentPaneProps) {
     const diffPaneHeight = useValue(diffPaneHeight$);
     const splitPaneMetrics = useValue(splitPaneMetrics$);
     const diffContentHeight = diffPaneHeight;
@@ -163,20 +163,19 @@ export const DiffLoadedContentPane = memo(function DiffLoadedContentPane({ activ
         resolvingMergeConflictKeys$,
         rowHeight,
         showOnlyHunks: rowConfig.showOnlyHunks,
-        sideBySideFileHeaderByListIndex,
         sideBySideDataSource,
         syntaxHighlightingEnabled: rowConfig.syntaxHighlightingEnabled,
         syntaxThemeName: rowConfig.syntaxTheme,
-        unifiedItemIndexes: visibleItemIndexes,
+        unifiedItemCount: diffRows.itemIndexes.length,
         viewMode,
     });
     const inlineMergeModelRef = useRenderLatestRef(inlineMergeModel);
     useLayoutEffect(() => {
-        onInlineListIndexesChanged(inlineMergeModel.listIndexByFileIndex);
+        onInlineListIndexesChanged(inlineMergeModel.getListIndexByFileIndex());
         return () => {
             onInlineListIndexesChanged(emptyDiffListIndexByFileIndex);
         };
-    }, [inlineMergeModel.listIndexByFileIndex, onInlineListIndexesChanged]);
+    }, [inlineMergeModel.getListIndexByFileIndex, onInlineListIndexesChanged]);
     const nativeRowsRef = useRenderLatestRef({ nativeSideBySideRows, nativeUnifiedRows });
     const getItemSizeRef = useRenderLatestRef(getItemSize);
     const getItemTypeRef = useRenderLatestRef(getItemType);

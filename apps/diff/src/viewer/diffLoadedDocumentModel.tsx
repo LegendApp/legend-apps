@@ -3,7 +3,6 @@ import {
   type DiffFileSummary,
   type DiffLoadTiming,
   type DiffRenderRow,
-  type DiffSideBySideFileHeader,
   type DiffSideBySideRenderRow,
   type DiffSyntaxStyle,
 } from "@legend-apps/diff-parser";
@@ -365,16 +364,6 @@ export function useDiffLoadedModel({
     },
     [sideBySideFileHeaders],
   );
-  const sideBySideFileHeaderByListIndex = useMemo(
-    () => {
-      const map = new Map<number, DiffSideBySideFileHeader>();
-      for (const header of sideBySideFileHeaders) {
-        map.set(header.listIndex, header);
-      }
-      return map;
-    },
-    [sideBySideFileHeaders],
-  );
   const sideBySideListIndexByRowIndex = useMemo(
     () => {
       const indexes = createSideBySideListIndexByRowIndex(sideBySideFileHeaders);
@@ -390,7 +379,6 @@ export function useDiffLoadedModel({
     getRow,
     getVisibleListIndex,
     sideBySideFileHeaderIndexes,
-    sideBySideFileHeaderByListIndex,
     sideBySideHunkHeaderIndexes,
     sideBySideDataSource,
     sideBySideListIndexByRowIndex,

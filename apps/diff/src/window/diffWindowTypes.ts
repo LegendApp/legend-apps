@@ -1,4 +1,4 @@
-import { type DiffFileSummary, type DiffLoadProgress, type DiffLoadResult, type DiffLoadTiming, type DiffRenderRow, type DiffSideBySideFileHeader, type DiffSideBySideRenderRow, type DiffSyntaxStyle } from "@legend-apps/diff-parser";
+import { type DiffFileSummary, type DiffLoadProgress, type DiffLoadResult, type DiffLoadTiming, type DiffRenderRow, type DiffSideBySideRenderRow, type DiffSyntaxStyle } from "@legend-apps/diff-parser";
 import { type SyntaxStyleMap } from "@legend-apps/source-viewer";
 import { type SyntaxRenderLine } from "@legend-apps/syntax-parser";
 import { type VirtualizedDocumentRequestOptions, type VirtualizedDocumentRowsState, type VirtualizedDocumentVisibleRangeInfo, type VirtualizedFixedDocumentListRef, type VirtualizedFixedDocumentListRenderRowProps } from "@legend-apps/virtualized-document";
@@ -112,7 +112,6 @@ type DiffLoadedBodyProps = {
     rowHeight: number;
     sidebarCollapsed: boolean;
     sidebarWidth: number;
-    sideBySideFileHeaderByListIndex: Map<number, DiffSideBySideFileHeader>;
     sideBySideDataSource: DiffSideBySideDataSource | null;
     splitPaneMetrics$: Observable<DiffSplitPaneMetrics>;
     state: DiffLoadedState;
@@ -122,7 +121,6 @@ type DiffLoadedBodyProps = {
         version: number;
     }>;
     viewMode: ReturnType<typeof getDiffViewModeSetting>;
-    visibleItemIndexes: Array<number | undefined>;
 };
 type DiffLoadingSplitBodyProps = {
     backgroundColor: string;

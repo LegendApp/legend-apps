@@ -1,5 +1,6 @@
 import type { DataSourceMutationBatch } from "@legendapp/list/react-native";
 import type { DiffFileSummary } from "@legend-apps/diff-parser";
+import { mirrorDataSource } from "./dataSourceMirror";
 import {
   DiffSideBySideInlineMergeDataSource,
   type DiffSideBySideProjectionDataSource,
@@ -10,6 +11,7 @@ class TestProjectionSource implements DiffSideBySideProjectionDataSource {
   private documentGeneration = 0;
   private listeners = new Set<(batch: DataSourceMutationBatch) => void>();
   private revision = 0;
+  fileLocationReads = 0;
 
   getLength() {
     return this.collapsed ? 4 : 8;
@@ -32,6 +34,7 @@ class TestProjectionSource implements DiffSideBySideProjectionDataSource {
   }
 
   getFileLocation(fileIndex: number) {
+    this.fileLocationReads += 1;
     return fileIndex === 0
       ? { collapsed: this.collapsed, listIndex: 0 }
       : { collapsed: false, listIndex: this.collapsed ? 1 : 5 };
@@ -150,5 +153,39 @@ describe("DiffSideBySideInlineMergeDataSource", () => {
       length: 6,
       operations: [{ type: "splice", index: 3, deleteCount: 3, insertCount: 3 }],
     }]);
+  });
+
+  it("forwards a plain file collapse offset by the merge rows before it", () => {
+    const base = new TestProjectionSource();
+    const source = new DiffSideBySideInlineMergeDataSource(base, files, new Map([[1, [-1]]]));
+    const mirror = mirrorDataSource(source);
+
+    expect(Array.from({ length: source.getLength() }, (_, index) => source.getItem(index))).toEqual([0, 1, 2, 3, 4, 5, -1]);
+    base.setCollapsed(true);
+    base.setCollapsed(false);
+
+    expect(mirror.getOperations()).toEqual([
+      [{ type: "splice", index: 1, deleteCount: 4, insertCount: 0 }],
+      [{ type: "splice", index: 1, deleteCount: 0, insertCount: 4 }],
+    ]);
+    expect([...source.getListIndexByFileIndex()]).toEqual([[0, 0], [1, 5]]);
+  });
+
+  it("recomputes only the merge-toggled file without re-reading base file locations", () => {
+    const base = new TestProjectionSource();
+    const source = new DiffSideBySideInlineMergeDataSource(base, files, new Map([[0, [-1, -2]]]));
+    const mirror = mirrorDataSource(source);
+    const reads = base.fileLocationReads;
+
+    source.setMergeItemIndexes(new Map([[0, [-1, -2]], [1, [-3]]]));
+    source.setMergeItemIndexes(new Map([[1, [-3]]]));
+
+    expect(base.fileLocationReads).toBe(reads);
+    expect(mirror.getOperations()).toEqual([
+      [{ type: "splice", index: 4, deleteCount: 2, insertCount: 1 }],
+      [{ type: "splice", index: 1, deleteCount: 2, insertCount: 4 }],
+    ]);
+    expect(Array.from({ length: source.getLength() }, (_, index) => source.getItem(index))).toEqual([0, 1, 2, 3, 4, 5, -3]);
+    expect([...source.getListIndexByFileIndex()]).toEqual([[0, 0], [1, 5]]);
   });
 });
