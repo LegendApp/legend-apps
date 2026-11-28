@@ -69,6 +69,7 @@ function createMarkdownMenuHandlers(controller: DocumentAppController): MenuHand
   }, reportMarkdownAppControllerError);
   return {
     ...workspaceHandlers,
+    assistant: dispatchMarkdownEditorMenuAction,
     // Without an editor window, Add Folder opens one on the chosen folders.
     addFolder: (action: MenuAction) => {
       if (!dispatchMarkdownEditorMenuAction(action)) workspaceHandlers.openFolder();

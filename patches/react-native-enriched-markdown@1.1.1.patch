@@ -1,0 +1,35 @@
+diff --git a/ios/EnrichedMarkdown.mm b/ios/EnrichedMarkdown.mm
+index b7edde7..d63466b 100644
+--- a/ios/EnrichedMarkdown.mm
++++ b/ios/EnrichedMarkdown.mm
+@@ -835,6 +835,21 @@
+              renderedMarkdown:(NSString *)renderedMarkdown
+       endsInsideOpenCodeFence:(BOOL)endsInsideOpenCodeFence
+ {
++  BOOL reset = (_dirtyFlags & ENRMDirtyRecreateSegments) != 0;
++#if TARGET_OS_OSX
++  ENRMRenderedSegment *segment = renderedSegments.firstObject;
++  if (reset && !_streamingAnimation && [self hasRenderedMarkdown:renderedMarkdown] &&
++      renderedSegments.count == 1 && segment.kind == ENRMSegmentKindText &&
++      ![self renderedSegmentsChangeTopology:renderedSegments] &&
++      [_segmentSignatures.firstObject isEqualToNumber:@(segment.signature)]) {
++    // A matching signature makes the reconciler reuse this view without updating it again.
++    EnrichedMarkdownInternalText *view = (EnrichedMarkdownInternalText *)_segmentViews.firstObject;
++    NSRange selection = view.textView.selectedRange;
++    [self configureTextView:view withRenderedSegment:segment.textResult];
++    view.textView.selectedRange = selection;
++    reset = NO;
++  }
++#endif
+   _renderedMarkdown = [renderedMarkdown copy];
+   [self updatePendingCodeBlockSegment:endsInsideOpenCodeFence segments:renderedSegments];
+   BOOL segmentTopologyChanged = _streamingAnimation && [self renderedSegmentsChangeTopology:renderedSegments];
+@@ -842,7 +857,7 @@
+   ENRMSegmentReconciliationResult *result = [ENRMSegmentReconciler reconcileCurrentViews:_segmentViews
+       currentSignatures:_segmentSignatures
+       renderedSegments:renderedSegments
+-      reset:(_dirtyFlags & ENRMDirtyRecreateSegments) != 0
++      reset:reset
+       createView:^RCTUIView *(ENRMRenderedSegment *segment) {
+         return [self->_segmentViewRegistry createViewForSegment:segment];
+       }
