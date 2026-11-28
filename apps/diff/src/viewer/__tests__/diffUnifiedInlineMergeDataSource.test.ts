@@ -112,6 +112,23 @@ describe("DiffUnifiedInlineMergeDataSource", () => {
     ]);
   });
 
+  it("keeps listed rows that a streamed file summary regroups", () => {
+    const source = new DiffUnifiedInlineMergeDataSource(layout({ files: [createFile(0, 0, 3)], itemCount: 7 }));
+    const mirror = mirrorDataSource(source);
+
+    // Rows 3-6 were listed outside every file; file 1's summary now claims them.
+    source.update(layout());
+    expect(getItems(source)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8]);
+    // A tail whose removed rows don't come back is one splice.
+    source.update(layout({ collapsedFileIndexes: new Set([2]), files: [...files, createFile(3, 9, 2)], itemCount: 11 }));
+    expect(getItems(source)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 9, 10]);
+
+    expect(mirror.getOperations()).toEqual([
+      [{ type: "update", index: 3, count: 4, layout: "invalidate" }, { type: "splice", index: 7, deleteCount: 0, insertCount: 2 }],
+      [{ type: "splice", index: 8, deleteCount: 1, insertCount: 2 }],
+    ]);
+  });
+
   it("keeps rows outside file summaries and clamps files to the loaded row count", () => {
     expect(getItems(new DiffUnifiedInlineMergeDataSource(layout({ files: [], itemCount: 3 })))).toEqual([0, 1, 2]);
     expect(getItems(new DiffUnifiedInlineMergeDataSource(layout({

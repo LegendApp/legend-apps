@@ -4,7 +4,7 @@ import type {
   DataSourceOperation,
   LegendListDataSource,
 } from "@legendapp/list/react-native";
-import { createFileBodyOperations } from "./diffInlineMergeModel";
+import { createFileBodyOperations, createTailOperations } from "./diffInlineMergeModel";
 
 type MutationListener = (batch: DataSourceMutationBatch) => void;
 type UnifiedItemIndex = number | undefined;
@@ -94,6 +94,24 @@ function findSegment(
   return undefined;
 }
 
+function getItem(segments: readonly Segment[], index: number) {
+  const segment = findSegment(segments, index, "outputStart", "outputCount");
+  if (!segment) {
+    return undefined;
+  }
+  const localIndex = index - segment.outputStart;
+  return segment.mergeItemIndexes && localIndex > 0
+    ? segment.mergeItemIndexes[localIndex - 1]
+    : segment.rowStart + localIndex;
+}
+
+function getKey(segments: readonly Segment[], index: number) {
+  const itemIndex = getItem(segments, index);
+  return itemIndex === undefined
+    ? `unified:missing:${index}`
+    : `unified:${itemIndex}`;
+}
+
 function isSameSegment(left: Segment, right: Segment) {
   return left.fileIndex === right.fileIndex
     && left.rowStart === right.rowStart
@@ -117,21 +135,11 @@ export class DiffUnifiedInlineMergeDataSource implements LegendListDataSource<Un
   }
 
   getItem(index: number) {
-    const segment = findSegment(this.segments, index, "outputStart", "outputCount");
-    if (!segment) {
-      return undefined;
-    }
-    const localIndex = index - segment.outputStart;
-    return segment.mergeItemIndexes && localIndex > 0
-      ? segment.mergeItemIndexes[localIndex - 1]
-      : segment.rowStart + localIndex;
+    return getItem(this.segments, index);
   }
 
   getKey(index: number) {
-    const itemIndex = this.getItem(index);
-    return itemIndex === undefined
-      ? `unified:missing:${index}`
-      : `unified:${itemIndex}`;
+    return getKey(this.segments, index);
   }
 
   getRevision() {
@@ -228,15 +236,8 @@ export class DiffUnifiedInlineMergeDataSource implements LegendListDataSource<Un
         { bodyCount, mergeItemIndexes: next[retained].mergeItemIndexes },
       ));
     }
-    if (previousLength - start > 0 || length - start > 0) {
-      operations.push({
-        type: "splice",
-        index: start,
-        deleteCount: previousLength - start,
-        insertCount: length - start,
-      });
-    }
-    this.publish(previousLength, operations);
+    const tail = createTailOperations(start, previousLength, length, (index) => getKey(next, index), (index) => getKey(previous, index));
+    this.publish(previousLength, tail[0]?.type === "reset" ? tail : [...operations, ...tail]);
   }
 
   private publish(previousLength: number, operations: DataSourceOperation[]) {

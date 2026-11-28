@@ -1,6 +1,6 @@
 import type { DataSourceMutationBatch, DataSourceOperation, LegendListDataSource } from "@legendapp/list/react-native";
 import type { DiffFileSummary } from "@legend-apps/diff-parser";
-import { createFileBodyOperations } from "./diffInlineMergeModel";
+import { createFileBodyOperations, createTailOperations } from "./diffInlineMergeModel";
 
 type MutationListener = (batch: DataSourceMutationBatch) => void;
 
@@ -57,21 +57,11 @@ export class DiffSideBySideInlineMergeDataSource implements LegendListDataSource
   }
 
   getItem(index: number) {
-    const layout = this.findLayout(index);
-    if (!layout) {
-      return undefined;
-    }
-    const localIndex = index - layout.outputStart;
-    return layout.mergeItemIndexes && localIndex > 0
-      ? layout.mergeItemIndexes[localIndex - 1]
-      : this.base.getItem(layout.baseStart + localIndex);
+    return this.getItemIn(this.layouts, index);
   }
 
   getKey(index: number) {
-    const item = this.getItem(index);
-    return item !== undefined
-      ? item < 0 ? `merge:${item}` : `side-by-side:${item}`
-      : `side-by-side:missing:${index}`;
+    return this.getKeyIn(this.layouts, index);
   }
 
   getRevision() {
@@ -176,12 +166,30 @@ export class DiffSideBySideInlineMergeDataSource implements LegendListDataSource
     return layouts;
   }
 
-  private findLayout(index: number) {
+  private getItemIn(layouts: readonly FileLayout[], index: number) {
+    const layout = this.findLayout(layouts, index);
+    if (!layout) {
+      return undefined;
+    }
+    const localIndex = index - layout.outputStart;
+    return layout.mergeItemIndexes && localIndex > 0
+      ? layout.mergeItemIndexes[localIndex - 1]
+      : this.base.getItem(layout.baseStart + localIndex);
+  }
+
+  private getKeyIn(layouts: readonly FileLayout[], index: number) {
+    const item = this.getItemIn(layouts, index);
+    return item !== undefined
+      ? item < 0 ? `merge:${item}` : `side-by-side:${item}`
+      : `side-by-side:missing:${index}`;
+  }
+
+  private findLayout(layouts: readonly FileLayout[], index: number) {
     let low = 0;
-    let high = this.layouts.length;
+    let high = layouts.length;
     while (low < high) {
       const middle = low + Math.floor((high - low) / 2);
-      const layout = this.layouts[middle];
+      const layout = layouts[middle];
       if (index < layout.outputStart) {
         high = middle;
       } else if (index >= layout.outputStart + layout.outputCount) {
@@ -222,7 +230,7 @@ export class DiffSideBySideInlineMergeDataSource implements LegendListDataSource
     } else {
       const previousLayouts = this.layouts;
       this.layouts = this.createLayouts();
-      this.publishFromFirstChangedLayout(previousLayouts, this.layouts);
+      this.publishFromFirstChangedLayout(previousLayouts, this.layouts, false);
     }
   }
 
@@ -269,8 +277,9 @@ export class DiffSideBySideInlineMergeDataSource implements LegendListDataSource
     }
   }
 
-  // File summaries stream in at the tail; files before the first changed layout keep their rows.
-  private publishFromFirstChangedLayout(previous: readonly FileLayout[], next: readonly FileLayout[]) {
+  // File summaries stream in at the tail; files before the first changed layout keep their rows. The
+  // previous layouts' keys are readable only while the base still holds the rows they were built from.
+  private publishFromFirstChangedLayout(previous: readonly FileLayout[], next: readonly FileLayout[], readsPrevious = true) {
     let ordinal = 0;
     while (
       ordinal < previous.length
@@ -286,16 +295,14 @@ export class DiffSideBySideInlineMergeDataSource implements LegendListDataSource
     for (let retained = 0; retained < ordinal; retained += 1) {
       this.pushBodySplice(operations, previous[retained], next[retained]);
     }
-    const outputStart = next[ordinal]?.outputStart ?? this.lengthOf(next);
-    if (this.lengthOf(previous) - outputStart > 0 || this.lengthOf(next) - outputStart > 0) {
-      operations.push({
-        type: "splice",
-        index: outputStart,
-        deleteCount: this.lengthOf(previous) - outputStart,
-        insertCount: this.lengthOf(next) - outputStart,
-      });
-    }
-    this.publish(previous, next, operations);
+    const tail = createTailOperations(
+      next[ordinal]?.outputStart ?? this.lengthOf(next),
+      this.lengthOf(previous),
+      this.lengthOf(next),
+      (index) => this.getKeyIn(next, index),
+      readsPrevious ? (index) => this.getKeyIn(previous, index) : undefined,
+    );
+    this.publish(previous, next, tail[0]?.type === "reset" ? tail : [...operations, ...tail]);
   }
 
   private publishDocumentRefresh(
@@ -317,12 +324,8 @@ export class DiffSideBySideInlineMergeDataSource implements LegendListDataSource
       this.outputBoundaryForBaseIndex(previous, baseStart),
       this.outputBoundaryForBaseIndex(next, baseStart),
     );
-    this.publish(previous, next, [{
-      type: "splice",
-      index: outputStart,
-      deleteCount: this.lengthOf(previous) - outputStart,
-      insertCount: this.lengthOf(next) - outputStart,
-    }]);
+    // The refreshed base can no longer read the previous rows' keys.
+    this.publish(previous, next, createTailOperations(outputStart, this.lengthOf(previous), this.lengthOf(next), (index) => this.getKeyIn(next, index)));
   }
 
   private outputBoundaryForBaseIndex(layouts: readonly FileLayout[], baseIndex: number) {

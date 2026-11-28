@@ -106,3 +106,41 @@ export function createFileBodyOperations(headerIndex: number, previous: FileBody
   }
   return operations;
 }
+
+// Replaces the rows from `start` on. Rows that keep their key at the same index stay mounted and are
+// redrawn, since a regrouped file can draw them differently. A removed key that comes back would keep
+// its old row mounted beside the new one, so such a replacement resets the list instead, as does any
+// replacement that removes and inserts rows when the previous keys can no longer be read.
+export function createTailOperations(
+  start: number,
+  previousLength: number,
+  length: number,
+  getKey: (index: number) => string,
+  getPreviousKey?: (index: number) => string,
+): DataSourceOperation[] {
+  const operations: DataSourceOperation[] = [];
+  let index = start;
+  while (getPreviousKey && index < Math.min(previousLength, length) && getPreviousKey(index) === getKey(index)) {
+    index += 1;
+  }
+  if (index > start) {
+    operations.push({ type: "update", index: start, count: index - start, layout: "invalidate" });
+  }
+  const deleteCount = previousLength - index;
+  const insertCount = length - index;
+  if (deleteCount > 0 && insertCount > 0) {
+    if (!getPreviousKey) {
+      return [{ type: "reset" }];
+    }
+    const removed = new Set(Array.from({ length: deleteCount }, (_, offset) => getPreviousKey(index + offset)));
+    for (let offset = 0; offset < insertCount; offset += 1) {
+      if (removed.has(getKey(index + offset))) {
+        return [{ type: "reset" }];
+      }
+    }
+  }
+  if (deleteCount > 0 || insertCount > 0) {
+    operations.push({ type: "splice", index, deleteCount, insertCount });
+  }
+  return operations;
+}

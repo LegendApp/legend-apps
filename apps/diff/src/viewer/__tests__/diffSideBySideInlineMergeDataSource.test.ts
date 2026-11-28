@@ -1,5 +1,6 @@
 import type { DataSourceMutationBatch } from "@legendapp/list/react-native";
 import type { DiffFileSummary } from "@legend-apps/diff-parser";
+import { failOnReinsertedKeys } from "@legend-apps/runtime-utils/tests/reinsertedKeys";
 import { mirrorDataSource } from "./dataSourceMirror";
 import {
   DiffSideBySideInlineMergeDataSource,
@@ -107,6 +108,7 @@ describe("DiffSideBySideInlineMergeDataSource", () => {
     const base = new TestProjectionSource();
     const source = new DiffSideBySideInlineMergeDataSource(base, files, new Map([[0, [-1, -2]]]));
     const batches: DataSourceMutationBatch[] = [];
+    failOnReinsertedKeys(source);
     source.subscribe((batch) => batches.push(batch));
 
     base.setCollapsed(true);
@@ -125,6 +127,7 @@ describe("DiffSideBySideInlineMergeDataSource", () => {
     const base = new TestProjectionSource();
     const source = new DiffSideBySideInlineMergeDataSource(base, files, new Map([[0, [-1, -2]]]));
     const batches: DataSourceMutationBatch[] = [];
+    failOnReinsertedKeys(source);
     source.subscribe((batch) => batches.push(batch));
 
     source.setMergeItemIndexes(new Map([[0, [-1, -2, -3]]]));
@@ -141,10 +144,11 @@ describe("DiffSideBySideInlineMergeDataSource", () => {
     });
   });
 
-  it("preserves a native document suffix refresh through the merge projection", () => {
+  it("resets on a native document suffix refresh, which can return the rows it removed", () => {
     const base = new TestProjectionSource();
     const source = new DiffSideBySideInlineMergeDataSource(base, files, new Map([[0, [-1, -2]]]));
     const batches: DataSourceMutationBatch[] = [];
+    failOnReinsertedKeys(source);
     source.subscribe((batch) => batches.push(batch));
 
     base.refreshSecondFile();
@@ -154,8 +158,19 @@ describe("DiffSideBySideInlineMergeDataSource", () => {
       revision: 1,
       previousLength: 6,
       length: 6,
-      operations: [{ type: "splice", index: 3, deleteCount: 3, insertCount: 3 }],
+      operations: [{ type: "reset" }],
     }]);
+  });
+
+  it("keeps the rows a new file summary regroups", () => {
+    const base = new TestProjectionSource();
+    const source = new DiffSideBySideInlineMergeDataSource(base, files.slice(0, 1));
+    const mirror = mirrorDataSource(source);
+
+    source.update(files, new Map());
+
+    expect([...source.getListIndexByFileIndex()]).toEqual([[0, 0], [1, 5]]);
+    expect(mirror.getOperations()).toEqual([[{ type: "update", index: 0, count: 8, layout: "invalidate" }]]);
   });
 
   it("forwards a plain file collapse offset by the merge rows before it", () => {
