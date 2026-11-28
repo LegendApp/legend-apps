@@ -103,9 +103,27 @@ it("splices only the toggled hunk's lines and shifts later section indexes", () 
   source.replace(null);
   expect(mirror.getKeys()).toEqual(["header"]);
 
+  // The partial range's line stays mounted while the rest of the hunk opens and closes around it.
   expect(mirror.getOperations().slice(0, 3)).toEqual([
-    [{ type: "update", index: 0, count: 1, layout: "invalidate" }, { type: "splice", index: 1, deleteCount: 0, insertCount: expect.any(Number) }],
-    [{ type: "update", index: hunkIndex, count: 1, layout: "preserve" }, { type: "splice", index: hunkIndex + 1, deleteCount: 1, insertCount: 3 }],
-    [{ type: "update", index: hunkIndex, count: 1, layout: "preserve" }, { type: "splice", index: hunkIndex + 1, deleteCount: 3, insertCount: 1 }],
+    [{ type: "reset" }],
+    [{ type: "update", index: hunkIndex, count: 1, layout: "preserve" }, { type: "splice", index: hunkIndex + 1, deleteCount: 0, insertCount: 2 }],
+    [{ type: "update", index: hunkIndex, count: 1, layout: "preserve" }, { type: "splice", index: hunkIndex + 1, deleteCount: 2, insertCount: 0 }],
+  ]);
+});
+
+it("keeps a mid-hunk partial line mounted while its hunk expands and collapses", () => {
+  const source = new StoryRowsDataSource();
+  const mirror = mirrorDataSource(source);
+  source.replace({ story: fixtureStory([{ hunk: "h1", side: "old", startLine: 41, endLine: 41 }]), input: fixtureInput() });
+  const hunkIndex = mirror.getKeys().indexOf("s1:0");
+  const line = mirror.getKeys()[hunkIndex + 1];
+
+  source.toggleExpanded("s1:0");
+  expect(mirror.getKeys()[hunkIndex + 2]).toBe(line);
+  source.toggleExpanded("s1:0");
+  expect(mirror.getKeys()[hunkIndex + 1]).toBe(line);
+  expect(mirror.getOperations().slice(1)).toEqual([
+    [{ type: "update", index: hunkIndex, count: 1, layout: "preserve" }, { type: "splice", index: hunkIndex + 1, deleteCount: 0, insertCount: 1 }, { type: "splice", index: hunkIndex + 3, deleteCount: 0, insertCount: 1 }],
+    [{ type: "update", index: hunkIndex, count: 1, layout: "preserve" }, { type: "splice", index: hunkIndex + 1, deleteCount: 1, insertCount: 0 }, { type: "splice", index: hunkIndex + 2, deleteCount: 1, insertCount: 0 }],
   ]);
 });

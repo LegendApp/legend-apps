@@ -1,4 +1,5 @@
 import type { DataSourceMutationBatch, LegendListDataSource } from "@legendapp/list/react-native";
+import { failOnReinsertedKeys } from "@legend-apps/runtime-utils/tests/reinsertedKeys";
 
 function getKeys(source: LegendListDataSource<unknown>) {
   return Array.from({ length: source.getLength() }, (_, index) => source.getKey(index));
@@ -7,6 +8,7 @@ function getKeys(source: LegendListDataSource<unknown>) {
 // Replays each published batch over the keys a list last read and checks that every retained key
 // sits where the source now reports it, so a batch that moves or drops a key it should keep fails.
 export function mirrorDataSource(source: LegendListDataSource<unknown>) {
+  failOnReinsertedKeys(source);
   let keys: (string | null)[] = getKeys(source);
   let revision = source.getRevision();
   const batches: DataSourceMutationBatch[] = [];

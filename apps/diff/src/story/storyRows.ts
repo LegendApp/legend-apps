@@ -103,11 +103,8 @@ export class StoryRowsDataSource implements LegendListDataSource<StoryListRow> {
     this.rows = [headerRow, ...(built?.rows ?? [])];
     this.sections = built?.sections.map(index => index + 1) ?? [];
     this.coverage = built?.coverage ?? null;
-    // The header stays mounted; its coverage text changes with the story.
-    this.publish(previousLength, [
-      { type: "update", index: 0, count: 1, layout: "invalidate" },
-      { type: "splice", index: 1, deleteCount: previousLength - 1, insertCount: this.rows.length - 1 },
-    ]);
+    // A rebuilt story can keep row keys at new positions, which only a reset reconciles.
+    this.publish(previousLength, [{ type: "reset" }]);
   }
 
   toggleExpanded(contextKey: string) {
@@ -119,13 +116,24 @@ export class StoryRowsDataSource implements LegendListDataSource<StoryListRow> {
       if (expanded) this.expanded.add(contextKey); else this.expanded.delete(contextKey);
       let lineCount = 0;
       while (this.rows[index + 1 + lineCount]?.type === "line") lineCount += 1;
+      const previousLines = this.rows.slice(index + 1, index + 1 + lineCount);
       const lines = createStoryLineRows(row.hunk, row.ref, row.key, expanded, this.projection);
       this.rows.splice(index, 1 + lineCount, { ...row, expanded }, ...lines);
+      // The partial range's lines are a subsequence of the full hunk's, so each line in both keeps its row.
+      const [all, kept] = expanded ? [lines, previousLines] : [previousLines, lines];
+      const keptKeys = new Set(kept.map(line => line.key));
+      const operations: DataSourceOperation[] = [{ type: "update", index, count: 1, layout: "preserve" }];
+      let at = index + 1;
+      for (const line of all) {
+        if (keptKeys.has(line.key)) { at += 1; continue; }
+        const last = operations.at(-1)!;
+        if (last.type === "splice" && last.index + last.insertCount === at) {
+          if (expanded) last.insertCount += 1; else last.deleteCount += 1;
+        } else operations.push({ type: "splice", index: at, deleteCount: expanded ? 0 : 1, insertCount: expanded ? 1 : 0 });
+        if (expanded) at += 1;
+      }
       this.sections = this.sections.map(section => section > index ? section + lines.length - lineCount : section);
-      this.publish(previousLength, [
-        { type: "update", index, count: 1, layout: "preserve" },
-        { type: "splice", index: index + 1, deleteCount: lineCount, insertCount: lines.length },
-      ]);
+      this.publish(previousLength, operations);
     }
   }
 
