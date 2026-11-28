@@ -23,7 +23,7 @@ import {
   useDiffHotkeyBindingsSnapshot,
 } from "./diffHotkeys";
 import {
-  diffSettingsPage$,
+  diffSettingsPageRequest$,
   type DiffSettingsPage,
   diffFontFamilyOptions,
   setDiffAdaptiveLightModeEnabledSetting,
@@ -327,23 +327,20 @@ function CommandLineSettingsContent() {
   );
 }
 
-export function SettingsWindow() {
+export function SettingsWindow({ handledRequestId }: { handledRequestId: number }) {
   const syntaxTheme = useDiffSyntaxTheme();
-  const selectedPageId = useValue(diffSettingsPage$);
+  const request = useValue(diffSettingsPageRequest$);
+  const [selection, setSelection] = useState<{ page: DiffSettingsPage; requestId: number }>({ page: "appearance", requestId: handledRequestId });
+  // A request newer than the user's last selection wins.
+  const selectedPageId = request.id === selection.requestId ? selection.page : request.page;
 
   return (
     <VirtualizedSettingsWindow<DiffSettingsPage>
       appearance={syntaxTheme.appearance}
       selectedPageId={selectedPageId}
-      onSelectionChange={page => diffSettingsPage$.set(page)}
+      onSelectionChange={page => setSelection({ page, requestId: request.id })}
       windowId={diffSettingsWindowIdentifier}
     >
-      <SettingsPage id="aiSkills" title="AI Skills" icon="sparkles">
-        <AISkillsSettings />
-      </SettingsPage>
-      <SettingsPage id="customize" title="Customize App" icon="slider.horizontal.3">
-        <CustomizeDiffSettings />
-      </SettingsPage>
       <SettingsPage id="appearance" title="Appearance" icon="paintbrush">
         <AppearanceSettingsContent />
       </SettingsPage>
@@ -358,6 +355,12 @@ export function SettingsWindow() {
       </SettingsPage>
       <SettingsPage id="commandLine" title="Command Line" icon="terminal">
         <CommandLineSettingsContent />
+      </SettingsPage>
+      <SettingsPage id="aiSkills" title="AI Skills" icon="sparkles">
+        <AISkillsSettings />
+      </SettingsPage>
+      <SettingsPage id="customize" title="Customize App" icon="slider.horizontal.3">
+        <CustomizeDiffSettings />
       </SettingsPage>
     </VirtualizedSettingsWindow>
   );

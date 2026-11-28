@@ -339,4 +339,5 @@ export function setDiffSyntaxHighlightingEnabledSetting(enabled: boolean) {
 export const diffSkillApprovals$ = diffSettings.settings$.skillApprovals;
 
 export type DiffSettingsPage = "appearance" | "syntax" | "hotkeys" | "debugging" | "commandLine" | "customize" | "aiSkills";
-export const diffSettingsPage$ = observable<DiffSettingsPage>("customize");
+// Navigation asked of the Settings window from outside it. A new id is a new request.
+export const diffSettingsPageRequest$ = observable<{ id: number; page: DiffSettingsPage }>({ id: 0, page: "appearance" });

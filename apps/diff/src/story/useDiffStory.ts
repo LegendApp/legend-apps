@@ -3,7 +3,6 @@ import { useValue } from "@legendapp/state/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getGitService } from "@legend-apps/git-core";
 import { isDiffGitSource, type DiffOpenSource } from "../diffFiles";
-import { diffSettingsPage$ } from "../diffSettings";
 import type { DiffViewerModel } from "../viewer/diffViewerModel";
 import { buildStoryInput, type StoryInput } from "./storyHunks";
 import { selectStoryTool, type StoryTool } from "./storyRunner";
@@ -171,8 +170,7 @@ export function useDiffStory(windowId: string, state$: DiffViewerModel["state$"]
   }, [request]);
   const editSkill = useCallback(() => {
     skillEditorContext$.set({ windowId, skillName: skill?.name });
-    diffSettingsPage$.set("aiSkills");
-    void import("../diffWindows").then(windows => windows.openDiffSettingsWindow()).catch((reason: unknown) => setError(String(reason)));
+    void import("../diffWindows").then(windows => windows.openDiffSettingsWindow("aiSkills")).catch((reason: unknown) => setError(String(reason)));
   }, [windowId, skill?.name]);
   return { tab, setTab, story, story$, tool: request?.tool ?? tool, setTool, request, notice: notice?.request ?? null, consent,
     trustNotice: trustNotice?.request ?? null, approve, error: error ?? libraryError, preparing: !!input && !request,

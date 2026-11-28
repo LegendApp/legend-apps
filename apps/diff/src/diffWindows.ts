@@ -9,7 +9,7 @@ import { diffSettingsWindowIdentifier, diffSettingsWindowModuleName, diffViewerW
 import { upsertSavedDiffWindow } from "./diffAppMetadata";
 import { getDiffRepresentedUrl, normalizeDiffOpenSource, type DiffOpenSource } from "./diffFiles";
 import { createDiffViewerWindowStyle } from "./diffWindowControls";
-import { getDiffRestoreWindowsOnStartupSetting } from "./diffSettings";
+import { diffSettingsPageRequest$, getDiffRestoreWindowsOnStartupSetting, type DiffSettingsPage } from "./diffSettings";
 import { diffViewerWindowTitle } from "./diffWindowTitle";
 let diffViewerUntitledWindowId = 0;
 let diffViewerUrlFocusRequestId = 0;
@@ -95,6 +95,9 @@ export async function openDiffViewerWindow(sourceInput?: DiffOpenSource | string
         return result;
     });
 }
-export function openDiffSettingsWindow() {
-    return openOrShowWindow(diffSettingsWindowIdentifier, () => DiffWindowsNavigator.open(diffSettingsWindowModuleName));
+export function openDiffSettingsWindow(page?: DiffSettingsPage) {
+    // A window created by this call ignores requests older than it.
+    const handledRequestId = diffSettingsPageRequest$.peek().id;
+    if (page) diffSettingsPageRequest$.set({ id: handledRequestId + 1, page });
+    return openOrShowWindow(diffSettingsWindowIdentifier, () => DiffWindowsNavigator.open(diffSettingsWindowModuleName, { props: { handledRequestId } }));
 }
