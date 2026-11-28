@@ -20,8 +20,22 @@ export async function listWorkspaceDirectory(directory: string, parentScopes: re
   const rules = gitignore ? parseGitignore(await readText(gitignore.path).catch(() => "")) : [];
   const scopes = rules.length > 0 ? [...parentScopes, { base: directory, rules }] : [...parentScopes];
   // Symlinks stay leaves, so a link cycle cannot recurse.
-  const entries = await Promise.all(children.map(async ({ name, path }) => ({ isDirectory: (await stat(path)).type === "directory", name, path })));
-  return { entries: entries.filter(entry => !isIgnored(scopes, entry.path, entry.isDirectory)).sort(compareEntries), scopes };
+  const entries = await Promise.all(children.map(({ name, path }) => stat(path).then(
+    ({ type }) => [{ isDirectory: type === "directory", name, path }],
+    // Gone since the listing, as an atomic save's temporary file is.
+    (error: unknown) => { if (isNotFoundError(error)) return []; throw error; },
+  )));
+  return { entries: entries.flat().filter(entry => !isIgnored(scopes, entry.path, entry.isDirectory)).sort(compareEntries), scopes };
+}
+
+export function isNotFoundError(error: unknown) {
+  return (error as { code?: unknown } | null)?.code === "E_NOT_FOUND";
+}
+
+/** Whether two listings show the same entries under the same ignore rules. */
+export function isSameListing(a: DirectoryListing, b: DirectoryListing) {
+  const serialize = (listing: DirectoryListing) => JSON.stringify(listing, (_key, value) => value instanceof RegExp ? value.source : value);
+  return serialize(a) === serialize(b);
 }
 
 export function flattenWorkspaceTree(
