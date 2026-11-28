@@ -25,16 +25,13 @@ export const markdownMenuConfig: MenuRootItem[] = [
     target: { menu: "file" },
     placement: macMenuPlacement.file,
     items: [
-      {
-        id: "new",
-        type: "action", target: { role: "new" }, label: "New", shortcut: "Cmd+n",
-      },
-      { type: "action", id: "newFile", label: "New File", disabled: true, placement: { after: { role: "new" } } },
-      { type: "action", id: "newFolder", label: "New Folder", disabled: true, placement: { after: { id: "newFile" } } },
+      { type: "action", id: "newTab", label: "New Tab", shortcut: "Cmd+t", disabled: true, placement: { before: { role: "new" } } },
+      { type: "action", id: "newFile", target: { role: "new" }, label: "New File", shortcut: "Cmd+n" },
+      { type: "action", id: "newFolder", label: "New Folder", disabled: true, placement: { after: { role: "new" } } },
       { ...workspaceMenuItems.newWindow, placement: { after: { id: "newFolder" } } },
       { type: "action",
         id: "open",
-        target: { role: "open" }, label: "Open…",
+        target: { role: "open" }, label: "Open…", shortcut: "Cmd+o",
         placement: { after: { id: "newWindow" } },
       },
       { type: "action", id: "addFolder", label: "Add Folder…", shortcut: "Cmd+Shift+o", placement: { after: { role: "open" } } },
@@ -153,3 +150,21 @@ export const markdownMenuConfig: MenuRootItem[] = [
     ],
   },
 ];
+
+// In the menu bar's order.
+const modifierSymbols = [["Ctrl", "⌃"], ["Alt", "⌥"], ["Shift", "⇧"], ["Cmd", "⌘"]] as const;
+
+/** A menu item's shortcut as the menu bar shows it, such as ⌘N. */
+export function getMarkdownMenuShortcutLabel(id: string) {
+  type MenuNode = { id?: string; items?: readonly MenuNode[]; shortcut?: string };
+  const find = (items: readonly MenuNode[]): string | undefined => {
+    for (const item of items) {
+      const found = item.id === id ? item.shortcut : item.items && find(item.items);
+      if (found) return found;
+    }
+    return undefined;
+  };
+  const parts = find(markdownMenuConfig as readonly MenuNode[])?.split("+") ?? [];
+  const key = parts.pop() ?? "";
+  return modifierSymbols.filter(([modifier]) => parts.includes(modifier)).map(([, symbol]) => symbol).join("") + key.toUpperCase();
+}

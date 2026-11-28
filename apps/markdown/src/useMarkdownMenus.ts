@@ -18,14 +18,14 @@ import type { MarkdownDocumentSessionState, MarkdownDocumentSessionState$ } from
 type MarkdownMenuOptions = {
   /** While the Assistant composer has keyboard focus, document editing commands are disabled. */
   composerFocused$: Observable<boolean>;
-  /** Whether the window has root folders, which New File and New Folder need. */
+  /** Whether the window has root folders, which New Folder needs. */
   hasFolders: boolean;
   onAddFolder: () => void;
-  onNewFile: () => void;
+  onNewFile: () => Promise<void>;
   onNewFolder: () => void;
+  onNewTab: () => void;
   documentCommandsRef: RefObject<MarkdownDocumentCommands | null>;
   onError: (error: unknown) => void;
-  onNewDocument: () => Promise<void>;
   onOpenDocument: () => Promise<void>;
   onOpenSettings: () => void;
   onInsertLink: () => void;
@@ -46,7 +46,7 @@ export const markdownPaneMenuItems = ["closeTab", "closeWindow", "splitRight", "
 type MarkdownPaneMenuItem = (typeof markdownPaneMenuItems)[number];
 
 function getCurrentFilePath(state: MarkdownDocumentSessionState) {
-  return state.documentSource === "untitled" ? null : state.filename;
+  return state.documentSource === "draft" ? null : state.filename;
 }
 
 const disabledDocumentMenuItems = [
@@ -63,7 +63,7 @@ const disabledDocumentMenuItems = [
   "strikethrough",
   "spoiler",
   "link",
-  "newFile",
+  "newTab",
   "newFolder",
   ...markdownPaneMenuItems.filter(id => id !== "closeTab"),
 ];
@@ -78,9 +78,9 @@ export function useMarkdownMenus({
   onAddFolder,
   onNewFile,
   onNewFolder,
+  onNewTab,
   documentCommandsRef,
   onError,
-  onNewDocument,
   onOpenDocument,
   onOpenSettings,
   onInsertLink,
@@ -98,16 +98,16 @@ export function useMarkdownMenus({
     ...paneCommands,
     addFolder: onAddFolder,
     assistant: onToggleAssistant,
-    newFile: onNewFile,
+    newFile: () => {
+      onNewFile().catch(onError);
+    },
     newFolder: onNewFolder,
+    newTab: onNewTab,
     bold: () => documentCommandsRef.current?.toggleBold(),
     decreaseFontSize: decreaseMarkdownFontSizeSetting,
     italic: () => documentCommandsRef.current?.toggleItalic(),
     increaseFontSize: increaseMarkdownFontSizeSetting,
     link: onInsertLink,
-    new: () => {
-      onNewDocument().catch(onError);
-    },
     open: () => {
       onOpenDocument().catch(onError);
     },
@@ -140,9 +140,9 @@ export function useMarkdownMenus({
     onAddFolder,
     onNewFile,
     onNewFolder,
+    onNewTab,
     documentCommandsRef,
     onError,
-    onNewDocument,
     onOpenDocument,
     onOpenSettings,
     onInsertLink,
@@ -162,7 +162,7 @@ export function useMarkdownMenus({
     const currentFilePath = getCurrentFilePath(state);
 
     markdownMenuState$.set(Object.fromEntries([
-      { id: "save", enabled: hasDocument && state.isDirty && state.saveState !== "saving" },
+      { id: "save", enabled: hasDocument && (state.isDirty || state.documentSource === "draft") && state.saveState !== "saving" },
       { id: "saveAs", enabled: hasDocument && state.saveState !== "saving" },
       { id: "revealInFinder", enabled: currentFilePath !== null },
       { id: "settings", enabled: true },
@@ -176,7 +176,7 @@ export function useMarkdownMenus({
       { id: "strikethrough", enabled: canEdit },
       { id: "spoiler", enabled: canEdit },
       { id: "link", enabled: canEdit },
-      { id: "newFile", enabled: hasFolders },
+      { id: "newTab", enabled: true },
       { id: "newFolder", enabled: hasFolders },
       { id: "closeWindow", enabled: true },
       { id: "splitRight", enabled: paneCommandState.canSplitRight },
