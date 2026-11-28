@@ -5,6 +5,7 @@ import { useValue } from "@legendapp/state/react";
 import { useMemo, type RefObject } from "react";
 import { Platform } from "react-native";
 import { markdownHotkeyDefinitions, markdownHotkeyRouter } from "./markdownHotkeys";
+import { getMarkdownPluginHotkeyDefinitions, useMarkdownPluginCommands } from "./markdownPluginHost";
 import type { MarkdownDocumentSessionState$ } from "./useMarkdownDocumentSession";
 import {
   toggleMarkdownFormattingToolbarModeSetting,
@@ -14,16 +15,23 @@ import {
 const windowHotkeyHandlers = { toggleFormattingToolbar: toggleMarkdownFormattingToolbarModeSetting };
 const commitDefinitions = [{ id: "commit", title: "Finish Editing Block", defaultBindings: ["Escape"] }];
 
+/** The stored bindings of `definitions` only: the router rejects a registration holding any other command's. */
+function bindingsFor(bindings: Record<string, readonly string[]>, definitions: readonly { id: string }[]) {
+  return Object.fromEntries(definitions.flatMap(({ id }) => bindings[id] ? [[id, bindings[id]]] : []));
+}
+
 type MarkdownKeyboardShortcutsOptions = {
   /** While the Assistant composer has keyboard focus, the document's block hotkeys go to the composer instead. */
   composerFocused$: Observable<boolean>;
   documentCommandsRef: RefObject<MarkdownDocumentCommands | null>;
+  onRunPluginCommand: (commandId: string) => void;
   sessionState$: MarkdownDocumentSessionState$;
   windowId: string;
 };
 
-export function useMarkdownKeyboardShortcuts({ composerFocused$, documentCommandsRef, sessionState$, windowId }: MarkdownKeyboardShortcutsOptions) {
+export function useMarkdownKeyboardShortcuts({ composerFocused$, documentCommandsRef, onRunPluginCommand, sessionState$, windowId }: MarkdownKeyboardShortcutsOptions) {
   const hotkeys = useMarkdownHotkeySettings();
+  const builtInBindings = bindingsFor(hotkeys, markdownHotkeyDefinitions);
   const canCommitAndBlur = useValue(sessionState$.commandState.canCommitAndBlur);
   const composerFocused = useValue(composerFocused$);
   const hotkeyHandlers = useMemo(() => ({
@@ -42,7 +50,7 @@ export function useMarkdownKeyboardShortcuts({ composerFocused$, documentCommand
     definitions: markdownHotkeyDefinitions,
     enabled: !composerFocused,
     handlers: hotkeyHandlers,
-    bindings: hotkeys,
+    bindings: builtInBindings,
     router: markdownHotkeyRouter,
     scope: { kind: "window", windowId },
     onError: console.error,
@@ -51,7 +59,23 @@ export function useMarkdownKeyboardShortcuts({ composerFocused$, documentCommand
   useRoutedHotkeys({
     definitions: markdownHotkeyDefinitions,
     handlers: windowHotkeyHandlers,
-    bindings: hotkeys,
+    bindings: builtInBindings,
+    router: markdownHotkeyRouter,
+    scope: { kind: "window", windowId },
+    onError: console.error,
+  });
+
+  const pluginCommands = useMarkdownPluginCommands();
+  const pluginDefinitions = useMemo(() => getMarkdownPluginHotkeyDefinitions(pluginCommands), [pluginCommands]);
+  const pluginHandlers = useMemo(
+    () => Object.fromEntries(pluginCommands.map(({ id }) => [id, () => onRunPluginCommand(id)])),
+    [onRunPluginCommand, pluginCommands],
+  );
+  useRoutedHotkeys({
+    definitions: pluginDefinitions,
+    enabled: !composerFocused,
+    handlers: pluginHandlers,
+    bindings: bindingsFor(hotkeys, pluginDefinitions),
     router: markdownHotkeyRouter,
     scope: { kind: "window", windowId },
     onError: console.error,

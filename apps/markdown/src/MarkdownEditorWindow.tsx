@@ -56,6 +56,8 @@ import {
 } from "./MarkdownE2ERunner";
 import { MarkdownFloatingSurface } from "./MarkdownFloatingSurface";
 import { MarkdownFormattingToolbar } from "./MarkdownFormattingToolbar";
+import { createMarkdownPluginReview, type MarkdownPluginReview } from "./markdownPluginHost";
+import { MarkdownPluginReviewBar } from "./MarkdownPluginReviewBar";
 import {
   getStartupMarkdownPath,
   registerMarkdownWindowQuitGuard,
@@ -863,6 +865,7 @@ function MarkdownTabEditor({
     } catch (error) { handleError(error); }
   }, [documentCommandsRef, findQuery, handleError]);
   const insertLink = useCallback(() => setIsLinkPopoverOpen(true), []);
+  const [pluginReview] = useState(() => createMarkdownPluginReview(documentCommandsRef));
   const applyLink = useCallback((url: string) => {
     documentCommandsRef.current?.insertLink({ url });
     setIsLinkPopoverOpen(false);
@@ -894,6 +897,7 @@ function MarkdownTabEditor({
           nativeWindowAppearance={nativeWindowAppearance}
           onFind={() => setFindVisible(true)}
           onInsertLink={insertLink}
+          onRunPluginCommand={pluginReview.run}
           onOpenDocument={openDocument}
           onOpenFile={openFile}
           session={session}
@@ -929,6 +933,7 @@ function MarkdownTabEditor({
           onApplyLink={applyLink}
           onCancelLink={() => setIsLinkPopoverOpen(false)}
           onInsertLink={insertLink}
+          pluginReview={pluginReview}
           renderSelectionToolbar={renderSelectionToolbar}
           session={session}
           theme={theme}
@@ -938,7 +943,7 @@ function MarkdownTabEditor({
   );
 }
 
-function FocusedPaneBindings({ closeActiveTab, commandState, commands, nativeWindowAppearance, onFind, onInsertLink, onOpenDocument, onOpenFile, session, windowId, windowMenus }: {
+function FocusedPaneBindings({ closeActiveTab, commandState, commands, nativeWindowAppearance, onFind, onInsertLink, onOpenDocument, onOpenFile, onRunPluginCommand, session, windowId, windowMenus }: {
   closeActiveTab: () => void;
   commandState: PaneCommandState;
   commands: PaneCommands;
@@ -947,6 +952,7 @@ function FocusedPaneBindings({ closeActiveTab, commandState, commands, nativeWin
   onInsertLink: () => void;
   onOpenDocument: () => Promise<void>;
   onOpenFile: (path: string) => void;
+  onRunPluginCommand: (commandId: string) => void;
   session: MarkdownDocumentSession;
   windowId: string;
   windowMenus: WindowMenuOptions;
@@ -958,6 +964,7 @@ function FocusedPaneBindings({ closeActiveTab, commandState, commands, nativeWin
   useMarkdownKeyboardShortcuts({
     composerFocused$: windowMenus.composerFocused$,
     documentCommandsRef: session.documentCommandsRef,
+    onRunPluginCommand,
     sessionState$: session.sessionState$,
     windowId,
   });
@@ -968,6 +975,7 @@ function FocusedPaneBindings({ closeActiveTab, commandState, commands, nativeWin
     onFind,
     onInsertLink,
     onOpenDocument,
+    onRunPluginCommand,
     onSaveDocument: session.saveCurrentDocument,
     onSaveDocumentAs: session.saveCurrentDocumentAs,
     paneCommands: useMemo(() => ({ ...commands, closeTab: closeActiveTab }), [closeActiveTab, commands]),
@@ -1027,6 +1035,7 @@ type MarkdownEditorSessionContentProps = {
   onApplyLink: (url: string) => void;
   onCancelLink: () => void;
   onInsertLink: () => void;
+  pluginReview: MarkdownPluginReview;
   renderSelectionToolbar: NonNullable<MarkdownDocumentProps["renderSelectionToolbar"]>;
   session: MarkdownDocumentSession;
   theme: MarkdownDocumentProps["theme"];
@@ -1045,6 +1054,7 @@ function MarkdownEditorSessionContent({
   onApplyLink,
   onCancelLink,
   onInsertLink,
+  pluginReview,
   renderSelectionToolbar,
   session,
   theme,
@@ -1062,8 +1072,9 @@ function MarkdownEditorSessionContent({
       <MarkdownConflictBanner color={foregroundColor} session={session} />
       <MarkdownSessionError color={dangerColor} session={session} />
       {formattingToolbarMode === "top" ? (
-        <MarkdownFormattingToolbar commandsRef={session.documentCommandsRef} onInsertLink={onInsertLink} />
+        <MarkdownFormattingToolbar commandsRef={session.documentCommandsRef} onInsertLink={onInsertLink} onRunPluginCommand={pluginReview.run} />
       ) : null}
+      {formattingToolbarMode === "bottom" ? null : <MarkdownPluginReviewBar review={pluginReview} />}
       <View style={styles.documentFrame}>
         <MarkdownDocumentSurface
           preserveEditingOnBlur={isLinkPopoverOpen}
@@ -1087,12 +1098,16 @@ function MarkdownEditorSessionContent({
         ) : null}
       </View>
       {formattingToolbarMode === "bottom" ? (
-        <MarkdownFormattingToolbar
-          commandsRef={session.documentCommandsRef}
-          onInsertLink={onInsertLink}
-          placement="bottom"
-          style={styles.bottomToolbar}
-        />
+        <>
+          <MarkdownPluginReviewBar review={pluginReview} />
+          <MarkdownFormattingToolbar
+            commandsRef={session.documentCommandsRef}
+            onInsertLink={onInsertLink}
+            onRunPluginCommand={pluginReview.run}
+            placement="bottom"
+            style={styles.bottomToolbar}
+          />
+        </>
       ) : null}
     </View>
   );

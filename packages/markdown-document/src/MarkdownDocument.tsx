@@ -394,6 +394,12 @@ function isPlainParagraphEdit(before: string, after: string) {
     afterLines.every((line, index) => line === beforeLines[index] || /^\p{L}/u.test(line));
 }
 
+/** Whether `after` changes only the number of `#` markers of a one-line heading. */
+function isHeadingLevelEdit(before: string, after: string) {
+  const text = (markdown: string) => /^#{1,6}([ \t].*)$/.exec(markdown)?.[1];
+  return text(before) !== undefined && text(before) === text(after);
+}
+
 function activeInputMarkdownForBlock(_block: MarkdownBlockSnapshot | undefined, markdown: string) {
   return markdown;
 }
@@ -3164,7 +3170,9 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Omit<Ma
       const block = adapter.getBlockSync(state.snapshot.documentId, blockId);
       if (block?.markdown !== before) return false;
       if (before === after) return true;
-      if (block.type !== "paragraph" || !isPlainParagraphEdit(before, after)) throw new Error("This fix could change the document structure.");
+      const keepsStructure = block.type === "paragraph" ? isPlainParagraphEdit(before, after)
+        : block.type === "heading" && isHeadingLevelEdit(before, after);
+      if (!keepsStructure) throw new Error("This fix could change the document structure.");
       const result = adapter.applyTransactionSync(state.snapshot.documentId, { type: "replaceBlockText", blockId, markdown: after });
       validateTransactionResult(result);
       pushUpdateBlockHistoryEntry({ type: "updateBlockMarkdown", blockId, beforeMarkdown: before, afterMarkdown: after });
@@ -3340,7 +3348,7 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Omit<Ma
             else await commitActiveBlock({ updateReactState: true, throwOnError: true });
             const blocks = await loadBlocksForRange(0, getBlockCount());
             if (generation !== loadVersionRef.current) throw new Error("The document changed while it was being read.");
-            return { generation, blocks: blocks.map(({ id, markdown }) => ({ id, markdown })) };
+            return { generation, blocks: blocks.map(({ id, markdown, type, headingLevel }) => ({ id, markdown, type, headingLevel })) };
           });
           if (!result) throw new Error("The document changed while it was being read.");
           return result;

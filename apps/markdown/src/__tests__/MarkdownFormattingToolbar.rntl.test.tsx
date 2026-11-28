@@ -12,20 +12,16 @@ const mockToolbarLayouts = {
   },
 };
 
-const mockRule = { enabled: true, find: "log in", id: "com.example.house-style.sign-in", replace: "sign in", title: "Sign in" };
-const mockPluginCommand = {
-  id: "com.example.house-style.check-document",
-  kind: "checkDocument",
-  rules: [mockRule],
-  title: "Check Document",
-};
+const mockPluginCommand = { id: "com.example.house-style.check-document", title: "Check Document" };
 const mockPlugin = { enabled: false };
 
 jest.mock("../markdownSettings", () => ({
-  getMarkdownPluginCommand: () => (mockPlugin.enabled ? mockPluginCommand : undefined),
   useMarkdownDisplayThemeSetting: () => "light",
-  useMarkdownPluginToolbarCommands: (layoutId: "selection" | "top") => (mockPlugin.enabled && layoutId === "top" ? [mockPluginCommand] : []),
   useMarkdownToolbarLayoutSetting: (layoutId: "selection" | "top") => mockToolbarLayouts[layoutId],
+}));
+
+jest.mock("../markdownPluginHost", () => ({
+  useMarkdownPluginToolbarCommands: (layoutId: "selection" | "top") => (mockPlugin.enabled && layoutId === "top" ? [mockPluginCommand] : []),
 }));
 
 function commandsFixture() {
@@ -56,7 +52,6 @@ function commandsRefFixture(commands = commandsFixture()) {
 describe("MarkdownFormattingToolbar", () => {
   beforeEach(() => {
     mockPlugin.enabled = false;
-    mockPluginCommand.rules = [mockRule];
     mockToolbarLayouts.selection = {
       shown: ["bold", "italic", "link"],
     };
@@ -99,52 +94,14 @@ describe("MarkdownFormattingToolbar", () => {
     await view.unmount();
   });
 
-  it("checks the document with a plugin command, applies the fix, and withdraws stale or disabled fixes", async () => {
+  it("appends enabled plugin commands to the docked toolbar and dispatches them by ID", async () => {
     mockPlugin.enabled = true;
-    const source = { markdown: "Please log in to continue." };
-    const written: string[] = [];
-    const commands = {
-      ...commandsFixture(),
-      readBlocks: jest.fn(async () => ({ generation: 7, blocks: [{ id: "b0", markdown: source.markdown }, { id: "b1", markdown: "Second." }] })),
-      replaceBlockText: jest.fn((_generation: number, _blockId: string, before: string, after: string) => {
-        if (after.includes("\n")) throw new Error("This fix could change the document structure.");
-        if (before !== source.markdown) return false;
-        written.push(after);
-        return true;
-      }),
-    } as unknown as MarkdownDocumentCommands;
-    const { commandsRef } = commandsRefFixture(commands);
-    const view = await render(<MarkdownFormattingToolbar commandsRef={commandsRef} />);
-    const result = () => view.getByLabelText("Plugin result").props.children;
+    const { commandsRef } = commandsRefFixture();
+    const onRunPluginCommand = jest.fn();
+    const view = await render(<MarkdownFormattingToolbar commandsRef={commandsRef} onRunPluginCommand={onRunPluginCommand} />);
 
     await fireEvent.press(view.getByLabelText("Check Document"));
-    expect(result()).toBe("Replace “log in” with “sign in”");
-    await fireEvent.press(view.getByLabelText("Apply Fix"));
-    expect(commands.replaceBlockText).toHaveBeenCalledWith(7, "b0", "Please log in to continue.", "Please sign in to continue.");
-    expect(written).toEqual(["Please sign in to continue."]);
-    expect(result()).toBe("Fix applied");
-
-    await fireEvent.press(view.getByLabelText("Check Document"));
-    source.markdown = "Please log in to proceed.";
-    await fireEvent.press(view.getByLabelText("Apply Fix"));
-    expect(result()).toBe("Document changed; suggestion withdrawn. Check again.");
-
-    await fireEvent.press(view.getByLabelText("Check Document"));
-    mockPluginCommand.rules = [{ ...mockPluginCommand.rules[0]!, replace: "sign on" }];
-    await fireEvent.press(view.getByLabelText("Apply Fix"));
-    expect(result()).toBe("The plugin rule changed or was disabled; suggestion withdrawn.");
-
-    mockPluginCommand.rules = [{ ...mockRule, replace: "sign\n\nin" }];
-    await fireEvent.press(view.getByLabelText("Check Document"));
-    await fireEvent.press(view.getByLabelText("Apply Fix"));
-    expect(result()).toBe("Error: This fix could change the document structure.");
-
-    await fireEvent.press(view.getByLabelText("Check Document"));
-    mockPlugin.enabled = false;
-    await fireEvent.press(view.getByLabelText("Apply Fix"));
-    expect(result()).toBe("The plugin rule changed or was disabled; suggestion withdrawn.");
-
-    expect(written).toEqual(["Please sign in to continue."]);
+    expect(onRunPluginCommand).toHaveBeenCalledWith(mockPluginCommand.id);
     await view.unmount();
   });
 });

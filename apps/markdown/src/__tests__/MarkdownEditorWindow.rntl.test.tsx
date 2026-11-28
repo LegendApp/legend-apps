@@ -176,8 +176,12 @@ let mockAutosave: "enabled" | "disabled" = "enabled";
 let mockSidebarFolders: string[] = [];
 let mockSavedPaneLayout: unknown;
 
+const mockPluginState = { installed: [] };
+
 jest.mock("../markdownSettings", () => ({
   applyMarkdownThemeSetting: jest.fn(),
+  getMarkdownPluginState: () => mockPluginState,
+  useMarkdownPluginState: () => mockPluginState,
   getLastMarkdownDocumentPath: jest.fn(),
   getMarkdownStartupBehaviorSetting: jest.fn(),
   getMarkdownPaneLayoutSetting: () => jest.requireActual("@legend-apps/workspace").parsePaneLayout(mockSavedPaneLayout),

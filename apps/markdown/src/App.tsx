@@ -16,7 +16,8 @@ import {
   getMarkdownEditorRecentDocumentHandler,
 } from "./markdownEditorActions";
 import { isMarkdownPath, newMarkdownDocumentLaunchArgument } from "./markdownFiles";
-import { markdownMenuConfig, markdownMenuState$ } from "./markdownMenus";
+import { getMarkdownMenuConfig, markdownMenuState$ } from "./markdownMenus";
+import { getMarkdownPluginCommands, useMarkdownPluginCommands } from "./markdownPluginHost";
 import { applyMarkdownThemeSetting } from "./markdownSettings";
 import { useMarkdownAppExit } from "./useMarkdownDocumentEvents";
 import { loadMarkdownUserThemesSync } from "./userThemes";
@@ -69,6 +70,7 @@ function createMarkdownMenuHandlers(controller: DocumentAppController): MenuHand
   }, reportMarkdownAppControllerError);
   return {
     ...workspaceHandlers,
+    ...Object.fromEntries(getMarkdownPluginCommands().map(({ id }) => [id, dispatchMarkdownEditorMenuAction])),
     assistant: dispatchMarkdownEditorMenuAction,
     // Without an editor window, Add Folder opens one on the chosen folders.
     addFolder: (action: MenuAction) => {
@@ -151,7 +153,7 @@ async function openInitialMarkdownEditor(launchArguments: string[] | undefined, 
 export function App({ launchArguments }: MarkdownAppProps) {
   useMarkdownAppExit(reportMarkdownAppControllerError);
   const menuState = useValue(markdownMenuState$);
-  const menus = withMenuState(markdownMenuConfig, menuState);
+  const menus = withMenuState(getMarkdownMenuConfig(useMarkdownPluginCommands()), menuState);
   useDocumentAppController({
     onMenuAction: (action, controller) => { if (action.type === "action") createMarkdownMenuHandlers(controller)[action.itemId]?.(action); },
     launchArguments,

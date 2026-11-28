@@ -1,3 +1,9 @@
+import {
+  markdownPluginApiVersion,
+  markdownPluginIdPattern as idPattern,
+  type MarkdownDocumentEdit,
+  type MarkdownPlugin,
+} from "./markdownPluginApi";
 import type { MarkdownFormattingToolbarModeSetting } from "./markdownSettings";
 
 /**
@@ -13,7 +19,7 @@ export type MarkdownPluginRule = {
   enabled: boolean;
 };
 
-export type MarkdownPluginCommand = {
+export type MarkdownManifestCommand = {
   id: string;
   title: string;
   icon?: string;
@@ -25,7 +31,7 @@ export type MarkdownPluginManifest = {
   id: string;
   name: string;
   version: string;
-  commands: MarkdownPluginCommand[];
+  commands: MarkdownManifestCommand[];
   rules: MarkdownPluginRule[];
 };
 
@@ -38,17 +44,8 @@ export type MarkdownPreset = {
   rules?: Record<string, MarkdownRuleOverride>;
 };
 
-export type MarkdownSuggestion = {
-  blockId: string;
-  before: string;
-  after: string;
-  commandId: string;
-  ruleId: string;
-  find: string;
-  replace: string;
-};
+export type MarkdownSuggestion = MarkdownDocumentEdit & { find: string; replace: string };
 
-const idPattern = /^[a-z0-9-]+(\.[a-z0-9-]+)+$/;
 const toolbarModes: readonly string[] = ["selection", "top", "bottom", "hidden"];
 
 function fail(message: string): never {
@@ -90,7 +87,7 @@ export function parseMarkdownPluginManifest(source: string): MarkdownPluginManif
   const id = text(json.id, "id");
   if (!idPattern.test(id)) fail(`id "${id}" must be lowercase and dotted, like "com.example.house-style"`);
   const seen = new Set<string>();
-  const commands = list(json.commands, "commands").map((value, index): MarkdownPluginCommand => {
+  const commands = list(json.commands, "commands").map((value, index): MarkdownManifestCommand => {
     const command = record(value, `commands[${index}]`);
     if (command.kind !== "checkDocument") fail(`commands[${index}].kind must be "checkDocument"`);
     return {
@@ -114,10 +111,14 @@ export function parseMarkdownPluginManifest(source: string): MarkdownPluginManif
 }
 
 /** Validates a preset against the installed manifests. Importing a preset never installs or enables plugins. */
-export function parseMarkdownPreset(source: string, manifests: readonly MarkdownPluginManifest[]): MarkdownPreset {
+export function parseMarkdownPreset(
+  source: string,
+  manifests: readonly MarkdownPluginManifest[],
+  builtInCommandIds: readonly string[] = [],
+): MarkdownPreset {
   const json = record(JSON.parse(source), "preset");
   schemaVersion(json);
-  const commandIds = new Set(manifests.flatMap((manifest) => manifest.commands.map((command) => command.id)));
+  const commandIds = new Set([...builtInCommandIds, ...manifests.flatMap((manifest) => manifest.commands.map((command) => command.id))]);
   const ruleIds = new Set(manifests.flatMap((manifest) => manifest.rules.map((rule) => rule.id)));
   const preset: MarkdownPreset = { schemaVersion: 1 };
 
@@ -174,7 +175,6 @@ function escapeRegExp(value: string) {
 export function findMarkdownSuggestion(
   blocks: readonly { id: string; markdown: string }[],
   rules: readonly MarkdownPluginRule[],
-  commandId: string,
 ): MarkdownSuggestion | undefined {
   for (const block of blocks) {
     for (const rule of rules) {
@@ -182,9 +182,38 @@ export function findMarkdownSuggestion(
       const match = new RegExp(`\\b${escapeRegExp(rule.find)}\\b`).exec(block.markdown);
       if (match) {
         const after = block.markdown.slice(0, match.index) + rule.replace + block.markdown.slice(match.index + rule.find.length);
-        return { blockId: block.id, before: block.markdown, after, commandId, ruleId: rule.id, find: rule.find, replace: rule.replace };
+        return { blockId: block.id, before: block.markdown, after, find: rule.find, replace: rule.replace };
       }
     }
   }
   return undefined;
+}
+
+/** Runs an installed manifest through the plugin API. Each rule becomes an `enabled` and a `replace` setting. */
+export function createMarkdownManifestPlugin(manifest: MarkdownPluginManifest): MarkdownPlugin {
+  return {
+    apiVersion: markdownPluginApiVersion,
+    id: manifest.id,
+    name: manifest.name,
+    version: manifest.version,
+    settings: manifest.rules.flatMap((rule) => [
+      { id: `${rule.id}.enabled`, title: rule.title, type: "boolean" as const, default: rule.enabled },
+      { id: `${rule.id}.replace`, title: `${rule.title} replacement`, type: "string" as const, default: rule.replace },
+    ]),
+    commands: manifest.commands.map(({ id, title, icon }) => ({
+      id,
+      title,
+      icon,
+      run({ blocks, settings }) {
+        const overrides = Object.fromEntries(manifest.rules.map((rule) => [rule.id, {
+          enabled: settings[`${rule.id}.enabled`] as boolean,
+          replace: settings[`${rule.id}.replace`] as string,
+        }]));
+        const suggestion = findMarkdownSuggestion(blocks, resolveMarkdownPluginRules(manifest, overrides));
+        if (!suggestion) return { message: `${title}: no issues` };
+        const { blockId, before, after, find, replace } = suggestion;
+        return { message: `Replace “${find}” with “${replace}”`, edit: { blockId, before, after } };
+      },
+    })),
+  };
 }
