@@ -527,6 +527,11 @@ describe("shared Markdown files", () => {
       operations.push(`rename:${path}:${destination}`);
       path = destination;
     });
+    const finishRename = jest.fn(() => { operations.push(`retarget:${path}`); });
+    const prepareRename = jest.fn(() => {
+      operations.push(`prepare:${path}`);
+      return finishRename;
+    });
     Object.assign(adapter, { renameFile: rename });
     const load = jest.spyOn(adapter, "load");
     const left = React.createRef<MarkdownDocumentCommands>();
@@ -548,13 +553,15 @@ describe("shared Markdown files", () => {
       await act(async () => {
         const saving = right.current!.save();
         await saveStarted;
-        const renaming = left.current!.renameFile("renamed.md");
+        const renaming = left.current!.renameFile("renamed.md", prepareRename);
         expect(rename).not.toHaveBeenCalled();
+        expect(prepareRename).not.toHaveBeenCalled();
         releaseSave();
         await Promise.all([saving, renaming]);
         renderer.update(panes(path));
       });
       expect(rename).toHaveBeenCalledWith("test-document", "/docs/renamed.md", "/directory-alias/original.md");
+      expect(prepareRename).toHaveBeenCalledWith("/docs/original.md", "/docs/renamed.md");
       expect(onRenamed.mock.calls).toEqual([["/directory-alias/renamed.md"], ["/docs/renamed.md"]]);
       expect(left.current!.getCloseState()?.view).toBe(view?.view);
       expect(right.current!.getCloseState()?.document).toBe(view?.document);
@@ -563,9 +570,14 @@ describe("shared Markdown files", () => {
       await act(async () => { right.current!.undo(); await left.current!.save(); });
       expect(operations).toEqual([
         "save:/docs/original.md:Local edit",
+        "prepare:/docs/original.md",
         "rename:/docs/original.md:/docs/renamed.md",
+        "retarget:/docs/renamed.md",
         "save:/docs/renamed.md:Original",
       ]);
+      rename.mockImplementationOnce(() => { throw new Error("That filename already exists."); });
+      await expect(left.current!.renameFile("duplicate.md", prepareRename)).rejects.toThrow("already exists");
+      expect(finishRename).toHaveBeenCalledTimes(1);
     } finally {
       await act(async () => renderer.unmount());
     }

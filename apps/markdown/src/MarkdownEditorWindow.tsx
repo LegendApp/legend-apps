@@ -99,7 +99,7 @@ import { loadMarkdownUserThemesSync } from "./userThemes";
 import { createMarkdownDraft, isMarkdownDraft, removeMarkdownDraft } from "./markdownDrafts";
 import { createEmptyTab, getMarkdownTabTitle, isEmptyTab, MarkdownEmptyState } from "./MarkdownEmptyTab";
 import { MarkdownOpenFilePanel, openFilePanelMinHeight } from "./MarkdownOpenFilePanel";
-import { notifyMarkdownFileRenamed, refreshMarkdownEditorMenuState, registerMarkdownFileRenameHandler } from "./markdownEditorActions";
+import { refreshMarkdownEditorMenuState, registerMarkdownFileRenameHandler } from "./markdownEditorActions";
 import { createMarkdownAssistant } from "./markdownAssistant";
 import { MarkdownAssistantPanel } from "./MarkdownAssistantPanel";
 
@@ -400,25 +400,24 @@ export function MarkdownEditorWindow({ files, folders, launchArguments, windowId
   }, [openWorkspaceTab, paneMinHeight, preparePanes, renameWorkspaceTab, reportError, setLayout]);
   useEffect(() => registerMarkdownFileRenameHandler((from, to) => {
     const resolvePath = nativeMarkdownDocumentAdapter.resolveFilePath;
-    const source = resolvePath?.(from);
-    const target = resolvePath?.(to);
-    const oldName = getFilename(from).toLowerCase();
-    const newName = getFilename(to);
     const paths = new Set(Object.values(layoutStateRef.current.layout.panes).flatMap(tabs => tabs.paths));
-    for (const path of paths) {
-      let destination = to;
-      if (path !== from) {
-        if (!source || getFilename(path).toLowerCase() !== oldName || !isFileTab(path) || resolvePath?.(path) !== source) continue;
+    // Resolve aliases and filename casing while the old directory entry still exists.
+    const matchingPaths = [...paths].filter(path => isFileTab(path) && (path === from || resolvePath?.(path) === from));
+    if (!matchingPaths.length) return;
+    const newName = getFilename(to);
+    return () => {
+      const target = resolvePath?.(to) ?? to;
+      for (const path of matchingPaths) {
         const sibling = path.slice(0, path.lastIndexOf("/") + 1) + newName;
-        if (resolvePath?.(sibling) === target) destination = sibling;
+        const destination = resolvePath?.(sibling) === target ? sibling : to;
+        if (destination === path) continue;
+        const panes = Object.entries(layoutStateRef.current.layout.panes)
+          .filter(([, tabs]) => tabs.paths.includes(path));
+        renameWorkspaceFile(path, destination);
+        setLayout(current => panes.reduce((next, [paneId]) => renamePaneTab(next, paneId, path, destination), current),
+          false, { from: path, to: destination });
       }
-      if (destination === path) continue;
-      const panes = Object.entries(layoutStateRef.current.layout.panes)
-        .filter(([, tabs]) => tabs.paths.includes(path));
-      renameWorkspaceFile(path, destination);
-      setLayout(current => panes.reduce((next, [paneId]) => renamePaneTab(next, paneId, path, destination), current),
-        false, { from: path, to: destination });
-    }
+    };
   }), [renameWorkspaceFile, setLayout]);
   const resize = useCallback((splitId: string, fraction: number, animated: boolean) => {
     setLayout(current => setSplitFraction(current, splitId, fraction), animated);
@@ -869,7 +868,7 @@ function MarkdownTabEditor({
   const newFile = useCallback(() => newDocument(path), [newDocument, path]);
   // The session's picker is Open File's, so its choice replaces this tab.
   const openPickedFile = useCallback((file: string) => { if (live.current) openInPlace(path, file); }, [openInPlace, path]);
-  const session = useMarkdownDocumentSession({ onOpenFile: openPickedFile, onFileSavedAs: renameTab, onFileRenamed: notifyMarkdownFileRenamed, windowId });
+  const session = useMarkdownDocumentSession({ onOpenFile: openPickedFile, onFileSavedAs: renameTab, windowId });
   const { documentCommandsRef, handleError, openMarkdownDialog, openSelectedFile, prepareCurrentDocumentForClose, sessionState$ } = session;
   const openDocument = useCallback(() => showOpenFile(path, openMarkdownDialog), [openMarkdownDialog, path, showOpenFile]);
   const documentPath = isEmptyTab(path) ? null : path;

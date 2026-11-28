@@ -3295,10 +3295,10 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
           };
         },
         overwrite,
-        async renameFile(basename) {
+        async renameFile(basename, prepareRename) {
           const view = viewRef.current;
           if (!view) throw new Error("The document is closed.");
-          await backing.renameFile(basename, view, filename);
+          await backing.renameFile(basename, view, filename, prepareRename);
         },
         redo,
         reload,

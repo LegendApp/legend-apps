@@ -23,6 +23,7 @@ export type {
   MarkdownSaveState,
   MarkdownTransaction,
   MarkdownTransactionResult,
+  PrepareMarkdownFileRename,
 } from "./types";
 
 export { isMarkdownFileConflictError } from "./fileConflict";

@@ -12,6 +12,7 @@ import { useCallback, useRef } from "react";
 import { markdownFileTypes } from "./appConstants";
 import { addRecentMarkdownFile, removeRecentMarkdownFile } from "./appMetadata";
 import { confirmDirtyDocumentTransition } from "./confirmDirtyDocumentTransition";
+import { prepareMarkdownFileRename } from "./markdownEditorActions";
 import { getDirectory, getFilename, getMarkdownFilenameParts, isMarkdownPath } from "./markdownFiles";
 import { clearLastMarkdownDocumentPath, setLastMarkdownDocumentPath } from "./markdownSettings";
 import { isMarkdownDraft, removeMarkdownDraft } from "./markdownDrafts";
@@ -40,7 +41,6 @@ export type MarkdownDocumentSessionState$ = Observable<MarkdownDocumentSessionSt
 export type MarkdownDocumentSessionOptions = {
   onOpenFile: (path: string) => void;
   onFileSavedAs: (from: string, to: string) => void;
-  onFileRenamed?: (from: string, to: string) => void;
   /** The window that owns the Open dialog. */
   windowId: string;
 };
@@ -51,7 +51,7 @@ function markOpenedFile(path: string) {
   noteRecentDocument(path);
 }
 
-export function useMarkdownDocumentSession({ onOpenFile, onFileSavedAs, onFileRenamed, windowId }: MarkdownDocumentSessionOptions) {
+export function useMarkdownDocumentSession({ onOpenFile, onFileSavedAs, windowId }: MarkdownDocumentSessionOptions) {
   const sessionState$ = useObservable<MarkdownDocumentSessionState>({
     conflict: null,
     commandState: { canCommitAndBlur: false, canRedo: false, canUndo: false },
@@ -155,14 +155,13 @@ export function useMarkdownDocumentSession({ onOpenFile, onFileSavedAs, onFileRe
     const from = sessionState$.filename.peek();
     if (!from || from === path) return;
     sessionState$.assign({ filename: path, watchedFilename: path });
-    onFileRenamed?.(from, path);
     try {
       removeRecentMarkdownFile(from);
       markOpenedFile(path);
     } catch (error) {
       handleError(error);
     }
-  }, [handleError, onFileRenamed, sessionState$]);
+  }, [handleError, sessionState$]);
 
   const renameCurrentDocument = useCallback(async (title: string) => {
     const { documentSource, draftTitle, filename } = sessionState$.peek();
@@ -179,7 +178,7 @@ export function useMarkdownDocumentSession({ onOpenFile, onFileSavedAs, onFileRe
     } else {
       const commands = documentCommandsRef.current;
       if (!commands) throw new Error("Wait for the document to load before renaming.");
-      await commands.renameFile(newTitle + extension);
+      await commands.renameFile(newTitle + extension, prepareMarkdownFileRename);
     }
   }, [sessionState$]);
 

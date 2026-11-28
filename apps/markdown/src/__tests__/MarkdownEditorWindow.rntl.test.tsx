@@ -6,11 +6,11 @@ import { observable } from "@legendapp/state";
 import React from "react";
 import { StyleSheet, Text } from "react-native";
 import type { TestInstance } from "test-renderer";
-import { nativeMarkdownDocumentAdapter, type MarkdownDocumentProps } from "@legend-apps/markdown-document";
+import { nativeMarkdownDocumentAdapter, type MarkdownDocumentProps, type PrepareMarkdownFileRename } from "@legend-apps/markdown-document";
 import { MarkdownEditorWindow } from "../MarkdownEditorWindow";
 import { confirmDirtyDocumentTransition } from "../confirmDirtyDocumentTransition";
 import { createMarkdownDraft, removeMarkdownDraft } from "../markdownDrafts";
-import { notifyMarkdownFileRenamed } from "../markdownEditorActions";
+import { prepareMarkdownFileRename } from "../markdownEditorActions";
 import { newMarkdownDocumentLaunchArgument } from "../markdownFiles";
 import { getLastMarkdownDocumentPath, getMarkdownStartupBehaviorSetting } from "../markdownSettings";
 import { registerMarkdownWindowQuitGuard } from "../useMarkdownDocumentEvents";
@@ -1049,7 +1049,11 @@ describe("MarkdownEditorWindow save identity", () => {
     const renamed = "/docs/Release Notes.MD";
     mockSavedPaneLayout = splitPane(createPaneLayout({ active: original, paths: [original] }), "horizontal");
     const onRenamed = new Set<NonNullable<MarkdownDocumentProps["onFileRenamed"]>>();
-    const renameFile = jest.fn(async () => onRenamed.forEach(callback => callback(renamed)));
+    const renameFile = jest.fn(async (_basename: string, prepareRename?: PrepareMarkdownFileRename) => {
+      const finishRename = prepareRename?.(original, renamed);
+      onRenamed.forEach(callback => callback(renamed));
+      finishRename?.();
+    });
     mockMarkdownDocument.mockImplementation(props => {
       const { commandsRef, filename, onFileRenamed, onDirtyChange } = props as MarkdownDocumentProps;
       React.useEffect(() => {
@@ -1069,7 +1073,7 @@ describe("MarkdownEditorWindow save identity", () => {
 
     await fireEvent.changeText(title, "Release Notes");
     await fireEvent(title, "submitEditing");
-    expect(renameFile).toHaveBeenCalledWith("Release Notes.MD");
+    expect(renameFile).toHaveBeenCalledWith("Release Notes.MD", prepareMarkdownFileRename);
     expect(panes[0]!.getByText(`document:${renamed}`)).toBe(left);
     expect(panes[1]!.getByText(`document:${renamed}`)).toBe(right);
     expect(view.getAllByLabelText("Document filename").map(node => node.props.value)).toEqual(["Release Notes", "Release Notes"]);
@@ -1078,47 +1082,77 @@ describe("MarkdownEditorWindow save identity", () => {
     expect(menu().sessionState$.isDirty.peek()).toBe(true);
   });
 
-  it.each(["/docs", "/alias"])("renames an unopened tab in another window under %s", async directory => {
+  it.each([
+    { directory: "/docs", leaf: "Original.md", foldsCase: false, followsRename: true },
+    { directory: "/alias", leaf: "Original.md", foldsCase: false, followsRename: true },
+    { directory: "/alias", leaf: "original.md", foldsCase: true, followsRename: true },
+    { directory: "/docs", leaf: "original.md", foldsCase: false, followsRename: false },
+  ])("renames only the same unopened file at $directory/$leaf (case insensitive: $foldsCase)", async ({
+    directory, leaf, foldsCase, followsRename,
+  }) => {
     const source = "/docs/Original.md";
     const renamed = "/docs/Renamed.md";
+    let moved = false;
     const resolveFilePath = jest.mocked(nativeMarkdownDocumentAdapter.resolveFilePath!);
-    resolveFilePath.mockImplementation(path => path.replace(/^\/alias\//, "/docs/"));
+    resolveFilePath.mockImplementation(path => {
+      const resolved = path.replace(/^\/alias\//, "/docs/");
+      return foldsCase && !moved && resolved === "/docs/original.md" ? source : resolved;
+    });
     mockMarkdownDocument.mockImplementation(props => {
       const { commandsRef, filename, onFileRenamed } = props as MarkdownDocumentProps;
       React.useEffect(() => {
         if (!commandsRef || typeof commandsRef === "function") return;
         commandsRef.current = {
-          renameFile: async () => onFileRenamed?.(renamed),
+          renameFile: async (_basename: string, prepareRename?: PrepareMarkdownFileRename) => {
+            const finishRename = prepareRename?.(source, renamed);
+            moved = true;
+            onFileRenamed?.(renamed);
+            finishRename?.();
+          },
           commitAndBlurActiveBlock: jest.fn(),
         } as unknown as NonNullable<typeof commandsRef.current>;
         return () => { commandsRef.current = null; };
       }, [commandsRef, onFileRenamed]);
       return <Text>{`document:${filename}`}</Text>;
     });
-    const view = await render(<>
-      <MarkdownEditorWindow files={[source]} windowId="markdown-editor-2" />
-      <MarkdownEditorWindow files={["/docs/Other.md", `${directory}/Original.md`]} windowId="markdown-editor-3" />
-    </>);
-    expect(view.getAllByText(`document:${source}`)).toHaveLength(1);
-    const input = view.getAllByLabelText("Document filename").find(node => node.props.value === "Original")!;
-    await fireEvent.changeText(input, "Renamed");
-    await fireEvent(input, "submitEditing");
-    const tabs = view.getAllByLabelText("Renamed.md").filter(node => node.props.accessibilityRole === "tab");
-    expect(tabs).toHaveLength(2);
-    await fireEvent.press(tabs.find(node => !node.props.accessibilityState.selected)!);
-    expect(view.getAllByText(`document:${directory}/Renamed.md`)).toHaveLength(directory === "/docs" ? 2 : 1);
-    expect(view.queryByLabelText("Original.md")).toBeNull();
-    resolveFilePath.mockImplementation(path => path);
+    try {
+      const view = await render(<>
+        <MarkdownEditorWindow files={[source]} windowId="markdown-editor-2" />
+        <MarkdownEditorWindow files={["/docs/Other.md", `${directory}/${leaf}`]} windowId="markdown-editor-3" />
+      </>);
+      expect(view.getAllByText(`document:${source}`)).toHaveLength(1);
+      const input = view.getAllByLabelText("Document filename").find(node => node.props.value === "Original")!;
+      await fireEvent.changeText(input, "Renamed");
+      await fireEvent(input, "submitEditing");
+      const tabs = view.getAllByLabelText("Renamed.md").filter(node => node.props.accessibilityRole === "tab");
+      expect(tabs).toHaveLength(followsRename ? 2 : 1);
+      const nextLeaf = followsRename ? "Renamed.md" : leaf;
+      const background = view.getAllByLabelText(nextLeaf).find(
+        node => node.props.accessibilityRole === "tab" && !node.props.accessibilityState.selected,
+      )!;
+      await fireEvent.press(background);
+      expect(view.getAllByText(`document:${directory}/${nextLeaf}`)).toHaveLength(directory === "/docs" && followsRename ? 2 : 1);
+    } finally {
+      resolveFilePath.mockImplementation(path => path);
+    }
   });
 
   it("uses the real destination for an unopened alias of a now-moved file symlink's target", async () => {
+    const source = "/elsewhere/Original.md";
+    const destination = "/elsewhere/Renamed.md";
+    let moved = false;
     const resolveFilePath = jest.mocked(nativeMarkdownDocumentAdapter.resolveFilePath!);
-    resolveFilePath.mockImplementation(path => path.replace(/^\/alias\//, "/docs/"));
+    resolveFilePath.mockImplementation(path => path === "/alias/Link.md" && !moved
+      ? source : path.replace(/^\/alias\//, "/docs/"));
     const view = await render(
       <MarkdownEditorWindow files={["/docs/Other.md", "/alias/Link.md"]} windowId="markdown-editor-3" />,
     );
     try {
-      await act(async () => notifyMarkdownFileRenamed("/docs/Link.md", "/elsewhere/Renamed.md"));
+      await act(async () => {
+        const finishRename = prepareMarkdownFileRename(source, destination);
+        moved = true;
+        finishRename();
+      });
       const renamed = view.getAllByLabelText("Renamed.md").find(node => node.props.accessibilityRole === "tab")!;
       await fireEvent.press(renamed);
       expect(view.getByText("document:/elsewhere/Renamed.md")).toBeTruthy();

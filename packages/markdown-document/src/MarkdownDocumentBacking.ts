@@ -8,6 +8,7 @@ import type {
   MarkdownSavePolicy,
   MarkdownSaveState,
   MarkdownTransactionResult,
+  PrepareMarkdownFileRename,
 } from "./types";
 
 type Conflict = "changed" | "missing" | null;
@@ -366,7 +367,7 @@ export class MarkdownDocumentBacking {
     }
   }
 
-  async renameFile(basename: string, view: DocumentView, openedFilename: string) {
+  async renameFile(basename: string, view: DocumentView, openedFilename: string, prepareRename?: PrepareMarkdownFileRename) {
     const from = this.filename;
     const renamed = await this.mutate(() => {
       const state = this.state$.peek();
@@ -374,12 +375,14 @@ export class MarkdownDocumentBacking {
       if (!this.adapter.renameFile) throw new Error("Renaming is unavailable for this document.");
       const destination = from.slice(0, from.lastIndexOf("/") + 1) + basename;
       if (destination !== from && this.files?.has(destination)) throw new Error("That filename is open. Choose another name.");
+      const finishRename = destination === from ? undefined : prepareRename?.(from, destination);
       this.adapter.renameFile(state.snapshot.documentId, destination, openedFilename);
       if (destination === from) return true;
       this.fileOperationGeneration += 1;
       batch(() => {
         this.setFilename(destination);
         for (const view of [...this.views]) view.onFileRenamed(destination);
+        finishRename?.();
       });
       return true;
     });

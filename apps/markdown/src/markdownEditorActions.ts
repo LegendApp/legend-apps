@@ -1,4 +1,5 @@
 import type { MenuAction } from "@legendapp/spark/menus";
+import type { PrepareMarkdownFileRename } from "@legend-apps/markdown-document";
 import { createDocumentWindowRegistry } from "@legend-apps/workspace";
 
 export type MarkdownMenuHandlers = Record<string, (action: MenuAction) => unknown>;
@@ -37,13 +38,14 @@ export function getMarkdownEditorRecentDocumentHandler() {
   return recentDocumentWindows.active() ?? null;
 }
 
-const fileRenameHandlers = new Set<(from: string, to: string) => void>();
+const fileRenameHandlers = new Set<PrepareMarkdownFileRename>();
 
-export function registerMarkdownFileRenameHandler(handler: (from: string, to: string) => void) {
+export function registerMarkdownFileRenameHandler(handler: PrepareMarkdownFileRename) {
   fileRenameHandlers.add(handler);
   return () => { fileRenameHandlers.delete(handler); };
 }
 
-export function notifyMarkdownFileRenamed(from: string, to: string) {
-  fileRenameHandlers.forEach(handler => handler(from, to));
+export function prepareMarkdownFileRename(from: string, to: string) {
+  const finishers = Array.from(fileRenameHandlers, handler => handler(from, to));
+  return () => finishers.forEach(finish => finish?.());
 }

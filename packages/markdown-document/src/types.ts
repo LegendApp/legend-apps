@@ -100,6 +100,8 @@ export type MarkdownDocumentAdapter = {
   applyTransactionSync?: (documentId: string, transaction: MarkdownTransaction) => MarkdownTransactionResult;
 };
 
+export type PrepareMarkdownFileRename = (from: string, to: string) => (() => void) | undefined;
+
 export type MarkdownDocumentCommands = {
   reload(): void;
   checkForExternalChanges(): Promise<void>;
@@ -107,7 +109,7 @@ export type MarkdownDocumentCommands = {
   overwrite(): Promise<void>;
   save(): Promise<void>;
   saveAs(filename: string, requireDifferentFile?: boolean): Promise<void>;
-  renameFile(basename: string): Promise<void>;
+  renameFile(basename: string, prepareRename?: PrepareMarkdownFileRename): Promise<void>;
   undo(): void;
   redo(): void;
   selectAll(): void;
