@@ -3,7 +3,7 @@ import { watchDirectories } from "@legend-apps/file-system-watcher";
 import { Button } from "@legendapp/spark/ui";
 import { Sidebar, SidebarItem } from "@legendapp/spark/ui/sidebar";
 import { openFileDialog, showMessage, showPrompt } from "@legendapp/spark/dialogs";
-import { act, create, type ReactTestRenderer } from "react-test-renderer";
+import { act, create, type ReactTestInstance, type ReactTestRenderer } from "react-test-renderer";
 import { SidebarSplitView } from "@legendapp/spark/ui/split-view";
 import { addWindowListener, setWindowOptions } from "@legendapp/spark/windows";
 import { addMacOSWindowListener, setToolbarItemText } from "@legendapp/spark/windows/macos";
@@ -37,6 +37,9 @@ jest.mock("react-native", () => ({
 }));
 jest.mock("@legend-apps/diff-parser", () => ({ DiffNativeRow: "DiffNativeRow", DiffNativeRowConfig: "DiffNativeRowConfig", getDiffRowPalette: () => ({}), loadUnifiedDiff: jest.fn(), gitHistoryPageSize: 500, openGitHistory: jest.fn(), blameLine: jest.fn() }));
 jest.mock("@legendapp/list/react-native", () => ({ LegendList: "LegendList" }));
+/** The rows a History list's data source lists. */
+const listed = ({ props: { dataSource } }: ReactTestInstance) =>
+  Array.from({ length: dataSource.getLength() }, (_, index) => dataSource.getItem(index));
 jest.mock("@legendapp/spark/clipboard", () => ({ setStringAsync: jest.fn(async () => true) }));
 jest.mock("@legendapp/spark/context-menu", () => ({ showContextMenu: jest.fn(async () => ({ canceled: false, itemId: "copy-sha" })) }));
 jest.mock("@legendapp/spark/links", () => ({ openURL: jest.fn(async () => true) }));
@@ -412,7 +415,7 @@ it("shows History from the sidebar and View menu, selects commits, and copies or
   expect(openGitHistory).toHaveBeenCalledWith("/repo", expect.any(AbortSignal), "");
   expect(renderer.root.findAllByType(Sidebar)[0]!.props.selectedId).toBe("history");
   const list = renderer.root.findByType("LegendList" as any);
-  expect(list.props.data.map((commit: { summary: string }) => commit.summary)).toEqual(["Second", "First"]);
+  expect(listed(list).map((commit: { summary: string }) => commit.summary)).toEqual(["Second", "First"]);
   expect(list.props.getFixedItemSize()).toBe(24);
 
   let row!: ReactTestRenderer;
@@ -465,15 +468,15 @@ it("shows History from the sidebar and View menu, selects commits, and copies or
   expect(showContextMenu).toHaveBeenLastCalledWith({ windowId: "main", position: { x: 50, y: 60 }, items: [{ type: "action", id: "show-file-history", label: "Show File History", disabled: false }] });
   expect(git.fileHistory).toHaveBeenCalledWith("a.txt", expect.objectContaining({ offset: 0, count: 500 }));
   const fileList = renderer.root.findByType("LegendList" as any);
-  expect(fileList.props.data.map((commit: { oid: string }) => commit.oid)).toEqual([parent]);
+  expect(listed(fileList).map((commit: { oid: string }) => commit.oid)).toEqual([parent]);
   expect(text(renderer)).toContain("File History: a.txt");
   let fileRow!: ReactTestRenderer;
-  await act(async () => { fileRow = create(fileList.props.renderItem({ item: fileList.props.data[0] })); });
+  await act(async () => { fileRow = create(fileList.props.renderItem({ item: listed(fileList)[0] })); });
   expect(text(fileRow)).toContain("Ada · old/a.txt");
   expect(fileRow.root.findAllByProps({ importantForAccessibility: "no-hide-descendants" })).toHaveLength(0);
   expect(item("show-all-history")).toMatchObject({ disabled: false });
   await act(async () => { menu().onAction({ itemId: "show-all-history" }); });
-  expect(renderer.root.findByType("LegendList" as any).props.data).toHaveLength(2);
+  expect(listed(renderer.root.findByType("LegendList" as any))).toHaveLength(2);
   expect(text(renderer)).not.toContain("File History:");
 
   await act(async () => { menu().onAction({ itemId: "show-changes" }); });
@@ -705,7 +708,7 @@ it("blames a diff line into History, says when it is not committed, searches His
   expect(git.searchHistory).toHaveBeenLastCalledWith(expect.objectContaining({ revisions: [head], options: [], match: expect.any(Function) }), expect.objectContaining({ offset: 0, count: 500 }));
   expect(text()).toContain("Search: “first”");
   expect(text()).toContain("1 commit");
-  expect(renderer.root.findByType("LegendList" as any).props.data.map((commit: { oid: string }) => commit.oid)).toEqual([parent]);
+  expect(listed(renderer.root.findByType("LegendList" as any)).map((commit: { oid: string }) => commit.oid)).toEqual([parent]);
   // Qualifiers go to git; the field's text is the whole query.
   await act(async () => { toolbar({ type: "toolbarSearchChanged", windowId: "main", itemId: "search", value: "author:ada first", shiftKey: false }); });
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 300)); });
@@ -834,7 +837,7 @@ it("lists Branches, Remotes and Tags in the sidebar, scopes History to a ref, an
   // Selecting a branch lists its commits; the toolbar segment shows no value.
   await act(async () => { sidebar().props.onSelectionChange({ id: "ref:refs/heads/feature/ünï" }); });
   expect(openGitHistory).toHaveBeenLastCalledWith("/repo", expect.any(AbortSignal), "refs/heads/feature/ünï");
-  expect(renderer.root.findByType("LegendList" as any).props.data.map((entry: { summary: string }) => entry.summary)).toEqual(["On a ref"]);
+  expect(listed(renderer.root.findByType("LegendList" as any)).map((entry: { summary: string }) => entry.summary)).toEqual(["On a ref"]);
   expect(toolbarItem("section").value).toBeNull();
   expect(menuItem("delete-branch")).toMatchObject({ disabled: false });
 
@@ -851,7 +854,7 @@ it("lists Branches, Remotes and Tags in the sidebar, scopes History to a ref, an
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 40)); });
   expect(sidebar().props.selectedId).toBe("history");
   expect(git.fileHistory).toHaveBeenLastCalledWith("a.txt", expect.anything());
-  expect(renderer.root.findByType("LegendList" as any).props.data.map((entry: { oid: string }) => entry.oid)).toEqual([head]);
+  expect(listed(renderer.root.findByType("LegendList" as any)).map((entry: { oid: string }) => entry.oid)).toEqual([head]);
   await act(async () => { lastMenu().onAction({ itemId: "show-all-history" }); });
   await act(async () => { sidebar().props.onSelectionChange({ id: "ref:refs/heads/feature/ünï" }); });
 
@@ -1760,7 +1763,7 @@ it("lists the Review Queue, stages and commits in a queued worktree through its 
   await act(async () => { lastMenu().onAction({ itemId: "refresh" }); });
   expect(sidebar().props.selectedId).toBe("review:branch:refs/heads/feature");
   expect(git.logRange).toHaveBeenLastCalledWith("refs/remotes/origin/main", "refs/heads/feature", expect.anything());
-  expect(renderer.root.findAllByType("LegendList" as any).at(-1)!.props.data.map((commit: any) => commit.summary)).toEqual(["Outgoing"]);
+  expect(listed(renderer.root.findAllByType("LegendList" as any).at(-1)!).map((commit: any) => commit.summary)).toEqual(["Outgoing"]);
 
   // Push sends a branch that isn't checked out to its upstream; once level, it leaves the queue.
   await act(async () => { sidebar().props.onSelectionChange({ id: "review:branch:refs/heads/ahead" }); });

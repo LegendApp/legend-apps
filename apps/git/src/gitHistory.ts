@@ -1,6 +1,7 @@
 import { blameLine, openGitHistory, gitHistoryPageSize, type GitBlameHunk, type GitBlameSource, type GitHistoryCommit, type GitHistoryReader } from "@legend-apps/diff-parser";
 import { parseUnifiedPatch, type UnifiedPatchFile } from "@legend-apps/diff-parser/src/unifiedPatch";
 import { getGitService, githubCommitUrl, watchGitRepo, type GitCommitDetails, type GitDirectoryWatcher, type GitFileHistoryCommit, type GitRefDecoration, type GitService } from "@legend-apps/git-core";
+import type { DataSourceMutationBatch, DataSourceOperation, LegendListDataSource } from "@legendapp/list/react-native";
 import { historySearch, parseHistoryQuery } from "./historyQuery";
 
 export type CommitFile = { path: string; text: string; file: UnifiedPatchFile };
@@ -78,8 +79,52 @@ const cancelled = (error: unknown) => error instanceof Error && (error.name === 
  * History for one repository at a time. Nothing is read until `activate`; pages of 500 are read on
  * demand, and ref or HEAD changes re-read only what was already loaded, keeping the selection by oid.
  */
+export type ListedCommit = GitHistoryCommit | GitFileHistoryCommit;
 /** The commits the list shows now: search results, one file's history, or the full history. */
-export const listedCommits = (state: HistoryState): readonly { oid: string }[] => state.search?.commits ?? state.file?.commits ?? state.range?.commits ?? state.commits;
+export const listedCommits = (state: HistoryState): readonly ListedCommit[] => state.search?.commits ?? state.file?.commits ?? state.range?.commits ?? state.commits;
+
+const appended = (length: number, count: number): DataSourceOperation[] => [{ type: "splice", index: length, deleteCount: 0, insertCount: count }];
+
+/**
+ * A re-walk after HEAD moved keeps the old rows below the new head commits when they are still listed in
+ * the same order (a commit or fast-forward); a rewrite, or new commits interleaved by a merge, replaces them.
+ */
+export function refreshOperations(previous: readonly { oid: string }[], next: readonly { oid: string }[]): DataSourceOperation[] | undefined {
+  const added = previous.length ? next.findIndex(commit => commit.oid === previous[0]!.oid) : -1;
+  if (added < 0) return undefined;
+  const kept = Math.min(previous.length, next.length - added);
+  for (let index = 0; index < kept; index++) if (next[added + index]!.oid !== previous[index]!.oid) return undefined;
+  const operations: DataSourceOperation[] = added ? appended(0, added) : [];
+  // The walk recomputes every row's graph lanes; rows keep their fixed height.
+  operations.push({ type: "update", index: added, count: kept, layout: "preserve" });
+  const inserted = next.length - added - kept;
+  if (kept < previous.length || inserted) operations.push({ type: "splice", index: added + kept, deleteCount: previous.length - kept, insertCount: inserted });
+  return operations;
+}
+
+/** The listed commits for LegendList, read by index from the history state the store publishes. */
+export class ListedCommitSource implements LegendListDataSource<ListedCommit> {
+  private readonly listeners = new Set<(batch: DataSourceMutationBatch) => void>();
+  private revision = 0;
+  constructor(private readonly read: () => readonly ListedCommit[]) {}
+  getItem(index: number) { return this.read()[index]; }
+  getKey(index: number) {
+    const commit = this.read()[index];
+    if (!commit) throw new Error(`Missing listed commit at index ${index}.`);
+    return commit.oid;
+  }
+  getLength() { return this.read().length; }
+  getRevision() { return this.revision; }
+  subscribe(listener: (batch: DataSourceMutationBatch) => void) {
+    this.listeners.add(listener);
+    return () => { this.listeners.delete(listener); };
+  }
+  /** Publishes the change from `previousLength` rows; without operations, every row is replaced. */
+  publish(previousLength: number, operations: DataSourceOperation[] = [{ type: "splice", index: 0, deleteCount: previousLength, insertCount: this.getLength() }]) {
+    const batch = { length: this.getLength(), operations, previousLength, previousRevision: this.revision, revision: ++this.revision };
+    this.listeners.forEach(listener => listener(batch));
+  }
+}
 
 export function createGitHistory(onChange: (state: HistoryState) => void, watch: GitDirectoryWatcher, {
   serviceFor = getGitService, open = openGitHistory, blame = blameLine, searchDelay = 250,
@@ -105,7 +150,14 @@ export function createGitHistory(onChange: (state: HistoryState) => void, watch:
   let searchPaging: Promise<void> | undefined;
   let compareRun = 0;
   let rangeRun = 0;
-  const publish = (patch: Partial<HistoryState>) => { state = { ...state, ...patch }; if (!closed) onChange(state); };
+  const source = new ListedCommitSource(() => listedCommits(state));
+  /** `operations` describe the listed commits' change when this patch changes them; otherwise they are replaced. */
+  const publish = (patch: Partial<HistoryState>, operations?: DataSourceOperation[]) => {
+    const listed = listedCommits(state);
+    state = { ...state, ...patch };
+    if (listedCommits(state) !== listed) source.publish(listed.length, operations);
+    if (!closed) onChange(state);
+  };
   const current = (controller: AbortController) => !closed && active === controller && !controller.signal.aborted;
   const report = (error: unknown, controller: AbortController) => {
     if (current(controller) && !cancelled(error)) publish({ error: message(error), loading: false });
@@ -265,7 +317,7 @@ export function createGitHistory(onChange: (state: HistoryState) => void, watch:
     const listed = (oid: string) => commits.some(commit => commit.oid === oid) || !!state.file?.commits.some(commit => commit.oid === oid) || !!state.search?.commits.some(commit => commit.oid === oid);
     const selectedOid = state.selectedOid && listed(state.selectedOid) ? state.selectedOid : null;
     const { head } = next;
-    publish({ head: { oid: head.headOid, unborn: head.unborn, detached: head.detached }, commits, done, refs, remoteUrl, currentBranch, loading: false, error: null, selectedOid, ...selectedOid ? {} : { details: null } });
+    publish({ head: { oid: head.headOid, unborn: head.unborn, detached: head.detached }, commits, done, refs, remoteUrl, currentBranch, loading: false, error: null, selectedOid, ...selectedOid ? {} : { details: null } }, refreshOperations(state.commits, commits));
     if (selectedOid && state.details?.oid !== selectedOid) await readDetails(git, selectedOid, controller);
     if (state.file) await readFileHistory(git, controller, state.file.path, state.file.commits.length);
     if (state.search) await readSearch(git, controller, state.search.text, state.search.commits.length);
@@ -282,6 +334,8 @@ export function createGitHistory(onChange: (state: HistoryState) => void, watch:
   let service: GitService | undefined;
   let activation: Promise<void> | undefined;
   const api = {
+    /** The listed commits as a LegendList data source; History's list reads it. */
+    source,
     /** Points History at a repository root (or none); reading starts on `activate`. */
     setRoot(root: string | null) {
       if (root === state.root) return;
@@ -429,7 +483,7 @@ export function createGitHistory(onChange: (state: HistoryState) => void, watch:
           try {
             const query = searchQuery(search.text, head).search;
             const page = query ? await git.searchHistory(query, { offset: search.commits.length, count: gitHistoryPageSize, signal: searchAbort?.signal ?? controller.signal }) : { commits: [], done: true };
-            if (latest()) publish({ search: { ...search, commits: [...search.commits, ...page.commits], done: page.done } });
+            if (latest()) publish({ search: { ...search, commits: [...search.commits, ...page.commits], done: page.done } }, appended(search.commits.length, page.commits.length));
           } catch (error) {
             if (latest() && !cancelled(error)) publish({ search: { ...search, done: true, error: message(error) } });
           } finally { if (run === searchRun) searchPaging = undefined; }
@@ -443,7 +497,7 @@ export function createGitHistory(onChange: (state: HistoryState) => void, watch:
         return filePaging ??= (async () => {
           try {
             const page = await git.fileHistory(file.path, { offset: file.commits.length, count: gitHistoryPageSize, signal: controller.signal });
-            if (latest()) publish({ file: { ...file, commits: [...file.commits, ...page.commits], done: page.done } });
+            if (latest()) publish({ file: { ...file, commits: [...file.commits, ...page.commits], done: page.done } }, appended(file.commits.length, page.commits.length));
           } catch (error) {
             if (latest() && !cancelled(error)) publish({ file: { ...file, done: true, error: message(error) } });
           } finally { if (run === fileRun) filePaging = undefined; }
@@ -453,7 +507,7 @@ export function createGitHistory(onChange: (state: HistoryState) => void, watch:
       return paging ??= (async () => {
         try {
           const page = await walk.page(state.commits.length, gitHistoryPageSize, controller.signal);
-          if (current(controller) && reader === walk && page.offset === state.commits.length) publish({ commits: [...state.commits, ...page.commits], done: page.done });
+          if (current(controller) && reader === walk && page.offset === state.commits.length) publish({ commits: [...state.commits, ...page.commits], done: page.done }, appended(state.commits.length, page.commits.length));
         } catch (error) { report(error, controller); }
         finally { if (reader === walk) paging = undefined; }
       })();

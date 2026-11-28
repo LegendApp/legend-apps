@@ -2,7 +2,7 @@ import { memo, useCallback, useMemo, useRef, useState, type ReactNode } from "re
 import { PlatformColor, Pressable, ScrollView, StyleSheet, Text, View, type GestureResponderEvent, type ViewStyle } from "react-native";
 
 type MouseDetails = { button?: number; ctrlKey?: boolean; metaKey?: boolean; pageX?: number; pageY?: number };
-import { LegendList } from "@legendapp/list/react-native";
+import { LegendList, type LegendListDataSource } from "@legendapp/list/react-native";
 import type { GitHistoryCommit } from "@legend-apps/diff-parser";
 import type { GitRefDecoration } from "@legend-apps/git-core";
 import { Button } from "@legendapp/spark/ui";
@@ -10,7 +10,7 @@ import { Sidebar, SidebarItem } from "@legendapp/spark/ui/sidebar";
 import { SFSymbol } from "@legendapp/spark/ui/symbol";
 import { DiffPane, type DiffLineTarget } from "./DiffPane";
 import { EmptyState } from "./EmptyState";
-import { commitGitHubUrl, relativeDate, shortOid, type CommitFile, type HistoryState } from "./gitHistory";
+import { commitGitHubUrl, relativeDate, shortOid, type CommitFile, type HistoryState, type ListedCommit } from "./gitHistory";
 import { pathParts } from "./FileRow";
 import { folderItem, useFileList } from "./fileList";
 import { useDensity, usePanelOptions, useThemeTokens } from "./settings/panelOptions";
@@ -119,7 +119,6 @@ export type HistoryActions = {
 export type BlameTarget = DiffLineTarget & { source: string };
 
 type RowCommit = Pick<GitHistoryCommit, "oid" | "summary" | "authorName" | "time"> & Partial<Pick<GitHistoryCommit, "lane" | "color" | "edges" | "parents">> & { path?: string };
-const commitKey = (commit: RowCommit) => commit.oid;
 
 const refOrder = { branch: 0, remote: 1, tag: 2 } as const;
 const refSymbols = { branch: "arrow.triangle.branch", remote: "cloud", tag: "tag" } as const;
@@ -313,7 +312,8 @@ function ColumnHeader({ layout, columns, actions, onResize }: { layout: RowLayou
 
 /** History's list column: the commit list with its graph, one file's history, or the unborn/loading state. */
 /** `memory` keeps the scroll offset across a remount (the layout moving the pane), by panel instance id. */
-export function HistoryList({ history, actions, memory }: { history: HistoryState; actions: HistoryActions; memory?: { key?: string; scrollOffset: number } }) {
+/** `source` is the history store's listed commits (`createGitHistory().source`), there once the store has published a head. */
+export function HistoryList({ history, source, actions, memory }: { history: HistoryState; source: LegendListDataSource<ListedCommit> | undefined; actions: HistoryActions; memory?: { key?: string; scrollOffset: number } }) {
   const { commits, refs, selectedOid, currentBranch, file, search, compare, range } = history;
   const options = usePanelOptions("commitList");
   const density = useDensity(options.density);
@@ -338,7 +338,7 @@ export function HistoryList({ history, actions, memory }: { history: HistoryStat
   const extraData = useMemo(() => ({ selectedOid, shownRefs, currentBranch, layout, compare }), [selectedOid, shownRefs, currentBranch, layout, compare]);
 
   if (history.head?.unborn) return <EmptyState title="No Commits Yet" message="Make the first commit from Changes." />;
-  if (!history.head) return history.error ? <Text accessibilityRole="alert" style={styles.error}>{history.error}</Text> : <EmptyState title="Loading History…" />;
+  if (!history.head || !source) return history.error ? <Text accessibilityRole="alert" style={styles.error}>{history.error}</Text> : <EmptyState title="Loading History…" />;
   const listId = search ? `search:${search.text}` : file?.path ?? (range ? `range:${range.base}..${history.ref}` : undefined);
   // A remembered offset applies only to the same list (the log of the same ref, or the same search, file or range).
   const listKey = listId ?? `log:${history.ref ?? ""}`;
@@ -367,11 +367,10 @@ export function HistoryList({ history, actions, memory }: { history: HistoryStat
       : file && !file.commits.length ? <EmptyState title="No History" message="No commit touched this file." />
       : range?.loading && !range.commits.length ? <EmptyState title="Loading Commits…" />
       : range && !range.commits.length ? range.error ? null : <EmptyState symbol="checkmark.circle" title="Nothing to Push" message="Every commit is on the upstream already." />
-      : <LegendList<RowCommit>
+      : <LegendList<ListedCommit>
         // Density re-keys the list once: rows have fixed heights, so the list never measures (spec §7 item 6).
         key={`${listId ?? ""}:${rowHeight}`}
-        data={filter ? filter.commits : commits}
-        keyExtractor={commitKey}
+        dataSource={source}
         estimatedItemSize={rowHeight}
         getFixedItemSize={() => rowHeight}
         extraData={extraData}
@@ -380,7 +379,7 @@ export function HistoryList({ history, actions, memory }: { history: HistoryStat
         onEndReachedThreshold={2}
         initialScrollOffset={memory?.key === listKey ? memory.scrollOffset : undefined}
         onScroll={memory ? event => { memory.key = listKey; memory.scrollOffset = event.nativeEvent.contentOffset.y; } : undefined}
-        renderItem={({ item }) => <CommitRow commit={item} layout={layout} path={file?.path} selected={highlighted(item.oid)} refs={shownRefs.get(item.oid)} currentBranch={currentBranch} onSelect={onSelect} onCompare={onCompare} onContextMenu={onContextMenu} />}
+        renderItem={({ item }) => item && <CommitRow commit={item} layout={layout} path={file?.path} selected={highlighted(item.oid)} refs={shownRefs.get(item.oid)} currentBranch={currentBranch} onSelect={onSelect} onCompare={onCompare} onContextMenu={onContextMenu} />}
         ListFooterComponent={(filter ?? history).done ? null : <Text style={styles.footer}>Loading more…</Text>}
       />}
   </View>;
