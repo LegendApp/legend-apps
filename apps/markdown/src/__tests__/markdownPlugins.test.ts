@@ -11,13 +11,12 @@ import {
   applyMarkdownPreset,
   getMarkdownFormattingToolbarModeSetting,
   getMarkdownInstalledPlugins,
-  getMarkdownPluginCommand,
   getMarkdownToolbarLayoutSetting,
   installMarkdownPlugin,
   setMarkdownPluginEnabled,
   useMarkdownInstalledPlugins,
-  useMarkdownPluginToolbarCommands,
 } from "../markdownSettings";
+import { getMarkdownPluginCommand, useMarkdownPluginToolbarCommands } from "../markdownPluginHost";
 import { getDefaultMarkdownToolbarLayout } from "../markdownToolbarLayout";
 
 jest.mock("@legend-apps/storage", () => ({
@@ -81,17 +80,15 @@ describe("markdown plugin manifests and presets", () => {
   it("suggests the first whole-word match of enabled rules only", () => {
     const manifest = parseMarkdownPluginManifest(manifestSource);
     const blocks = [{ id: "b0", markdown: "A blog in the log." }, { id: "b1", markdown: "Please log in to continue." }];
-    expect(findMarkdownSuggestion(blocks, resolveMarkdownPluginRules(manifest, {}), commandId)).toBeUndefined();
-    expect(findMarkdownSuggestion(blocks, resolveMarkdownPluginRules(manifest, { [ruleId]: { enabled: true } }), commandId)).toEqual({
+    expect(findMarkdownSuggestion(blocks, resolveMarkdownPluginRules(manifest, {}))).toBeUndefined();
+    expect(findMarkdownSuggestion(blocks, resolveMarkdownPluginRules(manifest, { [ruleId]: { enabled: true } }))).toEqual({
       blockId: "b1",
       before: "Please log in to continue.",
       after: "Please sign in to continue.",
-      commandId,
-      ruleId,
       find: "log in",
       replace: "sign in",
     });
-    expect(findMarkdownSuggestion(blocks, resolveMarkdownPluginRules(manifest, { [ruleId]: { enabled: true, replace: "log in" } }), commandId))
+    expect(findMarkdownSuggestion(blocks, resolveMarkdownPluginRules(manifest, { [ruleId]: { enabled: true, replace: "log in" } })))
       .toBeUndefined();
   });
 });
@@ -104,11 +101,11 @@ describe("markdown plugin settings", () => {
 
     const manifest = parseMarkdownPluginManifest(manifestSource);
     installMarkdownPlugin(manifest);
-    expect(getMarkdownPluginCommand(commandId)?.rules).toEqual([]);
+    expect(getMarkdownPluginCommand(commandId)?.settings[`${ruleId}.enabled`]).toBe(false);
 
     applyMarkdownPreset(parseMarkdownPreset(presetSource, [manifest]));
     expect(getMarkdownFormattingToolbarModeSetting()).toBe("top");
-    expect(getMarkdownPluginCommand(commandId)?.rules).toEqual([expect.objectContaining({ id: ruleId, enabled: true })]);
+    expect(getMarkdownPluginCommand(commandId)?.settings[`${ruleId}.enabled`]).toBe(true);
     expect(getMarkdownToolbarLayoutSetting("top")).toEqual(getDefaultMarkdownToolbarLayout("top"));
 
     setMarkdownPluginEnabled(manifest.id, false);

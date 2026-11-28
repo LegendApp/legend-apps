@@ -25,7 +25,10 @@ const mockSetMarkdownStartupBehaviorSetting = jest.fn((startupBehavior: string) 
   mockSettings.startupBehavior = startupBehavior;
 });
 
+const mockPluginState = { installed: [] };
+
 jest.mock("../markdownSettings", () => ({
+  useMarkdownPluginState: () => mockPluginState,
   setMarkdownAutosaveSetting: (autosave: string) => mockSetMarkdownAutosaveSetting(autosave),
   setMarkdownFormattingToolbarModeSetting: (formattingToolbarMode: string) => mockSetMarkdownFormattingToolbarModeSetting(formattingToolbarMode),
   setMarkdownStartupBehaviorSetting: (startupBehavior: string) => mockSetMarkdownStartupBehaviorSetting(startupBehavior),

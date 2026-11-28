@@ -2,7 +2,7 @@ import { observable } from "@legendapp/state";
 import type { HotkeyDefinition } from "@legendapp/spark/shortcuts/commands";
 import { act, render } from "@testing-library/react-native";
 import React from "react";
-import { getMarkdownFormattingToolbarModeSetting, setMarkdownFormattingToolbarModeSetting } from "../markdownSettings";
+import { getMarkdownFormattingToolbarModeSetting, setMarkdownFormattingToolbarModeSetting, setMarkdownHotkeySetting } from "../markdownSettings";
 import { useMarkdownKeyboardShortcuts } from "../useMarkdownKeyboardShortcuts";
 
 type Registration = { bindings?: Record<string, readonly string[]>; definitions: readonly HotkeyDefinition<string>[]; enabled?: boolean; handlers: Record<string, () => void> };
@@ -29,8 +29,11 @@ function press(binding: string, count: number) {
   }
 }
 
+const onRunPluginCommand = jest.fn();
+
 function Shortcuts({ composerFocused$ }: { composerFocused$: ReturnType<typeof observable<boolean>> }) {
   useMarkdownKeyboardShortcuts({
+    onRunPluginCommand,
     composerFocused$,
     documentCommandsRef: { current: commands as never },
     sessionState$: observable({ commandState: { canCommitAndBlur: true } }) as never,
@@ -59,5 +62,26 @@ it("leaves block hotkeys to the Assistant composer while it has focus and restor
   expect(getMarkdownFormattingToolbarModeSetting()).not.toBe("top");
   await act(async () => composerFocused$.set(false));
   expect(pressAll()).toEqual([1, 1, 1, 1, 1]);
+  await view.unmount();
+});
+
+// Spark's router rejects a registration holding a binding for a command it does not define.
+it("registers each hotkey group with only its own bindings, including plugin commands", async () => {
+  const command = "com.legendapp.heading-check.check";
+  setMarkdownHotkeySetting("focusFirstBlock", ["Cmd+Alt+Up"]);
+  mockRegistrations.length = 0;
+  const view = await render(<Shortcuts composerFocused$={observable(false)} />);
+  const count = mockRegistrations.length;
+  press("Cmd+Ctrl+H", count);
+  expect(onRunPluginCommand).toHaveBeenLastCalledWith(command);
+
+  await act(async () => setMarkdownHotkeySetting(command, ["Cmd+Alt+J"]));
+  for (const { bindings = {}, definitions } of mockRegistrations) {
+    const ids = definitions.map(({ id }) => id);
+    expect(Object.keys(bindings).filter((id) => !ids.includes(id))).toEqual([]);
+  }
+  onRunPluginCommand.mockClear();
+  press("Cmd+Alt+J", count);
+  expect(onRunPluginCommand).toHaveBeenCalledWith(command);
   await view.unmount();
 });

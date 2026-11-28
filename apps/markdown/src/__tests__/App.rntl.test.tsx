@@ -33,8 +33,12 @@ jest.mock("@legendapp/spark/app", () => ({
     addAppListener: jest.fn(() => ({ remove: jest.fn() })),
     beforeQuit: jest.fn(async () => ({ remove: jest.fn(async () => {}) })),
 }));
+const mockPluginState = { installed: [] };
+
 jest.mock("../markdownSettings", () => ({
     applyMarkdownThemeSetting: jest.fn(),
+    getMarkdownPluginState: () => mockPluginState,
+    useMarkdownPluginState: () => mockPluginState,
 }));
 jest.mock("../markdownWindows", () => ({
     openMarkdownEditorWindow: jest.fn(async () => undefined),
