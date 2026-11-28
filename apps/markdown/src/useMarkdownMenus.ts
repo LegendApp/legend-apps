@@ -17,6 +17,7 @@ import {
 import type { MarkdownDocumentSessionState, MarkdownDocumentSessionState$ } from "./useMarkdownDocumentSession";
 
 type MarkdownMenuOptions = {
+  assistantEnabled: boolean;
   /** While the Assistant composer has keyboard focus, document editing commands are disabled. */
   composerFocused$: Observable<boolean>;
   /** Whether the window has root folders, which New Folder needs. */
@@ -52,6 +53,7 @@ function getCurrentFilePath(state: MarkdownDocumentSessionState) {
 }
 
 const disabledDocumentMenuItems = [
+  "assistant",
   "save",
   "saveAs",
   "revealInFinder",
@@ -75,6 +77,7 @@ function disableDocumentMenuItems() {
 }
 
 export function useMarkdownMenus({
+  assistantEnabled,
   composerFocused$,
   hasFolders,
   onAddFolder,
@@ -184,6 +187,7 @@ export function useMarkdownMenus({
       { id: "spoiler", enabled: canEdit },
       { id: "link", enabled: canEdit },
       { id: "newTab", enabled: true },
+      { id: "assistant", enabled: assistantEnabled },
       { id: "newFolder", enabled: hasFolders },
       { id: "closeWindow", enabled: true },
       { id: "splitRight", enabled: paneCommandState.canSplitRight },
@@ -194,7 +198,7 @@ export function useMarkdownMenus({
       { id: "focusPreviousPane", enabled: paneCommandState.hasOtherPanes },
       ...pluginCommands.map(({ id }) => ({ id, enabled: canEdit })),
     ].map(({ id, enabled }) => [id, { disabled: !enabled }])));
-  }, [composerFocused$, hasFolders, paneCommandState, pluginCommands, sessionState$]);
+  }, [assistantEnabled, composerFocused$, hasFolders, paneCommandState, pluginCommands, sessionState$]);
 
   useEffect(() => {
     const unregister = registerMarkdownEditorMenuHandlers(windowId, menuHandlers, refreshMenuState);

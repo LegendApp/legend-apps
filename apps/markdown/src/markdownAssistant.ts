@@ -1,64 +1,39 @@
-import { observable } from "@legendapp/state";
+import { batch, observable } from "@legendapp/state";
 import { getDirectory } from "@legendapp/spark/files";
 import { resolveCommand, runCommand } from "@legendapp/spark/processes";
-import {
-  getMarkdownAppearanceSettings,
-  getMarkdownFormattingToolbarModeSetting,
-  setMarkdownContentWidthSetting,
-  setMarkdownDocumentDensitySetting,
-  setMarkdownFontFamilySetting,
-  setMarkdownFontSizeSetting,
-  setMarkdownFormattingToolbarModeSetting,
-  setMarkdownLineHeightSetting,
-  type MarkdownAppearanceSettings,
-  type MarkdownFormattingToolbarModeSetting,
-} from "./markdownSettings";
-import { contentWidthOptions, densityOptions, fontFamilyOptions, fontSizeOptions, formattingToolbarModeOptions, lineHeightOptions } from "./settings/settingOptions";
+import { markdownPreferences } from "./settings/settingOptions";
 
-/** The preferences the Assistant may propose, with the labels the Settings window uses. */
-export type AssistantSettings = MarkdownAppearanceSettings & { formattingToolbarMode: MarkdownFormattingToolbarModeSetting };
-export type AssistantSettingKey = keyof AssistantSettings;
+export type AssistantSettingKey = keyof typeof markdownPreferences;
+export type AssistantSettings = { [Key in AssistantSettingKey]: ReturnType<typeof markdownPreferences[Key]["read"]> };
 
-const fields: Record<AssistantSettingKey, { label: string; options: readonly { label: string; value: string }[] }> = {
-  fontFamily: { label: "Font", options: fontFamilyOptions },
-  fontSize: { label: "Font Size", options: fontSizeOptions },
-  lineHeight: { label: "Line Height", options: lineHeightOptions },
-  contentWidth: { label: "Maximum Width", options: contentWidthOptions },
-  density: { label: "Density", options: densityOptions },
-  formattingToolbarMode: { label: "Formatting Toolbar", options: formattingToolbarModeOptions },
-};
+// Additional options are available to the model without sending additional current settings.
+const promptCurrentKeys = ["contentWidth", "density", "fontFamily", "fontSize", "formattingToolbarMode", "lineHeight"] as const;
+const preferences = Object.entries(markdownPreferences) as [AssistantSettingKey, (typeof markdownPreferences)[AssistantSettingKey]][];
+const isSettingKey = (key: string): key is AssistantSettingKey => Object.hasOwn(markdownPreferences, key);
+const isValidValue = (key: AssistantSettingKey, value: unknown): value is string =>
+  markdownPreferences[key].options.some(option => option.value === value);
 
-const writers: { [Key in AssistantSettingKey]: (value: AssistantSettings[Key]) => void } = {
-  contentWidth: setMarkdownContentWidthSetting,
-  density: setMarkdownDocumentDensitySetting,
-  fontFamily: setMarkdownFontFamilySetting,
-  fontSize: setMarkdownFontSizeSetting,
-  formattingToolbarMode: setMarkdownFormattingToolbarModeSetting,
-  lineHeight: setMarkdownLineHeightSetting,
-};
-
-const isSettingKey = (key: string): key is AssistantSettingKey => Object.hasOwn(fields, key);
-const isValidValue = (key: AssistantSettingKey, value: unknown) => fields[key].options.some(option => option.value === value);
-
-export const settingLabel = (key: AssistantSettingKey) => fields[key].label;
-export const valueLabel = (key: AssistantSettingKey, value: string) => fields[key].options.find(option => option.value === value)?.label ?? value;
+export const settingLabel = (key: AssistantSettingKey) => markdownPreferences[key].label;
+export const valueLabel = (key: AssistantSettingKey, value: string) =>
+  markdownPreferences[key].options.find(option => option.value === value)?.label ?? "Custom theme";
+export const isApplyOnly = (key: AssistantSettingKey) => markdownPreferences[key].applyOnly;
 
 export type SettingChange = { key: AssistantSettingKey; from: string; to: string };
 export type Proposal = { changes: SettingChange[]; status: "open" | "applied" | "discarded" };
 export type AssistantMessage = { id: number; role: "user" | "assistant" | "error"; text: string; proposal?: Proposal };
 
 export function readAssistantSettings(): AssistantSettings {
-  return { ...getMarkdownAppearanceSettings(), formattingToolbarMode: getMarkdownFormattingToolbarModeSetting() };
+  return Object.fromEntries(preferences.map(([key, field]) => [key, field.read()])) as AssistantSettings;
 }
 
 export function buildAssistantPrompt(settings: AssistantSettings, messages: readonly AssistantMessage[]) {
   return [
     "You are the Assistant in Legend Markdown, a macOS Markdown editor. You can only propose changes to these editor preferences:",
-    ...(Object.keys(fields) as AssistantSettingKey[]).map(key =>
-      `- ${key} (${fields[key].label}): ${fields[key].options.map(option => `"${option.value}" (${option.label})`).join(", ")}`),
+    ...preferences.map(([key, field]) =>
+      `- ${key} (${field.label}${field.applyOnly ? ", apply only" : ""}): ${field.options.map(option => `"${option.value}" (${option.label})`).join(", ")}`),
     "\"Floating\" shows the formatting toolbar only above selected text.",
     "",
-    "<current-preferences>", JSON.stringify(settings), "</current-preferences>",
+    "<current-preferences>", JSON.stringify(Object.fromEntries(promptCurrentKeys.map(key => [key, settings[key]]))), "</current-preferences>",
     "",
     "Reply with one JSON object and nothing else: {\"message\": string, \"changes\": {preference: value}}.",
     "- message: one or two short plain sentences for the user. Do not list the changes; the app shows them as a proposal the user previews and then applies or discards, so describe them as suggested, not done.",
@@ -81,7 +56,7 @@ export function parseAssistantReply(output: string, current: AssistantSettings):
   const changes: SettingChange[] = [];
   for (const [key, to] of Object.entries(proposed)) {
     if (!isSettingKey(key) || !isValidValue(key, to)) throw new Error(`The Assistant proposed an unsupported setting: ${key} = ${JSON.stringify(to)}.`);
-    if (current[key] !== to) changes.push({ key, from: current[key], to: to as string });
+    if (current[key] !== to) changes.push({ key, from: current[key], to });
   }
   return { message: value.message.trim(), changes };
 }
@@ -143,7 +118,8 @@ export function createMarkdownAssistant({ run = runAssistantModel }: { run?: (pr
   /** The proposed values the editor shows while After is selected. */
   const preview$ = observable((): Partial<AssistantSettings> | undefined => {
     const open = state$.showAfter.get() ? findOpen(state$.messages.get()) : undefined;
-    return open ? Object.fromEntries(open.proposal!.changes.map(change => [change.key, change.to])) : undefined;
+    const changes = open?.proposal?.changes.filter(change => !isApplyOnly(change.key));
+    return changes?.length ? Object.fromEntries(changes.map(change => [change.key, change.to])) : undefined;
   });
 
   async function send(text: string) {
@@ -154,9 +130,10 @@ export function createMarkdownAssistant({ run = runAssistantModel }: { run?: (pr
     push({ role: "user", text: request });
     state$.pending.set(true);
     try {
-      const output = await run(buildAssistantPrompt(readAssistantSettings(), state$.messages.peek()), controller.signal);
+      const settings = readAssistantSettings();
+      const output = await run(buildAssistantPrompt(settings, state$.messages.peek()), controller.signal);
       if (controller.signal.aborted) return;
-      const reply = parseAssistantReply(output, readAssistantSettings());
+      const reply = parseAssistantReply(output, settings);
       settle("discarded");
       push({ role: "assistant", text: reply.message, proposal: reply.changes.length ? { changes: reply.changes, status: "open" } : undefined });
     } catch (error) {
@@ -183,8 +160,10 @@ export function createMarkdownAssistant({ run = runAssistantModel }: { run?: (pr
       push({ role: "error", text: `${changed.map(change => settingLabel(change.key)).join(", ")} changed since this proposal, so nothing was applied. Ask again for a fresh proposal.` });
       return;
     }
-    for (const { key, to } of open.proposal!.changes) (writers[key] as (value: string) => void)(to);
-    settle("applied");
+    batch(() => {
+      for (const { key, to } of open.proposal!.changes) markdownPreferences[key].set(to);
+      settle("applied");
+    });
   }
 
   return {

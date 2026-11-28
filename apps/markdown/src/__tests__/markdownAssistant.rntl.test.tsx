@@ -1,10 +1,15 @@
 import { fireEvent, render, waitFor } from "@testing-library/react-native";
 import React from "react";
+import { getLegendDisplayTheme } from "@legend-apps/theme";
 import { getDirectory } from "@legendapp/spark/files";
 import { resolveCommand, runCommand } from "@legendapp/spark/processes";
-import { createMarkdownAssistant, parseAssistantReply, readAssistantSettings, runAssistantModel, type AssistantSettings } from "../markdownAssistant";
+import { createMarkdownAssistant, parseAssistantReply, readAssistantSettings, runAssistantModel, type AssistantMessage, type AssistantSettings } from "../markdownAssistant";
 import { MarkdownAssistantPanel } from "../MarkdownAssistantPanel";
 import {
+  setMarkdownAutosaveSetting,
+  setMarkdownDisplayThemeSetting,
+  setMarkdownLayoutThemeSetting,
+  setMarkdownStartupBehaviorSetting,
   setMarkdownContentWidthSetting,
   setMarkdownDocumentDensitySetting,
   setMarkdownFontFamilySetting,
@@ -12,6 +17,23 @@ import {
   setMarkdownFormattingToolbarModeSetting,
   setMarkdownLineHeightSetting,
 } from "../markdownSettings";
+
+type MockListProps = {
+  data: AssistantMessage[];
+  keyExtractor: (item: AssistantMessage) => string;
+  ListEmptyComponent: React.ReactElement;
+  ListFooterComponent: React.ReactElement | null;
+  renderItem: (value: { item: AssistantMessage }) => React.ReactElement;
+};
+// The transcript's native scroll geometry is verified in the macOS app.
+jest.mock("@legendapp/list/react-native", () => ({
+  LegendList: ({ data, keyExtractor, ListEmptyComponent, ListFooterComponent, renderItem }: MockListProps) => {
+    const { createElement, Fragment } = jest.requireActual("react");
+    const { View } = jest.requireActual("react-native");
+    return createElement(View, {}, data.length ? data.map(item =>
+      createElement(Fragment, { key: keyExtractor(item) }, renderItem({ item }))) : ListEmptyComponent, ListFooterComponent);
+  },
+}));
 
 jest.mock("@legendapp/spark/processes", () => ({ resolveCommand: jest.fn(), runCommand: jest.fn() }));
 jest.mock("@legendapp/spark/files", () => ({ getDirectory: jest.fn(async () => "/app-data"), watch: jest.fn() }));
@@ -21,6 +43,7 @@ jest.mock("react-native", () => {
   const { createElement, forwardRef, useImperativeHandle } = jest.requireActual<typeof React>("react");
   const TextInput = forwardRef<{ focus: () => void }, { onFocus?: () => void }>((props, ref) => {
     useImperativeHandle(ref, () => ({
+      blur: jest.fn(),
       focus: () => {
         mockFocus();
         props.onFocus?.();
@@ -31,13 +54,19 @@ jest.mock("react-native", () => {
   return { ...jest.requireActual("react-native"), TextInput };
 });
 
-const defaults: AssistantSettings = { contentWidth: "standard", density: "comfortable", fontFamily: "system", fontSize: "default", formattingToolbarMode: "top", lineHeight: "normal" };
+const originalPreferences = { contentWidth: "standard", density: "comfortable", fontFamily: "system", fontSize: "default", formattingToolbarMode: "top", lineHeight: "normal" } as const;
+const defaults: AssistantSettings = { ...originalPreferences, displayTheme: "dark", layoutTheme: "default", startupBehavior: "newDocument", autosave: "enabled" };
+const colors = getLegendDisplayTheme("dark").colors;
 const longForm = JSON.stringify({
   message: "Here are 4 settings changes. Switch to After to see them in the editor.",
   changes: { fontFamily: "serif", fontSize: "large", contentWidth: "narrow", formattingToolbarMode: "selection" },
 });
 
 beforeEach(() => {
+  setMarkdownAutosaveSetting(defaults.autosave);
+  setMarkdownDisplayThemeSetting(defaults.displayTheme);
+  setMarkdownLayoutThemeSetting(defaults.layoutTheme);
+  setMarkdownStartupBehaviorSetting(defaults.startupBehavior);
   setMarkdownContentWidthSetting(defaults.contentWidth);
   setMarkdownDocumentDensitySetting(defaults.density);
   setMarkdownFontFamilySetting(defaults.fontFamily);
@@ -65,7 +94,7 @@ describe("parseAssistantReply", () => {
     ["prose", "Sure, I made it serif."],
     ["no message", JSON.stringify({ changes: { fontFamily: "serif" } })],
     ["changes as a list", JSON.stringify({ message: "ok", changes: [["fontFamily", "serif"]] })],
-    ["an unknown setting", JSON.stringify({ message: "ok", changes: { autosave: "disabled" } })],
+    ["an unknown setting", JSON.stringify({ message: "ok", changes: { sidebarFolders: ["/private-folder"] } })],
     ["an invalid value", JSON.stringify({ message: "ok", changes: { fontSize: "huge" } })],
     ["no changes object", JSON.stringify({ message: "ok" })],
     ["an object inside prose", `Here you go: ${JSON.stringify({ message: "ok", changes: { fontFamily: "serif" } })} Enjoy!`],
@@ -125,7 +154,7 @@ describe("createMarkdownAssistant", () => {
     await assistant.send("Make this nicer for long-form writing");
 
     const prompt = run.mock.calls[0]![0];
-    expect(prompt).toContain(JSON.stringify(readAssistantSettings()));
+    expect(prompt).toContain(JSON.stringify(originalPreferences));
     expect(prompt).toContain("User: Make this nicer for long-form writing");
     expect(assistant.preview$.get()).toBeUndefined();
 
@@ -135,6 +164,42 @@ describe("createMarkdownAssistant", () => {
 
     assistant.setShowAfter(false);
     expect(assistant.preview$.get()).toBeUndefined();
+  });
+
+  it("proposes Light using the bundled catalog, keeps private theme names local, and applies ordinary settings together", async () => {
+    setMarkdownDisplayThemeSetting("my-private-display-theme");
+    setMarkdownLayoutThemeSetting("my-private-layout-theme");
+    const run = jest.fn(async (_prompt: string) => JSON.stringify({
+      message: "I suggest Light and turning Autosave off.",
+      changes: { displayTheme: "light", autosave: "disabled" },
+    }));
+    const assistant = createMarkdownAssistant({ run });
+    await assistant.send("Change the app to light mode and turn off autosave");
+
+    const prompt = run.mock.calls[0]![0];
+    expect(prompt).toContain('"light" (Light)');
+    expect(prompt).toContain("Autosave, apply only");
+    expect(prompt).not.toMatch(/my-private-|"autosave":|"startupBehavior":/);
+    assistant.setShowAfter(true);
+    expect(assistant.preview$.get()).toEqual({ displayTheme: "light" });
+    expect(readAssistantSettings()).toMatchObject({ displayTheme: "my-private-display-theme", autosave: "enabled" });
+    assistant.apply(assistant.state$.messages.peek().at(-1)!.id);
+    expect(readAssistantSettings()).toMatchObject({
+      displayTheme: "light", autosave: "disabled", layoutTheme: "my-private-layout-theme",
+    });
+  });
+
+  it("rejects a proposal when a reviewed theme changed while the model was pending", async () => {
+    const reply = deferred();
+    const assistant = createMarkdownAssistant({ run: () => reply.promise });
+    const request = assistant.send("Change to light");
+    setMarkdownDisplayThemeSetting("custom");
+    reply.resolve(JSON.stringify({ message: "I suggest Light.", changes: { displayTheme: "light" } }));
+    await request;
+    assistant.apply(assistant.state$.messages.peek().at(-1)!.id);
+
+    expect(readAssistantSettings().displayTheme).toBe("custom");
+    expect(assistant.state$.messages.peek().at(-2)?.proposal?.status).toBe("discarded");
   });
 
   it("applies only the reviewed fields and keeps a concurrent edit to another setting", async () => {
@@ -256,7 +321,7 @@ describe("createMarkdownAssistant", () => {
 
 it("runs send, After, Discard, then send and Apply through the panel", async () => {
   const assistant = createMarkdownAssistant({ run: async () => longForm });
-  const view = await render(<MarkdownAssistantPanel assistant={assistant} onClose={jest.fn()} />);
+  const view = await render(<MarkdownAssistantPanel assistant={assistant} colors={colors} onClose={jest.fn()} />);
   const notice = "Your chat and relevant settings go to Claude. Organization-managed hooks can receive the prompt.";
   // Non-selectable text is not an accessibility element on macOS.
   expect(view.getByText(notice).props.selectable).toBe(true);
@@ -269,14 +334,14 @@ it("runs send, After, Discard, then send and Apply through the panel", async () 
   expect(view.getByLabelText("Formatting Toolbar: Top to Floating")).toBeTruthy();
 
   const segmented = () => view.container.queryAll(node => node.type === "NativeSegmentedControl")[0]!;
-  await fireEvent(segmented(), "valueChange", { nativeEvent: { value: "1" } });
+  await fireEvent(segmented(), "valueChange", { nativeEvent: { value: "after" } });
   expect(assistant.preview$.get()?.fontFamily).toBe("serif");
   await fireEvent(nativeButton(view, "Discard"), "buttonPress");
   expect(assistant.preview$.get()).toBeUndefined();
   expect(view.getByText("Discarded")).toBeTruthy();
 
   await fireEvent.changeText(view.getByLabelText("Ask Assistant"), "Again");
-  await fireEvent.press(view.getByLabelText("Send"));
+  await fireEvent(nativeButton(view, "Send"), "buttonPress");
   await fireEvent(await waitFor(() => nativeButton(view, "Apply 4 changes")), "buttonPress");
   expect(readAssistantSettings()).toMatchObject({ contentWidth: "narrow", fontFamily: "serif", fontSize: "large", formattingToolbarMode: "selection" });
   expect(view.getByText("Applied")).toBeTruthy();
@@ -287,12 +352,12 @@ it("returns focus to the composer after send, Discard and Apply", async () => {
   const reply = deferred();
   const replies = [reply.promise, Promise.resolve(longForm)];
   const assistant = createMarkdownAssistant({ run: () => replies.shift()! });
-  const view = await render(<MarkdownAssistantPanel assistant={assistant} onClose={jest.fn()} />);
+  const view = await render(<MarkdownAssistantPanel assistant={assistant} colors={colors} onClose={jest.fn()} />);
   const composer = () => view.getByLabelText("Ask Assistant");
   const focused = () => assistant.state$.composerFocused.peek();
 
   await fireEvent.changeText(composer(), "long-form");
-  await fireEvent.press(view.getByLabelText("Send"));
+  await fireEvent(nativeButton(view, "Send"), "buttonPress");
   expect(focused()).toBe(true);
   // A non-editable macOS field is disabled and cannot hold focus while the reply is pending.
   expect(composer().props.editable).not.toBe(false);
@@ -313,7 +378,7 @@ it("keeps the draft and its selection on a blank or pending Return, then sends t
   const reply = deferred();
   const run = jest.fn().mockReturnValueOnce(reply.promise).mockResolvedValueOnce(longForm);
   const assistant = createMarkdownAssistant({ run });
-  const view = await render(<MarkdownAssistantPanel assistant={assistant} onClose={jest.fn()} />);
+  const view = await render(<MarkdownAssistantPanel assistant={assistant} colors={colors} onClose={jest.fn()} />);
   const composer = () => view.getByLabelText("Ask Assistant");
   const pressReturn = () => fireEvent(composer(), "submitEditing");
   mockFocus.mockClear();
@@ -344,7 +409,7 @@ it("keeps the draft and its selection on a blank or pending Return, then sends t
 it("keeps each card's buttons on its own proposal and reports composer focus", async () => {
   const replies = [longForm, JSON.stringify({ message: "Bigger.", changes: { fontSize: "xlarge" } })];
   const assistant = createMarkdownAssistant({ run: async () => replies.shift()! });
-  const view = await render(<MarkdownAssistantPanel assistant={assistant} onClose={jest.fn()} />);
+  const view = await render(<MarkdownAssistantPanel assistant={assistant} colors={colors} onClose={jest.fn()} />);
   const composer = view.getByLabelText("Ask Assistant");
 
   await fireEvent(composer, "focus");

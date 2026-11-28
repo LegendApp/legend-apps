@@ -1,5 +1,4 @@
 import { SFSymbol } from "@legendapp/spark/ui/symbol";
-import { getLegendDisplayTheme } from "@legend-apps/theme";
 import { useEffect, useState } from "react";
 import {
   Pressable,
@@ -8,8 +7,7 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { useResolveClassNames } from "uniwind";
-import { useMarkdownDisplayThemeSetting } from "./markdownSettings";
+import { useMarkdownWindowTheme } from "./markdownWindowTheme";
 
 const defaultLinkURL = "https://";
 
@@ -21,13 +19,8 @@ export function MarkdownLinkPopover({
   onSubmit: (url: string) => void;
 }) {
   const [url, setUrl] = useState(defaultLinkURL);
-  const cardStyle = useResolveClassNames("border-border bg-surface");
-  const inputStyle = useResolveClassNames("border-border bg-background text-foreground");
-  const secondaryButtonStyle = useResolveClassNames("border-border bg-surface-muted");
-  const primaryButtonStyle = useResolveClassNames("bg-primary");
-  const displayTheme = getLegendDisplayTheme(useMarkdownDisplayThemeSetting());
-  const mutedColor = displayTheme.colors.muted;
-  const foregroundColor = displayTheme.colors.foreground;
+  const { colors } = useMarkdownWindowTheme();
+  const foreground = { color: colors.foreground };
   const trimmedURL = url.trim();
   const canSubmit = trimmedURL.length > 0;
 
@@ -37,10 +30,10 @@ export function MarkdownLinkPopover({
 
   return (
     <View pointerEvents="box-none" style={styles.container}>
-      <View className="border" style={[styles.popover, cardStyle]}>
+      <View className="border" style={[styles.popover, { backgroundColor: colors.surface, borderColor: colors.border }]}>
         <View style={styles.header}>
-          <SFSymbol color={foregroundColor} name="link" size={14} />
-          <Text className="text-foreground" style={styles.title}>Link</Text>
+          <SFSymbol color={colors.foreground} name="link" size={14} />
+          <Text style={[styles.title, foreground]}>Link</Text>
         </View>
         <TextInput
           accessibilityLabel="Link URL"
@@ -56,8 +49,8 @@ export function MarkdownLinkPopover({
             }
           }}
           placeholder={defaultLinkURL}
-          placeholderTextColor={mutedColor}
-          style={[styles.input, inputStyle]}
+          placeholderTextColor={colors.muted}
+          style={[styles.input, foreground, { backgroundColor: colors.background, borderColor: colors.border }]}
           value={url}
         />
         <View style={styles.actions}>
@@ -66,18 +59,18 @@ export function MarkdownLinkPopover({
             accessibilityRole="button"
             className="border"
             onPress={onCancel}
-            style={[styles.button, secondaryButtonStyle]}
+            style={[styles.button, { backgroundColor: colors.surfaceMuted, borderColor: colors.border }]}
           >
-            <Text className="text-foreground" style={styles.secondaryButtonText}>Cancel</Text>
+            <Text style={[styles.secondaryButtonText, foreground]}>Cancel</Text>
           </Pressable>
           <Pressable
             accessibilityLabel="Apply"
             accessibilityRole="button"
             disabled={!canSubmit}
             onPress={() => onSubmit(trimmedURL)}
-            style={[styles.button, styles.primaryButton, primaryButtonStyle, !canSubmit ? styles.disabledButton : null]}
+            style={[styles.button, styles.primaryButton, { backgroundColor: colors.primary }, !canSubmit ? styles.disabledButton : null]}
           >
-            <Text className="text-primary-foreground" style={styles.primaryButtonText}>Apply</Text>
+            <Text style={[styles.primaryButtonText, { color: colors.background }]}>Apply</Text>
           </Pressable>
         </View>
       </View>

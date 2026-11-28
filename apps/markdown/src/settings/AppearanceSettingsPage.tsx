@@ -9,18 +9,8 @@ import { useMemo } from "react";
 import { Text, View } from "react-native";
 import {
   setMarkdownChromeTheme,
-  setMarkdownContentWidthSetting,
-  setMarkdownDocumentDensitySetting,
   setMarkdownDisplayThemeSetting,
-  setMarkdownFontFamilySetting,
-  setMarkdownFontSizeSetting,
   setMarkdownLayoutThemeSetting,
-  setMarkdownLineHeightSetting,
-  type MarkdownContentWidthSetting,
-  type MarkdownDocumentDensitySetting,
-  type MarkdownFontFamilySetting,
-  type MarkdownFontSizeSetting,
-  type MarkdownLineHeightSetting,
   useMarkdownChromeTheme,
   useMarkdownContentWidthSetting,
   useMarkdownDocumentDensitySetting,
@@ -31,15 +21,7 @@ import {
   useMarkdownLineHeightSetting,
 } from "../markdownSettings";
 import { loadMarkdownUserThemesSync } from "../userThemes";
-import { contentWidthOptions, densityOptions, fontFamilyOptions, fontSizeOptions, lineHeightOptions } from "./settingOptions";
-
-function formatThemeLabel(name: string) {
-  return name
-    .split(/[-_\s]+/)
-    .filter(Boolean)
-    .map((part) => part.slice(0, 1).toUpperCase() + part.slice(1))
-    .join(" ");
-}
+import { markdownPreferences, themeOptions } from "./settingOptions";
 
 function getSelectedThemeValue(options: readonly { value: string }[], selectedTheme: string) {
   return options.some((theme) => theme.value === selectedTheme)
@@ -50,11 +32,11 @@ function getSelectedThemeValue(options: readonly { value: string }[], selectedTh
 export function AppearanceSettingsContent() {
   const userThemeLoadResult = useMemo(() => loadMarkdownUserThemesSync({ force: true }), []);
   const displayThemeOptions = useMemo(
-    () => getLegendDisplayThemeFiles().map((theme) => ({ label: formatThemeLabel(theme.name), value: theme.name })),
+    () => themeOptions(getLegendDisplayThemeFiles()),
     [userThemeLoadResult],
   );
   const layoutThemeOptions = useMemo(
-    () => getMarkdownLayoutThemeFiles().map((theme) => ({ label: formatThemeLabel(theme.name), value: theme.name })),
+    () => themeOptions(getMarkdownLayoutThemeFiles()),
     [userThemeLoadResult],
   );
   const selectedDisplayTheme = useMarkdownDisplayThemeSetting();
@@ -70,7 +52,7 @@ export function AppearanceSettingsContent() {
     <>
       <SettingsSection>
         <SettingsSelectRow
-          label="Display Theme"
+          label={markdownPreferences.displayTheme.label}
           options={displayThemeOptions}
           value={getSelectedThemeValue(displayThemeOptions, selectedDisplayTheme)}
           onValueChange={setMarkdownDisplayThemeSetting}
@@ -79,7 +61,7 @@ export function AppearanceSettingsContent() {
           <ThemeIssueMessages issues={userThemeLoadResult.displayThemes.issues} />
         ) : null}
         <SettingsSelectRow
-          label="Layout Theme"
+          label={markdownPreferences.layoutTheme.label}
           options={layoutThemeOptions}
           value={getSelectedThemeValue(layoutThemeOptions, selectedLayoutTheme)}
           onValueChange={setMarkdownLayoutThemeSetting}
@@ -92,38 +74,38 @@ export function AppearanceSettingsContent() {
       <SettingsSection title="Document">
         <SettingsSegmentedRow
           description="Use the theme typeface, a serif reading face, or a fixed-width face."
-          label="Font"
-          options={fontFamilyOptions}
+          label={markdownPreferences.fontFamily.label}
+          options={markdownPreferences.fontFamily.options}
           value={selectedFontFamily}
-          onValueChange={value => setMarkdownFontFamilySetting(value as MarkdownFontFamilySetting)}
+          onValueChange={markdownPreferences.fontFamily.set}
         />
         <SettingsSelectRow
           description="Adjust the base text size for the editor."
-          label="Font Size"
-          options={fontSizeOptions}
+          label={markdownPreferences.fontSize.label}
+          options={markdownPreferences.fontSize.options}
           value={selectedFontSize}
-          onValueChange={value => setMarkdownFontSizeSetting(value as MarkdownFontSizeSetting)}
+          onValueChange={markdownPreferences.fontSize.set}
         />
         <SettingsSelectRow
           description="Change vertical rhythm for dense editing or slower reading."
-          label="Line Height"
-          options={lineHeightOptions}
+          label={markdownPreferences.lineHeight.label}
+          options={markdownPreferences.lineHeight.options}
           value={selectedLineHeight}
-          onValueChange={value => setMarkdownLineHeightSetting(value as MarkdownLineHeightSetting)}
+          onValueChange={markdownPreferences.lineHeight.set}
         />
         <SettingsSelectRow
           description="Set the maximum width used by the document body."
-          label="Maximum Width"
-          options={contentWidthOptions}
+          label={markdownPreferences.contentWidth.label}
+          options={markdownPreferences.contentWidth.options}
           value={selectedContentWidth}
-          onValueChange={value => setMarkdownContentWidthSetting(value as MarkdownContentWidthSetting)}
+          onValueChange={markdownPreferences.contentWidth.set}
         />
         <SettingsSelectRow
           description="Control the outer padding and spacing between blocks."
-          label="Density"
-          options={densityOptions}
+          label={markdownPreferences.density.label}
+          options={markdownPreferences.density.options}
           value={selectedDensity}
-          onValueChange={value => setMarkdownDocumentDensitySetting(value as MarkdownDocumentDensitySetting)}
+          onValueChange={markdownPreferences.density.set}
         />
       </SettingsSection>
     </>

@@ -1,11 +1,13 @@
+import type { LegendDisplayThemeColors } from "@legend-apps/theme";
 import { useValue } from "@legendapp/state/react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import type { MarkdownPluginReview } from "./markdownPluginHost";
+import { useMarkdownWindowTheme } from "./markdownWindowTheme";
 
-function ReviewButton({ label, onPress, title }: { label: string; onPress: () => void; title: string }) {
+function ReviewButton({ colors, label, onPress, title }: { colors: LegendDisplayThemeColors; label: string; onPress: () => void; title: string }) {
   return (
-    <Pressable accessibilityLabel={label} accessibilityRole="button" className="border border-border bg-surface-muted" onPress={onPress} style={styles.button}>
-      <Text className="text-foreground" style={styles.text}>{title}</Text>
+    <Pressable accessibilityLabel={label} accessibilityRole="button" className="border" onPress={onPress} style={[styles.button, { backgroundColor: colors.surfaceMuted, borderColor: colors.border }]}>
+      <Text style={[styles.text, { color: colors.foreground }]}>{title}</Text>
     </Pressable>
   );
 }
@@ -13,12 +15,13 @@ function ReviewButton({ label, onPress, title }: { label: string; onPress: () =>
 /** The latest plugin command result, with its proposed edit awaiting review. */
 export function MarkdownPluginReviewBar({ review }: { review: MarkdownPluginReview }) {
   const proposal = useValue(review.proposal$);
+  const { colors } = useMarkdownWindowTheme();
   if (!proposal) return null;
   return (
-    <View className="border-b border-border bg-surface" style={styles.bar}>
-      <Text accessibilityLabel="Plugin result" className="text-foreground" style={[styles.text, styles.message]}>{proposal.message}</Text>
-      {proposal.pending ? <ReviewButton label="Apply Fix" onPress={review.apply} title="Apply" /> : null}
-      <ReviewButton label="Dismiss" onPress={review.dismiss} title="Dismiss" />
+    <View className="border-b" style={[styles.bar, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+      <Text accessibilityLabel="Plugin result" style={[styles.text, styles.message, { color: colors.foreground }]}>{proposal.message}</Text>
+      {proposal.pending ? <ReviewButton colors={colors} label="Apply Fix" onPress={review.apply} title="Apply" /> : null}
+      <ReviewButton colors={colors} label="Dismiss" onPress={review.dismiss} title="Dismiss" />
     </View>
   );
 }

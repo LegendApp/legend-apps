@@ -2,16 +2,14 @@ import { useMemo } from "react";
 import type { RefObject } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
 import { SFSymbol } from "@legendapp/spark/ui/symbol";
-import { getLegendDisplayTheme } from "@legend-apps/theme";
-import { useResolveClassNames } from "uniwind";
 import type { MarkdownDocumentCommands } from "@legend-apps/markdown-document";
 import {
   type MarkdownToolbarLayoutId,
-  useMarkdownDisplayThemeSetting,
   useMarkdownToolbarLayoutSetting,
 } from "./markdownSettings";
 import { useMarkdownPluginToolbarCommands } from "./markdownPluginHost";
 import { markdownToolbarItemMap } from "./markdownToolbarItems";
+import { useMarkdownWindowTheme } from "./markdownWindowTheme";
 
 declare module "react-native" {
   interface PressableProps {
@@ -38,10 +36,10 @@ export function MarkdownFormattingToolbar({
   placement?: MarkdownFormattingToolbarPlacement;
   style?: StyleProp<ViewStyle>;
 }) {
-  const toolbarStyle = useResolveClassNames("border-border bg-surface");
-  const buttonStyle = useResolveClassNames("border-border bg-surface-muted");
-  const displayTheme = getLegendDisplayTheme(useMarkdownDisplayThemeSetting());
-  const iconColor = displayTheme.colors.foreground;
+  const { colors } = useMarkdownWindowTheme();
+  const toolbarStyle = { borderColor: colors.border, backgroundColor: colors.surface };
+  const buttonStyle = { borderColor: colors.border, backgroundColor: colors.surfaceMuted };
+  const foreground = { color: colors.foreground };
   const toolbarLayout = useMarkdownToolbarLayoutSetting(layoutId);
   const toolbarItems = useMemo(
     () => toolbarLayout.shown.map((itemId) => markdownToolbarItemMap[itemId]).filter(Boolean),
@@ -58,8 +56,8 @@ export function MarkdownFormattingToolbar({
       style={[styles.button, buttonStyle]}
       tooltip={command.title}
     >
-      {command.icon ? <SFSymbol color={iconColor} name={command.icon} size={14} style={styles.icon} /> : null}
-      <Text className="text-foreground" style={styles.buttonText}>{command.title}</Text>
+      {command.icon ? <SFSymbol color={colors.foreground} name={command.icon} size={14} style={styles.icon} /> : null}
+      <Text style={[styles.buttonText, foreground]}>{command.title}</Text>
     </Pressable>
   ));
   const toolbarButtons = [...toolbarItems.map((item) => (
@@ -83,11 +81,10 @@ export function MarkdownFormattingToolbar({
       tooltip={item.accessibilityLabel}
     >
       {item.icon ? (
-        <SFSymbol color={iconColor} name={item.icon} size={14} style={styles.icon} />
+        <SFSymbol color={colors.foreground} name={item.icon} size={14} style={styles.icon} />
       ) : (
         <Text
-          className="text-foreground"
-          style={[styles.textIcon, "textStyle" in item && item.textStyle ? styles[item.textStyle] : null]}
+          style={[styles.textIcon, foreground, "textStyle" in item && item.textStyle ? styles[item.textStyle] : null]}
         >
           {item.fallbackLabel}
         </Text>

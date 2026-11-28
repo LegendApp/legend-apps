@@ -1,6 +1,7 @@
 import { getPathName } from "@legend-apps/workspace";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { getMarkdownMenuShortcutLabel } from "./markdownMenus";
+import { useMarkdownWindowTheme } from "./markdownWindowTheme";
 
 const emptyTabPrefix = "legend-markdown-new-tab:";
 let emptyTabCount = 0;
@@ -29,6 +30,7 @@ export function MarkdownEmptyState({ onNewFile, onOpenFile }: { onNewFile: () =>
 }
 
 function EmptyStateAction({ label, onPress, shortcut }: { label: string; onPress: () => void; shortcut: string }) {
+  const { colors } = useMarkdownWindowTheme();
   return (
     <Pressable
       accessibilityHint={shortcut}
@@ -38,8 +40,8 @@ function EmptyStateAction({ label, onPress, shortcut }: { label: string; onPress
       onPress={onPress}
       style={styles.action}
     >
-      <Text className="text-foreground" style={styles.label}>{label}</Text>
-      <Text className="text-muted" style={styles.label}>{shortcut}</Text>
+      <Text style={[styles.label, { color: colors.foreground }]}>{label}</Text>
+      <Text style={[styles.label, { color: colors.muted }]}>{shortcut}</Text>
     </Pressable>
   );
 }

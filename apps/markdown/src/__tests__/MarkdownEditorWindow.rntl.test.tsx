@@ -51,6 +51,7 @@ const mockSession = {
     current: {
       invalidateLayoutMeasurements: mockInvalidateLayoutMeasurements,
       reload: mockReloadDocument,
+      focus: jest.fn(),
       checkForExternalChanges: mockCheckForExternalChanges,
       commitAndBlurActiveBlock: jest.fn(),
     },
@@ -736,7 +737,7 @@ describe("MarkdownEditorWindow e2e launch routing", () => {
   describe("split panes", () => {
     const menus = () => jest.requireMock("../useMarkdownMenus").useMarkdownMenus.mock.calls.at(-1)[0];
     const measure = async (view: Awaited<ReturnType<typeof render>>) => {
-      await act(async () => fireEvent(view.getByTestId("markdown-pane-area"), "layout", { nativeEvent: { layout: { height: 800, width: 1206 } } }));
+      await act(async () => fireEvent(view.getByTestId("markdown-editor-area"), "layout", { nativeEvent: { layout: { height: 800, width: 1206 } } }));
     };
     // The animated rect around a pane's tab row and card carries its frame.
     const paneRect = (view: Awaited<ReturnType<typeof render>>, paneId: string) => {
@@ -786,6 +787,51 @@ describe("MarkdownEditorWindow e2e launch routing", () => {
       expect(menus().paneCommandState.hasOtherPanes).toBe(false);
       await view.unmount();
       jest.useRealTimers();
+    });
+
+    it("reserves dock width without replacing either editor or saving a different split", async () => {
+      const view = await render(<MarkdownEditorWindow files={["/docs/a.md"]} />);
+      await measure(view);
+      await act(async () => menus().paneCommands.splitRight());
+      const first = paneRect(view, "p0");
+      const second = paneRect(view, "p1");
+
+      await act(async () => menus().onToggleAssistant());
+      expect(mockMarkdownDocument.mock.calls.at(-1)?.[0]).toMatchObject({ preserveEditingOnBlur: true, freezeSelection: false });
+      expect(view.getAllByTestId("markdown-document-input-surface").every(surface => surface.props.pointerEvents === "auto")).toBe(true);
+      const dock = () => StyleSheet.flatten(view.getByTestId("markdown-assistant-dock").props.style).width.value;
+      expect(dock()).toBe(320);
+      expect(paneStyle(view, "p1").width).toBe(434);
+      await fireEvent(view.getByTestId("markdown-editor-area"), "layout", { nativeEvent: { layout: { height: 800, width: 620 } } });
+      expect(dock()).toBe(162);
+      expect(paneStyle(view, "p0").width).toBe(220);
+      expect(paneStyle(view, "p1").width).toBe(220);
+      expect(paneRect(view, "p0")).toBe(first);
+      expect(paneRect(view, "p1")).toBe(second);
+
+      const panel = view.getByTestId("markdown-assistant-panel");
+      await fireEvent(view.getByTestId("markdown-editor-area"), "layout", { nativeEvent: { layout: { height: 800, width: 520 } } });
+      expect(dock()).toBe(0);
+      expect(panel.props.accessibilityElementsHidden).toBe(true);
+      expect(menus().assistantEnabled).toBe(true);
+      await fireEvent(view.getByTestId("markdown-editor-area"), "layout", { nativeEvent: { layout: { height: 800, width: 620 } } });
+      expect(dock()).toBe(162);
+      expect(view.getByTestId("markdown-assistant-panel")).toBe(panel);
+      expect(panel.props.accessibilityElementsHidden).toBe(false);
+
+      await fireEvent(view.getByLabelText("Close Assistant"), "buttonPress");
+      expect(view.queryByTestId("markdown-assistant-dock")).toBeNull();
+      expect(mockSession.documentCommandsRef.current.focus).toHaveBeenCalled();
+      expect(mockMarkdownDocument.mock.calls.at(-1)?.[0]).toMatchObject({ preserveEditingOnBlur: false });
+      expect(paneStyle(view, "p1").width).toBe(301);
+      expect(paneRect(view, "p0")).toBe(first);
+      expect(paneRect(view, "p1")).toBe(second);
+
+      await fireEvent(view.getByTestId("markdown-editor-area"), "layout", { nativeEvent: { layout: { height: 800, width: 520 } } });
+      expect(menus().assistantEnabled).toBe(false);
+      await act(async () => menus().onToggleAssistant());
+      expect(view.queryByTestId("markdown-assistant-dock")).toBeNull();
+      await view.unmount();
     });
 
     it("checks both dirty panes before allowing their window to close", async () => {

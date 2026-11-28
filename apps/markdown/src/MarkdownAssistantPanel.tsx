@@ -1,161 +1,187 @@
-import { SegmentedOptions } from "@legend-apps/design-system";
-import { Button } from "@legendapp/spark/ui";
+import { LegendList, type LegendListRenderItemProps } from "@legendapp/list/react-native";
+import type { LegendDisplayThemeColors } from "@legend-apps/theme";
+import { Button, SegmentedControl } from "@legendapp/spark/ui";
 import { useValue } from "@legendapp/state/react";
-import { useRef, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
-import { settingLabel, valueLabel, type AssistantMessage, type MarkdownAssistant, type Proposal } from "./markdownAssistant";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { StyleSheet, Text, TextInput, View } from "react-native";
+import { isApplyOnly, settingLabel, valueLabel, type AssistantMessage, type MarkdownAssistant, type Proposal } from "./markdownAssistant";
 
 const previewOptions = [
   { label: "Before", value: "before" },
   { label: "After", value: "after" },
 ] as const;
 
-/** The right-hand Assistant: a plain conversation, an inline settings changes card and a composer. */
-export function MarkdownAssistantPanel({ assistant, onClose }: { assistant: MarkdownAssistant; onClose: () => void }) {
+const messageKey = (message: AssistantMessage) => String(message.id);
+const followReplies = { on: { dataAppend: true, footerLayout: true, itemLayout: true, layout: true } };
+
+export function MarkdownAssistantPanel({ assistant, colors, onClose, open = true }: {
+  assistant: MarkdownAssistant;
+  colors: LegendDisplayThemeColors;
+  onClose: () => void;
+  open?: boolean;
+}) {
   const messages = useValue(assistant.state$.messages);
   const pending = useValue(assistant.state$.pending);
-  const showAfter = useValue(assistant.state$.showAfter);
   const [text, setText] = useState("");
-  const scroll = useRef<ScrollView>(null);
   const composer = useRef<TextInput>(null);
-  // Apply and Discard unmount their focused button. Return keeps focus, and refocusing would select the whole draft.
-  const focusComposer = () => composer.current?.focus();
-  const canSend = !pending && !!text.trim();
+  useLayoutEffect(() => {
+    if (!open) composer.current?.blur();
+  }, [open]);
+  const focusComposer = useCallback(() => composer.current?.focus(), []);
+  const rowContext = useMemo(() => ({ colors, open }), [colors, open]);
+  const renderMessage = useCallback(({ item }: LegendListRenderItemProps<AssistantMessage>) => (
+    <Message assistant={assistant} focusComposer={focusComposer} message={item} {...rowContext} />
+  ), [assistant, focusComposer, rowContext]);
+  const notice = useMemo(() => (
+    <Text className="text-xs" selectable style={{ color: colors.muted }}>Your chat and relevant settings go to Claude. Organization-managed hooks can receive the prompt.</Text>
+  ), [colors.muted]);
+  const status = useMemo(() => pending ? (
+    <Text accessibilityLiveRegion="polite" className="pt-4 text-sm" style={{ color: colors.muted }}>Thinking…</Text>
+  ) : null, [colors.muted, pending]);
+  const canSend = open && !pending && !!text.trim();
   const send = () => {
-    if (assistant.state$.pending.peek() || !text.trim()) return;
+    if (!open || assistant.state$.pending.peek() || !text.trim()) return;
     setText("");
     void assistant.send(text);
   };
 
   return (
-    <View accessibilityLabel="Assistant" className="border-l border-border bg-background" style={styles.panel} testID="markdown-assistant-panel">
+    <View
+      accessibilityElementsHidden={!open}
+      accessibilityLabel="Assistant"
+      importantForAccessibility={open ? "auto" : "no-hide-descendants"}
+      pointerEvents={open ? "auto" : "none"}
+      style={[styles.panel, { backgroundColor: colors.background, borderColor: colors.border }]}
+      testID="markdown-assistant-panel"
+    >
       <View className="flex-row items-center justify-between px-4 py-3">
-        <Text accessibilityRole="header" className="text-sm font-semibold text-foreground"><Text className="text-primary">✦</Text> Assistant</Text>
-        <Pressable accessibilityLabel="Close Assistant" accessibilityRole="button" hitSlop={8} onPress={onClose}>
-          <Text className="text-text-secondary">✕</Text>
-        </Pressable>
+        <Text accessibilityRole="header" className="text-sm font-semibold" style={{ color: colors.foreground }}><Text style={{ color: colors.primary }}>✦</Text> Assistant</Text>
+        <Button accessibilityLabel="Close Assistant" disabled={!open} onPress={onClose} size="small" style={styles.close} variant="borderless">✕</Button>
       </View>
-      <ScrollView className="flex-1" contentContainerClassName="gap-4 px-4 pb-4" onContentSizeChange={() => scroll.current?.scrollToEnd()} ref={scroll}>
-        {messages.length ? null : (
-          <Text className="text-xs text-text-secondary" selectable>Your chat and relevant settings go to Claude. Organization-managed hooks can receive the prompt.</Text>
-        )}
-        {messages.map(message => (
-          <Message
-            key={message.id}
-            message={message}
-            onApply={() => {
-              assistant.apply(message.id);
-              focusComposer();
-            }}
-            onDiscard={() => {
-              assistant.discard(message.id);
-              focusComposer();
-            }}
-            onPreview={value => assistant.setShowAfter(value === "after")}
-            showAfter={showAfter}
-          />
-        ))}
-        {pending ? <Text accessibilityLiveRegion="polite" className="text-sm text-text-secondary">Thinking…</Text> : null}
-      </ScrollView>
-      <View className="m-3 rounded-lg border border-border bg-background-primary px-3 py-2">
+      <LegendList
+        contentContainerStyle={styles.transcript}
+        data={messages}
+        extraData={rowContext}
+        initialScrollAtEnd
+        keyExtractor={messageKey}
+        ListEmptyComponent={notice}
+        ListFooterComponent={status}
+        maintainScrollAtEnd={followReplies}
+        maintainVisibleContentPosition
+        recycleItems
+        renderItem={renderMessage}
+        style={styles.list}
+      />
+      <View className="m-3 flex-row items-center gap-2">
         <TextInput
           accessibilityLabel="Ask Assistant"
-          className="text-sm text-foreground"
+          editable={open}
           onBlur={() => assistant.state$.composerFocused.set(false)}
           onChangeText={setText}
           onFocus={() => assistant.state$.composerFocused.set(true)}
           onSubmitEditing={send}
           placeholder="Ask Assistant…"
+          placeholderTextColor={colors.muted}
           ref={composer}
           returnKeyType="send"
+          style={[styles.composer, { backgroundColor: colors.surface, borderColor: colors.border, color: colors.foreground }]}
           submitBehavior="submit"
           value={text}
         />
-        <View className="mt-2 flex-row items-center justify-between">
-          <Text className="text-xs text-text-tertiary">↩ send</Text>
-          <Pressable
-            accessibilityLabel="Send"
-            accessibilityRole="button"
-            accessibilityState={{ disabled: !canSend }}
-            className="h-6 w-6 items-center justify-center rounded-full bg-primary"
-            disabled={!canSend}
-            onPress={() => {
-              send();
-              focusComposer();
-            }}
-            style={canSend ? undefined : styles.disabled}
-          >
-            <Text className="text-sm font-semibold text-primary-foreground">↑</Text>
-          </Pressable>
-        </View>
+        <Button disabled={!canSend} onPress={() => {
+          send();
+          focusComposer();
+        }} size="small">Send</Button>
       </View>
     </View>
   );
 }
 
-function Message({ message, onApply, onDiscard, onPreview, showAfter }: {
+function Message({ assistant, colors, focusComposer, message, open }: {
+  assistant: MarkdownAssistant;
+  colors: LegendDisplayThemeColors;
+  focusComposer: () => void;
   message: AssistantMessage;
-  onApply: () => void;
-  onDiscard: () => void;
-  onPreview: (value: "before" | "after") => void;
-  showAfter: boolean;
+  open: boolean;
 }) {
   if (message.role === "user") {
     return (
-      <View className="ml-8 self-end rounded-lg bg-primary/10 px-3 py-2">
-        <Text className="text-sm text-foreground" selectable>{message.text}</Text>
+      <View className="ml-8 self-end rounded-lg px-3 py-2" style={{ backgroundColor: colors.surface }}>
+        <Text className="text-sm" selectable style={{ color: colors.foreground }}>{message.text}</Text>
       </View>
     );
   }
   if (message.role === "error") {
-    return <Text accessibilityRole="alert" className="text-sm text-red-600" selectable>{message.text}</Text>;
+    return <Text accessibilityRole="alert" className="text-sm" selectable style={{ color: colors.danger }}>{message.text}</Text>;
   }
   return (
     <View className="gap-1">
-      <Text className="text-xs font-semibold text-primary">✦ Assistant</Text>
-      <Text className="text-sm text-foreground" selectable>{message.text}</Text>
-      {message.proposal ? <ChangesCard onApply={onApply} onDiscard={onDiscard} onPreview={onPreview} proposal={message.proposal} showAfter={showAfter} /> : null}
+      <Text className="text-xs font-semibold" style={{ color: colors.primary }}>✦ Assistant</Text>
+      <Text className="text-sm" selectable style={{ color: colors.foreground }}>{message.text}</Text>
+      {message.proposal ? (
+        <ChangesCard
+          assistant={assistant}
+          colors={colors}
+          focusComposer={focusComposer}
+          id={message.id}
+          interactive={open}
+          proposal={message.proposal}
+        />
+      ) : null}
     </View>
   );
 }
 
-function ChangesCard({ onApply, onDiscard, onPreview, proposal, showAfter }: {
-  onApply: () => void;
-  onDiscard: () => void;
-  onPreview: (value: "before" | "after") => void;
+function ChangesCard({ assistant, colors, focusComposer, id, interactive, proposal }: {
+  assistant: MarkdownAssistant;
+  colors: LegendDisplayThemeColors;
+  focusComposer: () => void;
+  id: number;
+  interactive: boolean;
   proposal: Proposal;
-  showAfter: boolean;
 }) {
   const open = proposal.status === "open";
+  const showAfter = useValue(() => open && assistant.state$.showAfter.get());
   const count = proposal.changes.length;
+  const hasPreview = proposal.changes.some(change => !isApplyOnly(change.key));
   return (
-    <View className="mt-2 overflow-hidden rounded-lg border border-border" testID="markdown-assistant-changes">
-      <View className="flex-row items-center justify-between gap-2 bg-background-secondary px-3 py-2">
-        <Text className="text-sm font-semibold text-foreground">Settings changes</Text>
+    <View className="mt-2 overflow-hidden rounded-lg border" style={{ borderColor: colors.border }} testID="markdown-assistant-changes">
+      <View className="flex-row flex-wrap items-center justify-between gap-2 px-3 py-2" style={{ backgroundColor: colors.surface }}>
+        <Text className="text-sm font-semibold" style={{ color: colors.foreground }}>Settings changes</Text>
         {open
-          ? <SegmentedOptions onChange={onPreview} options={previewOptions} value={showAfter ? "after" : "before"} />
-          : <Text className="text-xs text-text-secondary">{proposal.status === "applied" ? "Applied" : "Discarded"}</Text>}
+          ? hasPreview && <SegmentedControl distribution="fill" onValueChange={value => assistant.setShowAfter(value === "after")} options={previewOptions} size="small" style={styles.preview} value={showAfter ? "after" : "before"} />
+          : <Text className="text-xs" style={{ color: colors.muted }}>{proposal.status === "applied" ? "Applied" : "Discarded"}</Text>}
       </View>
       {proposal.changes.map(change => (
         <View
           accessible
-          accessibilityLabel={`${settingLabel(change.key)}: ${valueLabel(change.key, change.from)} to ${valueLabel(change.key, change.to)}`}
+          accessibilityLabel={`${settingLabel(change.key)}: ${valueLabel(change.key, change.from)} to ${valueLabel(change.key, change.to)}${isApplyOnly(change.key) ? ", Apply only" : ""}`}
           accessibilityRole="text"
-          className="flex-row items-center justify-between gap-2 border-t border-border px-3 py-2"
+          className="flex-row items-center justify-between gap-2 border-t px-3 py-2"
+          style={{ borderColor: colors.border }}
           key={change.key}
         >
-          <Text className="text-sm font-medium text-foreground" numberOfLines={1}>{settingLabel(change.key)}</Text>
-          <Text className="text-sm text-foreground" numberOfLines={1}>
-            <Text className="text-text-tertiary" style={styles.strike}>{valueLabel(change.key, change.from)}</Text>
+          <View className="shrink">
+            <Text className="text-sm font-medium" style={{ color: colors.foreground }}>{settingLabel(change.key)}</Text>
+            {isApplyOnly(change.key) ? <Text className="text-xs" style={{ color: colors.muted }}>Apply only</Text> : null}
+          </View>
+          <Text className="shrink text-right text-sm" style={{ color: colors.foreground }}>
+            <Text style={[styles.strike, { color: colors.muted }]}>{valueLabel(change.key, change.from)}</Text>
             {" → "}
             <Text className="font-semibold">{valueLabel(change.key, change.to)}</Text>
           </Text>
         </View>
       ))}
       {open ? (
-        <View className="flex-row flex-wrap justify-end gap-2 border-t border-border px-3 py-2">
-          <Button onPress={onDiscard}>Discard</Button>
-          <Button onPress={onApply}>{count === 1 ? "Apply 1 change" : `Apply ${count} changes`}</Button>
+        <View className="flex-row flex-wrap justify-end gap-2 border-t px-3 py-2" style={{ borderColor: colors.border }}>
+          <Button disabled={!interactive} onPress={() => {
+            assistant.discard(id);
+            focusComposer();
+          }}>Discard</Button>
+          <Button disabled={!interactive} onPress={() => {
+            assistant.apply(id);
+            focusComposer();
+          }}>{count === 1 ? "Apply 1 change" : `Apply ${count} changes`}</Button>
         </View>
       ) : null}
     </View>
@@ -163,8 +189,12 @@ function ChangesCard({ onApply, onDiscard, onPreview, proposal, showAfter }: {
 }
 
 const styles = StyleSheet.create({
-  disabled: { opacity: 0.4 },
-  // Narrow windows give the panel at most half their width; the editor keeps the rest.
-  panel: { maxWidth: "50%", width: 320 },
+  close: { width: 24, height: 24 },
+  // AppKit positions the single-line cell text and its field editor from the top inset.
+  composer: { flex: 1, minWidth: 0, height: 30, borderRadius: 6, borderWidth: StyleSheet.hairlineWidth, fontSize: 13, paddingHorizontal: 8, paddingTop: 6, paddingBottom: 0 },
+  list: { flex: 1 },
+  panel: { borderLeftWidth: StyleSheet.hairlineWidth, flex: 1 },
+  preview: { width: 100, maxWidth: "100%" },
   strike: { textDecorationLine: "line-through" },
+  transcript: { paddingHorizontal: 16, paddingVertical: 16, rowGap: 16 },
 });

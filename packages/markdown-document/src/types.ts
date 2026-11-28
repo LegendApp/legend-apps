@@ -219,6 +219,8 @@ export type MarkdownDocumentProps = {
   autoFocusFirstBlock?: boolean;
   /** Retain the active text range while an external formatting control owns focus. */
   preserveEditingOnBlur?: boolean;
+  /** Keep the captured selection while an overlay owns document input. Defaults to preserveEditingOnBlur. */
+  freezeSelection?: boolean;
   savePolicy?: MarkdownSavePolicy;
   style?: StyleProp<ViewStyle>;
   contentContainerStyle?: StyleProp<ViewStyle>;

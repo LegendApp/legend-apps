@@ -33,3 +33,27 @@ index b7edde7..d63466b 100644
        createView:^RCTUIView *(ENRMRenderedSegment *segment) {
          return [self->_segmentViewRegistry createViewForSegment:segment];
        }
+diff --git a/ios/input/ENRMInputTextView.mm b/ios/input/ENRMInputTextView.mm
+--- a/ios/input/ENRMInputTextView.mm
++++ b/ios/input/ENRMInputTextView.mm
+@@ -244,8 +244,18 @@
+       [(ENRMInputLayoutManager *)lm drawEmptyEditorDecorationsWithInset:insets];
+     }
+   }
+ }
+-
++
++- (void)setSelectedRange:(NSRange)selection
++{
++  if (selection.location == NSNotFound) {
++    // RN-macOS clears the highlight before blur. Keep that reset out of onChangeSelection.
++    [self setSelectedTextRange:NSMakeRange(self.string.length, 0) notifyDelegate:NO];
++  } else {
++    [super setSelectedRange:selection];
++  }
++}
++
+ @end
+-
++
+ #endif
