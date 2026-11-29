@@ -18,7 +18,7 @@ import { setCodeViewerWindowOptions } from "../codeWindows";
 import { prepareDocument, cancelPreparedDocument } from "@legend-apps/source-editor";
 import { openFileDialog } from "@legendapp/spark/dialogs";
 import { WorkspaceSidebar } from "@legend-apps/workspace";
-import { useRoutedHotkeys } from "@legendapp/spark/shortcuts/commands";
+import { useRoutedHotkeys, type HotkeyHandlerContext } from "@legendapp/spark/shortcuts/commands";
 const mockEditorCommand = jest.fn(async () => true);
 jest.mock("@legendapp/spark/app/documents", () => ({
     createDocumentTransitionGuard: jest.requireActual("@legendapp/spark/app/documents").createDocumentTransitionGuard,
@@ -322,6 +322,23 @@ describe("Code default editor", () => {
         await act(async () => dispatchCodeViewerMenu("closeTab"));
         expect(tabTitles()).toEqual([["one.ts", true]]);
     });
+    it("routes Command-W to the numbered viewer and absorbs held-key repeats", async () => {
+        await act(async () => { renderer = create(<CodeViewerWindow windowId="code-viewer-2" files={["/one.ts", "/two.ts"]}/>); });
+        const shortcut = jest.mocked(useRoutedHotkeys).mock.calls.find(([options]) => options.handlers.closeTab)![0];
+        expect(shortcut.scope).toEqual({ kind: "window", windowId: "code-viewer-2" });
+        expect(shortcut.definitions).toEqual([{ id: "closeTab", title: "Close", defaultBindings: ["Cmd+w"], repeat: true }]);
+        const press = (repeated: boolean) => act(async () => { shortcut.handlers.closeTab!({ repeated } as HotkeyHandlerContext); });
+        mockEditorCommand.mockResolvedValueOnce(false);
+        await press(false);
+        expect(mockEditorCommand).toHaveBeenLastCalledWith("confirmClose");
+        expect(editors()).toHaveLength(2);
+        await press(false);
+        expect(editors()).toHaveLength(1);
+        await press(true);
+        expect(closeWindow).not.toHaveBeenCalled();
+        await press(false);
+        expect(closeWindow).toHaveBeenCalledWith("code-viewer-2");
+    });
     it("passes a launch preparation through without starting a duplicate read", async () => {
         await act(async () => { renderer = create(<CodeViewerWindow launchArguments={["/launch.ts"]} preparedDocumentId="launch-token"/>); });
         expect(editor().props.preparedDocumentId).toBe("launch-token");
@@ -385,7 +402,7 @@ describe("Code default editor", () => {
         await act(async () => menu("automaticPairs"));
         expect(editor().props.automaticPairs).toBe(false);
         expect(renderer.root.findByType("SplitView" as never).props.sidebarCollapsed).toBe(true);
-        const shortcut = jest.mocked(useRoutedHotkeys).mock.lastCall![0];
+        const shortcut = jest.mocked(useRoutedHotkeys).mock.calls.find(([options]) => options.handlers.toggleSidebar)![0];
         expect(shortcut.scope).toEqual({ kind: "window", windowId: "code-viewer" });
         expect(shortcut.definitions).toEqual([{ id: "toggleSidebar", title: "Toggle Sidebar", defaultBindings: ["Cmd+Ctrl+s"] }]);
         const toggleSidebarShortcut = shortcut.handlers.toggleSidebar!;

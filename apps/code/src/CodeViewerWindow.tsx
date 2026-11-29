@@ -1,5 +1,6 @@
 import { createDocumentTransitionGuard } from "@legendapp/spark/app/documents";
 import { beforeQuit } from "@legendapp/spark/app";
+import { createHotkeyRouter, useRoutedHotkeys } from "@legendapp/spark/shortcuts/commands";
 import { SidebarSplitView } from "@legendapp/spark/ui/split-view";
 import { beforeWindowClose, closeWindow } from "@legendapp/spark/windows";
 import { ownRegistration } from "@legend-apps/runtime-utils";
@@ -26,6 +27,8 @@ import { codeAutomaticPairs$, codeViewerWindows } from "./codeViewerRequests";
 import { focusCodeViewerWindow, openCodeViewerWindow, setCodeViewerWindowOptions, type CodeViewerWindowProps } from "./codeWindows";
 
 const editorCommands = ["save", "saveAs", "find", "goToLine", "indent", "outdent", "duplicateLine", "moveLineUp", "moveLineDown", "toggleComment"];
+const closeHotkeyRouter = createHotkeyRouter();
+const closeHotkeys = [{ id: "closeTab", title: "Close", defaultBindings: ["Cmd+w"], repeat: true }] as const;
 
 /** A tab's React key outlives Save As, so renaming its path does not remount the native editor. */
 type CodeTabDocument = { key: string; preparedDocumentId?: string };
@@ -98,6 +101,26 @@ export function CodeViewerWindow({ files, folders, launchArguments, preparedDocu
     } catch (cause) { reportError(cause); }
   }, [closeTab, reportError, tabDocuments, transition]);
 
+  const closeActiveTabOrWindow = useCallback(() => {
+    const { active, paths } = workspace.getState().tabs;
+    if (paths.length < 2) closeWindow(windowId).catch(reportError);
+    // An unrendered tab has no editor yet to release its prepared load.
+    else if (active && tabDocuments[active]) closeFile(active);
+  }, [closeFile, reportError, tabDocuments, windowId, workspace]);
+
+  useRoutedHotkeys({
+    definitions: closeHotkeys,
+    handlers: {
+      closeTab: ({ repeated }) => {
+        // Consume repeats in AppKit so they cannot fall through to File > Close.
+        if (!repeated) closeActiveTabOrWindow();
+      },
+    },
+    router: closeHotkeyRouter,
+    scope: { kind: "window", windowId },
+    onError: reportError,
+  });
+
   const renameFile = useCallback((from: string, to: string) => {
     renameTab(from, to);
     setTabDocuments(current => moveTabDocument(current, from, to));
@@ -133,21 +156,14 @@ export function CodeViewerWindow({ files, folders, launchArguments, preparedDocu
     command: (itemId) => {
       if (itemId === "automaticPairs") codeAutomaticPairs$.set(value => !value);
       if (itemId === "openFolder" || itemId === "openWorkspace") workspaceHandlers[itemId]();
-      if (itemId === "closeTab") {
-        // A tab may have opened since this target was registered.
-        const { active, paths } = workspace.getState().tabs;
-        // Closes as the native item would, including the unsaved-document guard.
-        if (paths.length < 2) closeWindow(windowId).catch(reportError);
-        // An unrendered tab has no editor yet to release its prepared load, so the press is dropped.
-        else if (active && tabDocuments[active]) closeFile(active);
-      }
+      if (itemId === "closeTab") closeActiveTabOrWindow();
       if (itemId === "saveWorkspace") workspace.saveWorkspace().catch(reportError);
       if (editorCommands.includes(itemId))
         void (activeKey ? editors.current.get(activeKey) : undefined)?.command(itemId).then(completed => { if (completed) setError(null); }).catch(reportError);
     },
     openFile,
     windowId,
-  }), [activeKey, closeFile, openFile, reportError, tabDocuments, windowId, workspace, workspaceHandlers]);
+  }), [activeKey, closeActiveTabOrWindow, openFile, reportError, windowId, workspace, workspaceHandlers]);
 
   const openCodeDialog = useCallback(async () => {
     try {
