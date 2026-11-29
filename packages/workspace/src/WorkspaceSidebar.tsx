@@ -182,6 +182,7 @@ export function WorkspaceSidebar({ activePath, colors, files, folderMenu, folder
         style={styles.list}
       >
         {rows.map(row => {
+          if (!row.isDirectory && isDocumentPath && !isDocumentPath(row.path)) return null;
           const header = row.depth === 0 && row.isDirectory && folders.includes(row.path);
           const onMenu = openFolderMenu && row.isDirectory ? (position: { x: number; y: number }) => {
             openFolderMenu(row.path, position).catch(onError);

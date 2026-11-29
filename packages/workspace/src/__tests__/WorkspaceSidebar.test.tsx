@@ -115,16 +115,41 @@ describe("WorkspaceSidebar", () => {
     expect(filenameColor()).toBe("#fff");
   });
 
-  it("expands directories lazily and dims files the app cannot open", async () => {
+  it("expands directories lazily and hides files the app cannot open", async () => {
     await act(async () => { renderer = create(<Harness props={{ folders: ["/repo"] }} />); });
     expect(workspace.state.sidebarOpen).toBe(true);
     await press("src");
-    expect(labels()).toEqual([["repo", true], ["src", true], ["a.ts", false], ["notes.md", true]]);
+    // a.ts is hidden because isDocumentPath returns false for it; src and notes.md still appear
+    expect(labels()).toEqual([["repo", true], ["src", true], ["notes.md", true]]);
     expect(renderer.root.findAll(node => node.type === ("SidebarItem" as never)).map(node => [node.props.id, node.props.selectable]))
-      .toEqual([["/repo", false], ["/repo/src", false], ["/repo/src/a.ts", false], ["/repo/notes.md", true]]);
+      .toEqual([["/repo", false], ["/repo/src", false], ["/repo/notes.md", true]]);
     await press("repo");
     expect(labels().map(([label]) => label)).toEqual(["repo"]);
     expect(list).not.toHaveBeenCalledWith("/repo/node_modules");
+  });
+
+  it("hides unsupported files in mixed and nested folders, and shows them when renamed to a supported type", async () => {
+    await act(async () => { renderer = create(<Harness props={{ folders: ["/repo"] }} />); });
+    await press("src");
+    // a.ts must not appear; src directory still navigates; notes.md appears
+    expect(names()).toEqual(["repo", "src", "notes.md"]);
+    expect(renderer.root.findAll(node => node.type === ("SidebarItem" as never))
+      .map(node => [node.props.id, node.props.selectable]))
+      .toEqual([["/repo", false], ["/repo/src", false], ["/repo/notes.md", true]]);
+
+    // Rename an unsupported file to a supported type: it should appear
+    delete mockTree["/repo/src/a.ts"];
+    mockTree["/repo/src/a.md"] = "";
+    await changeOnDisk();
+    expect(names()).toContain("a.md");
+    expect(names()).not.toContain("a.ts");
+
+    // Rename a supported file to an unsupported type: it should disappear
+    delete mockTree["/repo/notes.md"];
+    mockTree["/repo/notes.txt"] = "";
+    await changeOnDisk();
+    expect(names()).not.toContain("notes.md");
+    expect(names()).not.toContain("notes.txt");
   });
 
   it("opens files as tabs and saves workspace folders without overwriting other fields", async () => {
@@ -185,7 +210,8 @@ describe("WorkspaceSidebar", () => {
     expect(jest.mocked(showContextMenu).mock.calls[0][0].items.map(item => item.type === "action" ? item.id : "-"))
       .toEqual(["newFile", "newFolder", "-", "reveal"]);
     expect(mkdir).toHaveBeenCalledWith("/repo/src/New Folder");
-    expect(labels().map(([label]) => label)).toEqual(["repo", "src", "New Folder", "a.ts", "notes.md"]);
+    // a.ts is hidden; New Folder (directory) still appears under src
+    expect(labels().map(([label]) => label)).toEqual(["repo", "src", "New Folder", "notes.md"]);
 
     mockTree["/repo/later.md"] = "";
     expect(labels().map(([label]) => label)).not.toContain("later.md");
@@ -229,10 +255,10 @@ describe("WorkspaceSidebar", () => {
     const release = holdListing("/repo");
     mockTree["/repo/notes.md"] = "typed";
     await changeOnDisk();
-    expect(names()).toEqual(["repo", "src", "a.ts", "notes.md"]);
+    expect(names()).toEqual(["repo", "src", "notes.md"]);
     await release();
     await changeOnDisk();
-    expect(names()).toEqual(["repo", "src", "a.ts", "notes.md"]);
+    expect(names()).toEqual(["repo", "src", "notes.md"]);
     expect(selectedId()).toBe("/repo/notes.md");
     expect(onCommit).not.toHaveBeenCalled();
   });
@@ -244,15 +270,18 @@ describe("WorkspaceSidebar", () => {
     mockTree["/repo/src/lib"] = null;
     const release = holdListing("/repo/src");
     await changeOnDisk();
-    expect(names()).toEqual(["repo", "src", "a.ts", "notes.md"]);
+    // a.ts is hidden; during the held listing the src contents don't update yet
+    expect(names()).toEqual(["repo", "src", "notes.md"]);
     await release();
-    expect(names()).toEqual(["repo", "src", "lib", "b.ts", "notes.md"]);
+    // lib (directory) appears; b.ts is hidden (unsupported)
+    expect(names()).toEqual(["repo", "src", "lib", "notes.md"]);
     expect(selectedId()).toBe("/repo/notes.md");
 
+    // lib becomes a file (non-markdown): it should not be rendered
     delete mockTree["/repo/src/lib"];
     mockTree["/repo/src/lib"] = "";
     await changeOnDisk();
-    expect(sidebarItem("/repo/src/lib").props.selectable).toBe(false);
+    expect(renderer.root.findAll(node => node.type === ("SidebarItem" as never) && node.props.id === "/repo/src/lib")).toHaveLength(0);
     expect(renderer.root.findAll(node => node.type === ("Pressable" as never) && node.props.accessibilityLabel === "lib")).toHaveLength(0);
 
     for (const path of ["/repo/src", "/repo/src/b.ts", "/repo/src/lib"]) delete mockTree[path];
@@ -262,43 +291,45 @@ describe("WorkspaceSidebar", () => {
 
   it("applies .gitignore edits to expanded nested directories", async () => {
     mockTree["/repo/.gitignore"] = "";
+    mockTree["/repo/src/readme.md"] = "";
     await openRepo();
-    mockTree["/repo/.gitignore"] = "*.ts\n";
+    expect(names()).toContain("readme.md");
+    mockTree["/repo/.gitignore"] = "*.md\n";
     await changeOnDisk();
-    expect(names()).not.toContain("a.ts");
+    expect(names()).not.toContain("readme.md");
     mockTree["/repo/.gitignore"] = "";
     await changeOnDisk();
-    expect(names()).toContain("a.ts");
+    expect(names()).toContain("readme.md");
   });
 
   it("reads again after a change that lands while a refresh or a first listing is in flight", async () => {
     await act(async () => { renderer = create(<Harness props={{ folders: ["/repo"] }} />); });
     const releaseFirst = holdListing("/repo/src");
     await press("src");
-    mockTree["/repo/src/during-load.ts"] = "";
+    mockTree["/repo/src/during-load.md"] = "";
     await changeOnDisk();
     await releaseFirst();
     await settle();
-    expect(names()).toContain("during-load.ts");
+    expect(names()).toContain("during-load.md");
 
     const releaseRefresh = holdListing("/repo/src");
     await changeOnDisk();
-    mockTree["/repo/src/during-refresh.ts"] = "";
+    mockTree["/repo/src/during-refresh.md"] = "";
     await notify();
     await releaseRefresh();
     await settle();
-    expect(names()).toContain("during-refresh.ts");
+    expect(names()).toContain("during-refresh.md");
   });
 
   it("finishes a refresh that a change of folders interrupted", async () => {
     await openRepo();
     const release = holdListing("/repo/src");
-    mockTree["/repo/src/b.ts"] = "";
+    mockTree["/repo/src/b.md"] = "";
     await changeOnDisk();
     await act(async () => workspace.addFolders(["/other"]));
     await release();
     await settle();
-    expect(names()).toContain("b.ts");
+    expect(names()).toContain("b.md");
   });
 
   it("does not keep a first listing that was read before a change to a directory collapsed meanwhile", async () => {
@@ -306,17 +337,17 @@ describe("WorkspaceSidebar", () => {
     const release = holdListing("/repo/src");
     await press("src");
     await press("src");
-    mockTree["/repo/src/b.ts"] = "";
+    mockTree["/repo/src/b.md"] = "";
     await changeOnDisk();
     await release();
     await settle();
     await press("src");
-    expect(names()).toContain("b.ts");
+    expect(names()).toContain("b.md");
   });
 
   it("keeps rows of a cached directory expanded after the refresh read past its parent", async () => {
     mockTree["/repo/zed"] = null;
-    mockTree["/repo/zed/z.ts"] = "";
+    mockTree["/repo/zed/z.md"] = "";
     await openRepo();
     await press("zed");
     await press("src");
@@ -326,7 +357,8 @@ describe("WorkspaceSidebar", () => {
     // A reload would be held here, leaving the rows missing.
     holdListing("/repo/src");
     await release();
-    expect(names()).toEqual(["repo", "src", "a.ts", "zed", "z.ts", "notes.md"]);
+    // a.ts hidden; z.md visible
+    expect(names()).toEqual(["repo", "src", "zed", "z.md", "notes.md"]);
   });
 
   it("does not keep a stale first listing under a directory collapsed while it loaded", async () => {
@@ -335,28 +367,30 @@ describe("WorkspaceSidebar", () => {
     const release = holdListing("/repo/src/lib");
     await press("lib");
     await press("src");
-    mockTree["/repo/src/lib/new.ts"] = "";
+    mockTree["/repo/src/lib/new.md"] = "";
     await changeOnDisk();
     await release();
     await settle();
     await press("src");
-    expect(names()).toContain("new.ts");
+    expect(names()).toContain("new.md");
   });
 
   it("applies new parent ignore rules to a first listing that finished after the refresh passed it", async () => {
     mockTree["/repo/.gitignore"] = "";
     mockTree["/repo/zed"] = null;
-    mockTree["/repo/zed/z.ts"] = "";
+    mockTree["/repo/zed/z.md"] = "";
+    mockTree["/repo/src/guide.md"] = "";
     await act(async () => { renderer = create(<Harness props={{ folders: ["/repo"] }} />); });
     await press("zed");
     await settle();
     const release = holdListing("/repo/zed");
-    mockTree["/repo/.gitignore"] = "src/*.ts\n";
+    mockTree["/repo/.gitignore"] = "src/*.md\n";
     await changeOnDisk();
     await press("src");
     await release();
     await settle();
-    expect(names()).not.toContain("a.ts");
+    // guide.md in src is hidden by the gitignore rule applied during the in-flight listing
+    expect(names()).not.toContain("guide.md");
   });
 
   it("re-reads a folder that changed while it was out of the sidebar", async () => {
@@ -386,7 +420,7 @@ describe("WorkspaceSidebar", () => {
     jest.mocked(list).mockRejectedValueOnce(failure);
     await changeOnDisk();
     expect(onError).toHaveBeenCalledWith(failure);
-    expect(names()).toEqual(["repo", "src", "a.ts", "notes.md"]);
+    expect(names()).toEqual(["repo", "src", "notes.md"]);
     expect(selectedId()).toBe("/repo/notes.md");
   });
 
@@ -430,10 +464,11 @@ describe("WorkspaceSidebar", () => {
   it("re-reads a collapsed directory that changed when it expands again", async () => {
     await openRepo();
     await press("src");
-    mockTree["/repo/src/b.ts"] = "";
+    mockTree["/repo/src/b.md"] = "";
     await changeOnDisk();
     await press("src");
-    expect(names()).toEqual(["repo", "src", "a.ts", "b.ts", "notes.md"]);
+    // a.ts hidden; b.md visible
+    expect(names()).toEqual(["repo", "src", "b.md", "notes.md"]);
   });
 
   it("skips an entry that disappears between listing and stat, such as an atomic save's temporary file", async () => {
@@ -444,7 +479,8 @@ describe("WorkspaceSidebar", () => {
       ...path === "/repo" ? [{ name: ".dat.nosync1", path: "/repo/.dat.nosync1" }] : [],
     ]);
     await changeOnDisk();
-    expect(names()).toEqual(["repo", "src", "a.ts", "notes.md"]);
+    // .dat.nosync1 disappears between listing and stat; a.ts is hidden; notes.md visible
+    expect(names()).toEqual(["repo", "src", "notes.md"]);
   });
 
   it("saves a new workspace and remembers the sidebar choice only for folders", async () => {
