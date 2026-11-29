@@ -747,7 +747,7 @@ index 23be243..e762b78 100644
    if (items !== undefined && (children !== undefined || !Array.isArray(items))) throw new SparkError("E_INVALID_ARGUMENT", "Use either items or SidebarItem children");
    const multiple = selectedIds !== undefined;
 diff --git a/vendor/node_modules/@legendapp/spark-ui/macos/RNSparkTextInput.mm b/vendor/node_modules/@legendapp/spark-ui/macos/RNSparkTextInput.mm
-index 7613c6ca..0e0e323e 100644
+index 7613c6ca..18b48c77 100644
 --- a/vendor/node_modules/@legendapp/spark-ui/macos/RNSparkTextInput.mm
 +++ b/vendor/node_modules/@legendapp/spark-ui/macos/RNSparkTextInput.mm
 @@ -3,10 +3,29 @@
@@ -885,11 +885,13 @@ index 7613c6ca..0e0e323e 100644
    _multiline = multiline;
    [(multiline ? (NSView *)_field : _scrollView) removeFromSuperview];
    [self addSubview:multiline ? (NSView *)_scrollView : _field];
-@@ -97,16 +172,22 @@ - (void)setMultiline:(BOOL)multiline {
+@@ -97,16 +172,24 @@ - (void)setMultiline:(BOOL)multiline {
  - (void)updateProps:(Props::Shared const &)props oldProps:(Props::Shared const &)oldProps {
    const auto &value = *std::static_pointer_cast<const SparkTextInputProps>(props);
    [self setMultiline:value.multiline];
 +  _handlesSubmit = value.handlesSubmit;
++  const NSFocusRingType focusRingType = value.showFocusRing ? NSFocusRingTypeDefault : NSFocusRingTypeNone;
++  if (_field.focusRingType != focusRingType) _field.focusRingType = focusRingType;
    if (!_initialized) { [self setCurrentText:[NSString stringWithUTF8String:value.defaultText.c_str()]]; _initialized = YES; }
    if (value.controlled && value.eventCount >= _eventCount) {
      NSString *text = [NSString stringWithUTF8String:value.text.c_str()];
@@ -912,7 +914,7 @@ index 7613c6ca..0e0e323e 100644
    _textView.textColor = value.disabled ? NSColor.disabledControlTextColor : NSColor.textColor;
    NSView *control = _multiline ? (NSView *)_textView : _field;
    _field.accessibilityIdentifier = _textView.accessibilityIdentifier = nil;
-@@ -131,6 +212,9 @@ - (void)updateLayoutMetrics:(const LayoutMetrics &)layoutMetrics oldLayoutMetric
+@@ -131,7 +214,11 @@ - (void)updateLayoutMetrics:(const LayoutMetrics &)layoutMetrics oldLayoutMetric
    [self layoutSubviews];
  }
  - (void)prepareForRecycle {
@@ -920,10 +922,12 @@ index 7613c6ca..0e0e323e 100644
 +  _handlesSubmit = NO;
 +  _selectionOnBlur = NSMakeRange(NSNotFound, 0);
    [_field abortEditing];
++  _field.focusRingType = NSFocusRingTypeDefault;
    [self setMultiline:NO];
    [super prepareForRecycle];
+   _initialized = NO; _eventCount = 0; _field.enabled = YES; _field.stringValue = @""; _field.placeholderString = nil; _field.accessibilityIdentifier = nil; _field.accessibilityLabel = nil;
 diff --git a/vendor/node_modules/@legendapp/spark-ui/src/SparkTextInputNativeComponent.ts b/vendor/node_modules/@legendapp/spark-ui/src/SparkTextInputNativeComponent.ts
-index ee36069..d69cb7b 100644
+index ee36069..690a657 100644
 --- a/vendor/node_modules/@legendapp/spark-ui/src/SparkTextInputNativeComponent.ts
 +++ b/vendor/node_modules/@legendapp/spark-ui/src/SparkTextInputNativeComponent.ts
 @@ -1,5 +1,6 @@
@@ -933,11 +937,12 @@ index ee36069..d69cb7b 100644
  import codegenNativeComponent from "react-native/Libraries/Utilities/codegenNativeComponent";
  export interface NativeProps extends ViewProps {
    onUnavailable?: DirectEventHandler<Readonly<{ message: string }>>;
-@@ -10,6 +11,16 @@ export interface NativeProps extends ViewProps {
+@@ -10,6 +11,17 @@ export interface NativeProps extends ViewProps {
    placeholder?: string;
    multiline?: WithDefault<boolean, false>;
    eventCount?: Int32;
 +  handlesSubmit?: WithDefault<boolean, false>;
++  showFocusRing?: WithDefault<boolean, true>;
 +  onInputFocus?: DirectEventHandler<Readonly<{}>>;
 +  onInputBlur?: DirectEventHandler<Readonly<{}>>;
 +  onSubmitEditing?: DirectEventHandler<Readonly<{}>>;
@@ -952,7 +957,7 @@ index ee36069..d69cb7b 100644
 +export const Commands = codegenNativeCommands<NativeCommands>({ supportedCommands: ["focus", "blur"] });
 +export default codegenNativeComponent<NativeProps>("SparkTextInput") as NativeComponentType;
 diff --git a/vendor/node_modules/@legendapp/spark-ui/src/control.ts b/vendor/node_modules/@legendapp/spark-ui/src/control.ts
-index df666625..a13bfac5 100644
+index df666625..093bc95c 100644
 --- a/vendor/node_modules/@legendapp/spark-ui/src/control.ts
 +++ b/vendor/node_modules/@legendapp/spark-ui/src/control.ts
 @@ -1,4 +1,5 @@
@@ -961,7 +966,7 @@ index df666625..a13bfac5 100644
  import { SparkError, type Availability } from "@legendapp/spark-desktop-app/src/contracts";
  import { selectionIndex } from "./select";
  import type { ButtonProps, CheckboxProps, ControlProps, ControlRef, RadioGroupProps, SegmentedControlProps, TextInputProps } from "./types";
-@@ -54,6 +55,19 @@ export function validateRadioGroup(props: RadioGroupProps) {
+@@ -54,6 +55,22 @@ export function validateRadioGroup(props: RadioGroupProps) {
    if (typeof props.onValueChange !== "function" || (props.orientation !== undefined && !["vertical", "horizontal"].includes(props.orientation)) || (props.size !== undefined && !["regular", "small", "mini"].includes(props.size))) throw new SparkError("E_INVALID_ARGUMENT", "Invalid radio group options");
  }
  export function useTextValue(props: TextInputProps) {
@@ -970,11 +975,14 @@ index df666625..a13bfac5 100644
 +    const options = props.macos;
 +    if (!options || typeof options !== "object") throw new SparkError("E_INVALID_ARGUMENT", "Invalid TextInput macos options");
 +    for (const key of Object.keys(options)) {
-+      if (key !== "focusRef" && key !== "onFocus" && key !== "onBlur" && key !== "onSubmitEditing") {
++      if (key !== "focusRef" && key !== "onFocus" && key !== "onBlur" && key !== "onSubmitEditing" && key !== "showFocusRing") {
 +        throw new SparkError("E_UNSUPPORTED_OPTION", `Unknown TextInput macos option: ${key}`);
 +      }
 +    }
-+    if ([options.onFocus, options.onBlur, options.onSubmitEditing].some(callback => callback !== undefined && typeof callback !== "function")) {
++    if (
++      [options.onFocus, options.onBlur, options.onSubmitEditing].some(callback => callback !== undefined && typeof callback !== "function") ||
++      (options.showFocusRing !== undefined && typeof options.showFocusRing !== "boolean")
++    ) {
 +      throw new SparkError("E_INVALID_ARGUMENT", "Invalid TextInput macos options");
 +    }
 +  }
@@ -982,7 +990,7 @@ index df666625..a13bfac5 100644
    const initialMode = useRef(controlled), initialText = useRef(props.defaultValue ?? ""), latestCount = useRef(0);
    if (initialMode.current !== controlled) throw new SparkError("E_INVALID_ARGUMENT", "TextInput cannot switch controlled mode; remount it instead");
 diff --git a/vendor/node_modules/@legendapp/spark-ui/src/desktop.tsx b/vendor/node_modules/@legendapp/spark-ui/src/desktop.tsx
-index 36e9f1f..71ffc80 100644
+index 36e9f1f..2fdb403 100644
 --- a/vendor/node_modules/@legendapp/spark-ui/src/desktop.tsx
 +++ b/vendor/node_modules/@legendapp/spark-ui/src/desktop.tsx
 @@ -1,6 +1,6 @@
@@ -1028,7 +1036,7 @@ index 36e9f1f..71ffc80 100644
 +  const onSubmit = multiline ? undefined : macos?.onSubmitEditing;
 +  return <NativeTextInput ref={macos?.focusRef ? nativeRef : control.ref} text={value.text} defaultText={value.defaultText} controlled={value.controlled} eventCount={value.eventCount}
 +    disabled={control.disabled} placeholder={placeholder} multiline={multiline} onTextChange={changed} onUnavailable={control.unavailable}
-+    handlesSubmit={onSubmit ? true : undefined}
++    handlesSubmit={onSubmit ? true : undefined} showFocusRing={macos?.showFocusRing}
 +    onInputFocus={macos?.onFocus && (() => { if (control.active()) macos.onFocus?.(); })}
 +    onInputBlur={macos?.onBlur && (() => { if (control.mounted()) macos.onBlur?.(); })}
 +    onSubmitEditing={onSubmit && (() => { if (control.active()) onSubmit(); })}
@@ -1098,10 +1106,10 @@ index 49259b2..744eb7f 100644
  export function TextInputSearch({ ref, appearance: theme = "system", placeholder = "", ...props }: TextInputSearchProps) {
    appearance(theme);
 diff --git a/vendor/node_modules/@legendapp/spark-ui/src/types.ts b/vendor/node_modules/@legendapp/spark-ui/src/types.ts
-index 1471815..cce5a14 100644
+index 1471815..04018b3 100644
 --- a/vendor/node_modules/@legendapp/spark-ui/src/types.ts
 +++ b/vendor/node_modules/@legendapp/spark-ui/src/types.ts
-@@ -38,7 +38,16 @@ export interface CheckboxProps extends ControlProps {
+@@ -38,7 +38,18 @@ export interface CheckboxProps extends ControlProps {
    onValueChange: (value: boolean) => void;
    children?: string;
  }
@@ -1114,6 +1122,8 @@ index 1471815..cce5a14 100644
 +    onBlur?: () => void;
 +    /** Handles single-line Return without blurring. Multiline Return keeps inserting newlines. */
 +    onSubmitEditing?: () => void;
++    /** Set false to hide AppKit's focus ring on the single-line field. Defaults to true. */
++    showFocusRing?: boolean;
 +  };
    /** Shown while the input is empty. */
    placeholder?: string;

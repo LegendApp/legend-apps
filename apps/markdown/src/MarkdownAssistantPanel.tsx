@@ -83,6 +83,7 @@ export function MarkdownAssistantPanel({ assistant, colors, onClose, open = true
             onBlur: () => assistant.state$.composerFocused.set(false),
             onFocus: () => assistant.state$.composerFocused.set(true),
             onSubmitEditing: send,
+            showFocusRing: false,
           }}
           onChangeText={draft$.set}
           placeholder="Ask Assistant…"
