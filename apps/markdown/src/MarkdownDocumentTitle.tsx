@@ -7,16 +7,17 @@ import type { useMarkdownDocumentSession } from "./useMarkdownDocumentSession";
 
 type TitleEdit = { text: string; rejected?: boolean };
 
-export function MarkdownDocumentTitle({ filename, foregroundColor, dangerColor, layout, session }: {
+export function MarkdownDocumentTitle({ filename, foregroundColor, dangerColor, layout, session, inScrollContent }: {
   filename: string;
   foregroundColor: string;
   dangerColor: string;
+  inScrollContent?: boolean;
   layout?: MarkdownDocumentLayout;
   session: ReturnType<typeof useMarkdownDocumentSession>;
 }) {
   const { cancelTitleEditRef } = session;
   const title = useValue(session.sessionState$.draftTitle) ?? getMarkdownFilenameParts(filename).basename;
-  const { horizontalPadding, maxWidth } = { ...defaultMarkdownLayout.content, ...layout?.content };
+  const { horizontalPadding, maxWidth } = inScrollContent ? {} : { ...defaultMarkdownLayout.content, ...layout?.content };
   const edit = useRef<TitleEdit | null>(null);
   const request = useRef<{ showAfterBlur: boolean } | null>(null);
   const [value, setValue] = useState<string>();
@@ -60,7 +61,7 @@ export function MarkdownDocumentTitle({ filename, foregroundColor, dangerColor, 
   }
 
   return (
-    <View style={[styles.column, { maxWidth, paddingHorizontal: horizontalPadding }]}>
+    <View style={[styles.column, !inScrollContent && { maxWidth, paddingHorizontal: horizontalPadding }]}>
       <View>
         <TextInput
           accessibilityLabel="Document filename"

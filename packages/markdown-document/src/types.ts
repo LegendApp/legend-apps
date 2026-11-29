@@ -246,5 +246,6 @@ export type MarkdownDocumentProps = {
   selectionToolbarEnabled?: boolean;
   selectionToolbarAnchor?: MarkdownSelectionAnchor | null;
   renderSelectionToolbar?: (anchor: MarkdownSelectionAnchor) => ReactNode;
+  renderScrollHeader?: () => ReactNode;
   onError?: (error: Error) => void;
 };

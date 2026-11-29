@@ -523,6 +523,7 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
       onSaveStateChange,
       onSelectionAnchorChange,
       renderCommentBubble,
+      renderScrollHeader,
       renderSelectionToolbar,
       savePolicy,
       selectionAnchor$: selectionAnchorProp$,
@@ -642,6 +643,8 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
     const resolvedContentMaxWidth = resolvedMarkdownLayout.content?.maxWidth ?? contentMaxWidth;
     const resolvedContentHorizontalPadding = resolvedMarkdownLayout.content?.horizontalPadding ?? contentHorizontalPadding;
     const resolvedContentVerticalPadding = resolvedMarkdownLayout.content?.verticalPadding ?? 48;
+    const [scrollHeaderHeight, setScrollHeaderHeight] = useState(0);
+    const topOffset = renderScrollHeader ? scrollHeaderHeight : resolvedContentVerticalPadding;
 
     // Publish the active row at the mutation boundary, without a React render/effect hop.
     const publishActiveEditor = useCallback(() => {
@@ -919,9 +922,9 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
                 ? contentContainerOffsetX + resolvedContentHorizontalPadding
                 : nativeOverlayFrame?.left ?? measuredItemX;
               const itemY = activeBlockLayout
-                ? activeBlockLayout.y + resolvedContentVerticalPadding
+                ? activeBlockLayout.y + topOffset
                 : nativeOverlayFrame
-                ? nativeOverlayFrame.top + resolvedContentVerticalPadding
+                ? nativeOverlayFrame.top + topOffset
                 : measuredItemY;
               const inactiveOverlayWidth = inactiveOverlayWidth$.peek();
               const itemWidth = activeBlockLayout
@@ -956,7 +959,7 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
       publishTextSelectionAnchor,
       reportAsyncError,
       resolvedContentHorizontalPadding,
-      resolvedContentVerticalPadding,
+      topOffset,
       resolvedMarkdownStyle, activeEditor$]);
 
     const cancelHydration = useCallback(() => {
@@ -1351,7 +1354,7 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
 
     const blockIdAtWindowY = useCallback((y: number, direction: "down" | "up") => {
       const listState = listRef.current?.getState();
-      const contentY = y - layoutMetrics$.containerWindowY.peek() + (listState?.scroll ?? 0);
+      const contentY = y - layoutMetrics$.containerWindowY.peek() + (listState?.scroll ?? 0) - (renderScrollHeader ? scrollHeaderHeight : 0);
       return findBlockIdAtContentY({
         direction,
         endIndex: listState?.endBuffered,
@@ -1361,7 +1364,7 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
         startIndex: listState?.startBuffered,
         y: contentY,
       });
-    }, [getBlockCount, getBlockIdAtIndex, layoutMetrics$]);
+    }, [getBlockCount, getBlockIdAtIndex, layoutMetrics$, renderScrollHeader, scrollHeaderHeight]);
 
     const scrollBlockIntoView = useCallback((block: MarkdownBlockSnapshot) => {
       const blockIndex = getBlockIndexById(block.id);
@@ -3266,7 +3269,7 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
           const state = list.getState();
           const blockId = getBlockIdAtIndex(state.start);
           const layout = getBlockLayoutFromListState(state, state.start);
-          const viewOffset = layout ? layout.y + resolvedContentVerticalPadding - state.scroll : 0;
+          const viewOffset = layout ? layout.y + topOffset - state.scroll : 0;
           list.clearCaches({ mode: "sizes" });
           if (blockId) {
             requestAnimationFrame(() => {
@@ -3386,7 +3389,7 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
         getBlockIdAtIndex,
         getBlockIndexById,
         reportAsyncError,
-        resolvedContentVerticalPadding,
+        topOffset,
         extendBlockSelection,
         focusActiveInput,
         focusAdjacentBlock,
@@ -3473,16 +3476,22 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
         {
           maxWidth: resolvedContentMaxWidth,
           paddingHorizontal: resolvedContentHorizontalPadding,
-          paddingVertical: resolvedContentVerticalPadding,
+          paddingTop: renderScrollHeader ? 0 : resolvedContentVerticalPadding,
+          paddingBottom: resolvedContentVerticalPadding,
         },
         contentContainerStyle,
       ],
-      [contentContainerStyle, resolvedContentHorizontalPadding, resolvedContentMaxWidth, resolvedContentVerticalPadding],
+      [contentContainerStyle, renderScrollHeader, resolvedContentHorizontalPadding, resolvedContentMaxWidth, resolvedContentVerticalPadding],
     );
     const blockSelectionOverlayStyle = useMemo(
       () => [styles.blockSelectionOverlay, { backgroundColor: resolveSelectionColor(theme?.selectionColor) }],
       [theme?.selectionColor],
     );
+    const scrollHeaderContent = useMemo(() => renderScrollHeader ? (
+      <View onLayout={(e: LayoutChangeEvent) => setScrollHeaderHeight(e.nativeEvent.layout.height)}>
+        {renderScrollHeader()}
+      </View>
+    ) : null, [renderScrollHeader]);
     const handleTaskListItemPress = useCallback(async (blockId: string, taskIndex: number, checked: boolean) => backing.mutate(async () => {
       if (!adapter.applyTransaction) return;
       try {
@@ -3573,7 +3582,7 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
       listRef,
       onSelectionAnchorChangeRef,
       resolvedContentHorizontalPadding,
-      resolvedContentVerticalPadding,
+      resolvedContentVerticalPadding: topOffset,
       selectionAnchor$,
     }), [
       blockDataRevision$,
@@ -3585,7 +3594,7 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
       listRef,
       onSelectionAnchorChangeRef,
       resolvedContentHorizontalPadding,
-      resolvedContentVerticalPadding,
+      topOffset,
       selectionAnchor$,
       selectionToolbarAnchor,
     ]);
@@ -3780,6 +3789,8 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
           estimatedItemSize={estimatedItemSize}
           extraData={listExtraData}
           getItemType={getMarkdownBlockItemType}
+          ListHeaderComponent={scrollHeaderContent}
+          estimatedHeaderSize={renderScrollHeader ? 60 : undefined}
           ListFooterComponent={selectionToolbarFooter}
           ListFooterComponentStyle={styles.selectionToolbarFooter}
           onLoad={handleListLoad}

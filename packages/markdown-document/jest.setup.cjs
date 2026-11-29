@@ -62,6 +62,7 @@ jest.mock("@legendapp/list/react-native", () => {
       onLoad,
       style,
       contentContainerStyle,
+      ListHeaderComponent,
       ListFooterComponent,
       ListFooterComponentStyle,
     }, ref) {
@@ -102,6 +103,7 @@ jest.mock("@legendapp/list/react-native", () => {
       return React.createElement(
         View,
         { style },
+        ListHeaderComponent ? getComponent(ListHeaderComponent) : null,
         React.createElement(
           View,
           { style: contentContainerStyle },

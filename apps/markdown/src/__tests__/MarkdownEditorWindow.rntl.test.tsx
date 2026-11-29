@@ -98,7 +98,15 @@ jest.mock("@legendapp/spark/dialogs", () => ({
 }));
 
 jest.mock("@legend-apps/markdown-document", () => ({
-  MarkdownDocument: (props: unknown) => mockMarkdownDocument(props),
+  MarkdownDocument: (props: MarkdownDocumentProps) => {
+    const content = mockMarkdownDocument(props);
+    const React = require("react");
+    const { Text } = require("react-native");
+    return React.createElement(React.Fragment, null,
+      props.renderScrollHeader?.() ?? null,
+      content ?? React.createElement(Text, null, "markdown-document"),
+    );
+  },
   defaultMarkdownLayout: {},
   nativeMarkdownDocumentAdapter: { resolveFilePath: jest.fn((path: string) => path) },
   isMarkdownFileConflictError: () => false,
@@ -1398,5 +1406,79 @@ describe("MarkdownEditorWindow save identity", () => {
     expect(right.getByText(`document:${destination}`)).toBeTruthy();
     expect(views.size).toBe(0);
     await rendered.unmount();
+  });
+});
+
+// MARKDOWN-19: title in scroll header regression
+describe("scroll header title placement", () => {
+  beforeEach(() => {
+    (globalThis as typeof globalThis & { __DEV__?: boolean }).__DEV__ = true;
+    mockMarkdownDocument.mockClear();
+    mockWatchFiles.mockClear();
+    mockWatchFiles.mockResolvedValue({ remove: jest.fn(async () => {}) });
+    mockSession.cancelTitleEditRef.current = null;
+    mockSessionState$.assign({ documentSource: "file", filename: "/docs/note.md", isDirty: false, conflict: null, lastError: null, saveState: "idle" });
+  });
+
+  it("passes renderScrollHeader to MarkdownDocument so the title scrolls with body content", async () => {
+    const view = await render(<MarkdownEditorWindow files={["/docs/note.md"]} />);
+    const docProps = mockMarkdownDocument.mock.calls.at(-1)![0] as MarkdownDocumentProps;
+
+    // Title is delivered via renderScrollHeader, not via a sibling prop
+    expect(typeof docProps.renderScrollHeader).toBe("function");
+    // The mock renders it, so it appears in the tree
+    expect(view.getByLabelText("Document filename")).toBeTruthy();
+
+    await view.unmount();
+  });
+
+  it("renderScrollHeader renders a MarkdownDocumentTitle with inScrollContent and the current filename", async () => {
+    await render(<MarkdownEditorWindow files={["/docs/my-notes.md"]} />);
+    const { renderScrollHeader } = mockMarkdownDocument.mock.calls.at(-1)![0] as MarkdownDocumentProps;
+    expect(typeof renderScrollHeader).toBe("function");
+
+    const headerView = await render(renderScrollHeader!() as React.ReactElement);
+    const titleInput = headerView.getByLabelText("Document filename");
+    // value is filename basename (no draftTitle in mock state)
+    expect(titleInput.props.value).toContain("my-notes");
+    // inScrollContent: outer wrapper must NOT apply its own maxWidth/paddingHorizontal
+    const outerView = titleInput.parent?.parent;
+    const flatStyle = StyleSheet.flatten(outerView?.props?.style ?? {}) as Record<string, unknown>;
+    expect(flatStyle.paddingHorizontal).toBeUndefined();
+
+    headerView.unmount();
+  });
+
+  it("wires cancelTitleEditRef through the scroll header so Escape/duplicate can cancel title edits", async () => {
+    await render(<MarkdownEditorWindow files={["/docs/note.md"]} />);
+    const { renderScrollHeader } = mockMarkdownDocument.mock.calls.at(-1)![0] as MarkdownDocumentProps;
+
+    expect(mockSession.cancelTitleEditRef.current).toBeNull();
+
+    const headerView = await render(renderScrollHeader!() as React.ReactElement);
+    const titleInput = headerView.getByLabelText("Document filename");
+    await act(async () => { fireEvent(titleInput, "focus"); });
+
+    expect(mockSession.cancelTitleEditRef.current).not.toBeNull();
+    expect(typeof mockSession.cancelTitleEditRef.current).toBe("function");
+
+    headerView.unmount();
+  });
+
+  it("re-creates the scroll header when the filename changes so the title stays in sync", async () => {
+    await render(<MarkdownEditorWindow files={["/docs/a.md"]} />);
+    const firstProps = mockMarkdownDocument.mock.calls.at(-1)![0] as MarkdownDocumentProps;
+    const firstHeader = firstProps.renderScrollHeader;
+
+    await act(async () => { mockSessionState$.assign({ filename: "/docs/b.md" }); });
+
+    const secondProps = mockMarkdownDocument.mock.calls.at(-1)![0] as MarkdownDocumentProps;
+    expect(typeof secondProps.renderScrollHeader).toBe("function");
+
+    const headerView = await render(secondProps.renderScrollHeader!() as React.ReactElement);
+    expect(headerView.getByLabelText("Document filename").props.value).toContain("b");
+    headerView.unmount();
+
+    void firstHeader;
   });
 });

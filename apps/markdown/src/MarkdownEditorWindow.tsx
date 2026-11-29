@@ -1151,21 +1151,15 @@ function MarkdownEditorSessionContent({
       ) : null}
       {formattingToolbarMode === "bottom" ? null : <MarkdownPluginReviewBar review={pluginReview} />}
       <View style={styles.documentFrame}>
-        <MarkdownDocumentTitle
-          key={filename}
-          filename={filename}
-          foregroundColor={foregroundColor}
-          dangerColor={dangerColor}
-          layout={markdownLayout}
-          session={session}
-        />
         <MarkdownDocumentSurface
           linkPopoverOpen={isLinkPopoverOpen}
           preserveEditingOnBlur={isLinkPopoverOpen || preserveAssistantFocus}
           autosaveEnabled={autosaveEnabled}
           backgroundStyle={backgroundStyle}
+          dangerColor={dangerColor}
           filename={filename}
           focused={focused}
+          foregroundColor={foregroundColor}
           isDraft={isDraft}
           markdownLayout={markdownLayout}
           markdownStyle={markdownStyle}
@@ -1245,8 +1239,10 @@ type MarkdownDocumentSurfaceProps = {
   preserveEditingOnBlur: boolean;
   autosaveEnabled: boolean;
   backgroundStyle: { backgroundColor: string };
+  dangerColor: string;
   filename: string;
   focused: boolean;
+  foregroundColor: string;
   isDraft: boolean;
   markdownLayout: MarkdownDocumentProps["markdownLayout"];
   markdownStyle: MarkdownDocumentProps["markdownStyle"];
@@ -1261,8 +1257,10 @@ const MarkdownDocumentSurface = memo(function MarkdownDocumentSurface({
   preserveEditingOnBlur,
   autosaveEnabled,
   backgroundStyle,
+  dangerColor,
   filename,
   focused,
+  foregroundColor,
   isDraft,
   markdownLayout,
   markdownStyle,
@@ -1276,6 +1274,17 @@ const MarkdownDocumentSurface = memo(function MarkdownDocumentSurface({
     () => ({ autosave: !isDraft && autosaveEnabled }),
     [autosaveEnabled, isDraft],
   );
+  const renderScrollHeader = useCallback(() => (
+    <MarkdownDocumentTitle
+      key={filename}
+      filename={filename}
+      foregroundColor={foregroundColor}
+      dangerColor={dangerColor}
+      inScrollContent
+      layout={markdownLayout}
+      session={session}
+    />
+  ), [dangerColor, filename, foregroundColor, markdownLayout, session]);
 
   return (
     <View pointerEvents={linkPopoverOpen ? "none" : "auto"} style={styles.document} testID="markdown-document-input-surface">
@@ -1299,6 +1308,7 @@ const MarkdownDocumentSurface = memo(function MarkdownDocumentSurface({
         onFileRenamed={session.handleDocumentRenamed}
         onConflictChange={session.setConflict}
         onSaveStateChange={session.setSaveState}
+        renderScrollHeader={renderScrollHeader}
         renderSelectionToolbar={renderSelectionToolbar}
         savePolicy={savePolicy}
         selectionToolbarEnabled={selectionToolbarEnabled}

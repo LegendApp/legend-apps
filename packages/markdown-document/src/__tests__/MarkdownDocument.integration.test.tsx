@@ -4229,6 +4229,38 @@ describe("MarkdownDocument mounted editing", () => {
     expect(onError).not.toHaveBeenCalled();
   });
 
+  it("uses measured scroll header height as viewOffset when invalidating layout measurements", async () => {
+    const { __legendListTestHooks } = jest.requireMock("@legendapp/list/react-native") as {
+      __legendListTestHooks: { scrollToIndex: jest.Mock };
+    };
+    const adapter = new MountedEditorAdapter(snapshot([
+      block("d1:b0", 0, "First"),
+      block("d1:b1", 1, "Second"),
+    ]));
+    const { commandsRef, onError, renderer } = await renderDocument({
+      adapter,
+      documentProps: { renderScrollHeader: () => <View testID="scroll-header-inner" /> },
+    });
+
+    const headerInner = renderer.root.findByProps({ testID: "scroll-header-inner" });
+    const headerWrapper = nearestAncestorWithProp(headerInner, "onLayout", (v) => typeof v === "function");
+    await act(async () => {
+      headerWrapper.props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 375, height: 70 } } });
+    });
+
+    __legendListTestHooks.scrollToIndex.mockReset();
+    __legendListTestHooks.scrollToIndex.mockResolvedValue(undefined);
+    await act(async () => {
+      commandsRef.current?.invalidateLayoutMeasurements();
+    });
+    await runPendingTimers();
+
+    expect(__legendListTestHooks.scrollToIndex).toHaveBeenCalledWith(
+      expect.objectContaining({ viewOffset: 70 }),
+    );
+    expect(onError).not.toHaveBeenCalled();
+  });
+
   it("expands block selection highlights as the selection range grows", async () => {
     const adapter = new MountedEditorAdapter(snapshot([
       block("d1:b0", 0, "First"),
