@@ -1,12 +1,12 @@
 import { createDocumentTransitionGuard } from "@legendapp/spark/app/documents";
 import { beforeQuit } from "@legendapp/spark/app";
 import { SidebarSplitView } from "@legendapp/spark/ui/split-view";
-import { beforeWindowClose } from "@legendapp/spark/windows";
+import { beforeWindowClose, closeWindow } from "@legendapp/spark/windows";
 import { ownRegistration } from "@legend-apps/runtime-utils";
 import { noteRecentDocument } from "@legendapp/spark/app/documents";
 import { prepareDocument, SourceDocumentEditor, type SourceDocumentEditorHandle } from "@legend-apps/source-editor";
 import { defaultLegendChromeTheme, getLegendDisplayTheme } from "@legend-apps/theme";
-import { DocumentTabBar, useDocumentWindow, useWorkspaceWindow, WorkspaceSidebar } from "@legend-apps/workspace";
+import { createWorkspaceMenuHandlers, DocumentTabBar, useDocumentWindow, useWorkspaceWindow, WorkspaceSidebar } from "@legend-apps/workspace";
 import { useValue } from "@legendapp/state/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
@@ -22,7 +22,7 @@ import {
   useCodeSyntaxThemeSetting,
 } from "./codeSettings";
 import { codeAutomaticPairs$, codeViewerWindows } from "./codeViewerRequests";
-import { setCodeViewerWindowOptions, type CodeViewerWindowProps } from "./codeWindows";
+import { focusCodeViewerWindow, openCodeViewerWindow, setCodeViewerWindowOptions, type CodeViewerWindowProps } from "./codeWindows";
 
 const editorCommands = ["save", "saveAs", "find", "goToLine", "indent", "outdent", "duplicateLine", "moveLineUp", "moveLineDown", "toggleComment"];
 
@@ -50,8 +50,12 @@ export function CodeViewerWindow({ files, folders, launchArguments, preparedDocu
     { files: files ?? (launchFile ? [launchFile] : []), folders, workspacePath },
     { onSidebarOpenChange: setCodeSidebarOpenSetting, sidebarOpenSetting: getCodeSidebarOpenSetting() },
   );
-  const { closeTab, openTab, renameTab } = workspace;
-  const { files: sidebarFiles, folders: sidebarFolders, sidebarOpen, tabs } = workspace.state;
+  const { addFolders, closeTab, openTab, renameTab } = workspace;
+  const { files: sidebarFiles, folders: sidebarFolders, sidebarOpen, tabs, workspacePath: savedPath } = workspace.state;
+  // Read after a picker or a window open, when this window may have changed or closed.
+  const blank = useRef(false);
+  blank.current = tabs.paths.length === 0 && sidebarFiles.length === 0 && sidebarFolders.length === 0 && !savedPath;
+  useEffect(() => () => { blank.current = false; }, []);
   const [tabDocuments, setTabDocuments] = useState<Record<string, CodeTabDocument>>(() =>
     Object.fromEntries(workspace.state.tabs.paths.map(path => [path, { key: path, preparedDocumentId: path === launchFile ? preparedDocumentId : undefined }])));
   const nextTabKey = useRef(0);
@@ -111,16 +115,29 @@ export function CodeViewerWindow({ files, folders, launchArguments, preparedDocu
     return () => { active = false; void close.remove().catch(report); void quit.remove().catch(report); };
   }, [reportError, transition, windowId]);
 
+  // A blank window takes the chosen folders or workspace instead of being left behind a new one.
+  const workspaceHandlers = useMemo(() => createWorkspaceMenuHandlers(async (props) => {
+    if (blank.current && !props.workspacePath) {
+      addFolders(props.folders ?? []);
+      await focusCodeViewerWindow(windowId);
+      return;
+    }
+    const replace = blank.current;
+    await openCodeViewerWindow(props);
+    if (replace && blank.current) await closeWindow(windowId);
+  }, reportError), [addFolders, reportError, windowId]);
+
   useEffect(() => codeViewerWindows.register(windowId, {
     command: (itemId) => {
       if (itemId === "automaticPairs") codeAutomaticPairs$.set(value => !value);
+      if (itemId === "openFolder" || itemId === "openWorkspace") workspaceHandlers[itemId]();
       if (itemId === "saveWorkspace") workspace.saveWorkspace().catch(reportError);
       if (editorCommands.includes(itemId))
         void (activeKey ? editors.current.get(activeKey) : undefined)?.command(itemId).then(completed => { if (completed) setError(null); }).catch(reportError);
     },
     openFile,
     windowId,
-  }), [activeKey, openFile, reportError, windowId, workspace]);
+  }), [activeKey, openFile, reportError, windowId, workspace, workspaceHandlers]);
 
   const openCodeDialog = useCallback(async () => {
     try {
@@ -189,14 +206,21 @@ export function CodeViewerWindow({ files, folders, launchArguments, preparedDocu
         })}
         {tabs.paths.length === 0 ? (
           <View style={styles.empty}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Open File"
-              onPress={openCodeDialog}
-              style={({ pressed }) => [styles.openButton, { borderColor, opacity: pressed ? 0.72 : 1 }]}
-            >
-              <Text style={[styles.openButtonText, { color: foregroundColor }]}>Open File</Text>
-            </Pressable>
+            {([
+              ["Open File", openCodeDialog],
+              ["Open Folder", workspaceHandlers.openFolder],
+              ["Open Workspace", workspaceHandlers.openWorkspace],
+            ] as const).map(([label, onPress]) => (
+              <Pressable
+                key={label}
+                accessibilityRole="button"
+                accessibilityLabel={label}
+                onPress={onPress}
+                style={({ pressed }) => [styles.openButton, { borderColor, opacity: pressed ? 0.72 : 1 }]}
+              >
+                <Text style={[styles.openButtonText, { color: foregroundColor }]}>{label}</Text>
+              </Pressable>
+            ))}
           </View>
         ) : null}
       </View>
@@ -232,7 +256,11 @@ export default CodeViewerWindow;
 const styles = StyleSheet.create({
   empty: {
     ...StyleSheet.absoluteFillObject,
+    alignContent: "center",
     alignItems: "center",
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
     justifyContent: "center",
     padding: 32,
   },

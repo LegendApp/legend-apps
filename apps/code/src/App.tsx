@@ -13,7 +13,7 @@ import { installCodeBenchmarkHook } from "./codeBenchmark";
 import { getLaunchCodeFile, isCodePath, openCodeFileDialog } from "./codeFiles";
 import { codeMenuConfig } from "./codeMenus";
 import { focusCodeViewerWindow, openCodeSettingsWindow, openCodeViewerWindow, registerCodeWindows } from "./codeWindows";
-import { requestCodeViewerFile, dispatchCodeViewerMenu, codeAutomaticPairs$ } from "./codeViewerRequests";
+import { requestCodeViewerFile, dispatchCodeViewerMenu, codeAutomaticPairs$, codeViewerWindows } from "./codeViewerRequests";
 
 registerCodeWindows();
 installCodeBenchmarkHook();
@@ -73,11 +73,19 @@ async function openCodeViewerForSelectedFile(controller: DocumentAppController) 
 }
 
 function createCodeMenuHandlers(controller: DocumentAppController): MenuHandlers {
+  const workspaceHandlers = createWorkspaceMenuHandlers(async (props) => {
+    await openCodeViewerWindow(props);
+    controller.setDocumentWindowOpen(true);
+  }, reportCodeAppControllerError);
+  // The focused viewer runs the picker, so a blank window takes the result; without one, a new window does.
+  const inViewer = (itemId: "openFolder" | "openWorkspace") => () => {
+    if (codeViewerWindows.active()) dispatchCodeViewerMenu(itemId);
+    else workspaceHandlers[itemId]();
+  };
   return {
-    ...createWorkspaceMenuHandlers(async (props) => {
-      await openCodeViewerWindow(props);
-      controller.setDocumentWindowOpen(true);
-    }, reportCodeAppControllerError),
+    ...workspaceHandlers,
+    openFolder: inViewer("openFolder"),
+    openWorkspace: inViewer("openWorkspace"),
     open: () => {
       openCodeViewerForSelectedFile(controller)
         .catch(reportCodeAppControllerError);

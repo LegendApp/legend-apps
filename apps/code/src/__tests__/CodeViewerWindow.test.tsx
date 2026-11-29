@@ -11,6 +11,9 @@ import { getCodeLanguage, getCodeRepresentedUri, getLaunchCodeFile, isCodePath }
 import { beforeWindowClose } from "@legendapp/spark/windows";
 import { beforeQuit } from "@legendapp/spark/app";
 import { dispatchCodeViewerMenu } from "../codeViewerRequests";
+import { focusCodeViewerWindow, openCodeViewerWindow } from "../codeWindows";
+import { closeWindow } from "@legendapp/spark/windows";
+import { chooseFolders, chooseWorkspace } from "../../../../packages/workspace/src/workspaceFiles";
 import { setCodeViewerWindowOptions } from "../codeWindows";
 import { prepareDocument, cancelPreparedDocument } from "@legend-apps/source-editor";
 import { openFileDialog } from "@legendapp/spark/dialogs";
@@ -30,6 +33,7 @@ jest.mock("@legendapp/spark/app", () => ({ beforeQuit: jest.fn(async () => ({ re
 jest.mock("@legendapp/spark/windows", () => ({
     addWindowListener: jest.fn(async () => ({ remove: async () => {} })),
     beforeWindowClose: jest.fn(async () => ({ remove: async () => {} })),
+    closeWindow: jest.fn(async () => { }),
 }));
 jest.mock("@legendapp/spark/ui/split-view", () => {
     const React = require("react");
@@ -55,7 +59,8 @@ jest.mock("@legend-apps/syntax-parser", () => ({
     loadCodeFile: jest.fn(),
     getSyntaxLanguageForPath: jest.requireActual("../../../../packages/syntax-parser/src/syntaxAssets").getSyntaxLanguageForPath,
 }));
-jest.mock("../codeWindows", () => ({ setCodeViewerWindowOptions: jest.fn(async () => { }) }));
+jest.mock("../codeWindows", () => ({ focusCodeViewerWindow: jest.fn(), openCodeViewerWindow: jest.fn(async () => { }), setCodeViewerWindowOptions: jest.fn(async () => { }) }));
+jest.mock("../../../../packages/workspace/src/workspaceFiles", () => ({ ...jest.requireActual("../../../../packages/workspace/src/workspaceFiles"), chooseFolders: jest.fn(), chooseWorkspace: jest.fn() }));
 jest.mock("../codeSettings", () => ({
     getCodeSidebarOpenSetting: () => true,
     setCodeSidebarOpenSetting: jest.fn(),
@@ -125,6 +130,62 @@ describe("Code default editor", () => {
         expect(noteRecentDocument).not.toHaveBeenCalled();
         await act(async () => editor().props.onLoad());
         expect(noteRecentDocument).toHaveBeenCalledWith("/one.ts");
+    });
+    it("opens folders and workspaces into a blank window instead of leaving it behind", async () => {
+        await act(async () => { renderer = create(<CodeViewerWindow />); });
+        jest.mocked(chooseFolders).mockResolvedValueOnce([]);
+        await act(async () => pressable("Open Folder").props.onPress());
+        expect(renderer.root.findByType(WorkspaceSidebar).props.folders).toEqual([]);
+        jest.mocked(chooseWorkspace).mockResolvedValueOnce({ folders: ["/saved"], workspacePath: "/w.json" });
+        await act(async () => pressable("Open Workspace").props.onPress());
+        expect(openCodeViewerWindow).toHaveBeenLastCalledWith({ folders: ["/saved"], workspacePath: "/w.json" });
+        expect(closeWindow).toHaveBeenCalledWith("code-viewer");
+
+        jest.mocked(openCodeViewerWindow).mockClear();
+        jest.mocked(chooseFolders).mockResolvedValueOnce(["/repo"]);
+        await act(async () => pressable("Open Folder").props.onPress());
+        expect(renderer.root.findByType(WorkspaceSidebar).props.folders).toEqual(["/repo"]);
+        expect(focusCodeViewerWindow).toHaveBeenCalledWith("code-viewer");
+        expect(openCodeViewerWindow).not.toHaveBeenCalled();
+
+        // The window now has a folder, so the next choice gets its own window.
+        jest.mocked(closeWindow).mockClear();
+        jest.mocked(chooseFolders).mockResolvedValueOnce(["/other"]);
+        await act(async () => { dispatchCodeViewerMenu("openFolder"); });
+        expect(openCodeViewerWindow).toHaveBeenLastCalledWith({ folders: ["/other"] });
+        expect(closeWindow).not.toHaveBeenCalled();
+    });
+    it("keeps a blank window and reports a workspace that cannot be read", async () => {
+        await act(async () => { renderer = create(<CodeViewerWindow />); });
+        jest.mocked(chooseWorkspace).mockRejectedValueOnce(new Error("bad workspace"));
+        await act(async () => pressable("Open Workspace").props.onPress());
+        expect(closeWindow).not.toHaveBeenCalled();
+        expect(JSON.stringify(renderer.toJSON())).toContain("bad workspace");
+    });
+    it("keeps a window that gained a file or closed while a workspace opened", async () => {
+        await act(async () => { renderer = create(<CodeViewerWindow />); });
+        let finishOpening!: () => void;
+        const slowOpen = () => jest.mocked(openCodeViewerWindow).mockImplementationOnce(() => new Promise(resolve => { finishOpening = () => resolve(undefined as never); }));
+        slowOpen();
+        jest.mocked(chooseWorkspace).mockResolvedValueOnce({ folders: [], workspacePath: "/w.json" });
+        await act(async () => pressable("Open Workspace").props.onPress());
+        await act(async () => { requestCodeViewerFile("/one.ts"); });
+        await act(async () => finishOpening());
+        expect(closeWindow).not.toHaveBeenCalled();
+        // The sidebar still lists a closed tab's file, so the window is not blank.
+        await act(async () => pressable("Close one.ts").props.onPress({ stopPropagation: () => {} }));
+        jest.mocked(chooseFolders).mockResolvedValueOnce(["/repo"]);
+        await act(async () => pressable("Open Folder").props.onPress());
+        expect(openCodeViewerWindow).toHaveBeenLastCalledWith({ folders: ["/repo"] });
+        await act(async () => renderer.unmount());
+
+        await act(async () => { renderer = create(<CodeViewerWindow />); });
+        slowOpen();
+        jest.mocked(chooseWorkspace).mockResolvedValueOnce({ folders: [], workspacePath: "/w.json" });
+        await act(async () => pressable("Open Workspace").props.onPress());
+        await act(async () => renderer.unmount());
+        await act(async () => finishOpening());
+        expect(closeWindow).not.toHaveBeenCalled();
     });
     it("encodes the native document proxy URI", () => {
         expect(getCodeRepresentedUri("/tmp/My #1?.ts")).toBe("file:///tmp/My%20%231%3F.ts");

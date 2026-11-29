@@ -3,7 +3,7 @@ import { act, create } from "react-test-renderer";
 import { useDocumentAppController } from "@legendapp/spark/app/documents";
 import { App } from "../App";
 import { focusCodeViewerWindow, openCodeViewerWindow } from "../codeWindows";
-import { requestCodeViewerFile } from "../codeViewerRequests";
+import { codeViewerWindows, dispatchCodeViewerMenu, requestCodeViewerFile } from "../codeViewerRequests";
 import { openFileDialog } from "@legendapp/spark/dialogs";
 
 jest.mock("@legendapp/spark/dialogs", () => ({ openFileDialog: jest.fn() }));
@@ -16,7 +16,7 @@ jest.mock("@legend-apps/syntax-parser", () => ({ getSyntaxLanguageForPath: jest.
 jest.mock("../codeWindows", () => ({ registerCodeWindows: jest.fn(), openCodeViewerWindow: jest.fn(async () => undefined), focusCodeViewerWindow: jest.fn() }));
 jest.mock("../codeBenchmark", () => ({ installCodeBenchmarkHook: jest.fn() }));
 jest.mock("../codeMenus", () => ({ codeMenuConfig: [] }));
-jest.mock("../codeViewerRequests", () => ({ codeAutomaticPairs$: require("@legendapp/state").observable(true), requestCodeViewerFile: jest.fn() }));
+jest.mock("../codeViewerRequests", () => ({ codeAutomaticPairs$: require("@legendapp/state").observable(true), codeViewerWindows: { active: jest.fn() }, dispatchCodeViewerMenu: jest.fn(), requestCodeViewerFile: jest.fn() }));
 jest.mock("@legend-apps/workspace", () => jest.requireActual("@legend-apps/workspace/src/workspaceMenus"));
 jest.mock("@legend-apps/workspace/src/workspaceFiles", () => ({ chooseFolders: jest.fn(async () => ["/repo"]), chooseWorkspace: jest.fn() }));
 
@@ -46,6 +46,12 @@ it("opens folders and new windows from the File menu and routes files to the foc
   expect(openCodeViewerWindow).toHaveBeenLastCalledWith({ folders: ["/repo"] });
   await act(async () => menu("newWindow"));
   expect(openCodeViewerWindow).toHaveBeenLastCalledWith({});
+  // With a viewer, it runs the folder and workspace pickers itself.
+  jest.mocked(codeViewerWindows.active).mockReturnValue({ windowId: "code-viewer" } as any);
+  await act(async () => menu("openFolder"));
+  await act(async () => menu("openWorkspace"));
+  expect(jest.mocked(dispatchCodeViewerMenu).mock.calls).toEqual([["openFolder"], ["openWorkspace"]]);
+  jest.mocked(codeViewerWindows.active).mockReset();
 
   jest.mocked(openCodeViewerWindow).mockClear();
   jest.mocked(openFileDialog).mockResolvedValueOnce({ canceled: false, paths: ["/tmp/menu.ts"] });
@@ -83,6 +89,20 @@ it("shares an in-flight viewer between launch and document-open events for the s
   await Promise.all([launch, open]);
   expect(controller.setDocumentWindowOpen).toHaveBeenCalledTimes(2);
   await act(async () => renderer!.unmount());
+});
+
+it("anchors File commands to the system items", () => {
+  const { codeMenuConfig } = jest.requireActual("../codeMenus");
+  const file = codeMenuConfig.find(({ id }: any) => id === "file");
+  expect(file.items.map(({ id, placement }: any) => [id, placement])).toEqual([
+    ["newWindow", { after: { role: "new" } }],
+    ["open", undefined],
+    ["openFolder", { after: { role: "open" } }],
+    ["openWorkspace", { after: { id: "openFolder" } }],
+    ["save", undefined],
+    ["saveAs", undefined],
+    ["saveWorkspace", { after: { role: "saveAs" } }],
+  ]);
 });
 
 it("keeps File after the app menu and Editor before Window", () => {
