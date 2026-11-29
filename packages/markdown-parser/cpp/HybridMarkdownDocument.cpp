@@ -1141,7 +1141,10 @@ MarkdownTransactionResult HybridMarkdownDocument::replaceBlockRangeIncrementally
   // Include the previous block because a removed separator can join it to the
   // replacement. Two following blocks are enough to prove the scanner has
   // re-entered the unchanged suffix for lookahead constructs such as tables.
-  const size_t parseStartIndex = hasPreviousBlock ? rangeStartIndex - 1 : rangeStartIndex;
+  // Skip an empty previous block: blank lines are only separators in Markdown, so the
+  // parser would collapse the empty block into nothing on re-parse, dropping it.
+  const bool canExpandLeft = hasPreviousBlock && !blockSequence_->markdownAt(rangeStartIndex - 1).empty();
+  const size_t parseStartIndex = canExpandLeft ? rangeStartIndex - 1 : rangeStartIndex;
   size_t parseEndIndex = std::min(blockCount - 1, rangeEndIndex + 2);
 
   std::vector<MarkdownBlockRange> oldWindowBlocks;

@@ -460,6 +460,30 @@ void testTypingAfterSplitPreservesPreviousParagraph() {
   }
 }
 
+void testTypingAfterMultipleEnterPreservesEmptyBlocks() {
+  // Multiple Return presses create consecutive empty blocks. Typing in the last one must
+  // not drop the empty blocks before it.
+  LoadedDocument loaded("Hello\n\nTail\n");
+  const auto helloId = loaded.document->getBlockKey(0);
+  const auto tailId = loaded.document->getBlockKey(1);
+  // First Enter: split "Hello" → ["Hello", "", "Tail"]
+  const auto firstSplit = loaded.document->applyTransaction(splitBlock(helloId, "Hello", ""));
+  const auto emptyId = firstSplit.changedRange.blockIds[1];
+  // Second Enter: split the empty block → ["Hello", "", "", "Tail"]
+  const auto secondSplit = loaded.document->applyTransaction(splitBlock(emptyId, "", ""));
+  const auto lastEmptyId = secondSplit.changedRange.blockIds[1];
+  expectEqual(loaded.document->getBlockCount(), 4, "two Enters create four blocks");
+  // Type in the last empty block.
+  const auto update = loaded.document->applyTransaction(updateBlock(lastEmptyId, "World"));
+  expectEqual(update.changedRange.deleteCount, 1, "typing changes only the last block");
+  expectEqual(loaded.document->getBlockCount(), 4, "empty block between Hello and World is preserved");
+  expectEqual(loaded.document->getRenderBlockById(helloId).markdown, "Hello", "first paragraph unchanged");
+  expectEqual(loaded.document->getRenderBlockById(emptyId).markdown, "", "empty block is preserved");
+  expectEqual(loaded.document->getRenderBlockById(lastEmptyId).markdown, "World", "last block contains typed text");
+  expectEqual(loaded.document->getRenderBlockById(tailId).markdown, "Tail", "tail unchanged");
+  expectDocumentInvariants(loaded.document);
+}
+
 void testReplaceBlockTextRefusesNeighborChanges() {
   LoadedDocument loaded("Please log in to continue.\n\nNext\n");
   const auto targetId = loaded.document->getBlockKey(0);
@@ -1144,6 +1168,7 @@ int main() {
       {"update paragraph to heading preserves id and changes type", testUpdateParagraphToHeadingPreservesIdAndTypeChanges},
       {"split block creates second block", testSplitBlockCreatesSecondBlock},
       {"typing after split preserves previous paragraph", testTypingAfterSplitPreservesPreviousParagraph},
+      {"typing after multiple Enter preserves empty blocks", testTypingAfterMultipleEnterPreservesEmptyBlocks},
       {"replace block text refuses neighbor changes", testReplaceBlockTextRefusesNeighborChanges},
       {"registered block reads during structural edits", testRegisteredBlockReadsDuringStructuralEdits},
       {"update block can become multiple paragraphs", testUpdateBlockCanBecomeMultipleParagraphs},
