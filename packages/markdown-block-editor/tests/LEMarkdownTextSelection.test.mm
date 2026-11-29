@@ -48,15 +48,18 @@ static NSEvent *mouse(NSWindow *window, NSEventType type, NSPoint point) {
 int main() {
   @autoreleasepool {
     [NSApplication sharedApplication];
-    NSWindow *window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 400, 400) styleMask:NSWindowStyleMaskBorderless backing:NSBackingStoreBuffered defer:NO];
+    NSWindow *window = [[NSWindow alloc] initWithContentRect:NSMakeRect(100, 100, 400, 400) styleMask:NSWindowStyleMaskBorderless backing:NSBackingStoreBuffered defer:NO];
     TestMarkdownCanvas *host = [[TestMarkdownCanvas alloc] initWithFrame:NSMakeRect(0, 0, 400, 400)];
     window.contentView = host;
+    [window makeKeyAndOrderFront:nil];
+    [[NSRunLoop mainRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.05]];
     LEMarkdownSelectionBlock *a = makeBlock(host, 0, @"first paragraph", 10);
     LEMarkdownSelectionBlock *b = makeBlock(host, 1, @"second paragraph that wraps onto another visual line", 90);
     __block NSArray *blocks = @[a, b];
     __block NSDictionary *selection = nil;
     __block BOOL dragging = NO;
     LEMarkdownTextSelection *controller = [[LEMarkdownTextSelection alloc] initWithHost:host];
+    controller.testEventWindow = window;
     controller.blocks = ^NSArray *{ return blocks; };
     controller.onChange = ^(NSString *json, BOOL activeDrag) {
       selection = json.length ? [NSJSONSerialization JSONObjectWithData:[json dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil] : nil;
@@ -158,6 +161,57 @@ int main() {
     code.type = @"paragraph";
     assert(![controller codeSelectionForBlock:code.blockId atPoint:pointAt(code, 6) clickCount:1]);
     [controller invalidate];
+
+    // MARKDOWN-22: anchor insertion boundary when dragging from just after the last
+    // character.  characterOffset must advance past the glyph when fraction >= 0.5.
+    NSWindow *w22 = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 400, 500) styleMask:NSWindowStyleMaskBorderless backing:NSBackingStoreBuffered defer:NO];
+    TestMarkdownCanvas *h22 = [[TestMarkdownCanvas alloc] initWithFrame:NSMakeRect(0, 0, 400, 500)];
+    w22.contentView = h22;
+    LEMarkdownSelectionBlock *p0 = makeBlock(h22, 0, @"abc", 10);
+    LEMarkdownSelectionBlock *p1 = makeBlock(h22, 1, @"xyz", 90);
+    LEMarkdownSelectionBlock *p2 = makeBlock(h22, 2, @"sdf", 170);  // anchor block
+    LEMarkdownSelectionBlock *p3 = makeBlock(h22, 3, @"ghi", 250);
+    __block NSDictionary *sel22 = nil;
+    LEMarkdownTextSelection *c22 = [[LEMarkdownTextSelection alloc] initWithHost:h22];
+    c22.testEventWindow = w22;
+    c22.blocks = ^NSArray *{ return @[p0, p1, p2, p3]; };
+    c22.onChange = ^(NSString *json, BOOL d) {
+      sel22 = json.length ? [NSJSONSerialization JSONObjectWithData:[json dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil] : nil;
+    };
+
+    // Helper: point in the right half of the glyph at charIndex (fraction > 0.5).
+    NSPoint (^rightOf22)(LEMarkdownSelectionBlock *, NSUInteger) = ^NSPoint(LEMarkdownSelectionBlock *blk, NSUInteger ci) {
+      NSTextView *v = blk.textViews.firstObject;
+      NSUInteger g = [v.layoutManager glyphIndexForCharacterAtIndex:ci];
+      NSRect r = [v.layoutManager boundingRectForGlyphRange:NSMakeRange(g, 1) inTextContainer:v.textContainer];
+      NSPoint pt = NSMakePoint(NSMaxX(r) - 0.1 + v.textContainerOrigin.x, NSMidY(r) + v.textContainerOrigin.y);
+      return [v convertPoint:pt toView:nil];
+    };
+
+    // Control: left of 'f' (char 2 in "sdf") → anchor before 'f', offset 2.
+    [c22 handleEvent:mouse(w22, NSEventTypeLeftMouseDown, pointAt(p2, 2))];
+    [c22 handleEvent:mouse(w22, NSEventTypeLeftMouseDragged, pointAt(p0, 0))];
+    assert([sel22[@"anchor"][@"offset"] integerValue] == 2);
+    assert([sel22[@"anchor"][@"afterMarkdown"] isEqualToString:@"f"]);
+    [c22 handleEvent:mouse(w22, NSEventTypeLeftMouseUp, pointAt(p0, 0))];
+
+    // UP drag from right-of-last-char: anchor insertion point must be 3 (after 'f').
+    [c22 handleEvent:mouse(w22, NSEventTypeLeftMouseDown, rightOf22(p2, 2))];
+    [c22 handleEvent:mouse(w22, NSEventTypeLeftMouseDragged, pointAt(p0, 0))];
+    assert([sel22[@"anchor"][@"offset"] integerValue] == 3);
+    assert([sel22[@"anchor"][@"beforeMarkdown"] isEqualToString:@"sdf"]);
+    assert([sel22[@"anchor"][@"afterMarkdown"] isEqualToString:@""]);
+    [c22 handleEvent:mouse(w22, NSEventTypeLeftMouseUp, pointAt(p0, 0))];
+
+    // DOWN drag from right-of-last-char: anchor still at 3; 'f' must not be selected.
+    [c22 handleEvent:mouse(w22, NSEventTypeLeftMouseDown, rightOf22(p2, 2))];
+    [c22 handleEvent:mouse(w22, NSEventTypeLeftMouseDragged, pointAt(p3, 1))];
+    assert([sel22[@"anchor"][@"offset"] integerValue] == 3);
+    assert([sel22[@"anchor"][@"beforeMarkdown"] isEqualToString:@"sdf"]);
+    assert([sel22[@"anchor"][@"afterMarkdown"] isEqualToString:@""]);
+    [c22 handleEvent:mouse(w22, NSEventTypeLeftMouseUp, pointAt(p3, 1))];
+
+    [c22 invalidate];
     std::cout << "Markdown native selection tests passed\n";
   }
 }

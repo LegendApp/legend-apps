@@ -26,7 +26,7 @@ static NSUInteger characterOffset(NSTextView *view, NSPoint point) {
   NSUInteger offset = [view.layoutManager characterIndexForPoint:point inTextContainer:view.textContainer fractionOfDistanceBetweenInsertionPoints:&fraction];
   if (offset < view.string.length) {
     NSRange composed = [view.string rangeOfComposedCharacterSequenceAtIndex:offset];
-    if (offset != composed.location) offset = fraction < 0.5 ? composed.location : NSMaxRange(composed);
+    if (offset != composed.location || fraction >= 0.5) offset = fraction < 0.5 ? composed.location : NSMaxRange(composed);
   }
   return MIN(offset, view.string.length);
 }
@@ -243,7 +243,9 @@ static NSUInteger hitOffset(LEMarkdownSelectionBlock *block, NSPoint windowPoint
   return [NSValue valueWithRange:range];
 }
 - (NSEvent *)handleEvent:(NSEvent *)event {
-  if (!_host.window || event.window != _host.window) return event;
+  NSWindow *hostWindow = _host.window;
+  NSWindow *eventWindow = event.window ?: self.testEventWindow;
+  if (!hostWindow || eventWindow != hostWindow) return event;
   if (event.type == NSEventTypeLeftMouseDown) {
     [self stopDrag];
     if (!NSPointInRect([_host convertPoint:event.locationInWindow fromView:nil], _host.bounds)) return event;
@@ -252,7 +254,7 @@ static NSUInteger hitOffset(LEMarkdownSelectionBlock *block, NSPoint windowPoint
     // A floating toolbar may cover the row. Only start a document selection
     // when AppKit's actual hit target belongs to that row.
     NSView *root = _host.window.contentView;
-    NSPoint rootPoint = root.superview ? [root.superview convertPoint:event.locationInWindow fromView:nil] : event.locationInWindow;
+    NSPoint rootPoint = root.superview ? [root.superview convertPoint:event.locationInWindow fromView:nil] : [root convertPoint:event.locationInWindow fromView:nil];
     NSView *target = [root hitTest:rootPoint];
     if (target != block.view && ![target isDescendantOf:block.view]) return event;
     BOOL hadSelection = _selecting;
@@ -412,6 +414,9 @@ static NSUInteger hitOffset(LEMarkdownSelectionBlock *block, NSPoint windowPoint
   _selecting = YES; _focus = endpoint(target, hitOffset(target, windowPoint)); _pendingDirection = 0;
   [self publish];
   return YES;
+}
+- (NSUInteger)testHitOffset:(LEMarkdownSelectionBlock *)block windowPoint:(NSPoint)point {
+  return hitOffset(block, point);
 }
 - (void)refresh {
   if (_pendingDirection) {

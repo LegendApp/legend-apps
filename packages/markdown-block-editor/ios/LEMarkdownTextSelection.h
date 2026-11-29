@@ -18,6 +18,8 @@ NS_ASSUME_NONNULL_BEGIN
 /** Document-owned endpoints and gesture lifetime, independent of recycled rows. */
 @interface LEMarkdownTextSelection : NSObject
 - (instancetype)initWithHost:(NSView *)host;
+/** Set the host window to use when synthesised test events carry no window (windowNumber=0). */
+@property (nonatomic, weak, nullable) NSWindow *testEventWindow;
 @property (nonatomic, readonly) BOOL hasSelection;
 @property (nonatomic, copy) NSArray<LEMarkdownSelectionBlock *> *(^blocks)(void);
 @property (nonatomic, copy) void (^onChange)(NSString *json, BOOL dragging);
