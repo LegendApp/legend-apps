@@ -3,9 +3,13 @@ const path = require("node:path");
 
 const localSparkStatusPath = "/__legend_spark_local";
 
-function assertPublishedSpark() {
+function assertPublishedSpark(root = path.resolve(__dirname, "../..")) {
   if (process.env.LEGEND_SPARK_LOCAL) {
     throw new Error("Local Spark is enabled. Unset LEGEND_SPARK_LOCAL for CI, release, distribution, or push checks.");
+  }
+  const { dependencies, overrides } = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
+  if ([dependencies, overrides].some(section => /^(file|link):/.test(section?.["@legendapp/spark"]))) {
+    throw new Error("A local Spark SDK is pinned in package.json. Undo it (see \"Local Spark SDK\" in README.md) before CI, release, distribution, or push checks.");
   }
 }
 

@@ -32,6 +32,7 @@ fs.writeFileSync("artifacts/packages/manifest.json", JSON.stringify({ "@legendap
     write("legend-spark/packages/desktop/a.txt", "added\nhead\noriginal\ntail\nlocal only\n");
     write("apps-repo/package.json", {
       name: "apps-repo",
+      scripts: { postinstall: "node postinstall.cjs" },
       workspaces: ["apps/*"],
       catalog: { "@legendapp/spark": "1.0.0" },
       dependencies: { "@legendapp/spark": "catalog:" },
@@ -42,6 +43,11 @@ fs.writeFileSync("artifacts/packages/manifest.json", JSON.stringify({ "@legendap
     // Published context: the line after the change differs in the local source above.
     write("apps-repo/patches/@legendapp+spark@1.0.0.patch", "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1,4 +1,4 @@\n head\n-original\n+patched\n tail\n published only\n");
     write("apps-repo/bun.lock", { lockfileVersion: 1, workspaces: {}, packages: {} });
+    // Lets a later step damage the installed patch the way a misplaced hunk would.
+    write("apps-repo/postinstall.cjs", `const fs = require("node:fs");
+const file = "node_modules/@legendapp/spark/a.txt";
+if (fs.existsSync("damage")) { fs.rmSync(file); fs.writeFileSync(file, fs.readFileSync("damage")); }
+`);
     const published = { "@legendapp/spark@1.0.0": "patches/@legendapp+spark@1.0.0.patch" };
 
     const first = useLocalSpark(spark, root);
@@ -65,6 +71,13 @@ fs.writeFileSync("artifacts/packages/manifest.json", JSON.stringify({ "@legendap
     write("legend-spark/packages/desktop/a.txt", "changed upstream\n");
     assert.throws(() => useLocalSpark(spark, root), /does not apply to this Spark source\. Nothing changed/);
     assert.deepEqual(files(), before);
+
+    // The intended line is unpatched, although a nearby block matches the hunk.
+    write("legend-spark/packages/desktop/a.txt", "head\noriginal\ntail\n");
+    write("apps-repo/damage", "head\noriginal\ntail\nhead\npatched\ntail\n");
+    assert.throws(() => useLocalSpark(spark, root), /was not applied exactly[\s\S]*Restored/);
+    assert.deepEqual(files(), before);
+    fs.rmSync(path.join(root, "damage"));
 
     // The pack succeeds but the install cannot.
     write("legend-spark/packages/desktop/a.txt", "added\nhead\noriginal\ntail\n");

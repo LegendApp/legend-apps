@@ -61,3 +61,24 @@ test("local Spark resolves source while peers and tooling use the published inst
     fs.rmSync(checkout, { recursive: true, force: true });
   }
 });
+
+test("release checks reject a locally pinned Spark SDK", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "legend-spark-pin-"));
+  const previous = process.env.LEGEND_SPARK_LOCAL;
+  delete process.env.LEGEND_SPARK_LOCAL;
+  const pin = (dependency: string, override?: string) => fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({
+    dependencies: { "@legendapp/spark": dependency }, overrides: override ? { "@legendapp/spark": override } : {},
+  }));
+  try {
+    pin("catalog:");
+    assert.doesNotThrow(() => assertPublishedSpark(root));
+    pin("file:/spark.tgz");
+    assert.throws(() => assertPublishedSpark(root), /local Spark SDK is pinned/);
+    pin("catalog:", "file:/spark.tgz");
+    assert.throws(() => assertPublishedSpark(root), /local Spark SDK is pinned/);
+  } finally {
+    if (previous === undefined) delete process.env.LEGEND_SPARK_LOCAL;
+    else process.env.LEGEND_SPARK_LOCAL = previous;
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

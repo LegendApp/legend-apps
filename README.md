@@ -272,6 +272,8 @@ bun run spark:local /path/to/legend-spark
 bun run code run macos                    # rebuild and launch Legend Code
 ```
 
+Run it while this checkout is idle, with no installs, app builds or Metro
+servers: it edits the manifests and replaces installed packages.
 Pull or switch Spark yourself first and install its dependencies there; the
 command does neither. It runs Spark's `pack:local` (which registers the pack in
 `~/.spark`), then points the root `@legendapp/spark` dependency and override at
@@ -284,10 +286,10 @@ archive, so the command rebases that patch onto the archive as
 If a changed line no longer matches, it stops before touching this workspace.
 
 `package.json` and `bun.lock` now hold local paths. Do not commit them; the
-commit and push checks below reject them, and release or packaging work needs
-them undone. To undo, restore both files and reinstall. `git restore package.json
-bun.lock` is enough if they had no other edits; otherwise revert only the Spark
-dependency, override, added `patchedDependencies` entry and matching lock lines.
+commit, push, CI, release and distribution checks reject them. To undo, restore
+both files and reinstall. `git restore package.json bun.lock` is enough if they
+had no other edits; otherwise revert only the Spark dependency, override, added
+`patchedDependencies` entry and matching lock lines.
 
 ```sh
 rm -rf node_modules/@legendapp/spark && bun install

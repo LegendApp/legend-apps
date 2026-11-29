@@ -9,6 +9,7 @@ import { installSparkWorkspace } from "./lib/sparkInstall";
 const usage = `Usage: bun run spark:local [path-to-legend-spark]
 
 Packs a Spark checkout (default: ../legend-spark) and installs that SDK in this workspace.
+Run it while this checkout is idle: no installs, app builds or Metro servers.
 It never fetches, pulls or switches the checkout. Run "bun install" there first if needed.
 package.json and bun.lock are edited for local use; do not commit them.
 The Spark patch in patchedDependencies is rebased onto the packed SDK as patches/spark-local.patch (ignored).`;
@@ -31,7 +32,9 @@ function rebasePatch(patch: string, archive: string) {
     const drift = applied.stderr.split("\n").filter(line => /^(Hunk|Context|error)/.test(line)).join("\n");
     if (applied.status !== 0) throw new Error(`${patch} does not apply to this Spark source. Nothing changed in this workspace.\n${drift}`);
     if (drift) console.log(`Adjusted ${path.basename(patch)} for this Spark source:\n${drift}`);
-    return run(temporary, "git", ["diff", "--no-index", "--no-prefix", "--no-color", "--no-ext-diff", "a", "b"]).stdout;
+    const diff = run(temporary, "git", ["diff", "--no-index", "--no-prefix", "--no-color", "--no-ext-diff", "a", "b"]).stdout;
+    const files = [...diff.matchAll(/^\+\+\+ b\/(.+)$/gm)].map(([, file]) => [file, fs.readFileSync(path.join(after, file))] as const);
+    return { diff, files };
   } finally {
     fs.rmSync(temporary, { recursive: true, force: true });
   }
@@ -68,13 +71,12 @@ export function useLocalSpark(checkout: string, root = rootDir) {
     manifest.patchedDependencies = Object.fromEntries([...patches, [`@legendapp/spark@${archive}`, manifestPatch]]);
   }
   try {
-    if (rebased) fs.writeFileSync(localPatch, rebased);
+    if (rebased) fs.writeFileSync(localPatch, rebased.diff);
     fs.writeFileSync(manifestFile, `${JSON.stringify(manifest, null, 2)}\n`);
     installSparkWorkspace({ project: root, appId: "spark:local" });
-    // Bun exits successfully when it skips a patch, so check the installed files.
-    if (rebased && spawnSync("patch", ["-p1", "-R", "-f", "--dry-run", "-d", path.join(root, "node_modules/@legendapp/spark"), "-i", localPatch], { stdio: "inherit" }).status !== 0) {
-      throw new Error(`${manifestPatch} was not applied to the installed SDK.`);
-    }
+    // Bun exits successfully when it skips or misplaces a patch, and patch tools tolerate moved hunks, so compare bytes.
+    const wrong = rebased?.files.find(([file, content]) => !fs.readFileSync(path.join(root, "node_modules/@legendapp/spark", file)).equals(content));
+    if (wrong) throw new Error(`${manifestPatch} was not applied exactly to the installed SDK: ${wrong[0]}`);
   } catch (error) {
     for (const [file, content] of originals) {
       if (content) fs.writeFileSync(file, content);
