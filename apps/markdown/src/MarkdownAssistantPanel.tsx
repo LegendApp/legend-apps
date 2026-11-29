@@ -1,9 +1,9 @@
 import { LegendList, type LegendListRenderItemProps } from "@legendapp/list/react-native";
 import type { LegendDisplayThemeColors } from "@legend-apps/theme";
-import { Button, SegmentedControl } from "@legendapp/spark/ui";
-import { useValue } from "@legendapp/state/react";
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { StyleSheet, Text, TextInput, View } from "react-native";
+import { Button, SegmentedControl, TextInput, type TextInputFocusRef } from "@legendapp/spark/ui";
+import { useObservable, useValue } from "@legendapp/state/react";
+import { useCallback, useLayoutEffect, useMemo, useRef } from "react";
+import { StyleSheet, Text, View } from "react-native";
 import { isApplyOnly, settingLabel, valueLabel, type AssistantMessage, type MarkdownAssistant, type Proposal } from "./markdownAssistant";
 
 const previewOptions = [
@@ -22,8 +22,9 @@ export function MarkdownAssistantPanel({ assistant, colors, onClose, open = true
 }) {
   const messages = useValue(assistant.state$.messages);
   const pending = useValue(assistant.state$.pending);
-  const [text, setText] = useState("");
-  const composer = useRef<TextInput>(null);
+  const draft$ = useObservable("");
+  const text = useValue(draft$);
+  const composer = useRef<TextInputFocusRef>(null);
   useLayoutEffect(() => {
     if (!open) composer.current?.blur();
   }, [open]);
@@ -40,9 +41,10 @@ export function MarkdownAssistantPanel({ assistant, colors, onClose, open = true
   ) : null, [colors.muted, pending]);
   const canSend = open && !pending && !!text.trim();
   const send = () => {
-    if (!open || assistant.state$.pending.peek() || !text.trim()) return;
-    setText("");
-    void assistant.send(text);
+    const value = draft$.peek();
+    if (!open || assistant.state$.pending.peek() || !value.trim()) return;
+    draft$.set("");
+    void assistant.send(value);
   };
 
   return (
@@ -75,17 +77,16 @@ export function MarkdownAssistantPanel({ assistant, colors, onClose, open = true
       <View className="m-3 flex-row items-center gap-2">
         <TextInput
           accessibilityLabel="Ask Assistant"
-          editable={open}
-          onBlur={() => assistant.state$.composerFocused.set(false)}
-          onChangeText={setText}
-          onFocus={() => assistant.state$.composerFocused.set(true)}
-          onSubmitEditing={send}
+          disabled={!open}
+          macos={{
+            focusRef: composer,
+            onBlur: () => assistant.state$.composerFocused.set(false),
+            onFocus: () => assistant.state$.composerFocused.set(true),
+            onSubmitEditing: send,
+          }}
+          onChangeText={draft$.set}
           placeholder="Ask Assistant…"
-          placeholderTextColor={colors.muted}
-          ref={composer}
-          returnKeyType="send"
-          style={[styles.composer, { backgroundColor: colors.surface, borderColor: colors.border, color: colors.foreground }]}
-          submitBehavior="submit"
+          style={styles.composer}
           value={text}
         />
         <Button disabled={!canSend} onPress={() => {
@@ -190,8 +191,7 @@ function ChangesCard({ assistant, colors, focusComposer, id, interactive, propos
 
 const styles = StyleSheet.create({
   close: { width: 24, height: 24 },
-  // AppKit positions the single-line cell text and its field editor from the top inset.
-  composer: { flex: 1, minWidth: 0, height: 30, borderRadius: 6, borderWidth: StyleSheet.hairlineWidth, fontSize: 13, paddingHorizontal: 8, paddingTop: 6, paddingBottom: 0 },
+  composer: { flex: 1, minWidth: 0, height: 30 },
   list: { flex: 1 },
   panel: { borderLeftWidth: StyleSheet.hairlineWidth, flex: 1 },
   preview: { width: 100, maxWidth: "100%" },

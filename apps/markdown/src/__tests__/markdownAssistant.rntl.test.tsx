@@ -1,4 +1,4 @@
-import { fireEvent, render, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 import React from "react";
 import { getLegendDisplayTheme } from "@legend-apps/theme";
 import { getDirectory } from "@legendapp/spark/files";
@@ -40,22 +40,33 @@ jest.mock("@legendapp/list/react-native", () => ({
 
 jest.mock("@legendapp/spark/processes", () => ({ resolveCommand: jest.fn(), runCommand: jest.fn() }));
 jest.mock("@legendapp/spark/files", () => ({ getDirectory: jest.fn(async () => "/app-data"), watch: jest.fn() }));
-// The composer's focus() reports focus the way the native field does. Focusing a macOS field also selects its whole text.
 const mockFocus = jest.fn();
-jest.mock("react-native", () => {
+const mockBlur = jest.fn();
+jest.mock("@legendapp/spark-ui/src/SparkTextInputNativeComponent", () => {
   const { createElement, forwardRef, useImperativeHandle } = jest.requireActual<typeof React>("react");
-  const TextInput = forwardRef<{ focus: () => void }, { onFocus?: () => void }>((props, ref) => {
-    useImperativeHandle(ref, () => ({
-      blur: jest.fn(),
-      focus: () => {
-        mockFocus();
-        props.onFocus?.();
-      },
-    }));
-    return createElement("TextInput", props);
-  });
-  return { ...jest.requireActual("react-native"), TextInput };
+  type MockTextInputTarget = { focus: () => void; blur: () => void };
+  return {
+    __esModule: true,
+    default: forwardRef<MockTextInputTarget, { onInputFocus?: () => void; onInputBlur?: () => void }>((props, ref) => {
+      useImperativeHandle(ref, () => ({
+        focus: () => {
+          mockFocus();
+          props.onInputFocus?.();
+        },
+        blur: () => {
+          mockBlur();
+          props.onInputBlur?.();
+        },
+      }), [props.onInputFocus, props.onInputBlur]);
+      return createElement("NativeTextInput", props);
+    }),
+    Commands: { focus: (target: MockTextInputTarget) => target.focus(), blur: (target: MockTextInputTarget) => target.blur() },
+  };
 });
+
+function changeComposer(input: ReturnType<Awaited<ReturnType<typeof render>>["getByLabelText"]>, text: string) {
+  return fireEvent(input, "textChange", { nativeEvent: { text, eventCount: input.props.eventCount + 1 } });
+}
 
 const originalPreferences = { contentWidth: "standard", density: "comfortable", fontFamily: "system", fontSize: "default", formattingToolbarMode: "top", lineHeight: "normal" } as const;
 const defaults: AssistantSettings = {
@@ -360,8 +371,9 @@ it("runs send, After, Discard, then send and Apply through the panel", async () 
   const notice = "Your chat and relevant settings go to Claude. Organization-managed hooks can receive the prompt.";
   // Non-selectable text is not an accessibility element on macOS.
   expect(view.getByText(notice).props.selectable).toBe(true);
+  expect(view.container.queryAll(node => node.type === "NativeButton" && node.props.title === "Send")).toHaveLength(1);
 
-  await fireEvent.changeText(view.getByLabelText("Ask Assistant"), "Make this nicer for long-form writing");
+  await changeComposer(view.getByLabelText("Ask Assistant"), "Make this nicer for long-form writing");
   await fireEvent(view.getByLabelText("Ask Assistant"), "submitEditing");
   await view.findByText("Here are 4 settings changes. Switch to After to see them in the editor.");
   expect(view.queryByText(notice)).toBeNull();
@@ -375,7 +387,7 @@ it("runs send, After, Discard, then send and Apply through the panel", async () 
   expect(assistant.preview$.get()).toBeUndefined();
   expect(view.getByText("Discarded")).toBeTruthy();
 
-  await fireEvent.changeText(view.getByLabelText("Ask Assistant"), "Again");
+  await changeComposer(view.getByLabelText("Ask Assistant"), "Again");
   await fireEvent(nativeButton(view, "Send"), "buttonPress");
   await fireEvent(await waitFor(() => nativeButton(view, "Apply 4 changes")), "buttonPress");
   expect(readAssistantSettings()).toMatchObject({ contentWidth: "narrow", fontFamily: "serif", fontSize: "large", formattingToolbarMode: "selection" });
@@ -391,25 +403,24 @@ it("returns focus to the composer after send, Discard and Apply", async () => {
   const composer = () => view.getByLabelText("Ask Assistant");
   const focused = () => assistant.state$.composerFocused.peek();
 
-  await fireEvent.changeText(composer(), "long-form");
+  await changeComposer(composer(), "long-form");
   await fireEvent(nativeButton(view, "Send"), "buttonPress");
   expect(focused()).toBe(true);
-  // A non-editable macOS field is disabled and cannot hold focus while the reply is pending.
-  expect(composer().props.editable).not.toBe(false);
+  expect(composer().props.disabled).toBe(false);
   reply.resolve(longForm);
-  await fireEvent(composer(), "blur");
+  await fireEvent(composer(), "inputBlur");
   await fireEvent(await waitFor(() => nativeButton(view, "Discard")), "buttonPress");
   expect(focused()).toBe(true);
 
-  await fireEvent.changeText(composer(), "again");
+  await changeComposer(composer(), "again");
   await fireEvent(composer(), "submitEditing");
-  await fireEvent(composer(), "blur");
+  await fireEvent(composer(), "inputBlur");
   await fireEvent(await waitFor(() => nativeButton(view, "Apply 4 changes")), "buttonPress");
   expect(focused()).toBe(true);
   await view.unmount();
 });
 
-it("keeps the draft and its selection on a blank or pending Return, then sends the draft once after an error", async () => {
+it("keeps the draft on a blank or pending Return, then sends the draft once after an error", async () => {
   const reply = deferred();
   const run = jest.fn().mockReturnValueOnce(reply.promise).mockResolvedValueOnce(longForm);
   const assistant = createMarkdownAssistant({ run });
@@ -417,24 +428,32 @@ it("keeps the draft and its selection on a blank or pending Return, then sends t
   const composer = () => view.getByLabelText("Ask Assistant");
   const pressReturn = () => fireEvent(composer(), "submitEditing");
   mockFocus.mockClear();
+  await fireEvent(composer(), "inputFocus");
 
   await pressReturn();
   expect(run).not.toHaveBeenCalled();
 
-  await fireEvent.changeText(composer(), "first");
+  const input = composer();
+  await act(async () => {
+    input.props.onTextChange({ nativeEvent: { text: "first", eventCount: 1 } });
+    input.props.onSubmitEditing();
+    input.props.onSubmitEditing();
+  });
+  expect(run.mock.calls[0]![0]).toContain("first");
+  await changeComposer(composer(), "next");
   await pressReturn();
-  await fireEvent.changeText(composer(), "next");
-  await pressReturn();
-  expect(composer().props.value).toBe("next");
+  expect(composer().props.text).toBe("next");
   expect(run).toHaveBeenCalledTimes(1);
+  expect(nativeButton(view, "Send").props.disabled).toBe(true);
+  expect(assistant.state$.composerFocused.peek()).toBe(true);
   expect(mockFocus).not.toHaveBeenCalled();
 
   reply.reject(new Error("Claude exited with code 1"));
   await view.findByText("Claude exited with code 1");
   expect(assistant.state$.pending.peek()).toBe(false);
-  expect(composer().props.value).toBe("next");
+  expect(composer().props.text).toBe("next");
   await pressReturn();
-  expect(composer().props.value).toBe("");
+  expect(composer().props.text).toBe("");
   expect(run).toHaveBeenCalledTimes(2);
   expect(run.mock.calls[1]![0]).toContain("next");
   await waitFor(() => nativeButton(view, "Apply 4 changes"));
@@ -447,17 +466,40 @@ it("keeps each card's buttons on its own proposal and reports composer focus", a
   const view = await render(<MarkdownAssistantPanel assistant={assistant} colors={colors} onClose={jest.fn()} />);
   const composer = view.getByLabelText("Ask Assistant");
 
-  await fireEvent(composer, "focus");
+  await fireEvent(composer, "inputFocus");
   expect(assistant.state$.composerFocused.peek()).toBe(true);
-  await fireEvent.changeText(composer, "long-form");
+  await changeComposer(composer, "long-form");
   await fireEvent(composer, "submitEditing");
   const olderApply = await waitFor(() => nativeButton(view, "Apply 4 changes"));
-  await fireEvent.changeText(composer, "bigger");
+  await changeComposer(composer, "bigger");
   await fireEvent(composer, "submitEditing");
   await waitFor(() => nativeButton(view, "Apply 1 change"));
   await fireEvent(olderApply, "buttonPress");
   expect(readAssistantSettings()).toEqual(defaults);
-  await fireEvent(composer, "blur");
+  await fireEvent(composer, "inputBlur");
   expect(assistant.state$.composerFocused.peek()).toBe(false);
+  await view.unmount();
+});
+
+
+it("blurs a closing composer and preserves its draft for reopening", async () => {
+  const run = jest.fn();
+  const onClose = jest.fn();
+  const assistant = createMarkdownAssistant({ run });
+  const panel = (open: boolean) => <MarkdownAssistantPanel assistant={assistant} colors={colors} onClose={onClose} open={open} />;
+  const view = await render(panel(true));
+  await fireEvent(view.getByLabelText("Ask Assistant"), "inputFocus");
+  expect(assistant.state$.composerFocused.peek()).toBe(true);
+  await changeComposer(view.getByLabelText("Ask Assistant"), "Keep this");
+  mockBlur.mockClear();
+
+  await fireEvent(nativeButton(view, "✕"), "buttonPress");
+  expect(onClose).toHaveBeenCalledTimes(1);
+  await view.rerender(panel(false));
+  expect(mockBlur).toHaveBeenCalledTimes(1);
+  expect(assistant.state$.composerFocused.peek()).toBe(false);
+  await view.rerender(panel(true));
+  expect(view.getByLabelText("Ask Assistant").props.text).toBe("Keep this");
+  expect(run).not.toHaveBeenCalled();
   await view.unmount();
 });
