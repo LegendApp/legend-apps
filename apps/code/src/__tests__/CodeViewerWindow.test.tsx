@@ -294,6 +294,34 @@ describe("Code default editor", () => {
         expect(editors()).toHaveLength(0);
         expect(openButton()).toBeDefined();
     });
+    it("closes the active tab from File > Close, and the window once no other tab remains", async () => {
+        await act(async () => { renderer = create(<CodeViewerWindow />); });
+        await act(async () => dispatchCodeViewerMenu("closeTab"));
+        expect(closeWindow).toHaveBeenCalledTimes(1);
+        await act(async () => { requestCodeViewerFile("/one.ts"); });
+        await act(async () => { requestCodeViewerFile("/two.ts"); });
+        mockEditorCommand.mockResolvedValueOnce(false);
+        await act(async () => dispatchCodeViewerMenu("closeTab"));
+        expect(mockEditorCommand).toHaveBeenLastCalledWith("confirmClose");
+        expect(tabTitles()).toEqual([["one.ts", false], ["two.ts", true]]);
+        await act(async () => dispatchCodeViewerMenu("closeTab"));
+        expect(tabTitles()).toEqual([["one.ts", true]]);
+        expect(closeWindow).toHaveBeenCalledTimes(1);
+        await act(async () => dispatchCodeViewerMenu("closeTab"));
+        expect(closeWindow).toHaveBeenLastCalledWith("code-viewer");
+        expect(closeWindow).toHaveBeenCalledTimes(2);
+        expect(tabTitles()).toEqual([["one.ts", true]]);
+    });
+    it("decides File > Close from the current tabs before the window rerenders", async () => {
+        await act(async () => { renderer = create(<CodeViewerWindow />); });
+        await act(async () => { requestCodeViewerFile("/one.ts"); });
+        await act(async () => { requestCodeViewerFile("/two.ts"); dispatchCodeViewerMenu("closeTab"); });
+        // Neither the window nor the unrendered tab, whose prepared load only its editor releases, is closed.
+        expect(closeWindow).not.toHaveBeenCalled();
+        expect(tabTitles()).toEqual([["one.ts", false], ["two.ts", true]]);
+        await act(async () => dispatchCodeViewerMenu("closeTab"));
+        expect(tabTitles()).toEqual([["one.ts", true]]);
+    });
     it("passes a launch preparation through without starting a duplicate read", async () => {
         await act(async () => { renderer = create(<CodeViewerWindow launchArguments={["/launch.ts"]} preparedDocumentId="launch-token"/>); });
         expect(editor().props.preparedDocumentId).toBe("launch-token");

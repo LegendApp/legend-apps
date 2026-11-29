@@ -133,13 +133,21 @@ export function CodeViewerWindow({ files, folders, launchArguments, preparedDocu
     command: (itemId) => {
       if (itemId === "automaticPairs") codeAutomaticPairs$.set(value => !value);
       if (itemId === "openFolder" || itemId === "openWorkspace") workspaceHandlers[itemId]();
+      if (itemId === "closeTab") {
+        // A tab may have opened since this target was registered.
+        const { active, paths } = workspace.getState().tabs;
+        // Closes as the native item would, including the unsaved-document guard.
+        if (paths.length < 2) closeWindow(windowId).catch(reportError);
+        // An unrendered tab has no editor yet to release its prepared load, so the press is dropped.
+        else if (active && tabDocuments[active]) closeFile(active);
+      }
       if (itemId === "saveWorkspace") workspace.saveWorkspace().catch(reportError);
       if (editorCommands.includes(itemId))
         void (activeKey ? editors.current.get(activeKey) : undefined)?.command(itemId).then(completed => { if (completed) setError(null); }).catch(reportError);
     },
     openFile,
     windowId,
-  }), [activeKey, openFile, reportError, windowId, workspace, workspaceHandlers]);
+  }), [activeKey, closeFile, openFile, reportError, tabDocuments, windowId, workspace, workspaceHandlers]);
 
   const openCodeDialog = useCallback(async () => {
     try {

@@ -4,14 +4,14 @@ import {
 } from "@legendapp/spark/app/documents";
 import type { MenuAction } from "@legendapp/spark/menus";
 import { closeWindow } from "@legendapp/spark/windows";
-import { createWorkspaceMenuHandlers } from "@legend-apps/workspace";
+import { createWorkspaceMenuHandlers, isDocumentWindowFocused, useFocusedDocumentWindowId } from "@legend-apps/workspace";
 import { useValue } from "@legendapp/state/react";
 import { useMemo } from "react";
 import { useEffect } from "react";
 import { codeMenuOwnerId, codeViewerWindowIdentifier } from "./appConstants";
 import { installCodeBenchmarkHook } from "./codeBenchmark";
 import { getLaunchCodeFile, isCodePath, openCodeFileDialog } from "./codeFiles";
-import { codeMenuConfig } from "./codeMenus";
+import { closeTabMenuItem, codeMenuConfig } from "./codeMenus";
 import { focusCodeViewerWindow, openCodeSettingsWindow, openCodeViewerWindow, registerCodeWindows } from "./codeWindows";
 import { requestCodeViewerFile, dispatchCodeViewerMenu, codeAutomaticPairs$, codeViewerWindows } from "./codeViewerRequests";
 
@@ -86,6 +86,8 @@ function createCodeMenuHandlers(controller: DocumentAppController): MenuHandlers
     ...workspaceHandlers,
     openFolder: inViewer("openFolder"),
     openWorkspace: inViewer("openWorkspace"),
+    // A press that races the native menu update must not reach a viewer behind Settings or a panel.
+    closeTab: () => { if (isDocumentWindowFocused()) dispatchCodeViewerMenu("closeTab"); },
     open: () => {
       openCodeViewerForSelectedFile(controller)
         .catch(reportCodeAppControllerError);
@@ -118,7 +120,12 @@ async function openInitialCodeViewer(launchArguments: string[] | undefined, cont
 
 export function App({ launchArguments }: CodeAppProps) {
   const automaticPairs = useValue(codeAutomaticPairs$);
-  const menus = useMemo(() => codeMenuConfig.map(item => item.type === "submenu" ? { ...item, items: item.items.map(child => child.type === "checkbox" && child.id === "automaticPairs" ? { ...child, checked: automaticPairs } : child) } : item), [automaticPairs]);
+  const viewerFocused = useFocusedDocumentWindowId() !== null;
+  const menus = useMemo(() => codeMenuConfig.map(item => {
+    if (item.type !== "submenu") return item;
+    const items = item.items.map(child => child.type === "checkbox" && child.id === "automaticPairs" ? { ...child, checked: automaticPairs } : child);
+    return { ...item, items: item.id === "file" && viewerFocused ? [...items, closeTabMenuItem] : items };
+  }), [automaticPairs, viewerFocused]);
   const controllerState = useDocumentAppController({
     onMenuAction: (action, controller) => { if (action.type === "action") { const handler = createCodeMenuHandlers(controller)[action.itemId]; if (handler) handler(action); else dispatchCodeViewerMenu(action.itemId); } },
     launchArguments,

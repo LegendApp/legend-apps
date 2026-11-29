@@ -5,6 +5,7 @@ import { App } from "../App";
 import { focusCodeViewerWindow, openCodeViewerWindow } from "../codeWindows";
 import { codeViewerWindows, dispatchCodeViewerMenu, requestCodeViewerFile } from "../codeViewerRequests";
 import { openFileDialog } from "@legendapp/spark/dialogs";
+import { isDocumentWindowFocused, useFocusedDocumentWindowId } from "@legend-apps/workspace";
 
 jest.mock("@legendapp/spark/dialogs", () => ({ openFileDialog: jest.fn() }));
 
@@ -15,9 +16,9 @@ jest.mock("@legendapp/spark/app/documents", () => ({
 jest.mock("@legend-apps/syntax-parser", () => ({ getSyntaxLanguageForPath: jest.fn() }));
 jest.mock("../codeWindows", () => ({ registerCodeWindows: jest.fn(), openCodeViewerWindow: jest.fn(async () => undefined), focusCodeViewerWindow: jest.fn() }));
 jest.mock("../codeBenchmark", () => ({ installCodeBenchmarkHook: jest.fn() }));
-jest.mock("../codeMenus", () => ({ codeMenuConfig: [] }));
+jest.mock("../codeMenus", () => ({ codeMenuConfig: [{ type: "submenu", id: "file", items: [] }], closeTabMenuItem: { id: "closeTab" } }));
 jest.mock("../codeViewerRequests", () => ({ codeAutomaticPairs$: require("@legendapp/state").observable(true), codeViewerWindows: { active: jest.fn() }, dispatchCodeViewerMenu: jest.fn(), requestCodeViewerFile: jest.fn() }));
-jest.mock("@legend-apps/workspace", () => jest.requireActual("@legend-apps/workspace/src/workspaceMenus"));
+jest.mock("@legend-apps/workspace", () => ({ ...jest.requireActual("@legend-apps/workspace/src/workspaceMenus"), useFocusedDocumentWindowId: jest.fn(() => null), isDocumentWindowFocused: jest.fn(() => false) }));
 jest.mock("@legend-apps/workspace/src/workspaceFiles", () => ({ chooseFolders: jest.fn(async () => ["/repo"]), chooseWorkspace: jest.fn() }));
 
 it("opens the requested document in a window retained across a host reload", async () => {
@@ -65,6 +66,28 @@ it("opens folders and new windows from the File menu and routes files to the foc
   expect(focusCodeViewerWindow).toHaveBeenLastCalledWith("code-viewer-2");
   await options.onOpenDocument!("/tmp/b.ts", controller as any);
   expect(openCodeViewerWindow).toHaveBeenCalledWith({ files: ["/tmp/b.ts"] });
+  await act(async () => renderer!.unmount());
+});
+
+it("takes File > Close only while a viewer window is key", async () => {
+  let renderer: ReturnType<typeof create>;
+  const options = () => jest.mocked(useDocumentAppController).mock.lastCall![0];
+  const fileItems = () => (options().menus![0] as any).items;
+  jest.mocked(useFocusedDocumentWindowId).mockReturnValue("code-viewer");
+  await act(async () => { renderer = create(<App />); });
+  expect(fileItems()).toEqual([{ id: "closeTab" }]);
+  // Settings or a panel keeps the native item.
+  jest.mocked(useFocusedDocumentWindowId).mockReturnValue(null);
+  await act(async () => renderer!.update(<App />));
+  expect(fileItems()).toEqual([]);
+  // A press still delivered by the outgoing item reaches no viewer.
+  jest.mocked(dispatchCodeViewerMenu).mockClear();
+  const close = () => options().onMenuAction!({ type: "action", itemId: "closeTab" } as any, {} as any);
+  close();
+  expect(dispatchCodeViewerMenu).not.toHaveBeenCalled();
+  jest.mocked(isDocumentWindowFocused).mockReturnValueOnce(true);
+  close();
+  expect(dispatchCodeViewerMenu).toHaveBeenCalledWith("closeTab");
   await act(async () => renderer!.unmount());
 });
 

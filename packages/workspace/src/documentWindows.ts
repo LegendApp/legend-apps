@@ -1,11 +1,12 @@
 import { addWindowListener, openWindow, type AsyncRegistration, type NavigatorWindowOptions, type WindowOpenOptions } from "@legendapp/spark/windows";
-import { useEffect } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { createHotkeyRouter, useRoutedHotkeys } from "@legendapp/spark/shortcuts/commands";
 import type { WorkspaceWindowProps } from "./workspaceState";
 
 const liveWindowIds = new Set<string>();
 const focusOrder: string[] = [];
 let focusedWindowId: string | null = null;
+const focusListeners = new Set<() => void>();
 const documentWindowHotkeyRouter = createHotkeyRouter();
 const sidebarHotkeyDefinitions = [{ id: "toggleSidebar", title: "Toggle Sidebar", defaultBindings: ["Cmd+Ctrl+s"] }];
 
@@ -18,8 +19,23 @@ export function getLastFocusedDocumentWindowId() {
   return focusOrder.at(-1);
 }
 
-function noteFocus(windowId: string) {
+function setFocusedWindow(windowId: string | null) {
   focusedWindowId = windowId;
+  focusListeners.forEach(listener => listener());
+}
+
+function subscribeFocus(listener: () => void) {
+  focusListeners.add(listener);
+  return () => { focusListeners.delete(listener); };
+}
+
+/** The key document window's ID, or null while another window is key. */
+export function useFocusedDocumentWindowId() {
+  return useSyncExternalStore(subscribeFocus, () => focusedWindowId);
+}
+
+function noteFocus(windowId: string) {
+  setFocusedWindow(windowId);
   const index = focusOrder.indexOf(windowId);
   if (index >= 0) focusOrder.splice(index, 1);
   focusOrder.push(windowId);
@@ -64,7 +80,7 @@ export function trackDocumentWindow(windowId: string, onFocus?: () => void) {
       noteFocus(windowId);
       onFocus?.();
     } else if (focusedWindowId === windowId) {
-      focusedWindowId = null;
+      setFocusedWindow(null);
     }
   }).then(value => {
     if (disposed) void value.remove().catch(console.error);
@@ -73,7 +89,7 @@ export function trackDocumentWindow(windowId: string, onFocus?: () => void) {
   return () => {
     disposed = true;
     liveWindowIds.delete(windowId);
-    if (focusedWindowId === windowId) focusedWindowId = null;
+    if (focusedWindowId === windowId) setFocusedWindow(null);
     const index = focusOrder.indexOf(windowId);
     if (index >= 0) focusOrder.splice(index, 1);
     void registration?.remove().catch(console.error);

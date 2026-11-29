@@ -1,5 +1,7 @@
 import { addWindowListener, openWindow } from "@legendapp/spark/windows";
-import { createDocumentWindowRegistry, isDocumentWindowFocused, openDocumentWindow, trackDocumentWindow } from "../documentWindows";
+import { createElement } from "react";
+import { act, create } from "react-test-renderer";
+import { createDocumentWindowRegistry, isDocumentWindowFocused, openDocumentWindow, trackDocumentWindow, useFocusedDocumentWindowId } from "../documentWindows";
 
 const mockFocusListeners = new Map<string, (event: { focused: boolean }) => void>();
 
@@ -81,5 +83,20 @@ describe("document windows", () => {
     expect(isDocumentWindowFocused()).toBe(true);
     untrack();
     expect(isDocumentWindowFocused()).toBe(false);
+  });
+
+  it("rerenders subscribers as the key document window changes", async () => {
+    let focused: string | null = null;
+    const Probe = () => { focused = useFocusedDocumentWindowId(); return null; };
+    await act(async () => { create(createElement(Probe)); });
+    let untrack!: () => void;
+    await act(async () => { untrack = trackDocumentWindow("key-a"); });
+    expect(focused).toBe("key-a");
+    await act(async () => mockFocusListeners.get("key-a")?.({ focused: false }));
+    expect(focused).toBeNull();
+    await act(async () => mockFocusListeners.get("key-a")?.({ focused: true }));
+    expect(focused).toBe("key-a");
+    await act(async () => untrack());
+    expect(focused).toBeNull();
   });
 });
