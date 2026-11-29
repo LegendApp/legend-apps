@@ -1319,6 +1319,21 @@ MarkdownTransactionResult HybridMarkdownDocument::replaceBlockRangeIncrementally
       oldWindowBlocks.size(),
       newWindowSource,
       std::move(newWindowBlocks));
+
+  // The EOF deletion path trims the separator before the range via sourceStart, but only
+  // when the previous block is in the window. When an empty predecessor was excluded
+  // (canExpandLeft = false), its trailing separator was not covered by the window, so
+  // trim it with a targeted second update now that the range has been removed.
+  if (!canExpandLeft && hasPreviousBlock && !hasReplacement && !hasNextBlock) {
+    const size_t prevIndex = rangeStartIndex - 1;
+    MarkdownBlockRange prevBlockRange = blockSequence_->blockAt(prevIndex);
+    prevBlockRange.markdownStart = 0;
+    prevBlockRange.markdownEnd = 0;
+    prevBlockRange.contentStart = 0;
+    prevBlockRange.contentEnd = 0;
+    blockSequence_->replaceRange(prevIndex, 1, "", { prevBlockRange });
+  }
+
   revision_ += 1;
   timing_.sourceBytes = static_cast<double>(blockSequence_->sourceSize());
 

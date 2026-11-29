@@ -738,6 +738,35 @@ void testReplaceBlockRangeWithWhitespaceOnlyPreservesEditableBlock() {
   expectDocumentInvariants(loaded.document);
 }
 
+void testDeleteToEofWithEmptyPredecessorTrimsItsSeparator() {
+  // Deleting to EOF when the preceding block is empty must trim that block's trailing separator.
+  // Previously the EOF separator-trim path missed the excluded-empty-predecessor window.
+  for (const auto& lineEnding : std::vector<std::string>{"\n", "\r\n"}) {
+    const std::string sep = lineEnding + lineEnding;
+    // Start with ["A", "B"], then split A to get ["A", "", "B"].
+    LoadedDocument loaded("A" + sep + "B" + lineEnding);
+    const auto initial = blocksFor(loaded.document);
+    const auto aId = initial[0].id;
+    const auto bId = initial[1].id;
+    // splitBlock("A", "A", "") → ["A" (id=aId), "" (new id), "B" (id=bId)]
+    const auto split = loaded.document->applyTransaction(splitBlock(aId, "A", ""));
+    const auto emptyId = split.changedRange.blockIds[1];
+    // Delete block B at EOF. The preceding block is empty.
+    loaded.document->applyTransaction(replaceBlockRange(bId, bId, std::nullopt));
+    const auto after = blocksFor(loaded.document);
+    expectEqual(after.size(), 2, "delete EOF with empty predecessor: two blocks remain");
+    expectEqual(after[0].id, aId, "A id preserved");
+    expectEqual(after[0].markdown, "A", "A content preserved");
+    expectEqual(after[1].id, emptyId, "empty block id preserved");
+    expectEqual(after[1].markdown, "", "empty block content preserved");
+    // Saved source must be "A" + sep (no trailing separator from the now-last empty block).
+    const std::string savedSource = savedSourceFor(loaded.document);
+    const std::string label = std::string("delete EOF trims empty predecessor separator (") + (lineEnding == "\n" ? "LF" : "CRLF") + ")";
+    expectEqual(savedSource, "A" + sep, label);
+    expectDocumentInvariants(loaded.document);
+  }
+}
+
 void testMoveBlockRangeMovesSingleBlockUp() {
   LoadedDocument loaded("First\n\nSecond\n\nThird\n");
   const auto before = blocksFor(loaded.document);
@@ -1179,6 +1208,7 @@ int main() {
       {"replace block range uses parser for code block boundaries", testReplaceBlockRangeUsesParserForCodeBlockBoundaries},
       {"replace block range uses parser for tables", testReplaceBlockRangeUsesParserForTables},
       {"replace block range with whitespace only preserves editable block", testReplaceBlockRangeWithWhitespaceOnlyPreservesEditableBlock},
+      {"delete to EOF with empty predecessor trims its separator", testDeleteToEofWithEmptyPredecessorTrimsItsSeparator},
       {"move block range moves single block up", testMoveBlockRangeMovesSingleBlockUp},
       {"move block range moves single block down", testMoveBlockRangeMovesSingleBlockDown},
       {"move block range moves multiple blocks across target", testMoveBlockRangeMovesMultipleBlocksAcrossTarget},
