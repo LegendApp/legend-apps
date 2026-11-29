@@ -7,10 +7,11 @@ import type { useMarkdownDocumentSession } from "./useMarkdownDocumentSession";
 
 type TitleEdit = { text: string; rejected?: boolean };
 
-export function MarkdownDocumentTitle({ filename, foregroundColor, dangerColor, layout, session, inScrollContent }: {
+export function MarkdownDocumentTitle({ filename, foregroundColor, dangerColor, h1FontSize = 28, layout, session, inScrollContent }: {
   filename: string;
   foregroundColor: string;
   dangerColor: string;
+  h1FontSize?: number;
   inScrollContent?: boolean;
   layout?: MarkdownDocumentLayout;
   session: ReturnType<typeof useMarkdownDocumentSession>;
@@ -68,7 +69,7 @@ export function MarkdownDocumentTitle({ filename, foregroundColor, dangerColor, 
           autoCapitalize="none"
           autoCorrect={false}
           spellCheck={false}
-          style={[styles.input, { color: foregroundColor }]}
+          style={[styles.input, { color: foregroundColor, fontSize: h1FontSize }]}
           submitBehavior="submit"
           value={value ?? title}
           onFocus={() => {
@@ -108,7 +109,6 @@ const styles = StyleSheet.create({
     zIndex: 1,
   },
   input: {
-    fontSize: 28,
     fontWeight: "600",
     padding: 0,
   },

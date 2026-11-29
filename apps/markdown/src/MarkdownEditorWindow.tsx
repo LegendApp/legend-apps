@@ -1280,11 +1280,12 @@ const MarkdownDocumentSurface = memo(function MarkdownDocumentSurface({
       filename={filename}
       foregroundColor={foregroundColor}
       dangerColor={dangerColor}
+      h1FontSize={markdownStyle?.h1?.fontSize}
       inScrollContent
       layout={markdownLayout}
       session={session}
     />
-  ), [dangerColor, filename, foregroundColor, markdownLayout, session]);
+  ), [dangerColor, filename, foregroundColor, markdownLayout, markdownStyle, session]);
 
   return (
     <View pointerEvents={linkPopoverOpen ? "none" : "auto"} style={styles.document} testID="markdown-document-input-surface">

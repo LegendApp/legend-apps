@@ -13,7 +13,8 @@ import { confirmDirtyDocumentTransition } from "../confirmDirtyDocumentTransitio
 import { createMarkdownDraft, removeMarkdownDraft } from "../markdownDrafts";
 import { prepareMarkdownFileRename } from "../markdownEditorActions";
 import { newMarkdownDocumentLaunchArgument } from "../markdownFiles";
-import { getLastMarkdownDocumentPath, getMarkdownStartupBehaviorSetting } from "../markdownSettings";
+import { getLastMarkdownDocumentPath, getMarkdownStartupBehaviorSetting, type MarkdownAppearanceSettings } from "../markdownSettings";
+import { preferenceSpecs } from "../settings/preferenceSpecs";
 import { registerMarkdownWindowQuitGuard } from "../useMarkdownDocumentEvents";
 import type { MarkdownDocumentSessionState } from "../useMarkdownDocumentSession";
 
@@ -30,7 +31,7 @@ const mockMarkdownE2EEditorSmoke = jest.fn((props: { autoSelectBlocks?: boolean;
 const mockMarkdownE2ERunner = jest.fn((props: { scenario: string }) => (
   <Text>{`document-runner:${props.scenario}`}</Text>
 ));
-const mockMarkdownDocument = jest.fn((_props: unknown) => {
+const mockMarkdownDocument = jest.fn((_props: MarkdownDocumentProps) => {
   const React = require("react");
   const { Text } = require("react-native");
   return React.createElement(Text, null, "markdown-document");
@@ -186,6 +187,14 @@ jest.mock("../useMarkdownWindows", () => ({
 }));
 
 const mockChromeTheme = { titleBarHeight: 36 };
+const defaultAppearance: MarkdownAppearanceSettings = {
+  contentWidth: preferenceSpecs.contentWidth.defaultValue,
+  density: preferenceSpecs.density.defaultValue,
+  fontFamily: preferenceSpecs.fontFamily.defaultValue,
+  fontSize: preferenceSpecs.fontSize.defaultValue,
+  lineHeight: preferenceSpecs.lineHeight.defaultValue,
+};
+let mockAppearance = defaultAppearance;
 let mockDisplayTheme = "system";
 let mockAutosave: "enabled" | "disabled" = "enabled";
 let mockSidebarFolders: string[] = [];
@@ -206,7 +215,7 @@ jest.mock("../markdownSettings", () => ({
   setLastMarkdownDocumentPath: jest.fn(),
   setMarkdownSidebarFoldersSetting: jest.fn(),
   setMarkdownSidebarOpenSetting: jest.fn(),
-  useMarkdownAppearanceSettings: () => ({}),
+  useMarkdownAppearanceSettings: () => mockAppearance,
   useMarkdownAutosaveSetting: () => mockAutosave,
   useMarkdownChromeTheme: () => mockChromeTheme,
   useMarkdownDisplayThemeSetting: () => mockDisplayTheme,
@@ -1418,6 +1427,30 @@ describe("scroll header title placement", () => {
     mockWatchFiles.mockResolvedValue({ remove: jest.fn(async () => {}) });
     mockSession.cancelTitleEditRef.current = null;
     mockSessionState$.assign({ documentSource: "file", filename: "/docs/note.md", isDirty: false, conflict: null, lastError: null, saveState: "idle" });
+  });
+
+  afterEach(() => {
+    mockAppearance = defaultAppearance;
+  });
+
+  it("uses the default document H1 font size for the filename", async () => {
+    const view = await render(<MarkdownEditorWindow files={["/docs/note.md"]} />);
+    const fontSize = mockMarkdownDocument.mock.lastCall?.[0].markdownStyle?.h1?.fontSize;
+
+    expect(fontSize).toBeGreaterThan(0);
+    expect(StyleSheet.flatten(view.getByLabelText("Document filename").props.style).fontSize).toBe(fontSize);
+  });
+
+  it("updates the filename font size when the document H1 size changes", async () => {
+    const view = await render(<MarkdownEditorWindow files={["/docs/note.md"]} />);
+    const initialFontSize = mockMarkdownDocument.mock.lastCall?.[0].markdownStyle?.h1?.fontSize;
+    mockAppearance = { ...defaultAppearance, fontSize: "xlarge" };
+    await view.rerender(<MarkdownEditorWindow files={["/docs/note.md"]} />);
+
+    const fontSize = mockMarkdownDocument.mock.lastCall?.[0].markdownStyle?.h1?.fontSize;
+
+    expect(fontSize).toBeGreaterThan(initialFontSize!);
+    expect(StyleSheet.flatten(view.getByLabelText("Document filename").props.style).fontSize).toBe(fontSize);
   });
 
   it("passes renderScrollHeader to MarkdownDocument so the title scrolls with body content", async () => {
