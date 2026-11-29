@@ -747,7 +747,7 @@ index 23be243..e762b78 100644
    if (items !== undefined && (children !== undefined || !Array.isArray(items))) throw new SparkError("E_INVALID_ARGUMENT", "Use either items or SidebarItem children");
    const multiple = selectedIds !== undefined;
 diff --git a/vendor/node_modules/@legendapp/spark-ui/macos/RNSparkTextInput.mm b/vendor/node_modules/@legendapp/spark-ui/macos/RNSparkTextInput.mm
-index 7613c6ca..18b48c77 100644
+index 7613c6ca..ca53c012 100644
 --- a/vendor/node_modules/@legendapp/spark-ui/macos/RNSparkTextInput.mm
 +++ b/vendor/node_modules/@legendapp/spark-ui/macos/RNSparkTextInput.mm
 @@ -3,10 +3,29 @@
@@ -855,7 +855,7 @@ index 7613c6ca..18b48c77 100644
 +  if (!_handlesSubmit || _multiline || !_field.enabled || command != @selector(insertNewline:) || editor.hasMarkedText) return NO;
 +  const auto emitter = std::static_pointer_cast<const SparkTextInputEventEmitter>(_eventEmitter);
 +  if (!emitter) return NO;
-+  emitter->onSubmitEditing({});
++  emitter->onSparkTextInputSubmit({});
 +  return YES;
 +}
 +- (void)handleCommand:(const NSString *)commandName args:(const NSArray *)args {
@@ -927,7 +927,7 @@ index 7613c6ca..18b48c77 100644
    [super prepareForRecycle];
    _initialized = NO; _eventCount = 0; _field.enabled = YES; _field.stringValue = @""; _field.placeholderString = nil; _field.accessibilityIdentifier = nil; _field.accessibilityLabel = nil;
 diff --git a/vendor/node_modules/@legendapp/spark-ui/src/SparkTextInputNativeComponent.ts b/vendor/node_modules/@legendapp/spark-ui/src/SparkTextInputNativeComponent.ts
-index ee36069..690a657 100644
+index ee36069..3ce4461 100644
 --- a/vendor/node_modules/@legendapp/spark-ui/src/SparkTextInputNativeComponent.ts
 +++ b/vendor/node_modules/@legendapp/spark-ui/src/SparkTextInputNativeComponent.ts
 @@ -1,5 +1,6 @@
@@ -945,7 +945,7 @@ index ee36069..690a657 100644
 +  showFocusRing?: WithDefault<boolean, true>;
 +  onInputFocus?: DirectEventHandler<Readonly<{}>>;
 +  onInputBlur?: DirectEventHandler<Readonly<{}>>;
-+  onSubmitEditing?: DirectEventHandler<Readonly<{}>>;
++  onSparkTextInputSubmit?: DirectEventHandler<Readonly<{}>>;
    onTextChange?: DirectEventHandler<Readonly<{ text: string; eventCount: Int32 }>>;
  }
 -export default codegenNativeComponent<NativeProps>("SparkTextInput") as HostComponent<NativeProps>;
@@ -990,7 +990,7 @@ index df666625..093bc95c 100644
    const initialMode = useRef(controlled), initialText = useRef(props.defaultValue ?? ""), latestCount = useRef(0);
    if (initialMode.current !== controlled) throw new SparkError("E_INVALID_ARGUMENT", "TextInput cannot switch controlled mode; remount it instead");
 diff --git a/vendor/node_modules/@legendapp/spark-ui/src/desktop.tsx b/vendor/node_modules/@legendapp/spark-ui/src/desktop.tsx
-index 36e9f1f..2fdb403 100644
+index 36e9f1f..ddd930b 100644
 --- a/vendor/node_modules/@legendapp/spark-ui/src/desktop.tsx
 +++ b/vendor/node_modules/@legendapp/spark-ui/src/desktop.tsx
 @@ -1,6 +1,6 @@
@@ -1039,7 +1039,7 @@ index 36e9f1f..2fdb403 100644
 +    handlesSubmit={onSubmit ? true : undefined} showFocusRing={macos?.showFocusRing}
 +    onInputFocus={macos?.onFocus && (() => { if (control.active()) macos.onFocus?.(); })}
 +    onInputBlur={macos?.onBlur && (() => { if (control.mounted()) macos.onBlur?.(); })}
-+    onSubmitEditing={onSubmit && (() => { if (control.active()) onSubmit(); })}
++    onSparkTextInputSubmit={onSubmit && (() => { if (control.active()) onSubmit(); })}
 +    accessibilityLabel={accessibilityLabel} testID={testID} style={[size, style]} />;
  }
  function Selection({ segmented, size = "regular", distribution = "fit", ...props }: SelectProps & Pick<SegmentedControlProps, "size" | "distribution"> & { segmented: boolean }) {
