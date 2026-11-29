@@ -755,6 +755,16 @@ describe("MarkdownEditorWindow e2e launch routing", () => {
       const style = StyleSheet.flatten(node!.props.style) as Record<string, { value: number }>;
       return { height: style.height.value, left: style.left.value, top: style.top.value, width: style.width.value };
     };
+    // Walk up to the styles.pane View, which carries laidOut.current.width as its inline width.
+    const paneContentWidth = (view: Awaited<ReturnType<typeof render>>, paneId: string) => {
+      let node: ReturnType<typeof view.getByTestId> | null = view.getByTestId(`markdown-pane-${paneId}`);
+      while (node) {
+        const style = StyleSheet.flatten(node.props.style) as Record<string, unknown> | null;
+        if (typeof style?.width === "number") return style.width as number;
+        node = node.parent;
+      }
+      return undefined;
+    };
 
     beforeEach(() => {
       mockSavedPaneLayout = undefined;
@@ -977,6 +987,9 @@ describe("MarkdownEditorWindow e2e launch routing", () => {
         });
       }
       expect(paneStyle(view, "p0").width).toBe(594);
+      // Without ec7358e9: settle render finds animate=true with laidOut≠rect, restarts glide, content stays at drag position.
+      expect(paneContentWidth(view, "p0")).toBe(594);
+      expect(paneContentWidth(view, "p1")).toBe(594);
       await view.unmount();
     });
 
