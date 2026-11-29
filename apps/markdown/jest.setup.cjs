@@ -160,4 +160,8 @@ jest.mock("@legendapp/spark/ui/sidebar", () => {
 
 jest.mock("@legendapp/spark-ui/src/SparkSelectNativeComponent", () => "NativeSelect");
 jest.mock("@legendapp/spark-ui/src/SparkButtonNativeComponent", () => "NativeButton");
-jest.mock("@legendapp/spark-ui/src/SparkTextInputNativeComponent", () => "NativeTextInput");
+jest.mock("@legendapp/spark-ui/src/SparkTextInputNativeComponent", () => ({
+  __esModule: true,
+  default: "NativeTextInput",
+  Commands: { focus: jest.fn(), blur: jest.fn() },
+}));
