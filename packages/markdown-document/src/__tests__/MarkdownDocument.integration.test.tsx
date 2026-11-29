@@ -915,7 +915,7 @@ describe("MarkdownDocument mounted editing", () => {
       const adapter = pluginDocument();
       const { renderer, commandsRef } = await renderDocument({ adapter });
       const { generation, blocks } = await read(commandsRef);
-      expect(blocks).toEqual([{ id: "d1:b0", markdown: original }, { id: "d1:b1", markdown: second }]);
+      expect(blocks.map(({ id, markdown }) => ({ id, markdown }))).toEqual([{ id: "d1:b0", markdown: original }, { id: "d1:b1", markdown: second }]);
 
       expect(await replace(commandsRef, generation, "d1:b0", original, fixed)).toBe(true);
       expect(adapter.sourceMarkdown).toBe(`${fixed}\n\n${second}`);
@@ -949,6 +949,22 @@ describe("MarkdownDocument mounted editing", () => {
       expect(restored.map((candidate) => candidate.markdown)).toEqual([original, second]);
       expect(await replace(commandsRef, generation, restored[0]!.id, original, fixed)).toBe(true);
       expect(adapter.sourceMarkdown).toBe(`${fixed}\n\n${second}`);
+    });
+
+    it("changes only a heading's level as one undoable edit", async () => {
+      const adapter = new SyncEditorAdapter(snapshot([{ ...markdownBlock("d1:b0", 0, "### Setup"), headingLevel: 3 }]));
+      const { commandsRef } = await renderDocument({ adapter });
+      let read: Awaited<ReturnType<MarkdownDocumentCommands["readBlocks"]>> | undefined;
+      await act(async () => { read = await commandsRef.current!.readBlocks(); });
+      expect(read!.blocks).toEqual([{ id: "d1:b0", markdown: "### Setup", type: "heading", headingLevel: 3 }]);
+
+      for (const after of ["## Install", "Setup", "## Setup\nmore", "####### Setup"]) {
+        expect(() => commandsRef.current!.replaceBlockText(read!.generation, "d1:b0", "### Setup", after)).toThrow("structure");
+      }
+      expect(await replace(commandsRef, read!.generation, "d1:b0", "### Setup", "## Setup")).toBe(true);
+      expect(adapter.sourceMarkdown).toBe("## Setup");
+      await undo(commandsRef);
+      expect(adapter.sourceMarkdown).toBe("### Setup");
     });
 
     it("leaves the document, dirty state and Redo untouched for an identical replacement", async () => {

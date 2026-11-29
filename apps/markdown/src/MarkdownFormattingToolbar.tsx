@@ -1,28 +1,15 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import type { RefObject } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
 import { SFSymbol } from "@legendapp/spark/ui/symbol";
-import { getLegendDisplayTheme } from "@legend-apps/theme";
-import { useResolveClassNames } from "uniwind";
 import type { MarkdownDocumentCommands } from "@legend-apps/markdown-document";
 import {
-  getMarkdownPluginCommand,
   type MarkdownToolbarLayoutId,
-  useMarkdownDisplayThemeSetting,
-  useMarkdownPluginToolbarCommands,
   useMarkdownToolbarLayoutSetting,
 } from "./markdownSettings";
-import { findMarkdownSuggestion, type MarkdownSuggestion } from "./markdownPlugins";
+import { useMarkdownPluginToolbarCommands } from "./markdownPluginHost";
 import { markdownToolbarItemMap } from "./markdownToolbarItems";
-
-type PluginFix = { generation: number; suggestion: MarkdownSuggestion };
-
-/** Whether the suggestion's command is still enabled and its rule still makes the same replacement. */
-function isSuggestionCurrent(suggestion: MarkdownSuggestion) {
-  return getMarkdownPluginCommand(suggestion.commandId)?.rules.some((rule) => (
-    rule.id === suggestion.ruleId && rule.find === suggestion.find && rule.replace === suggestion.replace
-  )) ?? false;
-}
+import { useMarkdownWindowTheme } from "./markdownWindowTheme";
 
 declare module "react-native" {
   interface PressableProps {
@@ -37,6 +24,7 @@ export function MarkdownFormattingToolbar({
   floating,
   layoutId = floating ? "selection" : "top",
   onInsertLink,
+  onRunPluginCommand,
   placement = "top",
   style,
 }: {
@@ -44,55 +32,32 @@ export function MarkdownFormattingToolbar({
   floating?: boolean;
   layoutId?: MarkdownToolbarLayoutId;
   onInsertLink?: () => void;
+  onRunPluginCommand?: (commandId: string) => void;
   placement?: MarkdownFormattingToolbarPlacement;
   style?: StyleProp<ViewStyle>;
 }) {
-  const toolbarStyle = useResolveClassNames("border-border bg-surface");
-  const buttonStyle = useResolveClassNames("border-border bg-surface-muted");
-  const displayTheme = getLegendDisplayTheme(useMarkdownDisplayThemeSetting());
-  const iconColor = displayTheme.colors.foreground;
+  const { colors } = useMarkdownWindowTheme();
+  const toolbarStyle = { borderColor: colors.border, backgroundColor: colors.surface };
+  const buttonStyle = { borderColor: colors.border, backgroundColor: colors.surfaceMuted };
+  const foreground = { color: colors.foreground };
   const toolbarLayout = useMarkdownToolbarLayoutSetting(layoutId);
   const toolbarItems = useMemo(
     () => toolbarLayout.shown.map((itemId) => markdownToolbarItemMap[itemId]).filter(Boolean),
     [toolbarLayout],
   );
   const pluginCommands = useMarkdownPluginToolbarCommands(layoutId);
-  const [pluginResult, setPluginResult] = useState<{ message: string; fix?: PluginFix }>();
-  const runPluginCommand = async (commandId: string) => {
-    const command = getMarkdownPluginCommand(commandId);
-    const commands = commandsRef.current;
-    if (!command || !commands) return;
-    const { generation, blocks } = await commands.readBlocks();
-    const suggestion = findMarkdownSuggestion(blocks, command.rules, command.id);
-    setPluginResult(suggestion
-      ? { message: `Replace “${suggestion.find}” with “${suggestion.replace}”`, fix: { generation, suggestion } }
-      : { message: `${command.title}: no issues` });
-  };
-  const applyFix = ({ generation, suggestion }: PluginFix) => {
-    const commands = commandsRef.current;
-    if (!commands) return;
-    let message = "The plugin rule changed or was disabled; suggestion withdrawn.";
-    if (isSuggestionCurrent(suggestion)) {
-      message = commands.replaceBlockText(generation, suggestion.blockId, suggestion.before, suggestion.after)
-        ? "Fix applied"
-        : "Document changed; suggestion withdrawn. Check again.";
-    }
-    setPluginResult({ message });
-  };
   const pluginButtons = pluginCommands.map((command) => (
     <Pressable
       accessibilityLabel={command.title}
       accessibilityRole="button"
       className="border"
       key={command.id}
-      onPress={() => {
-        runPluginCommand(command.id).catch((error: unknown) => setPluginResult({ message: String(error) }));
-      }}
+      onPress={() => onRunPluginCommand?.(command.id)}
       style={[styles.button, buttonStyle]}
       tooltip={command.title}
     >
-      {command.icon ? <SFSymbol color={iconColor} name={command.icon} size={14} style={styles.icon} /> : null}
-      <Text className="text-foreground" style={styles.buttonText}>{command.title}</Text>
+      {command.icon ? <SFSymbol color={colors.foreground} name={command.icon} size={14} style={styles.icon} /> : null}
+      <Text style={[styles.buttonText, foreground]}>{command.title}</Text>
     </Pressable>
   ));
   const toolbarButtons = [...toolbarItems.map((item) => (
@@ -116,11 +81,10 @@ export function MarkdownFormattingToolbar({
       tooltip={item.accessibilityLabel}
     >
       {item.icon ? (
-        <SFSymbol color={iconColor} name={item.icon} size={14} style={styles.icon} />
+        <SFSymbol color={colors.foreground} name={item.icon} size={14} style={styles.icon} />
       ) : (
         <Text
-          className="text-foreground"
-          style={[styles.textIcon, "textStyle" in item && item.textStyle ? styles[item.textStyle] : null]}
+          style={[styles.textIcon, foreground, "textStyle" in item && item.textStyle ? styles[item.textStyle] : null]}
         >
           {item.fallbackLabel}
         </Text>
@@ -153,37 +117,6 @@ export function MarkdownFormattingToolbar({
           {toolbarButtons}
         </ScrollView>
       )}
-      {pluginResult ? (
-        <View style={[styles.toolbarContent, styles.dockedToolbarContent]}>
-          <Text accessibilityLabel="Plugin result" className="text-foreground" style={styles.buttonText}>{pluginResult.message}</Text>
-          {pluginResult.fix ? (
-            <Pressable
-              accessibilityLabel="Apply Fix"
-              accessibilityRole="button"
-              className="border"
-              onPress={() => {
-                try {
-                  if (pluginResult.fix) applyFix(pluginResult.fix);
-                } catch (error) {
-                  setPluginResult({ message: String(error) });
-                }
-              }}
-              style={[styles.button, buttonStyle]}
-            >
-              <Text className="text-foreground" style={styles.buttonText}>Apply</Text>
-            </Pressable>
-          ) : null}
-          <Pressable
-            accessibilityLabel="Dismiss"
-            accessibilityRole="button"
-            className="border"
-            onPress={() => setPluginResult(undefined)}
-            style={[styles.button, buttonStyle]}
-          >
-            <Text className="text-foreground" style={styles.buttonText}>Dismiss</Text>
-          </Pressable>
-        </View>
-      ) : null}
     </View>
   );
 }

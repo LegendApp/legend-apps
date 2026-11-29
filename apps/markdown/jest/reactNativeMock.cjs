@@ -46,11 +46,13 @@ module.exports = {
   TurboModuleRegistry: { get: jest.fn(() => null), getEnforcing: jest.fn(() => ({})) },
   NativeEventEmitter: class { addListener() { return { remove() {} }; } },
   AccessibilityInfo: {
+    addEventListener: jest.fn(() => ({ remove: jest.fn() })),
+    isReduceMotionEnabled: jest.fn(async () => false),
     isScreenReaderEnabled: jest.fn(async () => false),
   },
   Animated: {
     parallel: (animations) => ({ start: (done) => { animations.forEach((animation) => animation.start()); done?.({ finished: true }); }, stop: () => undefined }),
-    timing: (value, { toValue }) => ({ start: () => value.setValue(toValue), stop: () => undefined }),
+    timing: (value, { toValue }) => ({ start: (done) => { value.setValue(toValue); done?.({ finished: true }); }, stop: () => undefined }),
     Value: class {
       constructor(value) { this.value = value; }
       setValue(value) { this.value = value; }
@@ -88,6 +90,9 @@ module.exports = {
   },
   Text: createComponent("Text"),
   Switch: createComponent("Switch"),
-  TextInput: createComponent("TextInput"),
+  TextInput: React.forwardRef((props, ref) => {
+    React.useImperativeHandle(ref, () => ({ blur() {}, focus() {} }), []);
+    return React.createElement("TextInput", props);
+  }),
   View: createComponent("View"),
 };

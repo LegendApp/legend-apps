@@ -394,6 +394,12 @@ function isPlainParagraphEdit(before: string, after: string) {
     afterLines.every((line, index) => line === beforeLines[index] || /^\p{L}/u.test(line));
 }
 
+/** Whether `after` changes only the number of `#` markers of a one-line heading. */
+function isHeadingLevelEdit(before: string, after: string) {
+  const text = (markdown: string) => /^#{1,6}([ \t].*)$/.exec(markdown)?.[1];
+  return text(before) !== undefined && text(before) === text(after);
+}
+
 function activeInputMarkdownForBlock(_block: MarkdownBlockSnapshot | undefined, markdown: string) {
   return markdown;
 }
@@ -492,6 +498,7 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Omit<Ma
       backing,
       hasLoadedDocumentRef,
       preserveEditingOnBlur,
+      freezeSelection = preserveEditingOnBlur,
       commandsRef,
       commentAnchor,
       contentContainerStyle,
@@ -608,6 +615,7 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Omit<Ma
     const onLoadedRef = useLatestRef(onLoaded);
     const onSaveStateChangeRef = useLatestRef(onSaveStateChange);
     const preserveEditingOnBlurRef = useLatestRef(preserveEditingOnBlur);
+    const freezeSelectionRef = useLatestRef(freezeSelection);
     const onSelectionAnchorChangeRef = useLatestRef(onSelectionAnchorChange);
     const resolvedMarkdownLayout = markdownLayout ?? defaultMarkdownLayout;
     const resolvedMarkdownStyle = markdownStyle ?? defaultMarkdownStyle;
@@ -856,7 +864,7 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Omit<Ma
     }, [publishTextSelectionAnchor]);
 
     const updateTextSelectionAnchor = useCallback((selection: { start: number; end: number }) => {
-      if (preserveEditingOnBlurRef.current) return;
+      if (freezeSelectionRef.current) return;
       const previous = activeInputSelectionRef.current;
       if (previous.start !== selection.start || previous.end !== selection.end) {
         previousInputSelectionRef.current = previous;
@@ -931,7 +939,7 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Omit<Ma
           });
         }).catch(reportAsyncError);
       });
-    }, [preserveEditingOnBlurRef, getBlockIndexById,
+    }, [freezeSelectionRef, getBlockIndexById,
       inactiveOverlayWidth$,
       layoutMetrics$,
       publishTextSelectionAnchor,
@@ -2608,15 +2616,9 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Omit<Ma
       [commitActiveBlock, getBlockIdAtIndex, getBlockIndexById, reportAsyncError, setKeyboardBlockSelection, setNextBlockSelection, activeEditor$, draftMarkdown$, documentRenderState$],
     );
 
-    const runActiveInputCommand = useCallback((command: () => void, delimiter?: Parameters<typeof toggleInlineMarkdown>[1]) => {
-      if (delimiter && documentRenderState$.blockSelection.peek()) {
-        formatCurrentBlockRange((markdown) => toggleInlineMarkdown(markdown, delimiter));
-        return;
-      }
+    const focusActiveInput = useCallback(() => {
       const input = activeInputRef.current;
-      if (!input) {
-        return;
-      }
+      if (!input) return false;
 
       const selection = activeInputSelectionRef.current;
       const activeBlock = activeBlockSnapshotRef.current;
@@ -2625,8 +2627,16 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Omit<Ma
         activeInputSelectionForBlock(activeBlock, selection.start, draftMarkdown$.peek()),
         activeInputSelectionForBlock(activeBlock, selection.end, draftMarkdown$.peek()),
       );
-      command();
-    }, [draftMarkdown$, documentRenderState$, formatCurrentBlockRange]);
+      return true;
+    }, [draftMarkdown$]);
+
+    const runActiveInputCommand = useCallback((command: () => void, delimiter?: Parameters<typeof toggleInlineMarkdown>[1]) => {
+      if (delimiter && documentRenderState$.blockSelection.peek()) {
+        formatCurrentBlockRange((markdown) => toggleInlineMarkdown(markdown, delimiter));
+        return;
+      }
+      if (focusActiveInput()) command();
+    }, [documentRenderState$, focusActiveInput, formatCurrentBlockRange]);
 
     const handleBlockSelectionKeyPress = useCallback(
       (event: { nativeEvent: { key: string } }) => {
@@ -3164,7 +3174,9 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Omit<Ma
       const block = adapter.getBlockSync(state.snapshot.documentId, blockId);
       if (block?.markdown !== before) return false;
       if (before === after) return true;
-      if (block.type !== "paragraph" || !isPlainParagraphEdit(before, after)) throw new Error("This fix could change the document structure.");
+      const keepsStructure = block.type === "paragraph" ? isPlainParagraphEdit(before, after)
+        : block.type === "heading" && isHeadingLevelEdit(before, after);
+      if (!keepsStructure) throw new Error("This fix could change the document structure.");
       const result = adapter.applyTransactionSync(state.snapshot.documentId, { type: "replaceBlockText", blockId, markdown: after });
       validateTransactionResult(result);
       pushUpdateBlockHistoryEntry({ type: "updateBlockMarkdown", blockId, beforeMarkdown: before, afterMarkdown: after });
@@ -3218,7 +3230,7 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Omit<Ma
     const commands = useMemo<MarkdownDocumentCommands>(
       () => ({
         focus() {
-          activeInputRef.current?.focus();
+          focusActiveInput();
         },
         insertLink(options) {
           const url = (options?.url ?? "https://").trim();
@@ -3340,7 +3352,7 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Omit<Ma
             else await commitActiveBlock({ updateReactState: true, throwOnError: true });
             const blocks = await loadBlocksForRange(0, getBlockCount());
             if (generation !== loadVersionRef.current) throw new Error("The document changed while it was being read.");
-            return { generation, blocks: blocks.map(({ id, markdown }) => ({ id, markdown })) };
+            return { generation, blocks: blocks.map(({ id, markdown, type, headingLevel }) => ({ id, markdown, type, headingLevel })) };
           });
           if (!result) throw new Error("The document changed while it was being read.");
           return result;
@@ -3358,6 +3370,7 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Omit<Ma
         reportAsyncError,
         resolvedContentVerticalPadding,
         extendBlockSelection,
+        focusActiveInput,
         focusAdjacentBlock,
         focusBoundaryBlock,
         formatCurrentBlockRange,

@@ -8,6 +8,10 @@ import type { MarkdownDocumentSessionState } from "../useMarkdownDocumentSession
 import { markdownPaneMenuItems, useMarkdownMenus } from "../useMarkdownMenus";
 
 const mockFocusListeners = new Map<string, (event: { focused: boolean }) => void>();
+const mockPluginCommands = [{ id: "example.heading-check", title: "Heading Check" }];
+jest.mock("../markdownPluginHost", () => ({
+  useMarkdownPluginCommands: () => mockPluginCommands,
+}));
 jest.mock("@legendapp/spark/windows", () => ({
   addWindowListener: jest.fn(async (id: string, _type: string, listener: (event: { focused: boolean }) => void) => {
     mockFocusListeners.set(id, listener);
@@ -43,6 +47,7 @@ function MenuOwner({ composerFocused$ = observable(false), hasFolders = false, o
   sessionState$: ReturnType<typeof state>;
 }) {
   useMarkdownMenus({
+    assistantEnabled: true,
     composerFocused$,
     hasFolders,
     onAddFolder: noop,
@@ -55,6 +60,7 @@ function MenuOwner({ composerFocused$ = observable(false), hasFolders = false, o
     onOpenSettings: noop,
     onFind: noop,
     onInsertLink: noop,
+    onRunPluginCommand: noop,
     onSaveDocument: save,
     onSaveDocumentAs: save,
     onSaveWorkspace: transition,
@@ -119,10 +125,10 @@ it("disables document editing commands while the Assistant composer has focus", 
   const untrack = trackDocumentWindow("composer", refreshMarkdownEditorMenuState);
   const composerFocused$ = observable(false);
   const view = await render(<MenuOwner composerFocused$={composerFocused$} windowId="composer" sessionState$={state("/a.md")} />);
-  const editing = ["selectAll", "find", "bold", "link"] as const;
-  expect(editing.map(id => markdownMenuState$[id].disabled.peek())).toEqual([false, false, false, false]);
+  const editing = ["selectAll", "find", "bold", "link", mockPluginCommands[0]!.id];
+  expect(editing.map(id => markdownMenuState$[id].disabled.peek())).toEqual([false, false, false, false, false]);
   await act(async () => composerFocused$.set(true));
-  expect(editing.map(id => markdownMenuState$[id].disabled.peek())).toEqual([true, true, true, true]);
+  expect(editing.map(id => markdownMenuState$[id].disabled.peek())).toEqual([true, true, true, true, true]);
   expect(markdownMenuState$.saveAs.disabled.peek()).toBe(false);
   await act(async () => composerFocused$.set(false));
   expect(markdownMenuState$.selectAll.disabled.peek()).toBe(false);

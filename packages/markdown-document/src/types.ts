@@ -136,12 +136,12 @@ export type MarkdownDocumentCommands = {
   insertThematicBreak(): void;
   insertLink(options?: { text?: string; url?: string }): void;
   /** Commits the active draft and returns every block's current markdown with the loaded document's generation. */
-  readBlocks(): Promise<{ generation: number; blocks: { id: string; markdown: string }[] }>;
+  readBlocks(): Promise<{ generation: number; blocks: { id: string; markdown: string; type: string; headingLevel: number }[] }>;
   /**
    * Synchronously replaces block `blockId` of document `generation` with `after` as one undoable edit when it still
    * reads `before`; returns false when it doesn't. An identical `after` changes nothing. Throws without writing unless
-   * the edit keeps a plain paragraph one paragraph, leaves every other block unchanged, and the adapter has
-   * `getBlockSync` and `applyTransactionSync`.
+   * the edit keeps a plain paragraph one paragraph or changes only a "#" heading's level, leaves every other block
+   * unchanged, and the adapter has `getBlockSync` and `applyTransactionSync`.
    */
   replaceBlockText(generation: number, blockId: string, before: string, after: string): boolean;
 };
@@ -219,6 +219,8 @@ export type MarkdownDocumentProps = {
   autoFocusFirstBlock?: boolean;
   /** Retain the active text range while an external formatting control owns focus. */
   preserveEditingOnBlur?: boolean;
+  /** Keep the captured selection while an overlay owns document input. Defaults to preserveEditingOnBlur. */
+  freezeSelection?: boolean;
   savePolicy?: MarkdownSavePolicy;
   style?: StyleProp<ViewStyle>;
   contentContainerStyle?: StyleProp<ViewStyle>;

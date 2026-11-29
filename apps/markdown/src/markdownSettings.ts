@@ -1,3 +1,4 @@
+import { isTitleBarHeight, preferenceSpecs } from "./settings/preferenceSpecs";
 import { applyLegendDisplayThemeToUniwind, defaultLegendChromeTheme, type LegendChromeTheme } from "@legend-apps/theme";
 import { type HotkeyBindingState, type HotkeyValue } from "@legendapp/spark/shortcuts/commands";
 import { createObservableFile } from "@legend-apps/storage";
@@ -14,26 +15,20 @@ import {
   type MarkdownToolbarLayout,
   type MarkdownToolbarLayoutId,
 } from "./markdownToolbarLayout";
-import {
-  resolveMarkdownPluginRules,
-  type MarkdownPluginCommand,
-  type MarkdownPluginManifest,
-  type MarkdownPluginRule,
-  type MarkdownPreset,
-  type MarkdownRuleOverride,
-} from "./markdownPlugins";
+import { getMarkdownPluginIdOwner, markdownPluginActivations$ } from "./markdownPluginApi";
+import type { MarkdownPluginManifest, MarkdownPreset, MarkdownRuleOverride } from "./markdownPlugins";
 
 export type MarkdownDisplayThemeSetting = string;
 export type MarkdownLayoutThemeSetting = string;
 export type MarkdownThemeSetting = MarkdownDisplayThemeSetting;
-export type MarkdownStartupBehaviorSetting = "newDocument" | "lastDocument";
-export type MarkdownAutosaveSetting = "enabled" | "disabled";
-export type MarkdownFormattingToolbarModeSetting = "selection" | "top" | "bottom" | "hidden";
-export type MarkdownFontFamilySetting = "system" | "serif" | "mono";
-export type MarkdownFontSizeSetting = "small" | "default" | "large" | "xlarge";
-export type MarkdownLineHeightSetting = "compact" | "normal" | "relaxed";
-export type MarkdownContentWidthSetting = "narrow" | "standard" | "wide" | "full";
-export type MarkdownDocumentDensitySetting = "compact" | "comfortable" | "spacious";
+export type MarkdownStartupBehaviorSetting = (typeof preferenceSpecs.startupBehavior.options)[number]["value"];
+export type MarkdownAutosaveSetting = (typeof preferenceSpecs.autosave.options)[number]["value"];
+export type MarkdownFormattingToolbarModeSetting = (typeof preferenceSpecs.formattingToolbarMode.options)[number]["value"];
+export type MarkdownFontFamilySetting = (typeof preferenceSpecs.fontFamily.options)[number]["value"];
+export type MarkdownFontSizeSetting = (typeof preferenceSpecs.fontSize.options)[number]["value"];
+export type MarkdownLineHeightSetting = (typeof preferenceSpecs.lineHeight.options)[number]["value"];
+export type MarkdownContentWidthSetting = (typeof preferenceSpecs.contentWidth.options)[number]["value"];
+export type MarkdownDocumentDensitySetting = (typeof preferenceSpecs.density.options)[number]["value"];
 
 export type MarkdownAppearanceSettings = {
   contentWidth: MarkdownContentWidthSetting;
@@ -72,6 +67,10 @@ type MarkdownSettingsFile = {
   pluginToolbar?: { top?: string[] };
   /** Preset overrides for plugin-declared rules, keyed by rule ID. */
   pluginRuleOverrides?: Record<string, MarkdownRuleOverride>;
+  /** Whether each built-in plugin is on, keyed by plugin ID; absent means on. */
+  builtInPluginEnabled?: Record<string, boolean>;
+  /** Plugin setting values, keyed by setting ID. */
+  pluginSettings?: Record<string, boolean | string>;
   /** Installed plugin manifests, keyed by plugin ID. */
   plugins?: Record<string, MarkdownInstalledPlugin>;
   selectionToolbarLayout: MarkdownToolbarLayout;
@@ -83,22 +82,22 @@ type MarkdownSettingsFile = {
 };
 
 const initialMarkdownSettings: MarkdownSettingsFile = {
-  autosave: "enabled",
+  autosave: preferenceSpecs.autosave.defaultValue,
   chrome: defaultLegendChromeTheme,
-  contentWidth: "standard",
-  density: "comfortable",
-  displayTheme: "light",
-  fontFamily: "system",
-  fontSize: "default",
-  formattingToolbarMode: "selection",
+  contentWidth: preferenceSpecs.contentWidth.defaultValue,
+  density: preferenceSpecs.density.defaultValue,
+  displayTheme: preferenceSpecs.displayTheme.defaultValue,
+  fontFamily: preferenceSpecs.fontFamily.defaultValue,
+  fontSize: preferenceSpecs.fontSize.defaultValue,
+  formattingToolbarMode: preferenceSpecs.formattingToolbarMode.defaultValue,
   hotkeys: { ...defaultMarkdownHotkeySettings },
   lastDocumentPath: null,
-  layoutTheme: "default",
-  lineHeight: "normal",
+  layoutTheme: preferenceSpecs.layoutTheme.defaultValue,
+  lineHeight: preferenceSpecs.lineHeight.defaultValue,
   selectionToolbarLayout: getDefaultMarkdownToolbarLayout("selection"),
   sidebarFolders: [],
   sidebarOpen: true,
-  startupBehavior: "newDocument",
+  startupBehavior: preferenceSpecs.startupBehavior.defaultValue,
   topToolbarLayout: getDefaultMarkdownToolbarLayout("top"),
 };
 
@@ -111,42 +110,10 @@ function isMarkdownThemeSetting(value: unknown): value is MarkdownDisplayThemeSe
   return typeof value === "string" && value.length > 0;
 }
 
-function isMarkdownStartupBehaviorSetting(value: unknown): value is MarkdownStartupBehaviorSetting {
-  return value === "newDocument" || value === "lastDocument";
-}
-
-function isMarkdownAutosaveSetting(value: unknown): value is MarkdownAutosaveSetting {
-  return value === "enabled" || value === "disabled";
-}
-
-function isMarkdownFormattingToolbarModeSetting(value: unknown): value is MarkdownFormattingToolbarModeSetting {
-  return value === "selection" || value === "top" || value === "bottom" || value === "hidden";
-}
-
-function isMarkdownFontFamilySetting(value: unknown): value is MarkdownFontFamilySetting {
-  return value === "system" || value === "serif" || value === "mono";
-}
-
-function isMarkdownFontSizeSetting(value: unknown): value is MarkdownFontSizeSetting {
-  return value === "small" || value === "default" || value === "large" || value === "xlarge";
-}
-
-function isMarkdownLineHeightSetting(value: unknown): value is MarkdownLineHeightSetting {
-  return value === "compact" || value === "normal" || value === "relaxed";
-}
-
-function isMarkdownContentWidthSetting(value: unknown): value is MarkdownContentWidthSetting {
-  return value === "narrow" || value === "standard" || value === "wide" || value === "full";
-}
-
-function isMarkdownDocumentDensitySetting(value: unknown): value is MarkdownDocumentDensitySetting {
-  return value === "compact" || value === "comfortable" || value === "spacious";
-}
-
 /** Falls back to the default for a missing height, or one too short for the traffic lights or taller than a toolbar. */
 function toChromeTheme(chrome: Partial<LegendChromeTheme> | undefined): LegendChromeTheme {
   const titleBarHeight = chrome?.titleBarHeight;
-  return typeof titleBarHeight === "number" && titleBarHeight >= 28 && titleBarHeight <= 80 ? { titleBarHeight } : defaultLegendChromeTheme;
+  return isTitleBarHeight(titleBarHeight) ? { titleBarHeight } : defaultLegendChromeTheme;
 }
 
 export function getMarkdownChromeTheme(): LegendChromeTheme {
@@ -182,7 +149,7 @@ export function getMarkdownLayoutThemeSetting(): MarkdownLayoutThemeSetting {
 
 export function getMarkdownStartupBehaviorSetting(): MarkdownStartupBehaviorSetting {
   const startupBehavior = markdownSettings$.startupBehavior.get();
-  return isMarkdownStartupBehaviorSetting(startupBehavior) ? startupBehavior : initialMarkdownSettings.startupBehavior;
+  return preferenceSpecs.startupBehavior.isValue(startupBehavior) ? startupBehavior : initialMarkdownSettings.startupBehavior;
 }
 
 /** Whether folder and workspace windows open with the sidebar shown. */
@@ -214,39 +181,39 @@ export function setMarkdownPaneLayoutSetting(layout: PaneLayout) {
 
 export function getMarkdownAutosaveSetting(): MarkdownAutosaveSetting {
   const autosave = markdownSettings$.autosave.get();
-  return isMarkdownAutosaveSetting(autosave) ? autosave : initialMarkdownSettings.autosave;
+  return preferenceSpecs.autosave.isValue(autosave) ? autosave : initialMarkdownSettings.autosave;
 }
 
 export function getMarkdownFormattingToolbarModeSetting(): MarkdownFormattingToolbarModeSetting {
   const formattingToolbarMode = markdownSettings$.formattingToolbarMode.get();
-  return isMarkdownFormattingToolbarModeSetting(formattingToolbarMode)
+  return preferenceSpecs.formattingToolbarMode.isValue(formattingToolbarMode)
     ? formattingToolbarMode
     : initialMarkdownSettings.formattingToolbarMode;
 }
 
 export function getMarkdownFontFamilySetting(): MarkdownFontFamilySetting {
   const fontFamily = markdownSettings$.fontFamily.get();
-  return isMarkdownFontFamilySetting(fontFamily) ? fontFamily : initialMarkdownSettings.fontFamily;
+  return preferenceSpecs.fontFamily.isValue(fontFamily) ? fontFamily : initialMarkdownSettings.fontFamily;
 }
 
 export function getMarkdownFontSizeSetting(): MarkdownFontSizeSetting {
   const fontSize = markdownSettings$.fontSize.get();
-  return isMarkdownFontSizeSetting(fontSize) ? fontSize : initialMarkdownSettings.fontSize;
+  return preferenceSpecs.fontSize.isValue(fontSize) ? fontSize : initialMarkdownSettings.fontSize;
 }
 
 export function getMarkdownLineHeightSetting(): MarkdownLineHeightSetting {
   const lineHeight = markdownSettings$.lineHeight.get();
-  return isMarkdownLineHeightSetting(lineHeight) ? lineHeight : initialMarkdownSettings.lineHeight;
+  return preferenceSpecs.lineHeight.isValue(lineHeight) ? lineHeight : initialMarkdownSettings.lineHeight;
 }
 
 export function getMarkdownContentWidthSetting(): MarkdownContentWidthSetting {
   const contentWidth = markdownSettings$.contentWidth.get();
-  return isMarkdownContentWidthSetting(contentWidth) ? contentWidth : initialMarkdownSettings.contentWidth;
+  return preferenceSpecs.contentWidth.isValue(contentWidth) ? contentWidth : initialMarkdownSettings.contentWidth;
 }
 
 export function getMarkdownDocumentDensitySetting(): MarkdownDocumentDensitySetting {
   const density = markdownSettings$.density.get();
-  return isMarkdownDocumentDensitySetting(density) ? density : initialMarkdownSettings.density;
+  return preferenceSpecs.density.isValue(density) ? density : initialMarkdownSettings.density;
 }
 
 export function getMarkdownAppearanceSettings(): MarkdownAppearanceSettings {
@@ -317,44 +284,44 @@ export function useMarkdownLayoutThemeSetting(): MarkdownLayoutThemeSetting {
 
 export function useMarkdownStartupBehaviorSetting(): MarkdownStartupBehaviorSetting {
   const startupBehavior = useValue(markdownSettings$.startupBehavior);
-  return isMarkdownStartupBehaviorSetting(startupBehavior) ? startupBehavior : initialMarkdownSettings.startupBehavior;
+  return preferenceSpecs.startupBehavior.isValue(startupBehavior) ? startupBehavior : initialMarkdownSettings.startupBehavior;
 }
 
 export function useMarkdownAutosaveSetting(): MarkdownAutosaveSetting {
   const autosave = useValue(markdownSettings$.autosave);
-  return isMarkdownAutosaveSetting(autosave) ? autosave : initialMarkdownSettings.autosave;
+  return preferenceSpecs.autosave.isValue(autosave) ? autosave : initialMarkdownSettings.autosave;
 }
 
 export function useMarkdownFormattingToolbarModeSetting(): MarkdownFormattingToolbarModeSetting {
   const formattingToolbarMode = useValue(markdownSettings$.formattingToolbarMode);
-  return isMarkdownFormattingToolbarModeSetting(formattingToolbarMode)
+  return preferenceSpecs.formattingToolbarMode.isValue(formattingToolbarMode)
     ? formattingToolbarMode
     : initialMarkdownSettings.formattingToolbarMode;
 }
 
 export function useMarkdownFontFamilySetting(): MarkdownFontFamilySetting {
   const fontFamily = useValue(markdownSettings$.fontFamily);
-  return isMarkdownFontFamilySetting(fontFamily) ? fontFamily : initialMarkdownSettings.fontFamily;
+  return preferenceSpecs.fontFamily.isValue(fontFamily) ? fontFamily : initialMarkdownSettings.fontFamily;
 }
 
 export function useMarkdownFontSizeSetting(): MarkdownFontSizeSetting {
   const fontSize = useValue(markdownSettings$.fontSize);
-  return isMarkdownFontSizeSetting(fontSize) ? fontSize : initialMarkdownSettings.fontSize;
+  return preferenceSpecs.fontSize.isValue(fontSize) ? fontSize : initialMarkdownSettings.fontSize;
 }
 
 export function useMarkdownLineHeightSetting(): MarkdownLineHeightSetting {
   const lineHeight = useValue(markdownSettings$.lineHeight);
-  return isMarkdownLineHeightSetting(lineHeight) ? lineHeight : initialMarkdownSettings.lineHeight;
+  return preferenceSpecs.lineHeight.isValue(lineHeight) ? lineHeight : initialMarkdownSettings.lineHeight;
 }
 
 export function useMarkdownContentWidthSetting(): MarkdownContentWidthSetting {
   const contentWidth = useValue(markdownSettings$.contentWidth);
-  return isMarkdownContentWidthSetting(contentWidth) ? contentWidth : initialMarkdownSettings.contentWidth;
+  return preferenceSpecs.contentWidth.isValue(contentWidth) ? contentWidth : initialMarkdownSettings.contentWidth;
 }
 
 export function useMarkdownDocumentDensitySetting(): MarkdownDocumentDensitySetting {
   const density = useValue(markdownSettings$.density);
-  return isMarkdownDocumentDensitySetting(density) ? density : initialMarkdownSettings.density;
+  return preferenceSpecs.density.isValue(density) ? density : initialMarkdownSettings.density;
 }
 
 export function useMarkdownAppearanceSettings(): MarkdownAppearanceSettings {
@@ -376,7 +343,8 @@ export function useMarkdownAppearanceSettings(): MarkdownAppearanceSettings {
   );
 }
 
-export function useMarkdownHotkeySettings(): HotkeyBindingState<MarkdownHotkeyId> {
+/** Bindings by command ID, built-in and plugin. */
+export function useMarkdownHotkeySettings(): HotkeyBindingState<string> {
   return useValue(markdownSettings$.hotkeys);
 }
 
@@ -455,7 +423,7 @@ export function setMarkdownDocumentDensitySetting(density: MarkdownDocumentDensi
   markdownSettings$.density.set(density);
 }
 
-export function setMarkdownHotkeySetting(id: MarkdownHotkeyId, value: readonly HotkeyValue[]) {
+export function setMarkdownHotkeySetting(id: string, value: readonly HotkeyValue[]) {
   const nextSettings = {
     ...getMarkdownHotkeySettings(),
     [id]: value,
@@ -495,8 +463,15 @@ export function applyMarkdownThemeSetting() {
   applyLegendDisplayThemeToUniwind(getMarkdownDisplayThemeSetting());
 }
 
+function manifestIds(manifest: MarkdownPluginManifest) {
+  return [manifest, ...manifest.commands, ...manifest.rules].map(({ id }) => id);
+}
+
+/** Stored manifests claiming a built-in plugin's IDs stay stored but unused. */
 function installedPlugins(plugins: MarkdownSettingsFile["plugins"]): MarkdownInstalledPlugin[] {
-  return plugins && typeof plugins === "object" ? Object.values(plugins) : [];
+  return plugins && typeof plugins === "object"
+    ? Object.values(plugins).filter(({ manifest }) => !getMarkdownPluginIdOwner(manifestIds(manifest)))
+    : [];
 }
 
 export function getMarkdownInstalledPlugins(): MarkdownInstalledPlugin[] {
@@ -505,7 +480,8 @@ export function getMarkdownInstalledPlugins(): MarkdownInstalledPlugin[] {
 
 export function useMarkdownInstalledPlugins(): MarkdownInstalledPlugin[] {
   const plugins = useValue(markdownSettings$.plugins);
-  return useMemo(() => installedPlugins(plugins), [plugins]);
+  const activations = useValue(markdownPluginActivations$);
+  return useMemo(() => installedPlugins(plugins), [activations, plugins]);
 }
 
 // Plugin writes replace the whole map so hooks memoized on its reference see the change.
@@ -515,6 +491,10 @@ function setMarkdownPlugin(pluginId: string, plugin: MarkdownInstalledPlugin) {
 
 /** Installing replaces any earlier version of the same plugin and enables it. Contribution IDs must be unique across plugins. */
 export function installMarkdownPlugin(manifest: MarkdownPluginManifest) {
+  for (const id of manifestIds(manifest)) {
+    const owner = getMarkdownPluginIdOwner([id]);
+    if (owner) throw new Error(`"${id}" is already declared by ${owner}`);
+  }
   for (const { manifest: installed } of getMarkdownInstalledPlugins()) {
     if (installed.id === manifest.id) continue;
     const owned = new Set([...installed.commands, ...installed.rules].map(({ id }) => id));
@@ -525,8 +505,13 @@ export function installMarkdownPlugin(manifest: MarkdownPluginManifest) {
 }
 
 export function setMarkdownPluginEnabled(pluginId: string, enabled: boolean) {
-  const plugin = markdownSettings$.plugins.peek()?.[pluginId];
+  const plugin = getMarkdownInstalledPlugins().find(({ manifest }) => manifest.id === pluginId);
   if (plugin) setMarkdownPlugin(pluginId, { ...plugin, enabled });
+  else markdownSettings$.builtInPluginEnabled.set({ ...markdownSettings$.builtInPluginEnabled.peek(), [pluginId]: enabled });
+}
+
+export function setMarkdownPluginSettingValue(settingId: string, value: boolean | string) {
+  markdownSettings$.pluginSettings.set({ ...markdownSettings$.pluginSettings.peek(), [settingId]: value });
 }
 
 export function applyMarkdownPreset(preset: MarkdownPreset) {
@@ -535,31 +520,33 @@ export function applyMarkdownPreset(preset: MarkdownPreset) {
   if (preset.rules) markdownSettings$.pluginRuleOverrides.set(preset.rules);
 }
 
-export type ResolvedMarkdownPluginCommand = MarkdownPluginCommand & { rules: MarkdownPluginRule[] };
+/** Everything the plugin host resolves commands and settings from. */
+export type MarkdownPluginState = {
+  builtInEnabled: MarkdownSettingsFile["builtInPluginEnabled"];
+  installed: MarkdownInstalledPlugin[];
+  ruleOverrides: MarkdownSettingsFile["pluginRuleOverrides"];
+  toolbar: MarkdownSettingsFile["pluginToolbar"];
+  values: MarkdownSettingsFile["pluginSettings"];
+};
 
-function resolvePluginCommand(
-  commandId: string,
-  plugins: MarkdownSettingsFile["plugins"],
-  overrides: MarkdownSettingsFile["pluginRuleOverrides"],
-): ResolvedMarkdownPluginCommand | undefined {
-  for (const { enabled, manifest } of installedPlugins(plugins)) {
-    const command = enabled ? manifest.commands.find((candidate) => candidate.id === commandId) : undefined;
-    if (command) return { ...command, rules: resolveMarkdownPluginRules(manifest, overrides ?? {}) };
-  }
-  return undefined;
+export function getMarkdownPluginState(): MarkdownPluginState {
+  return {
+    builtInEnabled: markdownSettings$.builtInPluginEnabled.get(),
+    installed: getMarkdownInstalledPlugins(),
+    ruleOverrides: markdownSettings$.pluginRuleOverrides.get(),
+    toolbar: markdownSettings$.pluginToolbar.get(),
+    values: markdownSettings$.pluginSettings.get(),
+  };
 }
 
-/** Resolves an enabled plugin's command at dispatch time, so disabling a plugin takes effect immediately. */
-export function getMarkdownPluginCommand(commandId: string): ResolvedMarkdownPluginCommand | undefined {
-  return resolvePluginCommand(commandId, markdownSettings$.plugins.get(), markdownSettings$.pluginRuleOverrides.get());
-}
-
-export function useMarkdownPluginToolbarCommands(layoutId: MarkdownToolbarLayoutId): ResolvedMarkdownPluginCommand[] {
+export function useMarkdownPluginState(): MarkdownPluginState {
+  const builtInEnabled = useValue(markdownSettings$.builtInPluginEnabled);
+  const installed = useMarkdownInstalledPlugins();
+  const ruleOverrides = useValue(markdownSettings$.pluginRuleOverrides);
   const toolbar = useValue(markdownSettings$.pluginToolbar);
-  const plugins = useValue(markdownSettings$.plugins);
-  const overrides = useValue(markdownSettings$.pluginRuleOverrides);
-  return useMemo(() => {
-    const ids = layoutId === "top" && Array.isArray(toolbar?.top) ? toolbar.top : [];
-    return ids.flatMap((id) => resolvePluginCommand(id, plugins, overrides) ?? []);
-  }, [layoutId, overrides, plugins, toolbar]);
+  const values = useValue(markdownSettings$.pluginSettings);
+  return useMemo(
+    () => ({ builtInEnabled, installed, ruleOverrides, toolbar, values }),
+    [builtInEnabled, installed, ruleOverrides, toolbar, values],
+  );
 }

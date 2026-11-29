@@ -151,6 +151,19 @@ export const markdownMenuConfig: MenuRootItem[] = [
   },
 ];
 
+/** The menu bar with a Plugins menu for the enabled plugins' commands. */
+export function getMarkdownMenuConfig(pluginCommands: readonly { id: string; title: string; pluginName: string }[]): MenuRootItem[] {
+  if (pluginCommands.length === 0) return markdownMenuConfig;
+  return [...markdownMenuConfig, {
+    type: "submenu",
+    id: "plugins",
+    label: "Plugins",
+    // The View menu merges into the system one, so only its semantic anchor resolves natively.
+    placement: { after: { menu: "view" } },
+    items: pluginCommands.map(({ id, title, pluginName }) => ({ type: "action", id, label: `${pluginName}: ${title}`, disabled: true })),
+  }];
+}
+
 // In the menu bar's order.
 const modifierSymbols = [["Ctrl", "⌃"], ["Alt", "⌥"], ["Shift", "⇧"], ["Cmd", "⌘"]] as const;
 

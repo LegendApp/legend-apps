@@ -4,6 +4,7 @@ import type {
 import { revealInFileManager } from "@legendapp/spark/files";
 import type { MarkdownMenuHandlers } from "./markdownEditorActions";
 import { markdownMenuState$ } from "./markdownMenus";
+import { useMarkdownPluginCommands } from "./markdownPluginHost";
 import type { Observable } from "@legendapp/state";
 import { useObserveEffect } from "@legendapp/state/react";
 import { useCallback, useEffect, useMemo, type RefObject } from "react";
@@ -16,6 +17,7 @@ import {
 import type { MarkdownDocumentSessionState, MarkdownDocumentSessionState$ } from "./useMarkdownDocumentSession";
 
 type MarkdownMenuOptions = {
+  assistantEnabled: boolean;
   /** While the Assistant composer has keyboard focus, document editing commands are disabled. */
   composerFocused$: Observable<boolean>;
   /** Whether the window has root folders, which New Folder needs. */
@@ -29,6 +31,7 @@ type MarkdownMenuOptions = {
   onOpenDocument: () => Promise<void>;
   onOpenSettings: () => void;
   onInsertLink: () => void;
+  onRunPluginCommand: (commandId: string) => void;
   onFind: () => void;
   onSaveDocument: () => Promise<boolean>;
   onSaveDocumentAs: () => Promise<boolean>;
@@ -50,6 +53,7 @@ function getCurrentFilePath(state: MarkdownDocumentSessionState) {
 }
 
 const disabledDocumentMenuItems = [
+  "assistant",
   "save",
   "saveAs",
   "revealInFinder",
@@ -73,6 +77,7 @@ function disableDocumentMenuItems() {
 }
 
 export function useMarkdownMenus({
+  assistantEnabled,
   composerFocused$,
   hasFolders,
   onAddFolder,
@@ -84,6 +89,7 @@ export function useMarkdownMenus({
   onOpenDocument,
   onOpenSettings,
   onInsertLink,
+  onRunPluginCommand,
   onFind,
   onSaveDocument,
   onSaveDocumentAs,
@@ -94,7 +100,9 @@ export function useMarkdownMenus({
   sessionState$,
   windowId,
 }: MarkdownMenuOptions) {
+  const pluginCommands = useMarkdownPluginCommands();
   const menuHandlers = useMemo<MarkdownMenuHandlers>(() => ({
+    ...Object.fromEntries(pluginCommands.map(({ id }) => [id, () => onRunPluginCommand(id)])),
     ...paneCommands,
     addFolder: onAddFolder,
     assistant: onToggleAssistant,
@@ -151,7 +159,9 @@ export function useMarkdownMenus({
     onSaveDocumentAs,
     onSaveWorkspace,
     onToggleAssistant,
+    onRunPluginCommand,
     paneCommands,
+    pluginCommands,
     sessionState$,
   ]);
 
@@ -177,6 +187,7 @@ export function useMarkdownMenus({
       { id: "spoiler", enabled: canEdit },
       { id: "link", enabled: canEdit },
       { id: "newTab", enabled: true },
+      { id: "assistant", enabled: assistantEnabled },
       { id: "newFolder", enabled: hasFolders },
       { id: "closeWindow", enabled: true },
       { id: "splitRight", enabled: paneCommandState.canSplitRight },
@@ -185,8 +196,9 @@ export function useMarkdownMenus({
       { id: "closeOtherPanes", enabled: paneCommandState.hasOtherPanes },
       { id: "focusNextPane", enabled: paneCommandState.hasOtherPanes },
       { id: "focusPreviousPane", enabled: paneCommandState.hasOtherPanes },
+      ...pluginCommands.map(({ id }) => ({ id, enabled: canEdit })),
     ].map(({ id, enabled }) => [id, { disabled: !enabled }])));
-  }, [composerFocused$, hasFolders, paneCommandState, sessionState$]);
+  }, [assistantEnabled, composerFocused$, hasFolders, paneCommandState, pluginCommands, sessionState$]);
 
   useEffect(() => {
     const unregister = registerMarkdownEditorMenuHandlers(windowId, menuHandlers, refreshMenuState);
