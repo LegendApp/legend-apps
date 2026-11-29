@@ -4,6 +4,7 @@ import {
   nativeMarkdownDocumentAdapter,
   type MarkdownDocumentCommands,
   type MarkdownDocumentAdapter,
+  type MarkdownSaveState,
   type MarkdownSelectionAnchor,
 } from "@legend-apps/markdown-document";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -11,7 +12,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { MarkdownFloatingSurface } from "./MarkdownFloatingSurface";
 import { MarkdownFormattingToolbar } from "./MarkdownFormattingToolbar";
 
-export type MarkdownE2EEditorSmokeStatus = "dirty" | "passed" | "ready" | "selected";
+export type MarkdownE2EEditorSmokeStatus = "dirty" | "passed" | "ready" | "saved" | "selected";
 export type MarkdownE2EEditorSmokeVariant =
   | "blankLine"
   | "largeDocument"
@@ -59,54 +60,63 @@ const statusTextByVariant = {
     dirty: "E2E blank-line smoke dirty",
     passed: "E2E blank-line smoke passed",
     ready: "E2E blank-line smoke ready",
+    saved: "E2E blank-line smoke saved",
     selected: "E2E blank-line smoke selected",
   },
   largeDocument: {
     dirty: "E2E large document dirty",
     passed: "E2E large document passed",
     ready: "E2E large document ready",
+    saved: "E2E large document saved",
     selected: "E2E large document selected",
   },
   codeBlock: {
     dirty: "E2E code block smoke dirty",
     passed: "E2E code block smoke passed",
     ready: "E2E code block smoke ready",
+    saved: "E2E code block smoke saved",
     selected: "E2E code block smoke selected",
   },
   editNavigation: {
     dirty: "E2E edit navigation smoke dirty",
     passed: "E2E edit navigation smoke passed",
     ready: "E2E edit navigation smoke ready",
+    saved: "E2E edit navigation smoke saved",
     selected: "E2E edit navigation smoke selected",
   },
   navigation: {
     dirty: "E2E navigation smoke dirty",
     passed: "E2E navigation smoke passed",
     ready: "E2E navigation smoke ready",
+    saved: "E2E navigation smoke saved",
     selected: "E2E navigation smoke selected",
   },
   selection: {
     dirty: "E2E UI smoke dirty",
     passed: "E2E selection smoke passed",
     ready: "E2E UI smoke ready",
+    saved: "E2E selection smoke saved",
     selected: "E2E selection smoke selected",
   },
   softWrap: {
     dirty: "E2E soft-wrap selection dirty",
     passed: "E2E soft-wrap selection passed",
     ready: "E2E soft-wrap selection ready",
+    saved: "E2E soft-wrap selection saved",
     selected: "E2E soft-wrap selection selected",
   },
   themeReflow: {
     dirty: "E2E theme reflow smoke dirty",
     passed: "E2E theme reflow smoke passed",
     ready: "E2E theme reflow smoke ready",
+    saved: "E2E theme reflow smoke saved",
     selected: "E2E theme reflow smoke selected",
   },
   ui: {
     dirty: "E2E UI smoke dirty",
     passed: "E2E UI smoke passed",
     ready: "E2E UI smoke ready",
+    saved: "E2E UI smoke saved",
     selected: "E2E UI smoke selected",
   },
 } satisfies Record<MarkdownE2EEditorSmokeVariant, Record<MarkdownE2EEditorSmokeStatus, string>>;
@@ -121,6 +131,9 @@ export function MarkdownE2EEditorSmoke({
   const commandsRef = useRef<MarkdownDocumentCommands | null>(null);
   const editNavigationTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const editNavigationDidRunRef = useRef(false);
+  const documentIdRef = useRef<string | null>(null);
+  const saveCountRef = useRef(0);
+  const prevSaveStateRef = useRef<MarkdownSaveState>("idle");
   const [status, setStatus] = useState<MarkdownE2EEditorSmokeStatus>("ready");
   const [selectionAnchor, setSelectionAnchor] = useState<MarkdownSelectionAnchor | null>(null);
   const [styleMode, setStyleMode] = useState<"compact" | "expanded">("compact");
@@ -162,9 +175,37 @@ export function MarkdownE2EEditorSmoke({
           "LARGE DOCUMENT END",
         ].join("\n\n")
         : smokeMarkdownByVariant[variant];
-      return nativeMarkdownDocumentAdapter.loadMarkdown(filename, markdown);
+      return nativeMarkdownDocumentAdapter.loadMarkdown(filename, markdown)
+        .then(snapshot => { documentIdRef.current = snapshot.documentId; return snapshot; });
     },
   }), [variant]);
+  const handleSaveStateChange = useCallback(async (saveState: MarkdownSaveState) => {
+    const prev = prevSaveStateRef.current;
+    prevSaveStateRef.current = saveState;
+    if (variant !== "blankLine" || prev !== "saving" || saveState !== "idle") return;
+
+    const docId = documentIdRef.current;
+    if (!docId) return;
+    const count = ++saveCountRef.current;
+    const blocks = await nativeMarkdownDocumentAdapter.getBlocks(docId, 0, 10);
+
+    if (count === 1) {
+      // After Save1: blank lines preserved means Hello + ≥1 empty block + World
+      if (blocks.length >= 3 &&
+          blocks[0].markdown === "Hello" &&
+          blocks[blocks.length - 1].markdown === "World") {
+        commandsRef.current?.focusLastBlock();
+        setStatus("saved");
+      }
+    } else if (count === 2) {
+      // After Save2: Backspace merged the empty block, caret was at position 0 → BWorld
+      if (blocks.length === 2 &&
+          blocks[0].markdown === "Hello" &&
+          blocks[1].markdown === "BWorld") {
+        setStatus("passed");
+      }
+    }
+  }, [variant]);
   const handleDirtyChange = useCallback((isDirty: boolean) => {
     if (isDirty) {
       setStatus("dirty");
@@ -304,6 +345,7 @@ export function MarkdownE2EEditorSmoke({
           savePolicy={variant === "largeDocument" ? { autosave: false } : undefined}
           markdownStyle={markdownStyle}
           onDirtyChange={handleDirtyChange}
+          onSaveStateChange={handleSaveStateChange}
           onSelectionAnchorChange={handleSelectionAnchorChange}
           renderSelectionToolbar={renderSelectionToolbar}
           selectionToolbarAnchor={selectionAnchor}
