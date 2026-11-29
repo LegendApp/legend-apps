@@ -13,6 +13,7 @@ import { MarkdownFormattingToolbar } from "./MarkdownFormattingToolbar";
 
 export type MarkdownE2EEditorSmokeStatus = "dirty" | "passed" | "ready" | "selected";
 export type MarkdownE2EEditorSmokeVariant =
+  | "blankLine"
   | "largeDocument"
   | "codeBlock"
   | "editNavigation"
@@ -42,6 +43,7 @@ const themeReflowSmokeMarkdown = [
 ].join("\n");
 
 const smokeMarkdownByVariant = {
+  blankLine: "Hello",
   largeDocument: "", // Generated only for the large-document test launch.
   codeBlock: codeBlockSmokeMarkdown,
   editNavigation: editNavigationSmokeMarkdown,
@@ -53,6 +55,12 @@ const smokeMarkdownByVariant = {
 } satisfies Record<MarkdownE2EEditorSmokeVariant, string>;
 
 const statusTextByVariant = {
+  blankLine: {
+    dirty: "E2E blank-line smoke dirty",
+    passed: "E2E blank-line smoke passed",
+    ready: "E2E blank-line smoke ready",
+    selected: "E2E blank-line smoke selected",
+  },
   largeDocument: {
     dirty: "E2E large document dirty",
     passed: "E2E large document passed",

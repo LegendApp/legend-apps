@@ -1,0 +1,88 @@
+[
+  {
+    "command": "open",
+    "input": {
+      "app": "so.legend.markdown.macos"
+    }
+  },
+  {
+    "command": "wait",
+    "input": {
+      "kind": "text",
+      "text": "E2E blank-line smoke ready",
+      "timeoutMs": 60000
+    }
+  },
+  {
+    "command": "screenshot",
+    "input": {
+      "path": ".artifacts/markdown-e2e/blank-line-smoke-before.png"
+    }
+  },
+  {
+    "command": "key",
+    "input": {
+      "code": 119
+    }
+  },
+  {
+    "command": "key",
+    "input": {
+      "code": 36
+    }
+  },
+  {
+    "command": "key",
+    "input": {
+      "code": 36
+    }
+  },
+  {
+    "command": "type",
+    "input": {
+      "text": "World"
+    }
+  },
+  {
+    "command": "wait",
+    "input": {
+      "kind": "text",
+      "text": "E2E blank-line smoke dirty",
+      "timeoutMs": 10000
+    }
+  },
+  {
+    "command": "screenshot",
+    "input": {
+      "path": ".artifacts/markdown-e2e/blank-line-smoke-after-typing.png"
+    }
+  },
+  {
+    "command": "key",
+    "input": {
+      "code": 115
+    }
+  },
+  {
+    "command": "key",
+    "input": {
+      "code": 51
+    }
+  },
+  {
+    "command": "type",
+    "input": {
+      "text": "B"
+    }
+  },
+  {
+    "command": "screenshot",
+    "input": {
+      "path": ".artifacts/markdown-e2e/blank-line-smoke-backspace-type.png"
+    }
+  },
+  {
+    "command": "close",
+    "input": {}
+  }
+]

@@ -141,6 +141,9 @@ function editorSmokeVariantForScenario(scenario: MarkdownE2ELaunchScenario): Mar
   if (scenario === "editor-ui-smoke") {
     return "ui";
   }
+  if (scenario === "editor-blank-line-smoke") {
+    return "blankLine";
+  }
   return null;
 }
 

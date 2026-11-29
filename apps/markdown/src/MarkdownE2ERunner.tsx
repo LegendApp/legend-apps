@@ -13,6 +13,7 @@ type MarkdownE2ERunnerProps = {
 };
 
 export type MarkdownEditorE2EScenarioName =
+  | "editor-blank-line-smoke"
   | "editor-large-document"
   | "editor-code-block-smoke"
   | "editor-edit-navigation-smoke"
@@ -30,7 +31,8 @@ export function isMarkdownDocumentE2EScenario(
 }
 
 function isMarkdownE2ELaunchScenario(scenario: string): scenario is MarkdownE2ELaunchScenario {
-  return scenario === "editor-large-document" ||
+  return scenario === "editor-blank-line-smoke" ||
+    scenario === "editor-large-document" ||
     scenario === "editor-ui-smoke" ||
     scenario === "editor-selection-smoke" ||
     scenario === "editor-soft-wrap-selection" ||
