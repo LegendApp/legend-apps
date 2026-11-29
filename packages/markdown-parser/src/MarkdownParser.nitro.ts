@@ -85,6 +85,7 @@ export interface MarkdownDocument
   save(): void;
   saveAs(filePath: string): void;
   saveCopy(filePath: string): void;
+  renameFile(filePath: string, openedPath: string): void;
 }
 
 export interface MarkdownParser

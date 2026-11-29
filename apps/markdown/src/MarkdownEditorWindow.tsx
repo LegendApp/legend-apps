@@ -74,7 +74,7 @@ import {
   useMarkdownSettingsWindow,
 } from "./useMarkdownWindows";
 import { editorWindowIdentifier } from "./appConstants";
-import { getDirectory, getLaunchMarkdownFile, isMarkdownPath, shouldLaunchNewMarkdownDocument } from "./markdownFiles";
+import { getDirectory, getFilename, getLaunchMarkdownFile, isMarkdownPath, shouldLaunchNewMarkdownDocument } from "./markdownFiles";
 import type { MarkdownEditorWindowProps } from "./markdownWindows";
 import {
   applyMarkdownThemeSetting,
@@ -98,11 +98,12 @@ import {
 } from "./markdownAppearance";
 import { getMarkdownMeasurementSignature } from "./markdownMeasurementSignature";
 import { MarkdownLinkPopover } from "./MarkdownLinkPopover";
+import { MarkdownDocumentTitle } from "./MarkdownDocumentTitle";
 import { loadMarkdownUserThemesSync } from "./userThemes";
 import { createMarkdownDraft, isMarkdownDraft, removeMarkdownDraft } from "./markdownDrafts";
 import { createEmptyTab, getMarkdownTabTitle, isEmptyTab, MarkdownEmptyState } from "./MarkdownEmptyTab";
 import { MarkdownOpenFilePanel, openFilePanelMinHeight } from "./MarkdownOpenFilePanel";
-import { refreshMarkdownEditorMenuState } from "./markdownEditorActions";
+import { refreshMarkdownEditorMenuState, registerMarkdownFileRenameHandler } from "./markdownEditorActions";
 import { createMarkdownAssistant } from "./markdownAssistant";
 import { MarkdownAssistantPanel } from "./MarkdownAssistantPanel";
 import { MarkdownWindowTheme, useMarkdownWindowTheme } from "./markdownWindowTheme";
@@ -169,7 +170,7 @@ type PaneActions = {
   renameTab: (paneId: string, from: string, to: string) => void;
 };
 
-type TabRename = { paneId: string; from: string; to: string };
+type TabRename = { paneId?: string; from: string; to: string };
 
 type LayoutState = {
   animate: boolean;
@@ -189,7 +190,7 @@ function updateLayoutState(layout: PaneLayout, animate: boolean, previous?: Layo
     const keys = new Map<string, number>();
     for (const path of tabs.paths) {
       let key = previousKeys?.get(path);
-      if (key === undefined && rename?.paneId === paneId && rename.to === path && !previousTabs?.paths.includes(path)) {
+      if (key === undefined && rename?.to === path && (rename.paneId === undefined || rename.paneId === paneId) && !previousTabs?.paths.includes(path)) {
         key = previousKeys?.get(rename.from);
       }
       if (key !== undefined || path === tabs.active) keys.set(path, key ?? nextEditorKey++);
@@ -240,7 +241,12 @@ export function MarkdownEditorWindow({ files, folders, launchArguments, windowId
     onSidebarOpenChange: setMarkdownSidebarOpenSetting,
     sidebarOpenSetting: getMarkdownSidebarOpenSetting(),
   });
-  const { addFolders, openTab: openWorkspaceTab, renameTab: renameWorkspaceTab } = workspace;
+  const {
+    addFolders,
+    openTab: openWorkspaceTab,
+    renameFile: renameWorkspaceFile,
+    renameTab: renameWorkspaceTab,
+  } = workspace;
   const workspaceFolders = workspace.state.folders;
   useEffect(() => {
     if (keepsFolders) setMarkdownSidebarFoldersSetting(workspaceFolders);
@@ -423,6 +429,27 @@ export function MarkdownEditorWindow({ files, folders, launchArguments, windowId
       renameTab,
     };
   }, [openWorkspaceTab, paneMinHeight, preparePanes, renameWorkspaceTab, reportError, setLayout]);
+  useEffect(() => registerMarkdownFileRenameHandler((from, to) => {
+    const resolvePath = nativeMarkdownDocumentAdapter.resolveFilePath;
+    const paths = new Set(Object.values(layoutStateRef.current.layout.panes).flatMap(tabs => tabs.paths));
+    // Resolve aliases and filename casing while the old directory entry still exists.
+    const matchingPaths = [...paths].filter(path => isFileTab(path) && (path === from || resolvePath?.(path) === from));
+    if (!matchingPaths.length) return;
+    const newName = getFilename(to);
+    return () => {
+      const target = resolvePath?.(to) ?? to;
+      for (const path of matchingPaths) {
+        const sibling = path.slice(0, path.lastIndexOf("/") + 1) + newName;
+        const destination = resolvePath?.(sibling) === target ? sibling : to;
+        if (destination === path) continue;
+        const panes = Object.entries(layoutStateRef.current.layout.panes)
+          .filter(([, tabs]) => tabs.paths.includes(path));
+        renameWorkspaceFile(path, destination);
+        setLayout(current => panes.reduce((next, [paneId]) => renamePaneTab(next, paneId, path, destination), current),
+          false, { from: path, to: destination });
+      }
+    };
+  }), [renameWorkspaceFile, setLayout]);
   const resize = useCallback((splitId: string, fraction: number, animated: boolean) => {
     setLayout(current => setSplitFraction(current, splitId, fraction), animated);
   }, [setLayout]);
@@ -1036,19 +1063,20 @@ function FocusedPaneBindings({ closeActiveTab, commandState, commands, nativeWin
 export default MarkdownEditorWindow;
 
 function MarkdownFileWatcher({ session }: { session: MarkdownDocumentSession }) {
-  const watchedFilePath = useValue(() => {
+  const watchedDirectory = useValue(() => {
     const state = session.sessionState$;
-    return state.documentSource.get() === "file"
-      ? state.watchedFilename.get() ?? state.filename.get() : null;
+    if (state.documentSource.get() !== "file") return null;
+    const filename = state.watchedFilename.get() ?? state.filename.get();
+    return filename ? getDirectory(filename) ?? "/" : null;
   });
   const checkDocument = useCallback(() => {
     session.documentCommandsRef.current?.checkForExternalChanges().catch(session.handleError);
   }, [session.documentCommandsRef, session.handleError]);
   useEffect(() => {
-    if (!watchedFilePath) return;
+    if (!watchedDirectory) return;
     let active = true;
     let timeout: ReturnType<typeof setTimeout> | undefined;
-    const subscription = ownRegistration(watch(getDirectory(watchedFilePath) ?? "/", () => {
+    const subscription = ownRegistration(watch(watchedDirectory, () => {
       if (!active) return;
       clearTimeout(timeout);
       timeout = setTimeout(checkDocument, 100);
@@ -1058,7 +1086,7 @@ function MarkdownFileWatcher({ session }: { session: MarkdownDocumentSession }) 
       clearTimeout(timeout);
       void subscription.remove().catch(session.handleError);
     };
-  }, [checkDocument, session.handleError, watchedFilePath]);
+  }, [checkDocument, session.handleError, watchedDirectory]);
 
   return null;
 }
@@ -1119,6 +1147,14 @@ function MarkdownEditorSessionContent({
       ) : null}
       {formattingToolbarMode === "bottom" ? null : <MarkdownPluginReviewBar review={pluginReview} />}
       <View style={styles.documentFrame}>
+        <MarkdownDocumentTitle
+          key={filename}
+          filename={filename}
+          foregroundColor={foregroundColor}
+          dangerColor={dangerColor}
+          layout={markdownLayout}
+          session={session}
+        />
         <MarkdownDocumentSurface
           linkPopoverOpen={isLinkPopoverOpen}
           preserveEditingOnBlur={isLinkPopoverOpen || preserveAssistantFocus}
@@ -1256,6 +1292,7 @@ const MarkdownDocumentSurface = memo(function MarkdownDocumentSurface({
           session.handleDocumentLoaded(filename);
           if (sourceSize === 0 && focused) session.documentCommandsRef.current?.focusFirstBlock();
         }}
+        onFileRenamed={session.handleDocumentRenamed}
         onConflictChange={session.setConflict}
         onSaveStateChange={session.setSaveState}
         renderSelectionToolbar={renderSelectionToolbar}

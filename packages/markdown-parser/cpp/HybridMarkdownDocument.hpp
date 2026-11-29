@@ -80,6 +80,7 @@ public:
   void save() override;
   void saveAs(const std::string& filePath) override;
   void saveCopy(const std::string& filePath) override;
+  void renameFile(const std::string& filePath, const std::string& openedPath) override;
   std::string filePath() const;
   const std::string& documentId() const noexcept;
   std::string markdownForBlockId(const std::string& blockId) const;

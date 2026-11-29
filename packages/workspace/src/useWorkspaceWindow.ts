@@ -33,6 +33,11 @@ export function useWorkspaceWindow(props: WorkspaceWindowProps, { onSidebarOpenC
   const closeTab = useCallback((path: string) => update(({ tabs }) => ({ tabs: closeDocumentTab(tabs, path) })), [update]);
   const renameTab = useCallback((from: string, to: string) => update(({ tabs }) => ({ tabs: renameDocumentTab(tabs, from, to) })), [update]);
 
+  const renameFile = useCallback((from: string, to: string) => update(({ files, tabs }) => ({
+    files: files.includes(from) ? addUniquePaths([], files.map(path => path === from ? to : path)) : files,
+    tabs: renameDocumentTab(tabs, from, to),
+  })), [update]);
+
   const setSidebarOpen = useCallback((open: boolean) => {
     const { folders, sidebarOpen, workspacePath } = stateRef.current;
     if (open === sidebarOpen) return;
@@ -67,6 +72,7 @@ export function useWorkspaceWindow(props: WorkspaceWindowProps, { onSidebarOpenC
     openTab,
     removeFolder,
     renameTab,
+    renameFile,
     saveWorkspace,
     setSidebarOpen,
     state,

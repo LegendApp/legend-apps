@@ -1,3 +1,4 @@
+import type { MarkdownFileLoadResult } from "@legend-apps/markdown-parser";
 import {
   applyMarkdownTransactionResultToBlockState,
   assertMarkdownDocumentBlockStateInvariants,
@@ -12,6 +13,8 @@ import type {
   MarkdownTransaction,
   MarkdownTransactionResult,
 } from "../types";
+
+jest.mock("@legend-apps/markdown-parser", () => ({ resolveMarkdownFilePath: (path: string) => path }));
 
 class Deferred<T> {
   promise: Promise<T>;
@@ -292,4 +295,24 @@ describe("markdown document adapter contract", () => {
     expect(harness.blockIds[5001]).toBe("d1:b5001");
     expect(() => harness.assertInvariants()).not.toThrow();
   });
+});
+
+it("gives a native rename collision a short error suitable for the filename field", async () => {
+  const { nativeMarkdownDocumentAdapter } = jest.requireActual<typeof import("../adapters/nativeMarkdownDocumentAdapter")>(
+    "../adapters/nativeMarkdownDocumentAdapter",
+  );
+  const message = "That filename already exists. Choose another name.";
+  const renameFile = jest.fn(() => { throw new Error(`MarkdownDocument.renameFile(...): ${message}`); });
+  const result = {
+    document: { renameFile, getTiming: () => undefined, sourceSize: 0, blockCount: 0 },
+    initialBlocks: [],
+  } as unknown as MarkdownFileLoadResult;
+  const { documentId } = await nativeMarkdownDocumentAdapter.loadDocument("/docs/Original.md", result);
+  try {
+    expect(() => nativeMarkdownDocumentAdapter.renameFile!(documentId, "/docs/Existing.md", "/docs/Original.md"))
+      .toThrow(/^That filename already exists\. Choose another name\.$/);
+    expect(renameFile).toHaveBeenCalledWith("/docs/Existing.md", "/docs/Original.md");
+  } finally {
+    await nativeMarkdownDocumentAdapter.close(documentId);
+  }
 });

@@ -233,6 +233,19 @@ export const nativeMarkdownDocumentAdapter: NativeMarkdownDocumentAdapter = {
     getSession(documentId).nativeDocument.saveCopy(filename);
   },
 
+  renameFile(documentId: string, filename: string, openedFilename: string) {
+    const { nativeDocument } = getSession(documentId);
+    try {
+      nativeDocument.renameFile(filename, openedFilename);
+    } catch (error) {
+      if (error instanceof Error) {
+        const message = error.message.replace(/^MarkdownDocument\.renameFile\(\.\.\.\): /, "");
+        if (message !== error.message) throw new Error(message, { cause: error });
+      }
+      throw error;
+    }
+  },
+
   resolveFilePath: resolveMarkdownFilePath,
 
   async close(documentId: string): Promise<void> {

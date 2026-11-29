@@ -90,6 +90,7 @@ export type MarkdownDocumentAdapter = {
   saveAs(documentId: string, filename: string): Promise<void>;
   saveAsSync?(documentId: string, filename: string): void;
   saveCopy?(documentId: string, filename: string): void;
+  renameFile?(documentId: string, filename: string, openedFilename: string): void;
   resolveFilePath?(filename: string): string;
   close(documentId: string): Promise<void>;
   applyTransaction?: (
@@ -99,6 +100,8 @@ export type MarkdownDocumentAdapter = {
   applyTransactionSync?: (documentId: string, transaction: MarkdownTransaction) => MarkdownTransactionResult;
 };
 
+export type PrepareMarkdownFileRename = (from: string, to: string) => (() => void) | undefined;
+
 export type MarkdownDocumentCommands = {
   reload(): void;
   checkForExternalChanges(): Promise<void>;
@@ -106,6 +109,7 @@ export type MarkdownDocumentCommands = {
   overwrite(): Promise<void>;
   save(): Promise<void>;
   saveAs(filename: string, requireDifferentFile?: boolean): Promise<void>;
+  renameFile(basename: string, prepareRename?: PrepareMarkdownFileRename): Promise<void>;
   undo(): void;
   redo(): void;
   selectAll(): void;
@@ -231,6 +235,7 @@ export type MarkdownDocumentProps = {
   onCommandStateChange?: (state: MarkdownDocumentCommandState) => void;
   onLoadError?: (error: Error) => void;
   onLoaded?: (info: MarkdownDocumentLoadedInfo) => void;
+  onFileRenamed?: (filename: string) => void;
   onDirtyChange?: (isDirty: boolean) => void;
   onConflictChange?: (status: "changed" | "missing" | null) => void;
   onSaveStateChange?: (state: MarkdownSaveState) => void;

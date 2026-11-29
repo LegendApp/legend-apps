@@ -470,7 +470,7 @@ function isMarkdownBlockSnapshot(block: MarkdownBlockMetadata): block is Markdow
 }
 
 export const MarkdownDocument = forwardRef<MarkdownDocumentCommands, MarkdownDocumentProps>(
-  ({ adapter = nativeMarkdownDocumentAdapter, filename, shareFile = false, ...props }, ref) => {
+  ({ adapter = nativeMarkdownDocumentAdapter, filename, onFileRenamed, shareFile = false, ...props }, ref) => {
     const previous = useRef<MarkdownDocumentBacking | null>(null);
     const hasLoadedDocumentRef = useRef(false);
     const [backing, setBacking] = useState<MarkdownDocumentBacking | null>(null);
@@ -482,12 +482,20 @@ export const MarkdownDocument = forwardRef<MarkdownDocumentCommands, MarkdownDoc
       setBacking(next);
       return next.retain();
     }, [adapter, filename, shareFile]);
+    const handleFileRenamed = (destination: string) => {
+      if (!onFileRenamed) return;
+      const presentedPath = filename.slice(0, filename.lastIndexOf("/") + 1)
+        + destination.slice(destination.lastIndexOf("/") + 1);
+      const resolved = adapter.resolveFilePath?.(presentedPath) ?? presentedPath;
+      onFileRenamed(resolved === destination ? presentedPath : destination);
+    };
     return backing && <MarkdownDocumentView key={backing.id} {...props} adapter={adapter}
-      backing={backing} hasLoadedDocumentRef={hasLoadedDocumentRef} ref={ref} />;
+      backing={backing} filename={filename} hasLoadedDocumentRef={hasLoadedDocumentRef}
+      onFileRenamed={handleFileRenamed} ref={ref} />;
   },
 );
 
-export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Omit<MarkdownDocumentProps, "filename"> & {
+export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, MarkdownDocumentProps & {
   backing: MarkdownDocumentBacking;
   hasLoadedDocumentRef: RefObject<boolean>;
 }>(
@@ -496,6 +504,7 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Omit<Ma
       adapter = nativeMarkdownDocumentAdapter,
       autoFocusFirstBlock,
       backing,
+      filename,
       hasLoadedDocumentRef,
       preserveEditingOnBlur,
       freezeSelection = preserveEditingOnBlur,
@@ -509,6 +518,7 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Omit<Ma
       onError,
       onLoadError,
       onLoaded,
+      onFileRenamed,
       onConflictChange,
       onSaveStateChange,
       onSelectionAnchorChange,
@@ -613,6 +623,7 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Omit<Ma
     const onConflictChangeRef = useLatestRef(onConflictChange);
     const onLoadErrorRef = useLatestRef(onLoadError);
     const onLoadedRef = useLatestRef(onLoaded);
+    const onFileRenamedRef = useLatestRef(onFileRenamed);
     const onSaveStateChangeRef = useLatestRef(onSaveStateChange);
     const preserveEditingOnBlurRef = useLatestRef(preserveEditingOnBlur);
     const freezeSelectionRef = useLatestRef(freezeSelection);
@@ -2806,6 +2817,7 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Omit<Ma
 
       const view = {
         onLoad,
+        onFileRenamed: (filename: string) => onFileRenamedRef.current?.(filename),
         onTransaction(result: MarkdownTransactionResult, fromPeer: boolean) {
           bumpTransactionRowRenderRevisions(result);
           if (fromPeer) {
@@ -2841,7 +2853,7 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Omit<Ma
     }, [activeEditor$, adapter, autoFocusFirstBlock, backing, blockDataRevision$, blockSelectionInputText$,
       bumpTransactionRowRenderRevisions, cancelHydration, cancelPendingVerticalNavigationFrame, clearOverlayFrame, clearTextSelectionAnchor,
       documentRenderState$, documentState$, draftMarkdown$, draftOperations, hasLoadedDocumentRef, loadVersionRef, onConflictChangeRef,
-      onErrorRef, onLoadErrorRef, onLoadedRef, publishTextSelectionAnchor, reportAsyncError, setActiveActivationMode,
+      onErrorRef, onFileRenamedRef, onLoadErrorRef, onLoadedRef, publishTextSelectionAnchor, reportAsyncError, setActiveActivationMode,
       setActiveBlock, setActiveBlockId, setActiveSelection, setDraftMarkdown, setNextBlockSelection, synchronizePeerBlock]);
 
     useEffect(() => {
@@ -3295,6 +3307,11 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Omit<Ma
           };
         },
         overwrite,
+        async renameFile(basename, prepareRename) {
+          const view = viewRef.current;
+          if (!view) throw new Error("The document is closed.");
+          await backing.renameFile(basename, view, filename, prepareRename);
+        },
         redo,
         reload,
         save,
@@ -3362,6 +3379,7 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Omit<Ma
       [backing,
         commitAndBlurActiveBlock,
         commitActiveBlock,
+        filename,
         getBlockCount,
         loadBlocksForRange,
         replaceBlockText,

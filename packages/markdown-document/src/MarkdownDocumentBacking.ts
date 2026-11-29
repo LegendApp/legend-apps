@@ -8,12 +8,14 @@ import type {
   MarkdownSavePolicy,
   MarkdownSaveState,
   MarkdownTransactionResult,
+  PrepareMarkdownFileRename,
 } from "./types";
 
 type Conflict = "changed" | "missing" | null;
 type RetainedBlock = { blockId: string; index: number };
 type DocumentView = {
   onLoad: () => void;
+  onFileRenamed: (filename: string) => void;
   onTransaction: (result: MarkdownTransactionResult, fromPeer: boolean) => void;
   onError: (error: Error) => void;
   flushDraft: () => Promise<void>;
@@ -44,7 +46,7 @@ export class MarkdownDocumentBacking {
   private fileCheck: Promise<void> | undefined;
   private fileCheckRequest = 0;
   private reloadRequested = false;
-  private saveGeneration = 0;
+  private fileOperationGeneration = 0;
   private autosaveTimer: ReturnType<typeof setTimeout> | undefined;
   private autosavePaused = false;
   private savePolicy: MarkdownSavePolicy | undefined;
@@ -283,7 +285,7 @@ export class MarkdownDocumentBacking {
         throw new Error("Choose a different filename to save your local version separately.");
       }
       const changesPath = this.isShared && !!destination && destination !== this.filename;
-      this.saveGeneration += 1;
+      this.fileOperationGeneration += 1;
       if (changesPath) {
         do { await this.flushDrafts(); }
         while ([...this.views].some(view => view.hasDraft()));
@@ -294,13 +296,7 @@ export class MarkdownDocumentBacking {
           return;
         }
         this.adapter.saveAsSync(documentId, destination);
-        this.files?.delete(this.filename);
-        this.filename = destination;
-        this.files?.set(destination, this);
-        const current = this.state$.peek();
-        if (current.status === "loaded") {
-          this.state$.set({ status: "loaded", snapshot: { ...current.snapshot, filename: destination } });
-        }
+        this.setFilename(destination);
       }
       this.clearAutosaveTimer();
       this.autosavePaused = false;
@@ -361,6 +357,38 @@ export class MarkdownDocumentBacking {
     return saving;
   };
 
+  private setFilename(filename: string) {
+    this.files?.delete(this.filename);
+    this.filename = filename;
+    this.files?.set(filename, this);
+    const state = this.state$.peek();
+    if (state.status === "loaded") {
+      this.state$.set({ status: "loaded", snapshot: { ...state.snapshot, filename } });
+    }
+  }
+
+  async renameFile(basename: string, view: DocumentView, openedFilename: string, prepareRename?: PrepareMarkdownFileRename) {
+    const from = this.filename;
+    const renamed = await this.mutate(() => {
+      const state = this.state$.peek();
+      if (!this.views.has(view) || this.filename !== from || state.status !== "loaded") return false;
+      if (!this.adapter.renameFile) throw new Error("Renaming is unavailable for this document.");
+      const destination = from.slice(0, from.lastIndexOf("/") + 1) + basename;
+      if (destination !== from && this.files?.has(destination)) throw new Error("That filename is open. Choose another name.");
+      const finishRename = destination === from ? undefined : prepareRename?.(from, destination);
+      this.adapter.renameFile(state.snapshot.documentId, destination, openedFilename);
+      if (destination === from) return true;
+      this.fileOperationGeneration += 1;
+      batch(() => {
+        this.setFilename(destination);
+        for (const view of [...this.views]) view.onFileRenamed(destination);
+        finishRename?.();
+      });
+      return true;
+    });
+    if (!renamed) throw new Error("The document changed before it could be renamed.");
+  }
+
   checkForExternalChanges = () => {
     this.fileCheckRequest += 1;
     if (this.fileCheck) return this.fileCheck;
@@ -377,11 +405,12 @@ export class MarkdownDocumentBacking {
       if (generation !== this.loadVersionRef.current) return;
       const state = this.state$.peek();
       if (state.status !== "loaded") return;
-      const saveGeneration = this.saveGeneration;
+      const operation = this.fileOperationGeneration;
       const request = this.fileCheckRequest;
+      const isCurrent = () => operation === this.fileOperationGeneration && request === this.fileCheckRequest;
       const status = await this.adapter.getFileStatus(state.snapshot.documentId);
       if (generation !== this.loadVersionRef.current) return;
-      if (saveGeneration !== this.saveGeneration || this.saveInFlight || request !== this.fileCheckRequest) continue;
+      if (!isCurrent() || this.saveInFlight) continue;
       if (status === "unchanged") {
         if (this.status$.conflict.peek()) {
           this.status$.conflict.set(null);
@@ -390,13 +419,16 @@ export class MarkdownDocumentBacking {
           if (this.status$.dirty.peek()) this.scheduleAutosave();
         }
       } else {
-        await this.mutate(() => {
+        const applied = await this.mutate(() => {
+          if (!isCurrent()) return false;
           if (status === "changed" && !this.status$.dirty.peek()) this.load();
           else {
             this.clearAutosaveTimer();
             this.status$.conflict.set(status === "missing" ? "missing" : "changed");
           }
+          return true;
         });
+        if (applied === false) continue;
       }
       return;
     }

@@ -79,6 +79,7 @@ namespace margelo::nitro::legendapps::markdownparser {
       virtual void save() = 0;
       virtual void saveAs(const std::string& filePath) = 0;
       virtual void saveCopy(const std::string& filePath) = 0;
+      virtual void renameFile(const std::string& filePath, const std::string& openedPath) = 0;
 
     protected:
       // Hybrid Setup
