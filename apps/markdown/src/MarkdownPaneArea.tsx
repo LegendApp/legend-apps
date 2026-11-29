@@ -173,10 +173,9 @@ export function MarkdownPaneArea({ animate, cardColor, frames, hairlineColor, on
  * A pane's tab row on the glass above its card: solid page color, 10 pt continuous corners, a hairline and a
  * soft shadow. The tab row and card clip content to the current animated frame.
  */
-export function MarkdownPaneChrome({ cardColor, children, frame, hairlineColor, tabBar, tabBarHeight }: {
+export function MarkdownPaneChrome({ cardColor, children, hairlineColor, tabBar, tabBarHeight }: {
   cardColor: string;
   children: ReactNode;
-  frame: PaneRect;
   hairlineColor: string;
   tabBar: ReactNode;
   tabBarHeight: number;
@@ -184,11 +183,11 @@ export function MarkdownPaneChrome({ cardColor, children, frame, hairlineColor, 
   return (
     <>
       <View style={[styles.tabRow, { height: tabBarHeight }]}>
-        <View style={{ height: tabBarHeight, width: frame.width }}>{tabBar}</View>
+        <View style={{ flex: 1, height: tabBarHeight }}>{tabBar}</View>
       </View>
       <View style={[styles.card, { backgroundColor: cardColor, borderColor: hairlineColor }]}>
         <View style={styles.cardClip}>
-          <View style={[styles.pane, { height: Math.max(0, frame.height - tabBarHeight), width: frame.width }]}>{children}</View>
+          <View style={styles.pane}>{children}</View>
         </View>
       </View>
     </>
@@ -366,9 +365,7 @@ const styles = StyleSheet.create({
   divider: StyleSheet.absoluteFillObject,
   dividerLayer: { zIndex: 1 },
   pane: {
-    left: 0,
-    position: "absolute",
-    top: 0,
+    flex: 1,
   },
   rect: {
     position: "absolute",

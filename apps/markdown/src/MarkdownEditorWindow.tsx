@@ -782,7 +782,6 @@ function MarkdownPane({
   return (
     <MarkdownPaneChrome
       cardColor={backgroundStyle.backgroundColor}
-      frame={frame}
       hairlineColor={colors.border}
       tabBar={(
         <View onStartShouldSetResponderCapture={() => { actions.focus(paneId); return false; }} style={styles.root}>
