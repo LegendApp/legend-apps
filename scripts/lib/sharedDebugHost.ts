@@ -6,6 +6,7 @@ import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 import { loadAppManifest, rootDir } from "./apps";
 import { acquireInstallLock, assertSparkOfflineBuild } from "./sparkInstall";
+import { assertRaTeXVendor } from "./enrichedMarkdownRaTeX";
 import { sparkSdkRoot } from "./sparkSdk";
 import { prepareSparkWorkspace, sparkConfig, sparkWorkspace } from "./sparkWorkspaces";
 import { runCommand } from "./run";
@@ -57,6 +58,7 @@ async function prepareSharedDebugWorkspace() {
 
 export async function prebuildSharedDebugHost(cli: string, env: Record<string, string | undefined>, offline: boolean, args: string[]) {
   return withSharedDebugWorkspace(async () => {
+    assertRaTeXVendor(rootDir, offline);
     await prepareSharedDebugWorkspace();
     const prebuildArgs = ["prebuild", ...args, "--platform", "macos", "--project", sharedDebugWorkspace];
     if (offline) await assertSparkOfflineBuild(sharedDebugWorkspace, cli, prebuildArgs);
@@ -68,6 +70,7 @@ export async function buildSharedDebugHost(cli: string, env: Record<string, stri
   return withSharedDebugWorkspace(async () => {
     const cached = findSharedDebugHost();
     if (cached && !args.includes("--force")) { console.log(`Reusing shared Debug host ${cached.hash.slice(0, 12)}.`); return cached; }
+    assertRaTeXVendor(rootDir, offline);
     await prepareSharedDebugWorkspace();
     const buildArgs = ["build", "--dev", ...args];
     if (offline) await assertSparkOfflineBuild(sharedDebugWorkspace, cli, buildArgs);
