@@ -1,9 +1,9 @@
 import { type MenuRootItem } from "@legendapp/spark/menus";
-import { workspaceMenuItems } from "@legend-apps/workspace/menu-items";
+import { macMenuPlacement, workspaceMenuItems } from "@legend-apps/workspace/menu-items";
 
 export const codeMenuConfig: MenuRootItem[] = [
   { type: "submenu",
-    id: "editor", label: "Editor", placement: { before: { menu: "window" } }, items: [
+    id: "editor", label: "Editor", placement: macMenuPlacement.appMenu, items: [
       { type: "checkbox", id: "automaticPairs", label: "Automatic Bracket and Quote Pairs", checked: true },
       { type: "action", id: "goToLine", label: "Go to Line…", shortcut: "Cmd+l" },
       { type: "action", id: "indent", label: "Indent Lines", shortcut: "Cmd+]" },
@@ -29,7 +29,7 @@ export const codeMenuConfig: MenuRootItem[] = [
     id: "file",
     label: "File",
     target: { menu: "file" },
-    placement: { before: { menu: "window" } },
+    placement: macMenuPlacement.file,
     items: [
       { type: "action",
         id: "open",

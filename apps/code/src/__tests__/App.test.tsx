@@ -84,3 +84,12 @@ it("shares an in-flight viewer between launch and document-open events for the s
   expect(controller.setDocumentWindowOpen).toHaveBeenCalledTimes(2);
   await act(async () => renderer!.unmount());
 });
+
+it("keeps File after the app menu and Editor before Window", () => {
+  const { codeMenuConfig } = jest.requireActual("../codeMenus");
+  expect(codeMenuConfig.map(({ id, placement }: any) => [id, placement])).toEqual([
+    ["editor", { before: { menu: "window" } }],
+    ["app", undefined],
+    ["file", { after: { menu: "app" } }],
+  ]);
+});
