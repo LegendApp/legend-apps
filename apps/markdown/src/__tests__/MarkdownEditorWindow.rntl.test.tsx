@@ -5,7 +5,7 @@ import { useRoutedHotkeys } from "@legendapp/spark/shortcuts/commands";
 import { beforeWindowClose } from "@legendapp/spark/windows";
 import { observable } from "@legendapp/state";
 import React from "react";
-import { StyleSheet, Text } from "react-native";
+import { Animated, StyleSheet, Text } from "react-native";
 import type { TestInstance } from "test-renderer";
 import { nativeMarkdownDocumentAdapter, type MarkdownDocumentProps, type PrepareMarkdownFileRename } from "@legend-apps/markdown-document";
 import { MarkdownEditorWindow } from "../MarkdownEditorWindow";
@@ -771,7 +771,7 @@ describe("MarkdownEditorWindow e2e launch routing", () => {
       const style = StyleSheet.flatten(node!.props.style) as Record<string, { value: number }>;
       return { height: style.height.value, left: style.left.value, top: style.top.value, width: style.width.value };
     };
-    // Walk up to the styles.pane View, which carries laidOut.current.width as its inline width.
+    // Walk up to the pane content View, which carries an explicit width.
     const paneContentWidth = (view: Awaited<ReturnType<typeof render>>, paneId: string) => {
       let node: ReturnType<typeof view.getByTestId> | null = view.getByTestId(`markdown-pane-${paneId}`);
       while (node) {
@@ -781,6 +781,14 @@ describe("MarkdownEditorWindow e2e launch routing", () => {
       }
       return undefined;
     };
+
+    const holdGlides = () => {
+      const animation = { start: jest.fn(), stop: jest.fn(), reset: jest.fn() };
+      jest.spyOn(Animated, "timing").mockReturnValue(animation);
+      jest.spyOn(Animated, "parallel").mockReturnValue(animation);
+    };
+
+    afterEach(() => jest.restoreAllMocks());
 
     beforeEach(() => {
       mockSavedPaneLayout = undefined;
@@ -996,16 +1004,31 @@ describe("MarkdownEditorWindow e2e launch routing", () => {
       await act(async () => divider.props.onPanResponderMove({}, { dx: 2000, dy: 0 }));
       expect(paneStyle(view, "p1").width).toBe(220);
       await act(async () => divider.props.onPanResponderRelease());
+      holdGlides();
       for (let click = 0; click < 2; click++) {
         await act(async () => {
           divider.props.onPanResponderGrant();
           divider.props.onPanResponderRelease();
         });
       }
-      expect(paneStyle(view, "p0").width).toBe(594);
-      // Without ec7358e9: settle render finds animate=true with laidOut≠rect, restarts glide, content stays at drag position.
+      expect(paneStyle(view, "p1").width).toBe(220);
       expect(paneContentWidth(view, "p0")).toBe(594);
       expect(paneContentWidth(view, "p1")).toBe(594);
+      await view.unmount();
+    });
+
+    it.each([false, true])("lays out pane content as the Assistant toggles from open=%s", async (initiallyOpen) => {
+      const view = await render(<MarkdownEditorWindow files={["/docs/a.md"]} />);
+      await measure(view);
+      if (initiallyOpen) await act(async () => menus().onToggleAssistant());
+
+      holdGlides();
+      await act(async () => menus().onToggleAssistant());
+
+      const dockStyle = StyleSheet.flatten(view.getByTestId("markdown-assistant-dock").props.style);
+      expect(dockStyle.width.value).toBe(initiallyOpen ? 320 : 0);
+      expect(paneStyle(view, "p0").width).toBe(initiallyOpen ? 874 : 1194);
+      expect(paneContentWidth(view, "p0")).toBe(initiallyOpen ? 1194 : 874);
       await view.unmount();
     });
 

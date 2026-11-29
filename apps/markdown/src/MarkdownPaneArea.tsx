@@ -152,17 +152,17 @@ export function MarkdownPaneArea({ animate, cardColor, frames, hairlineColor, on
     <View style={[styles.area, dockGliding && styles.clip]} testID="markdown-pane-area">
       {leaving.current.map(pane => (
         <AnimatedRect animate enterFrom={pane.from} key={`leaving-${pane.from.id}`} rect={pane.to}>
-          {() => <View style={[styles.card, { backgroundColor: cardColor, borderColor: hairlineColor, marginTop: tabBarHeight }]} />}
+          <View style={[styles.card, { backgroundColor: cardColor, borderColor: hairlineColor, marginTop: tabBarHeight }]} />
         </AnimatedRect>
       ))}
       {frames.map(frame => (
         <AnimatedRect animate={glide || dockGliding} enterFrom={enterFrom.get(frame.id)} immediate={reduceMotion} key={frame.id} rect={frame}>
-          {content => renderPane({ ...content, id: frame.id })}
+          {renderPane(frame)}
         </AnimatedRect>
       ))}
       {splits.map(split => (
         <AnimatedRect animate={dockGliding} immediate={reduceMotion} key={split.id} rect={split.divider} style={styles.dividerLayer}>
-          {() => <SplitDivider minHeight={paneMinHeight} onResize={onResize} root={root} split={split} />}
+          <SplitDivider minHeight={paneMinHeight} onResize={onResize} root={root} split={split} />
         </AnimatedRect>
       ))}
     </View>
@@ -171,7 +171,7 @@ export function MarkdownPaneArea({ animate, cardColor, frames, hairlineColor, on
 
 /**
  * A pane's tab row on the glass above its card: solid page color, 10 pt continuous corners, a hairline and a
- * soft shadow. Existing pane content keeps its previous layout size until the glide ends.
+ * soft shadow. The tab row and card clip content to the current animated frame.
  */
 export function MarkdownPaneChrome({ cardColor, children, frame, hairlineColor, tabBar, tabBarHeight }: {
   cardColor: string;
@@ -195,17 +195,9 @@ export function MarkdownPaneChrome({ cardColor, children, frame, hairlineColor, 
   );
 }
 
-function sameRect(a: PaneRect, b: PaneRect) {
-  return a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
-}
-
-/**
- * Glides a pane between frames. During a glide its content keeps the size it was laid out at and re-lays
- * out once when the glide ends: an editor reflowing at a new width holds the JS thread, which drives the glide.
- */
 function AnimatedRect({ animate, children, enterFrom, immediate, rect, style }: {
   animate: boolean;
-  children: (content: PaneRect) => ReactNode;
+  children: ReactNode;
   enterFrom?: PaneRect;
   immediate?: boolean;
   rect: PaneRect;
@@ -215,13 +207,6 @@ function AnimatedRect({ animate, children, enterFrom, immediate, rect, style }: 
     const start = enterFrom ?? rect;
     return { height: new Animated.Value(start.height), width: new Animated.Value(start.width), x: new Animated.Value(start.x), y: new Animated.Value(start.y) };
   });
-  const laidOut = useRef(rect);
-  const glidingTo = useRef<PaneRect | null>(null);
-  const [, settle] = useState(0);
-  if (immediate) glidingTo.current = null;
-  if (animate && !sameRect(laidOut.current, rect)) glidingTo.current = rect;
-  const gliding = glidingTo.current !== null && sameRect(glidingTo.current, rect);
-  if (!gliding) laidOut.current = rect;
   const { height, width, x, y } = rect;
   // A glide already running keeps going when a later render stops asking for one.
   const animateRef = useRef(animate);
@@ -234,18 +219,12 @@ function AnimatedRect({ animate, children, enterFrom, immediate, rect, style }: 
       return;
     }
     const animation = Animated.parallel(keys.map(key => animatePaneLayout(values[key], targets[key])));
-    animation.start(({ finished }) => {
-      // A glide stopped for a newer one leaves the content to that one.
-      if (!finished || !glidingTo.current) return;
-      laidOut.current = targets;
-      glidingTo.current = null;
-      settle(count => count + 1);
-    });
+    animation.start();
     return () => animation.stop();
   }, [height, immediate, values, width, x, y]);
   return (
     <Animated.View style={[styles.rect, style, { height: values.height, left: values.x, top: values.y, width: values.width }]}>
-      {children(laidOut.current)}
+      {children}
     </Animated.View>
   );
 }
@@ -303,7 +282,7 @@ export function PaneTabDropTarget({ accepts, children, color, onDrop, type }: {
       {children}
       {zone ? (
         <AnimatedRect animate rect={getZoneRect(zone, size)}>
-          {() => <View pointerEvents="none" style={[styles.dropZone, { backgroundColor: `${color.slice(0, 7)}26`, borderColor: color }]} />}
+          <View pointerEvents="none" style={[styles.dropZone, { backgroundColor: `${color.slice(0, 7)}26`, borderColor: color }]} />
         </AnimatedRect>
       ) : null}
     </DragDropView>
