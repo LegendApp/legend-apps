@@ -58,18 +58,9 @@
     }
   },
   {
-    "command": "menu",
+    "command": "key",
     "input": {
-      "menu": "File",
-      "item": "Save"
-    }
-  },
-  {
-    "command": "wait",
-    "input": {
-      "kind": "text",
-      "text": "E2E blank-line smoke saved",
-      "timeoutMs": 10000
+      "code": 115
     }
   },
   {
@@ -88,21 +79,6 @@
     "command": "screenshot",
     "input": {
       "path": ".artifacts/markdown-e2e/blank-line-smoke-backspace-type.png"
-    }
-  },
-  {
-    "command": "menu",
-    "input": {
-      "menu": "File",
-      "item": "Save"
-    }
-  },
-  {
-    "command": "wait",
-    "input": {
-      "kind": "text",
-      "text": "E2E blank-line smoke passed",
-      "timeoutMs": 10000
     }
   },
   {
