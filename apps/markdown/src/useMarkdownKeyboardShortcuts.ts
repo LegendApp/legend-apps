@@ -26,10 +26,11 @@ type MarkdownKeyboardShortcutsOptions = {
   documentCommandsRef: RefObject<MarkdownDocumentCommands | null>;
   onRunPluginCommand: (commandId: string) => void;
   sessionState$: MarkdownDocumentSessionState$;
+  cancelTitleEditRef: RefObject<(() => void) | null>;
   windowId: string;
 };
 
-export function useMarkdownKeyboardShortcuts({ composerFocused$, documentCommandsRef, onRunPluginCommand, sessionState$, windowId }: MarkdownKeyboardShortcutsOptions) {
+export function useMarkdownKeyboardShortcuts({ composerFocused$, documentCommandsRef, onRunPluginCommand, sessionState$, cancelTitleEditRef, windowId }: MarkdownKeyboardShortcutsOptions) {
   const hotkeys = useMarkdownHotkeySettings();
   const builtInBindings = bindingsFor(hotkeys, markdownHotkeyDefinitions);
   const canCommitAndBlur = useValue(sessionState$.commandState.canCommitAndBlur);
@@ -84,7 +85,13 @@ export function useMarkdownKeyboardShortcuts({ composerFocused$, documentCommand
   useRoutedHotkeys({
     definitions: commitDefinitions,
     enabled: canCommitAndBlur && !composerFocused,
-    handlers: { commit: () => documentCommandsRef.current?.commitAndBlurActiveBlock() },
+    handlers: {
+      commit: () => {
+        const cancelTitleEdit = cancelTitleEditRef.current;
+        if (cancelTitleEdit) cancelTitleEdit();
+        else documentCommandsRef.current?.commitAndBlurActiveBlock();
+      },
+    },
     router: markdownHotkeyRouter,
     scope: { kind: "window", windowId },
     onError: console.error,

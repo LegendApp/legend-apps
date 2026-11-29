@@ -1,6 +1,6 @@
 import { defaultMarkdownLayout, type MarkdownDocumentLayout } from "@legend-apps/markdown-document";
 import { useValue } from "@legendapp/state/react";
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { StyleSheet, Text, TextInput, View } from "react-native";
 import { getMarkdownFilenameParts } from "./markdownFiles";
 import type { useMarkdownDocumentSession } from "./useMarkdownDocumentSession";
@@ -14,6 +14,7 @@ export function MarkdownDocumentTitle({ filename, foregroundColor, dangerColor, 
   layout?: MarkdownDocumentLayout;
   session: ReturnType<typeof useMarkdownDocumentSession>;
 }) {
+  const { cancelTitleEditRef } = session;
   const title = useValue(session.sessionState$.draftTitle) ?? getMarkdownFilenameParts(filename).basename;
   const { horizontalPadding, maxWidth } = { ...defaultMarkdownLayout.content, ...layout?.content };
   const edit = useRef<TitleEdit | null>(null);
@@ -21,10 +22,17 @@ export function MarkdownDocumentTitle({ filename, foregroundColor, dangerColor, 
   const [value, setValue] = useState<string>();
   const [error, setError] = useState<string>();
 
+  useLayoutEffect(() => () => { cancelTitleEditRef.current = null; }, [cancelTitleEditRef]);
+
   function revert() {
     edit.current = null;
     setValue(undefined);
     setError(undefined);
+  }
+
+  function cancel() {
+    if (request.current) request.current.showAfterBlur = false;
+    revert();
   }
 
   async function commit(blurred: boolean) {
@@ -62,18 +70,23 @@ export function MarkdownDocumentTitle({ filename, foregroundColor, dangerColor, 
           style={[styles.input, { color: foregroundColor }]}
           submitBehavior="submit"
           value={value ?? title}
-          onFocus={() => setError(undefined)}
+          onFocus={() => {
+            cancelTitleEditRef.current = cancel;
+            setError(undefined);
+          }}
           onChangeText={text => {
+            cancelTitleEditRef.current = cancel;
             edit.current = { text };
             setValue(text);
             setError(undefined);
           }}
-          onBlur={() => { void commit(true); }}
+          onBlur={() => {
+            cancelTitleEditRef.current = null;
+            void commit(true);
+          }}
           onSubmitEditing={() => { void commit(false); }}
           onKeyPress={({ nativeEvent: { key } }) => {
-            if (key !== "Escape") return;
-            if (request.current) request.current.showAfterBlur = false;
-            revert();
+            if (key === "Escape") cancel();
           }}
         />
         {error && (

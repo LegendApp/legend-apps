@@ -1034,6 +1034,7 @@ function FocusedPaneBindings({ closeActiveTab, commandState, commands, nativeWin
     documentCommandsRef: session.documentCommandsRef,
     onRunPluginCommand,
     sessionState$: session.sessionState$,
+    cancelTitleEditRef: session.cancelTitleEditRef,
     windowId,
   });
   useMarkdownMenus({

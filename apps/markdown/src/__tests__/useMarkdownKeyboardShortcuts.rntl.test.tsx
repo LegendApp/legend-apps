@@ -37,6 +37,7 @@ function Shortcuts({ composerFocused$ }: { composerFocused$: ReturnType<typeof o
     composerFocused$,
     documentCommandsRef: { current: commands as never },
     sessionState$: observable({ commandState: { canCommitAndBlur: true } }) as never,
+    cancelTitleEditRef: { current: null },
     windowId: "window",
   });
   return null;

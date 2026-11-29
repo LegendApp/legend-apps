@@ -1,6 +1,7 @@
 import { act, fireEvent, render, within } from "@testing-library/react-native";
 import { openFileDialog, saveFileDialog } from "@legendapp/spark/dialogs";
 import { watch } from "@legendapp/spark/files";
+import { useRoutedHotkeys } from "@legendapp/spark/shortcuts/commands";
 import { beforeWindowClose } from "@legendapp/spark/windows";
 import { observable } from "@legendapp/state";
 import React from "react";
@@ -75,6 +76,7 @@ const mockSession = {
   setCommandState: jest.fn(),
   setIsDirty: jest.fn(),
   setSaveState: jest.fn(),
+  cancelTitleEditRef: { current: null as (() => void) | null },
 };
 
 jest.mock("@legendapp/spark/windows", () => ({
@@ -1208,6 +1210,36 @@ describe("MarkdownEditorWindow save identity", () => {
     } finally {
       resolveFilePath.mockImplementation(path => path);
     }
+  });
+
+  it("routes consumed Escape to the title while Assistant preserves an active body block", async () => {
+    const view = await render(<MarkdownEditorWindow files={["/docs/Original.md"]} />);
+    await fireEvent(view.getByTestId("markdown-editor-area"), "layout", { nativeEvent: { layout: { height: 800, width: 1206 } } });
+    await act(async () => menu().onToggleAssistant());
+    expect(view.getByTestId("markdown-assistant-panel")).toBeTruthy();
+
+    const document = mockMarkdownDocument.mock.lastCall![0] as MarkdownDocumentProps;
+    expect(document.preserveEditingOnBlur).toBe(true);
+    await act(async () => document.onCommandStateChange?.({ canCommitAndBlur: true, canRedo: false, canUndo: false }));
+    const registration = jest.mocked(useRoutedHotkeys).mock.calls.filter(
+      ([{ definitions }]) => definitions.some(({ id }) => id === "commit"),
+    ).at(-1)![0];
+    expect(registration.enabled).toBe(true);
+    const escape = registration.handlers.commit!;
+    const context = {} as Parameters<typeof escape>[0];
+    mockSession.documentCommandsRef.current.commitAndBlurActiveBlock.mockClear();
+    const title = view.getByLabelText("Document filename");
+
+    await fireEvent.changeText(title, "Canceled");
+    await act(async () => { escape(context); });
+    const restoredTitle = view.getByLabelText("Document filename");
+    expect(restoredTitle.props.value).toBe("Original");
+    await fireEvent(restoredTitle, "blur");
+    expect(mockSession.cancelTitleEditRef.current).toBeNull();
+    expect(mockSession.renameCurrentDocument).not.toHaveBeenCalled();
+    expect(mockSession.documentCommandsRef.current.commitAndBlurActiveBlock).not.toHaveBeenCalled();
+
+    await view.unmount();
   });
 
   it("shows duplicate and illegal title errors, restores on blur, and cancels on Escape", async () => {

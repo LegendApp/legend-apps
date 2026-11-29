@@ -62,6 +62,7 @@ export function useMarkdownDocumentSession({ onOpenFile, onFileSavedAs, windowId
     saveState: "idle",
     watchedFilename: null,
   });
+  const cancelTitleEditRef = useRef<(() => void) | null>(null);
   const documentCommandsRef = useRef<MarkdownDocumentCommands | null>(null);
   const openDialogInFlight = useRef(false);
   const documentGenerationRef = useRef(0);
@@ -363,5 +364,6 @@ export function useMarkdownDocumentSession({ onOpenFile, onFileSavedAs, windowId
     setCommandState,
     setIsDirty,
     setSaveState,
+    cancelTitleEditRef,
   };
 }
