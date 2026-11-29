@@ -267,7 +267,6 @@ describe("MarkdownEditorWindow e2e launch routing", () => {
     const splitView = view.root!.children[0] as TestInstance;
     expect(splitView.props.sharedGlassTint).toEqual({ color: expect.stringMatching(/^#[\da-f]{6}$/i), opacity: 0.8 });
     expect(splitView.props.dividerColor).toBe("#00000000");
-    expect(splitView.props.onResize).toBeUndefined();
     expect(within(splitView).getAllByLabelText("Beta.md").some(node => node.props.accessibilityRole === "tab")).toBe(true);
     expect(within(splitView).getByTestId("markdown-pane-p0")).toBeTruthy();
     const sidebar = splitView.children[0] as TestInstance;
@@ -1007,6 +1006,22 @@ describe("MarkdownEditorWindow e2e launch routing", () => {
       // Without ec7358e9: settle render finds animate=true with laidOut≠rect, restarts glide, content stays at drag position.
       expect(paneContentWidth(view, "p0")).toBe(594);
       expect(paneContentWidth(view, "p1")).toBe(594);
+      await view.unmount();
+    });
+
+    it("updates pane content from ready sidebar metrics before onLayout", async () => {
+      const view = await render(<MarkdownEditorWindow files={["/docs/a.md"]} />);
+      await measure(view);
+      const splitView = view.root!.children[0] as TestInstance;
+      const resize = (phase: "provisional" | "ready") => fireEvent(splitView, "resize", {
+        contentHeight: 700, contentWidth: 800, phase,
+      });
+
+      await resize("provisional");
+      expect(paneContentWidth(view, "p0")).toBe(1194);
+      await resize("ready");
+      expect(paneContentWidth(view, "p0")).toBe(788);
+      expect(paneStyle(view, "p0").height).toBe(694);
       await view.unmount();
     });
 

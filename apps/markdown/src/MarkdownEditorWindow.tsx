@@ -298,6 +298,9 @@ export function MarkdownEditorWindow({ files, folders, launchArguments, windowId
   useEffect(() => () => assistant.close(), [assistant]);
 
   const [areaSize, setAreaSize] = useState({ height: 0, width: 0 });
+  function updateAreaSize({ height, width }: { height: number; width: number }) {
+    setAreaSize(current => current.height === height && current.width === width ? current : { height, width });
+  }
   const sidebarOpen = workspace.state.sidebarOpen;
   const { titleBarHeight } = useMarkdownChromeTheme();
   const paneMinHeight = titleBarHeight + openFilePanelMinHeight;
@@ -587,7 +590,7 @@ export function MarkdownEditorWindow({ files, folders, launchArguments, windowId
 
   const hairlineColor = displayTheme.colors.border;
   const content = (
-    <View onLayout={event => setAreaSize(event.nativeEvent.layout)} style={styles.row} testID="markdown-editor-area">
+    <View onLayout={event => updateAreaSize(event.nativeEvent.layout)} style={styles.row} testID="markdown-editor-area">
       <MarkdownPaneArea
         animate={animate}
         cardColor={cardColor}
@@ -660,6 +663,11 @@ export function MarkdownEditorWindow({ files, folders, launchArguments, windowId
             titleBarHeight={titleBarHeight}
           />
         )}
+        onResize={({ contentHeight, contentWidth, phase }) => {
+          if (phase === "ready" && contentWidth > 0 && contentHeight > 0) {
+            updateAreaSize({ height: contentHeight, width: contentWidth });
+          }
+        }}
         onSidebarCollapsedChange={collapsed => workspace.setSidebarOpen(!collapsed)}
         sidebarCollapsed={!sidebarOpen}
         sidebarWidth={220}
