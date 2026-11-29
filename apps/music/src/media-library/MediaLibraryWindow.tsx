@@ -70,7 +70,8 @@ export default function MediaLibraryWindow() {
             </ThemeProvider>
         </WindowProvider>);
 }
-const TITLE_BAR_HEIGHT = 52;
+// The window has no toolbar, so this is the plain native title bar around the traffic lights.
+const TITLE_BAR_HEIGHT = 32;
 
 const styles = StyleSheet.create({
     contentChrome: {
