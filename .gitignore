@@ -6,6 +6,7 @@ dist/
 .DS_Store
 .env
 /spark.local.json
+/patches/spark-local.patch
 
 shell/.legend/
 shell/ios/

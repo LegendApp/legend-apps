@@ -20,6 +20,7 @@
   "scripts": {
     "spark": "bun scripts/spark-app.ts",
     "spark:warm": "bun scripts/spark-warm.ts",
+    "spark:local": "bun scripts/spark-local.ts",
     "verify:spark-dependency": "bun scripts/verify-spark-dependency.ts",
     "test:spark": "bun scripts/test-spark.ts",
     "grammars:update": "bun grammars/scripts/update.ts",

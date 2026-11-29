@@ -262,6 +262,37 @@ Changes to native modules, codegen specs, or native dependencies need a matching
 SDK and a native rebuild. CI, release, distribution, and push checks require
 `LEGEND_SPARK_LOCAL` to be unset.
 
+#### Local Spark SDK
+
+To build against a Spark checkout, including native changes, pack and install it:
+
+```sh
+bun run spark:local                       # ../legend-spark
+bun run spark:local /path/to/legend-spark
+bun run code run macos                    # rebuild and launch Legend Code
+```
+
+Pull or switch Spark yourself first and install its dependencies there; the
+command does neither. It runs Spark's `pack:local` (which registers the pack in
+`~/.spark`), then points the root `@legendapp/spark` dependency and override at
+the packed archive and installs it. The checkout's version must satisfy the
+catalog pin. Run the command again after changing Spark.
+
+Bun skips the published Spark entry in `patchedDependencies` for a local
+archive, so the command rebases that patch onto the archive as
+`patches/spark-local.patch` (ignored by Git) and reports hunks it had to move.
+If a changed line no longer matches, it stops before touching this workspace.
+
+`package.json` and `bun.lock` now hold local paths. Do not commit them; the
+commit and push checks below reject them, and release or packaging work needs
+them undone. To undo, restore both files and reinstall. `git restore package.json
+bun.lock` is enough if they had no other edits; otherwise revert only the Spark
+dependency, override, added `patchedDependencies` entry and matching lock lines.
+
+```sh
+rm -rf node_modules/@legendapp/spark && bun install
+```
+
 Enable the commit and push checks with `git config core.hooksPath .githooks`.
 It permits local test overrides in the working tree and rejects staging them.
 `bun run verify:spark-dependency` checks the working tree directly.
