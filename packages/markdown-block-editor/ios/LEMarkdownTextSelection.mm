@@ -3,7 +3,11 @@
 @implementation LEMarkdownSelectionBlock
 @end
 
-@protocol LECodePreviewGeometry
+@protocol LEDocumentSelectionDrawing <NSObject>
+- (void)setEnrmDocumentSelectionRange:(NSRange)range;
+@end
+
+@protocol LECodePreviewGeometry <LEDocumentSelectionDrawing>
 @property (nonatomic, readonly) NSAttributedString *attributedCode;
 @property (nonatomic, readonly) NSPoint textOrigin;
 @end
@@ -49,6 +53,15 @@ static NSDictionary *endpoint(LEMarkdownSelectionBlock *block, NSUInteger offset
     @"beforeMarkdown": fragment(block, NSMakeRange(0, offset)),
     @"afterMarkdown": fragment(block, NSMakeRange(offset, textLength(block) - offset)) };
 }
+static NSUInteger wholeBlockLength(LEMarkdownSelectionBlock *block) {
+  return block.textViews.count ? textLength(block) : codePreview(block.view).attributedCode.length;
+}
+static NSDictionary *blockEdge(LEMarkdownSelectionBlock *block, BOOL atEnd) {
+  NSUInteger length = wholeBlockLength(block);
+  NSString *markdown = block.textViews.count && length ? fragment(block, NSMakeRange(0, length)) : block.markdown;
+  return @{ @"blockId": block.blockId, @"index": @(block.index), @"offset": @(atEnd ? length : 0), @"wholeBlockEnd": @(atEnd),
+    @"beforeMarkdown": atEnd ? markdown : @"", @"afterMarkdown": atEnd ? @"" : markdown };
+}
 static NSPoint textOrigin(NSTextView *view) { return view.textContainerOrigin; }
 static NSPoint pointForOffset(LEMarkdownSelectionBlock *block, NSUInteger offset) {
   NSTextView *view = block.textViews.lastObject;
@@ -84,27 +97,81 @@ static NSUInteger hitOffset(LEMarkdownSelectionBlock *block, NSPoint windowPoint
   return bestOffset;
 }
 
-@interface LESelectionOverlay : NSView
-@property (nonatomic, copy) NSArray<NSValue *> *rects;
-@end
-@implementation LESelectionOverlay
-- (BOOL)isFlipped { return YES; }
-- (NSView *)hitTest:(NSPoint)point { return nil; }
-- (void)drawRect:(NSRect)dirty {
-  [[NSColor.selectedTextBackgroundColor colorWithAlphaComponent:0.4] setFill];
-  for (NSValue *rect in self.rects) NSRectFill(rect.rectValue);
+static NSRange codeOpeningLineBreak(LEMarkdownSelectionBlock *block) {
+  if (block.input || ![block.type isEqual:@"codeBlock"]) return NSMakeRange(NSNotFound, 0);
+  NSRange newline = [block.markdown rangeOfString:@"\n"];
+  if (newline.location == NSNotFound) return NSMakeRange(NSNotFound, 0);
+  NSString *opening = [[block.markdown substringToIndex:newline.location] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+  if (![opening hasPrefix:@"```"] && ![opening hasPrefix:@"~~~"]) return NSMakeRange(NSNotFound, 0);
+  return newline;
 }
-@end
+static NSValue *sourceCodeSelection(NSString *markdown, NSRange newline, NSRange range) {
+  // The renderer normalizes CRLF to LF; the raw input keeps both characters.
+  NSUInteger start = NSMaxRange(newline), end = start;
+  for (NSUInteger index = 0; index < NSMaxRange(range) && end < markdown.length; index++) {
+    if (index == range.location) start = end;
+    if ([markdown characterAtIndex:end] == '\r' && end + 1 < markdown.length &&
+        [markdown characterAtIndex:end + 1] == '\n') end++;
+    end++;
+  }
+  if (range.length == 0) start = end;
+  return [NSValue valueWithRange:NSMakeRange(start, end - start)];
+}
+
+static NSUInteger fenceMarkerStart(NSString *line) {
+  NSUInteger start = 0;
+  while (start < line.length && [line characterAtIndex:start] == ' ') start++;
+  return start;
+}
+static NSUInteger fenceMarkerCount(NSString *line, NSUInteger start, unichar marker) {
+  NSUInteger end = start;
+  while (end < line.length && [line characterAtIndex:end] == marker) end++;
+  return end - start;
+}
+static NSRange rawFencedBody(NSString *markdown) {
+  NSCharacterSet *lineBreaks = [NSCharacterSet characterSetWithCharactersInString:@"\r\n"];
+  NSRange openingBreak = [markdown rangeOfCharacterFromSet:lineBreaks];
+  NSString *opening = [markdown substringToIndex:openingBreak.location == NSNotFound ? markdown.length : openingBreak.location];
+  NSUInteger markerStart = fenceMarkerStart(opening);
+  if (markerStart > 3 || markerStart == opening.length) return NSMakeRange(NSNotFound, 0);
+  unichar marker = [opening characterAtIndex:markerStart];
+  if (marker != '`' && marker != '~') return NSMakeRange(NSNotFound, 0);
+  NSUInteger count = fenceMarkerCount(opening, markerStart, marker);
+  if (count < 3 || (marker == '`' && [[opening substringFromIndex:markerStart + count] containsString:@"`"])) {
+    return NSMakeRange(NSNotFound, 0);
+  }
+
+  NSUInteger start = openingBreak.location == NSNotFound ? markdown.length : NSMaxRange(openingBreak);
+  if (start < markdown.length && [markdown characterAtIndex:start - 1] == '\r' && [markdown characterAtIndex:start] == '\n') start++;
+  NSUInteger end = markdown.length;
+  while (end > start && [lineBreaks characterIsMember:[markdown characterAtIndex:end - 1]]) end--;
+
+  // The document parser ends a closed block on its closing fence.
+  NSRange lastBreak = [markdown rangeOfCharacterFromSet:lineBreaks options:NSBackwardsSearch range:NSMakeRange(start, end - start)];
+  NSUInteger lastStart = lastBreak.location == NSNotFound ? start : NSMaxRange(lastBreak);
+  NSString *lastLine = [markdown substringWithRange:NSMakeRange(lastStart, end - lastStart)];
+  NSUInteger closingStart = fenceMarkerStart(lastLine);
+  NSUInteger closingCount = fenceMarkerCount(lastLine, closingStart, marker);
+  if (closingStart <= 3 && closingCount >= count) {
+    NSString *suffix = [lastLine substringFromIndex:closingStart + closingCount];
+    NSCharacterSet *padding = [NSCharacterSet characterSetWithCharactersInString:@" \t"];
+    if (![[suffix stringByTrimmingCharactersInSet:padding] length]) end = lastStart;
+  }
+  while (end > start && [lineBreaks characterIsMember:[markdown characterAtIndex:end - 1]]) end--;
+  return NSMakeRange(start, end - start);
+}
 
 @implementation LEMarkdownTextSelection {
   __weak NSView *_host;
   __weak NSScrollView *_scroll;
-  LESelectionOverlay *_overlay;
+  NSMapTable<NSView *, NSValue *> *_highlightedRanges;
+  BOOL _highlightEmphasized;
   NSDictionary *_anchor, *_focus;
-  BOOL _selecting, _dragging, _moved, _anchorResolved;
+  NSDictionary *_dragOriginStart, *_dragOriginEnd;
+  BOOL _selecting, _dragging, _moved, _anchorResolved, _extendsByBlock;
   NSPoint _pointer, _anchorPoint;
   NSTimer *_timer;
-  id _monitor, _resignObserver, _scrollObserver;
+  id _monitor, _resignObserver, _keyObserver, _scrollObserver;
   NSInteger _pendingDirection;
   CGFloat _preferredWindowX;
 }
@@ -112,8 +179,6 @@ static NSUInteger hitOffset(LEMarkdownSelectionBlock *block, NSPoint windowPoint
   if ((self = [super init])) {
     _host = host;
     _preferredWindowX = NAN;
-    _overlay = [[LESelectionOverlay alloc] initWithFrame:host.bounds];
-    _overlay.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
     __weak LEMarkdownTextSelection *weakSelf = self;
     _monitor = [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskLeftMouseDown | NSEventMaskLeftMouseDragged | NSEventMaskLeftMouseUp | NSEventMaskKeyDown handler:^NSEvent *(NSEvent *event) {
       return [weakSelf handleEvent:event] ?: (weakSelf ? nil : event);
@@ -124,7 +189,12 @@ static NSUInteger hitOffset(LEMarkdownSelectionBlock *block, NSPoint windowPoint
         BOOL wasDragging = self->_dragging;
         [self stopDrag];
         if (wasDragging && self->_selecting) [self publish];
+        else [self refresh];
       }
+    }];
+    _keyObserver = [NSNotificationCenter.defaultCenter addObserverForName:NSWindowDidBecomeKeyNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
+      LEMarkdownTextSelection *self = weakSelf;
+      if (self && note.object == self->_host.window) [self refresh];
     }];
   }
   return self;
@@ -134,8 +204,9 @@ static NSUInteger hitOffset(LEMarkdownSelectionBlock *block, NSPoint windowPoint
   [self stopDrag];
   if (_monitor) { [NSEvent removeMonitor:_monitor]; _monitor = nil; }
   if (_resignObserver) { [NSNotificationCenter.defaultCenter removeObserver:_resignObserver]; _resignObserver = nil; }
+  if (_keyObserver) { [NSNotificationCenter.defaultCenter removeObserver:_keyObserver]; _keyObserver = nil; }
   if (_scrollObserver) { [NSNotificationCenter.defaultCenter removeObserver:_scrollObserver]; _scrollObserver = nil; }
-  [_overlay removeFromSuperview];
+  [self updateHighlightRanges:nil];
 }
 - (NSArray<LEMarkdownSelectionBlock *> *)currentBlocks { return self.blocks ? self.blocks() : @[]; }
 - (LEMarkdownSelectionBlock *)blockWithId:(NSString *)blockId {
@@ -152,7 +223,10 @@ static NSUInteger hitOffset(LEMarkdownSelectionBlock *block, NSPoint windowPoint
   }
   return nearest;
 }
-- (void)stopDrag { _dragging = NO; [_timer invalidate]; _timer = nil; }
+- (void)stopDrag {
+  _dragging = NO; _dragOriginStart = _dragOriginEnd = nil;
+  [_timer invalidate]; _timer = nil;
+}
 - (BOOL)hasSelection { return _selecting; }
 - (void)observeScroll:(NSScrollView *)scroll {
   if (_scroll == scroll && _scrollObserver) return;
@@ -178,13 +252,26 @@ static NSUInteger hitOffset(LEMarkdownSelectionBlock *block, NSPoint windowPoint
   }
   [self refresh];
 }
+- (NSDictionary *)currentEdge:(NSDictionary *)endpoint {
+  NSNumber *atEnd = endpoint[@"wholeBlockEnd"];
+  if (!atEnd) return endpoint;
+  LEMarkdownSelectionBlock *block = [self blockWithId:endpoint[@"blockId"]];
+  if (!block.textViews.count && !codePreview(block.view)) return endpoint;
+  return blockEdge(block, atEnd.boolValue);
+}
 - (void)publish {
   if (!_anchor || !_focus) return;
+  _anchor = [self currentEdge:_anchor];
+  _focus = [self currentEdge:_focus];
   NSString *same = @"";
   if ([_anchor[@"blockId"] isEqual:_focus[@"blockId"]]) {
     LEMarkdownSelectionBlock *block = [self blockWithId:_anchor[@"blockId"]];
     NSUInteger a = [_anchor[@"offset"] unsignedIntegerValue], b = [_focus[@"offset"] unsignedIntegerValue];
-    if (block) same = fragment(block, NSMakeRange(MIN(a, b), MAX(a, b) - MIN(a, b)));
+    if (_anchor[@"wholeBlockEnd"] && _focus[@"wholeBlockEnd"]) {
+      same = [_anchor[@"wholeBlockEnd"] boolValue] ? _anchor[@"beforeMarkdown"] : _focus[@"beforeMarkdown"];
+    } else if (block) {
+      same = fragment(block, NSMakeRange(MIN(a, b), MAX(a, b) - MIN(a, b)));
+    }
   }
   NSDictionary *value = @{ @"anchor": _anchor, @"focus": _focus, @"sameBlockMarkdown": same };
   NSData *data = [NSJSONSerialization dataWithJSONObject:value options:0 error:nil];
@@ -194,18 +281,30 @@ static NSUInteger hitOffset(LEMarkdownSelectionBlock *block, NSPoint windowPoint
 - (void)collapseToEndpoint:(NSDictionary *)position {
   LEMarkdownSelectionBlock *block = [self blockWithId:position[@"blockId"]];
   if (!block) return;
-  NSPoint point = pointForOffset(block, [position[@"offset"] unsignedIntegerValue]);
+  NSUInteger offset = [[self currentEdge:position][@"offset"] unsignedIntegerValue];
+  NSValue *codeSelection = nil;
+  if (!block.textViews.count && codePreview(block.view)) {
+    NSNumber *atEnd = position[@"wholeBlockEnd"];
+    if (atEnd) {
+      NSRange body = rawFencedBody(block.markdown);
+      if (body.location != NSNotFound) {
+        codeSelection = [NSValue valueWithRange:NSMakeRange(atEnd.boolValue ? NSMaxRange(body) : body.location, 0)];
+      }
+    }
+    if (!codeSelection) {
+      NSRange newline = codeOpeningLineBreak(block);
+      if (newline.location != NSNotFound) codeSelection = sourceCodeSelection(block.markdown, newline, NSMakeRange(offset, 0));
+    }
+  }
+  NSPoint point = codeSelection ? NSZeroPoint : pointForOffset(block, offset);
   [self setSelectionJSON:@""];
   if (self.onChange) self.onChange(@"", NO);
-  if (self.onCollapse) self.onCollapse(block.blockId, point);
+  if (self.onCollapse) self.onCollapse(block.blockId, point, codeSelection);
 }
 - (NSValue *)codeSelectionForBlock:(NSString *)blockId atPoint:(NSPoint)point clickCount:(NSInteger)clickCount {
   LEMarkdownSelectionBlock *block = [self blockWithId:blockId];
-  if (block.input || ![block.type isEqual:@"codeBlock"]) return nil;
-  NSRange newline = [block.markdown rangeOfString:@"\n"];
+  NSRange newline = codeOpeningLineBreak(block);
   if (newline.location == NSNotFound) return nil;
-  NSString *opening = [[block.markdown substringToIndex:newline.location] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
-  if (![opening hasPrefix:@"```"] && ![opening hasPrefix:@"~~~"]) return nil;
   // Resolve against the preview before it is replaced by an editor with fences
   // and different padding. Window coordinates cannot survive that layout change.
   NSTextView *textView = block.textViews.count == 1 ? block.textViews.firstObject : nil;
@@ -230,17 +329,7 @@ static NSUInteger hitOffset(LEMarkdownSelectionBlock *block, NSPoint windowPoint
   if (clickCount > 1) {
     range = [textView selectionRangeForProposedRange:range granularity:NSSelectByWord];
   }
-  // The renderer normalizes CRLF to LF; the raw input keeps both characters.
-  NSUInteger start = NSMaxRange(newline), end = start;
-  for (NSUInteger index = 0; index < NSMaxRange(range) && end < block.markdown.length; index++) {
-    if (index == range.location) start = end;
-    if ([block.markdown characterAtIndex:end] == '\r' && end + 1 < block.markdown.length &&
-        [block.markdown characterAtIndex:end + 1] == '\n') end++;
-    end++;
-  }
-  if (range.length == 0) start = end;
-  range = NSMakeRange(start, end - start);
-  return [NSValue valueWithRange:range];
+  return sourceCodeSelection(block.markdown, newline, range);
 }
 - (NSEvent *)handleEvent:(NSEvent *)event {
   NSWindow *hostWindow = _host.window;
@@ -265,6 +354,11 @@ static NSUInteger hitOffset(LEMarkdownSelectionBlock *block, NSPoint windowPoint
     [self observeScroll:block.view.enclosingScrollView]; _pointer = event.locationInWindow;
     _anchorPoint = [block.view convertPoint:event.locationInWindow fromView:nil];
     _anchorResolved = block.input != nil;
+    _extendsByBlock = event.clickCount == 2;
+    if (_extendsByBlock) {
+      _dragOriginStart = blockEdge(block, NO);
+      _dragOriginEnd = blockEdge(block, YES);
+    }
     __weak LEMarkdownTextSelection *weakSelf = self;
     _timer = [NSTimer timerWithTimeInterval:0.016 repeats:YES block:^(NSTimer *timer) { [weakSelf dragTick]; }];
     [NSRunLoop.mainRunLoop addTimer:_timer forMode:NSRunLoopCommonModes];
@@ -335,10 +429,21 @@ static NSUInteger hitOffset(LEMarkdownSelectionBlock *block, NSPoint windowPoint
   }
   LEMarkdownSelectionBlock *block = [self blockAtPoint:point];
   if (!block) return;
-  NSDictionary *focus = endpoint(block, hitOffset(block, point));
-  if (!_selecting && [focus[@"blockId"] isEqual:_anchor[@"blockId"]]) return;
+  if (!_selecting && [block.blockId isEqual:_anchor[@"blockId"]]) return;
+  NSDictionary *previousAnchor = _anchor;
+  NSDictionary *focus;
+  if (_extendsByBlock) {
+    _anchorResolved = YES;
+    _dragOriginStart = [self currentEdge:_dragOriginStart];
+    _dragOriginEnd = [self currentEdge:_dragOriginEnd];
+    BOOL forward = block.index >= [_dragOriginStart[@"index"] integerValue];
+    _anchor = forward ? _dragOriginStart : _dragOriginEnd;
+    focus = blockEdge(block, forward);
+  } else {
+    focus = endpoint(block, hitOffset(block, point));
+  }
   _selecting = YES;
-  if (![_focus isEqual:focus]) { _focus = focus; [self publish]; }
+  if (![_focus isEqual:focus] || ![_anchor isEqual:previousAnchor]) { _focus = focus; [self publish]; }
 }
 - (BOOL)moveVertically:(NSInteger)direction {
   NSArray<LEMarkdownSelectionBlock *> *blocks = [self currentBlocks];
@@ -418,6 +523,37 @@ static NSUInteger hitOffset(LEMarkdownSelectionBlock *block, NSPoint windowPoint
 - (NSUInteger)testHitOffset:(LEMarkdownSelectionBlock *)block windowPoint:(NSPoint)point {
   return hitOffset(block, point);
 }
+- (void)applyHighlight:(NSRange)range toView:(NSView *)view previous:(NSRange)previous color:(NSColor *)color {
+  NSTextView *textView = [view isKindOfClass:NSTextView.class] ? (NSTextView *)view : nil;
+  id<LEDocumentSelectionDrawing> painter = (id)(textView ? textView.layoutManager : view);
+  if ([painter respondsToSelector:@selector(setEnrmDocumentSelectionRange:)]) {
+    [painter setEnrmDocumentSelectionRange:range];
+    return;
+  }
+  previous = NSIntersectionRange(previous, NSMakeRange(0, textView.string.length));
+  if (previous.length) [textView.layoutManager removeTemporaryAttribute:NSBackgroundColorAttributeName forCharacterRange:previous];
+  if (range.length) [textView.layoutManager addTemporaryAttribute:NSBackgroundColorAttributeName value:color forCharacterRange:range];
+}
+- (void)updateHighlightRanges:(NSMapTable<NSView *, NSValue *> *)ranges {
+  BOOL emphasized = _host.window.isKeyWindow;
+  NSColor *color = emphasized ? NSColor.selectedTextBackgroundColor : NSColor.unemphasizedSelectedTextBackgroundColor;
+  for (NSView *view in _highlightedRanges) {
+    if (![ranges objectForKey:view]) {
+      [self applyHighlight:NSMakeRange(0, 0) toView:view previous:[_highlightedRanges objectForKey:view].rangeValue color:color];
+    }
+  }
+  for (NSView *view in ranges) {
+    NSValue *range = [ranges objectForKey:view];
+    NSValue *previous = [_highlightedRanges objectForKey:view];
+    if (emphasized == _highlightEmphasized && [range isEqual:previous]) continue;
+    [self applyHighlight:range.rangeValue toView:view previous:previous.rangeValue color:color];
+  }
+  _highlightedRanges = ranges;
+  _highlightEmphasized = emphasized;
+}
+- (void)refreshAppearance {
+  for (NSView *view in _highlightedRanges) view.needsDisplay = YES;
+}
 - (void)refresh {
   if (_pendingDirection) {
     NSInteger targetIndex = [_focus[@"index"] integerValue] + _pendingDirection;
@@ -425,29 +561,32 @@ static NSUInteger hitOffset(LEMarkdownSelectionBlock *block, NSPoint windowPoint
       [self moveVertically:_pendingDirection]; break;
     }
   }
-  if (!_selecting || !_anchor || !_focus) { _overlay.rects = @[]; _overlay.needsDisplay = YES; return; }
+  if (!_selecting || !_anchor || !_focus) { [self updateHighlightRanges:nil]; return; }
   NSInteger a = [_anchor[@"index"] integerValue], b = [_focus[@"index"] integerValue];
   BOOL forward = a < b || (a == b && [_anchor[@"offset"] integerValue] <= [_focus[@"offset"] integerValue]);
   NSDictionary *start = forward ? _anchor : _focus, *end = forward ? _focus : _anchor;
-  NSMutableArray *rects = [NSMutableArray new];
+  NSMapTable<NSView *, NSValue *> *ranges = [NSMapTable weakToStrongObjectsMapTable];
   for (LEMarkdownSelectionBlock *block in [self currentBlocks]) {
     if (block.index < MIN(a, b) || block.index > MAX(a, b)) continue;
     NSUInteger first = [block.blockId isEqual:start[@"blockId"]] ? [start[@"offset"] unsignedIntegerValue] : 0;
-    NSUInteger last = [block.blockId isEqual:end[@"blockId"]] ? [end[@"offset"] unsignedIntegerValue] : textLength(block);
+    BOOL endsHere = [block.blockId isEqual:end[@"blockId"]];
+    NSUInteger last = endsHere && ![end[@"wholeBlockEnd"] boolValue]
+        ? [end[@"offset"] unsignedIntegerValue] : wholeBlockLength(block);
+    if (!block.textViews.count && first == 0 && last > 0) {
+      NSView *preview = codePreview(block.view);
+      if ([preview respondsToSelector:@selector(setEnrmDocumentSelectionRange:)]) {
+        [ranges setObject:[NSValue valueWithRange:NSMakeRange(0, last)] forKey:preview];
+      }
+    }
     NSUInteger base = 0;
     for (NSTextView *view in block.textViews) {
       NSRange range = NSIntersectionRange(NSMakeRange(first, last >= first ? last - first : 0), NSMakeRange(base, view.string.length));
       base += view.string.length;
       if (!range.length) continue;
       range.location -= base - view.string.length;
-      NSRange glyphs = [view.layoutManager glyphRangeForCharacterRange:range actualCharacterRange:nullptr];
-      [view.layoutManager enumerateEnclosingRectsForGlyphRange:glyphs withinSelectedGlyphRange:NSMakeRange(NSNotFound, 0) inTextContainer:view.textContainer usingBlock:^(NSRect rect, BOOL *stop) {
-        rect.origin.x += textOrigin(view).x; rect.origin.y += textOrigin(view).y;
-        [rects addObject:[NSValue valueWithRect:[view convertRect:rect toView:self->_host]]];
-      }];
+      [ranges setObject:[NSValue valueWithRange:range] forKey:view];
     }
   }
-  if (_overlay.superview != _host) [_host addSubview:_overlay positioned:NSWindowAbove relativeTo:nil];
-  _overlay.frame = _host.bounds; _overlay.rects = rects; _overlay.needsDisplay = YES;
+  [self updateHighlightRanges:ranges];
 }
 @end

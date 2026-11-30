@@ -10,7 +10,7 @@ NS_ASSUME_NONNULL_BEGIN
 @interface RNMarkdownEditorHost : RCTViewComponentView
 - (void)registerActivationView:(RNMarkdownBlockActivationView *)view;
 - (void)unregisterActivationView:(RNMarkdownBlockActivationView *)view;
-- (void)activateBlockView:(RNMarkdownBlockActivationView *)view withEvent:(NSEvent *)event;
+- (void)activateBlockView:(RNMarkdownBlockActivationView *)view withEvent:(NSEvent *)event codeSelection:(nullable NSValue *)codeSelection;
 - (CGFloat)rowHeightForActivationView:(RNMarkdownBlockActivationView *)view contentHeight:(CGFloat)contentHeight;
 - (NSEdgeInsets)rowPaddingForActivationView:(RNMarkdownBlockActivationView *)view;
 @end
