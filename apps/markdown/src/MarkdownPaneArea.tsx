@@ -219,8 +219,8 @@ function AnimatedRect({ animate, children, enterFrom, immediate, rect, style }: 
   useLayoutEffect(() => {
     const prevW = prevWidth.current;
     prevWidth.current = width;
-    setFixedWidth(!immediate && animateRef.current && width < prevW ? width : undefined);
-  }, [height, immediate, values, width, x, y]);
+    setFixedWidth(!immediate && animateRef.current && width <= prevW ? width : undefined);
+  }, [animate, height, immediate, values, width, x, y]);
   useEffect(() => {
     const targets = { height, width, x, y };
     const keys = Object.keys(targets) as (keyof typeof targets)[];
@@ -231,7 +231,7 @@ function AnimatedRect({ animate, children, enterFrom, immediate, rect, style }: 
     const animation = Animated.parallel(keys.map(key => animatePaneLayout(values[key], targets[key])));
     animation.start(({ finished }) => { if (finished) setFixedWidth(undefined); });
     return () => animation.stop();
-  }, [height, immediate, values, width, x, y]);
+  }, [animate, height, immediate, values, width, x, y]);
   return (
     <Animated.View style={[styles.rect, style, { height: values.height, left: values.x, top: values.y, width: values.width }]}>
       <View style={fixedWidth !== undefined ? [StyleSheet.absoluteFillObject, { width: fixedWidth }] : styles.fill}>
@@ -388,3 +388,5 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
 });
+
+export { AnimatedRect as _AnimatedRectForTesting };
