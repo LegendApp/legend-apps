@@ -11,7 +11,6 @@ import {
 } from "../markdownSettings";
 import { PluginSettingsSection } from "./PluginSettingsSection";
 import { markdownPreferences } from "./settingOptions";
-import { ToolbarLayoutEditor } from "./ToolbarLayoutEditor";
 
 export function GeneralSettingsContent() {
   const startupBehavior = useMarkdownStartupBehaviorSetting();
@@ -40,18 +39,6 @@ export function GeneralSettingsContent() {
           options={markdownPreferences.formattingToolbarMode.options}
           value={formattingToolbarMode}
           onValueChange={markdownPreferences.formattingToolbarMode.set}
-        />
-      </SettingsSection>
-      <SettingsSection title="Toolbar Layout">
-        <ToolbarLayoutEditor
-          description="Choose the controls and order used by the top and bottom toolbars."
-          layoutId="top"
-          title={markdownPreferences.topToolbarLayout.label}
-        />
-        <ToolbarLayoutEditor
-          description="Choose the controls and order used by the floating toolbar above selected text."
-          layoutId="selection"
-          title={markdownPreferences.selectionToolbarLayout.label}
         />
       </SettingsSection>
       {__DEV__ ? <PluginSettingsSection /> : null}

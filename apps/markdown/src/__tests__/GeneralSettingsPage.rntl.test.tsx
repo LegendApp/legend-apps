@@ -1,6 +1,7 @@
 import { fireEvent, render } from "@testing-library/react-native";
 import React from "react";
 import { GeneralSettingsContent } from "../settings/GeneralSettingsPage";
+import { ToolbarLayoutSettingsContent } from "../settings/ToolbarLayoutSettingsPage";
 
 const mockSettings = {
   autosave: "enabled",
@@ -51,16 +52,6 @@ describe("GeneralSettingsContent", () => {
     mockSetMarkdownStartupBehaviorSetting.mockClear();
   });
 
-  it("renders toolbar customization sections for top bottom and floating toolbars", async () => {
-    const view = await render(<GeneralSettingsContent />);
-
-    expect(view.getByText("Top and Bottom Toolbars")).toBeTruthy();
-    expect(view.getByText("Floating Toolbar")).toBeTruthy();
-    expect(view.getAllByText("Shown")).toHaveLength(2);
-    expect(view.getAllByText("Hidden").length).toBeGreaterThanOrEqual(2);
-    await view.unmount();
-  });
-
   it.each([["DEV", true], ["production", false]])("shows the Plugins section only in DEV (%s)", async (_mode, dev) => {
     const globals = globalThis as typeof globalThis & { __DEV__: boolean };
     const original = globals.__DEV__;
@@ -70,7 +61,8 @@ describe("GeneralSettingsContent", () => {
       // The built-in Heading Check is enabled, so only the build decides.
       expect(view.queryByText("Heading Check") !== null).toBe(dev);
       expect(view.queryByText("Local Plugins") !== null).toBe(dev);
-      expect(view.getByText("Floating Toolbar")).toBeTruthy();
+      expect(view.queryByText("Top and Bottom Toolbars")).toBeNull();
+      expect(view.queryByText("Floating Toolbar")).toBeNull();
       await view.unmount();
     } finally {
       globals.__DEV__ = original;
@@ -111,6 +103,18 @@ describe("GeneralSettingsContent", () => {
     expect(view.getByLabelText("Startup").props.value).toBe("lastDocument");
     expect(view.getByLabelText("Autosave").props.accessibilityState?.checked).toBe(false);
     expect(view.getByLabelText("Formatting Toolbar").props.value).toBe("bottom");
+    await view.unmount();
+  });
+});
+
+describe("ToolbarLayoutSettingsContent", () => {
+  it("renders toolbar customization for the top, bottom and floating toolbars", async () => {
+    const view = await render(<ToolbarLayoutSettingsContent />);
+
+    expect(view.getByText("Top and Bottom Toolbars")).toBeTruthy();
+    expect(view.getByText("Floating Toolbar")).toBeTruthy();
+    expect(view.getAllByText("Shown")).toHaveLength(2);
+    expect(view.getAllByText("Hidden").length).toBeGreaterThanOrEqual(2);
     await view.unmount();
   });
 });

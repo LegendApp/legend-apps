@@ -9,6 +9,7 @@ import { useMarkdownDisplayThemeSetting } from "./markdownSettings";
 import { AppearanceSettingsContent } from "./settings/AppearanceSettingsPage";
 import { GeneralSettingsContent } from "./settings/GeneralSettingsPage";
 import { HotkeysSettingsContent } from "./settings/HotkeysSettingsPage";
+import { ToolbarLayoutSettingsContent } from "./settings/ToolbarLayoutSettingsPage";
 import { isSettingsPage, type SettingsPage as SettingsPageId } from "./settings/settingsPages";
 
 export function SettingsWindow({ initialPage }: { initialPage?: string }) {
@@ -25,6 +26,9 @@ export function SettingsWindow({ initialPage }: { initialPage?: string }) {
       >
         <SettingsPage id="general" title="General" icon="gearshape">
           <GeneralSettingsContent />
+        </SettingsPage>
+        <SettingsPage id="toolbar-layout" title="Toolbar Layout" icon="slider.horizontal.3">
+          <ToolbarLayoutSettingsContent />
         </SettingsPage>
         <SettingsPage id="hotkeys" title="Hotkeys" icon="keyboard">
           <HotkeysSettingsContent />
