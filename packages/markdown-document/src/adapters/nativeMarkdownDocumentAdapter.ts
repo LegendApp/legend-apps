@@ -86,6 +86,7 @@ function toTransactionResult(result: NativeMarkdownTransactionResult): MarkdownT
     },
     changedBlocks: result.changedBlocks.map(toBlockSnapshot),
     retiredBlockIds: result.retiredBlockIds,
+    removedSeparator: result.removedSeparator,
   };
 }
 
@@ -100,7 +101,7 @@ function getSession(documentId: string) {
 function applyTransactionSync(documentId: string, transaction: MarkdownTransaction): MarkdownTransactionResult {
   const session = getSession(documentId);
   const nativeTransaction =
-    transaction.type === "replaceBlockRange"
+    transaction.type === "replaceBlockRange" || transaction.type === "joinEmptyBlocks"
       ? {
           type: transaction.type,
           blockId: transaction.startBlockId,
@@ -114,6 +115,14 @@ function applyTransactionSync(documentId: string, transaction: MarkdownTransacti
           beforeMarkdown: transaction.endBlockId,
           markdown: transaction.targetBlockId,
           afterMarkdown: transaction.placement,
+        }
+      : transaction.type === "splitBlock"
+      ? {
+          type: transaction.type,
+          blockId: transaction.blockId,
+          beforeMarkdown: transaction.beforeMarkdown,
+          afterMarkdown: transaction.afterMarkdown,
+          markdown: transaction.separator,
         }
       : transaction;
   return toTransactionResult(session.nativeDocument.applyTransaction(nativeTransaction));

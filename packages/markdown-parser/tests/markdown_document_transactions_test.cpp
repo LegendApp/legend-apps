@@ -484,6 +484,107 @@ void testTypingAfterMultipleEnterPreservesEmptyBlocks() {
   expectDocumentInvariants(loaded.document);
 }
 
+void testJoinEmptyBlocksPreservesNeighbors() {
+  for (const std::string lineEnding : {"\n", "\r\n"}) {
+    const std::string separator = lineEnding + lineEnding;
+    LoadedDocument loaded("Hello" + lineEnding);
+    auto id = loaded.document->getBlockKey(0);
+    for (size_t index = 0; index < 5; index += 1) {
+      const auto split = loaded.document->applyTransaction(splitBlock(id, index == 0 ? "Hello" : "", ""));
+      id = split.changedRange.blockIds[1];
+    }
+    loaded.document->applyTransaction(updateBlock(id, "World"));
+    const auto before = blocksFor(loaded.document);
+    const auto result = loaded.document->applyTransaction(
+        MarkdownTransaction("joinEmptyBlocks", before[2].id, std::nullopt, before[3].id, std::nullopt));
+    const auto after = blocksFor(loaded.document);
+
+    expectEqual(after.size(), static_cast<size_t>(5), "joining two empty rows removes one row");
+    expectEqual(result.changedRange.blockIds.size(), static_cast<size_t>(1), "the surviving empty row can be focused");
+    expectEqual(after[2].id, before[2].id, "the left row retains its id");
+    expect(after[2].markdown.empty(), "the left row stays empty");
+    expectEqual(after[1].id, before[1].id, "the preceding empty row retains its id");
+    expectEqual(after[3].id, before[4].id, "the following empty row retains its id");
+    expectEqual(after[4].id, before[5].id, "the following paragraph retains its id");
+    expectEqual(after[1].sourceStartByte, before[1].sourceStartByte, "preceding source span is unchanged");
+    expectEqual(after[3].sourceStartByte + separator.size(), before[4].sourceStartByte, "following blank shifts by the removed separator");
+    expectEqual(after[4].sourceEndByte + separator.size(), before[5].sourceEndByte, "following paragraph shifts by the removed separator");
+    const auto source = savedSourceFor(loaded.document);
+    expectEqual(source, "Hello" + separator + separator + separator + separator + "World" + lineEnding,
+        "joining removes exactly one separator");
+    expectTransactionResultInvariants(before, after, result, source);
+    expectDocumentInvariants(loaded.document);
+  }
+}
+
+void testJoinEmptyBlocksRestoresExactSeparator() {
+  const std::string leftSeparator = "\n \n\n";
+  const std::string rightSeparator = "\r\n\t\r\n";
+  LoadedDocument loaded("A" + leftSeparator + "B" + rightSeparator + "C\n");
+  const auto left = loaded.document->getBlockKey(0);
+  auto right = loaded.document->getBlockKey(1);
+  loaded.document->applyTransaction(updateBlock(left, ""));
+  loaded.document->applyTransaction(updateBlock(right, ""));
+  const auto original = savedSourceFor(loaded.document);
+  expectEqual(original, leftSeparator + rightSeparator + "C\n", "cleared rows retain mixed separator bytes");
+
+  for (size_t index = 0; index < 2; index += 1) {
+    const auto joined = loaded.document->applyTransaction(
+        MarkdownTransaction("joinEmptyBlocks", left, std::nullopt, right, std::nullopt));
+    expect(joined.removedSeparator.has_value(), "join returns removed source bytes");
+    expectEqual(*joined.removedSeparator, leftSeparator, "join returns the exact separator");
+    expectEqual(savedSourceFor(loaded.document), rightSeparator + "C\n", "join preserves the trailing separator");
+    const auto split = loaded.document->applyTransaction(
+        MarkdownTransaction("splitBlock", left, joined.removedSeparator, "", ""));
+    right = split.changedRange.blockIds[1];
+    expectEqual(savedSourceFor(loaded.document), original, "restoring two rows restores all source bytes");
+    expectDocumentInvariants(loaded.document);
+  }
+}
+
+void testSplitSeparatorOverrideOnlyAcceptsBlankWhitespace() {
+  LoadedDocument loaded("Hello\n");
+  const auto first = loaded.document->applyTransaction(splitBlock(loaded.document->getBlockKey(0), "Hello", ""));
+  const auto blank = first.changedRange.blockIds[1];
+  const auto original = savedSourceFor(loaded.document);
+  const MarkdownTransaction invalid[] = {
+      MarkdownTransaction("splitBlock", blank, "X", "", ""),
+      MarkdownTransaction("splitBlock", blank, "\n", "A", ""),
+      MarkdownTransaction("splitBlock", blank, "\n", "", "B"),
+  };
+  for (const auto& transaction : invalid) {
+    bool refused = false;
+    try {
+      loaded.document->applyTransaction(transaction);
+    } catch (const std::runtime_error&) {
+      refused = true;
+    }
+    expect(refused, "split refuses a non-whitespace separator or nonempty halves");
+    expectEqual(savedSourceFor(loaded.document), original, "refused split keeps the source");
+  }
+
+  const auto result = loaded.document->applyTransaction(MarkdownTransaction("splitBlock", blank, "", "", ""));
+  expectEqual(result.changedRange.blockIds.size(), static_cast<size_t>(2), "an explicitly empty separator restores both rows");
+  expectEqual(savedSourceFor(loaded.document), original, "an explicitly empty separator leaves source bytes unchanged");
+  expectDocumentInvariants(loaded.document);
+}
+
+void testJoinEmptyBlocksPreservesEof() {
+  for (const std::string lineEnding : {"\n", "\r\n"}) {
+    LoadedDocument loaded("Hello" + lineEnding);
+    const auto first = loaded.document->applyTransaction(splitBlock(loaded.document->getBlockKey(0), "Hello", ""));
+    const auto second = loaded.document->applyTransaction(splitBlock(first.changedRange.blockIds[1], "", ""));
+    const auto result = loaded.document->applyTransaction(
+        MarkdownTransaction("joinEmptyBlocks", second.changedRange.blockIds[0], std::nullopt,
+            second.changedRange.blockIds[1], std::nullopt));
+    expectEqual(loaded.document->getBlockCount(), static_cast<size_t>(2), "only the trailing empty row is removed");
+    expectEqual(result.changedRange.blockIds[0], second.changedRange.blockIds[0], "the retained row can be focused");
+    expectEqual(savedSourceFor(loaded.document), "Hello" + lineEnding + lineEnding + lineEnding,
+        "the original final line ending is preserved");
+    expectDocumentInvariants(loaded.document);
+  }
+}
+
 void testReplaceBlockTextRefusesNeighborChanges() {
   LoadedDocument loaded("Please log in to continue.\n\nNext\n");
   const auto targetId = loaded.document->getBlockKey(0);
@@ -1198,6 +1299,10 @@ int main() {
       {"split block creates second block", testSplitBlockCreatesSecondBlock},
       {"typing after split preserves previous paragraph", testTypingAfterSplitPreservesPreviousParagraph},
       {"typing after multiple Enter preserves empty blocks", testTypingAfterMultipleEnterPreservesEmptyBlocks},
+      {"joining two empty rows preserves neighbors", testJoinEmptyBlocksPreservesNeighbors},
+      {"joining two empty rows preserves EOF", testJoinEmptyBlocksPreservesEof},
+      {"joining two empty rows round-trips exact separator bytes", testJoinEmptyBlocksRestoresExactSeparator},
+      {"split separator overrides require blank whitespace", testSplitSeparatorOverrideOnlyAcceptsBlankWhitespace},
       {"replace block text refuses neighbor changes", testReplaceBlockTextRefusesNeighborChanges},
       {"registered block reads during structural edits", testRegisteredBlockReadsDuringStructuralEdits},
       {"update block can become multiple paragraphs", testUpdateBlockCanBecomeMultipleParagraphs},

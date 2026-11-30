@@ -245,7 +245,7 @@ function flushPromises() {
 }
 
 function transactionBlockId(transaction: MarkdownTransaction) {
-  return transaction.type === "replaceBlockRange" || transaction.type === "moveBlockRange"
+  return "startBlockId" in transaction
     ? transaction.startBlockId
     : transaction.blockId;
 }
@@ -381,7 +381,9 @@ class MountedEditorAdapter implements MarkdownDocumentAdapter {
     }
 
     let result: MarkdownTransactionResult;
-    if (transaction.type === "replaceBlockRange") {
+    if (transaction.type === "joinEmptyBlocks") {
+      result = this.commitChangedRange(index, 2, [this.blocks[index]!], [transaction.endBlockId]);
+    } else if (transaction.type === "replaceBlockRange") {
       result = this.applyReplaceBlockRange(index, transaction);
     } else if (transaction.type === "moveBlockRange") {
       result = this.applyMoveBlockRange(index, transaction);

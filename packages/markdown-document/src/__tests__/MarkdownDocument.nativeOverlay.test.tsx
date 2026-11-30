@@ -139,7 +139,7 @@ class NativeOverlayAdapter implements MarkdownDocumentAdapter {
       await this.pendingTransactionGate;
       this.pendingTransactionGate = undefined;
     }
-    if (transaction.type === "replaceBlockRange") {
+    if (transaction.type === "replaceBlockRange" || transaction.type === "joinEmptyBlocks") {
       const startIndex = this.blocks.findIndex((candidate) => candidate.id === transaction.startBlockId);
       const endIndex = this.blocks.findIndex((candidate) => candidate.id === transaction.endBlockId);
       if (startIndex < 0 || endIndex < startIndex) {
@@ -185,6 +185,7 @@ class NativeOverlayAdapter implements MarkdownDocumentAdapter {
           startBlockIndex: startIndex,
         },
         retiredBlockIds,
+        removedSeparator: transaction.type === "joinEmptyBlocks" ? "\n \n\r\n" : undefined,
         revision: this.revision,
         sourceLength: sourceOffset,
       };
@@ -1984,6 +1985,54 @@ describe("MarkdownDocument native row editor", () => {
       type: "replaceBlockRange",
     });
     expect(activeInput?.setSelection).toHaveBeenCalledWith("First".length, "First".length);
+  });
+
+  it.each([
+    ["onBackspaceAtStart", "right"],
+    ["onDeleteAtEnd", "left"],
+  ])("joins two live empty blocks on %s and restores them through history", async (event, blockId) => {
+    const adapter = new NativeOverlayAdapter(snapshot([
+      block("top", 0, "Hello"),
+      block("left", 1, ""),
+      block("right", 2, ""),
+      block("next", 3, ""),
+      block("tail", 4, "World"),
+    ]));
+    const commands = React.createRef<MarkdownDocumentCommands>();
+    let renderer!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = TestRenderer.create(
+        <MarkdownDocument ref={commands} adapter={adapter} filename="test.md" savePolicy={{ autosave: false }} />,
+      );
+    });
+    await act(async () => {
+      nativeHost(renderer).props.onBeginEditing({
+        nativeEvent: { blockId, height: 25, markdown: "", rowHeight: 44, width: 640, x: 40, y: 105 },
+      });
+    });
+
+    await act(async () => nativeHost(renderer).props[event]({ nativeEvent: { blockId } }));
+    expect(adapter.applyTransactions.at(-1)).toMatchObject({
+      type: "joinEmptyBlocks", startBlockId: "left", endBlockId: "right",
+    });
+    expect(adapter.sourceMarkdown).toBe("Hello\n\n\n\n\n\nWorld");
+    expect(nativeHost(renderer).props.activeBlockId).toBe("left");
+    expect(__enrichedMarkdownTestHooks.inputInstances().at(-1)?.setSelection).toHaveBeenLastCalledWith(0, 0);
+
+    await act(async () => commands.current!.undo());
+    expect(adapter.sourceMarkdown).toBe("Hello\n\n\n\n\n\n\n\nWorld");
+    await act(async () => commands.current!.redo());
+    expect(adapter.applyTransactions.map(({ type }) => type)).toEqual([
+      "joinEmptyBlocks", "splitBlock", "joinEmptyBlocks",
+    ]);
+    expect(adapter.sourceMarkdown).toBe("Hello\n\n\n\n\n\nWorld");
+    expect(nativeHost(renderer).props.activeBlockId).toBe("left");
+    await act(async () => commands.current!.undo());
+    expect(adapter.applyTransactions.at(-1)).toMatchObject({
+      type: "splitBlock", separator: "\n \n\r\n",
+    });
+    expect(adapter.sourceMarkdown).toBe("Hello\n\n\n\n\n\n\n\nWorld");
+    await act(async () => renderer.unmount());
   });
 
   it("uses native event markdown for row editor font metrics while the full block loads", async () => {

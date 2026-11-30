@@ -28,7 +28,7 @@ export type UpdateBlockHistoryEntry = {
 };
 
 export type ReplaceBlockRangeHistoryEntry = {
-  type: "replaceBlockRange";
+  type: "replaceBlockRange" | "joinEmptyBlocks";
   startBlockId: string;
   endBlockId: string;
   replacementMarkdown: string;
@@ -46,6 +46,7 @@ export type SplitBlockHistoryEntry = {
   beforeMarkdown: string;
   afterMarkdown: string;
   replacementMarkdown: string;
+  separator?: string;
   restoredBlockIds?: string[];
 };
 
