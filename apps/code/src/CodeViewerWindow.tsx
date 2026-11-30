@@ -284,10 +284,7 @@ export default CodeViewerWindow;
 const styles = StyleSheet.create({
   empty: {
     ...StyleSheet.absoluteFillObject,
-    alignContent: "center",
     alignItems: "center",
-    flexDirection: "row",
-    flexWrap: "wrap",
     gap: 8,
     justifyContent: "center",
     padding: 32,
