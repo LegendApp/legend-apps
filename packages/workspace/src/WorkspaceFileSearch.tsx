@@ -36,7 +36,7 @@ export function WorkspaceFileSearch({ acceptsPath, colors, folders, label, onBro
   const paths = listing?.folders === folders ? listing.paths : null;
   const ready = paths !== null && recentPaths !== null;
   const [query, setQuery] = useState("");
-  const [highlighted, setHighlighted] = useState(0);
+  const [highlightedPath, setHighlightedPath] = useState<string | null>(null);
   // autoFocus does not take focus on macOS here, so focus once the panel is in the window.
   const input = useRef<TextInputSearchRef>(null);
   useEffect(() => {
@@ -54,7 +54,9 @@ export function WorkspaceFileSearch({ acceptsPath, colors, folders, label, onBro
     () => paths && recentPaths ? findOpenFileResults(paths, folders, recentPaths, query) : [],
     [folders, paths, query, recentPaths],
   );
-  const selectedIndex = Math.min(highlighted, results.length - 1);
+  const indexForPath = (path: string | null) =>
+    path === null ? 0 : Math.max(0, results.findIndex(result => result.path === path));
+  const selectedIndex = results.length ? indexForPath(highlightedPath) : -1;
   const selected = results[selectedIndex];
   // Keeps the highlighted row in view as the keyboard moves it.
   const scroll = useRef<ScrollView>(null);
@@ -68,13 +70,21 @@ export function WorkspaceFileSearch({ acceptsPath, colors, folders, label, onBro
     else if (top + rowHeight > offset.current + height) scroll.current?.scrollTo({ animated: false, y: top + rowHeight - height });
   }, [selectedIndex]);
 
+  const moveHighlight = (direction: number) => {
+    if (!results.length) return;
+    setHighlightedPath(path => {
+      const index = Math.max(0, Math.min(indexForPath(path) + direction, results.length - 1));
+      return results[index].path;
+    });
+  };
+
   useRoutedHotkeys({
     definitions: panelDefinitions,
     handlers: {
       dismiss: onDismiss,
-      next: () => { if (results.length) setHighlighted(index => Math.min(index + 1, results.length - 1)); },
+      next: () => moveHighlight(1),
       open: () => { if (selected) onOpen(selected.path); },
-      previous: () => setHighlighted(index => Math.max(Math.min(index, results.length - 1) - 1, 0)),
+      previous: () => moveHighlight(-1),
     },
     router,
     scope: { kind: "window", windowId },
@@ -90,7 +100,7 @@ export function WorkspaceFileSearch({ acceptsPath, colors, folders, label, onBro
           <View style={[styles.header, { borderColor: colors.border }]}>
             <TextInputSearch
               accessibilityLabel={searchLabel}
-              onChangeText={text => { setQuery(text); setHighlighted(0); }}
+              onChangeText={text => { setQuery(text); setHighlightedPath(null); }}
               placeholder="Search files"
               ref={input}
               style={styles.input}
@@ -105,13 +115,13 @@ export function WorkspaceFileSearch({ acceptsPath, colors, folders, label, onBro
             scrollEventThrottle={32}
             style={styles.results}
           >
-            {results.map((result, index) => (
+            {results.map(result => (
               <Pressable
                 accessibilityLabel={`${result.name}, ${result.directory}`}
                 accessibilityRole="menuitem"
                 accessibilityState={{ selected: result === selected }}
                 key={result.path}
-                onHoverIn={() => setHighlighted(index)}
+                onHoverIn={() => setHighlightedPath(result.path)}
                 onPress={() => onOpen(result.path)}
                 style={[styles.row, result === selected && { backgroundColor: colors.surfaceMuted }]}
               >

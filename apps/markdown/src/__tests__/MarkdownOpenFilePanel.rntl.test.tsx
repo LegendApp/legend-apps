@@ -106,7 +106,7 @@ describe("MarkdownOpenFilePanel", () => {
     await view.unmount();
   });
 
-  it("includes recents recorded during the scan and ranks a query with later recents", async () => {
+  it("reranks as recents arrive and keeps the file selected by keyboard", async () => {
     mockTree["/held"] = null;
     addRecentMarkdownFile("/held/Note A.md");
     const view = await render(<MarkdownOpenFilePanel {...props} folders={["/held"]} />);
@@ -116,13 +116,26 @@ describe("MarkdownOpenFilePanel", () => {
       mockHeld!([
         { name: "Note A.md", path: "/held/Note A.md" },
         { name: "Note B.md", path: "/held/Note B.md" },
+        { name: "Note C.md", path: "/held/Note C.md" },
       ]);
     });
     expect(rows(view)).toEqual(["Note B.md, held*", "Note A.md, held"]);
 
-    await act(async () => addRecentMarkdownFile("/held/Note A.md"));
     await act(async () => fireEvent.changeText(view.getByLabelText("Search Markdown files"), "note"));
-    expect(rows(view)).toEqual(["Note A.md, held*", "Note B.md, held"]);
+    await act(async () => addRecentMarkdownFile("/held/Note A.md"));
+    expect(rows(view)).toEqual(["Note A.md, held*", "Note B.md, held", "Note C.md, held"]);
+
+    await act(async () => handlers().next());
+    expect(rows(view)).toEqual(["Note A.md, held", "Note B.md, held*", "Note C.md, held"]);
+    await act(async () => addRecentMarkdownFile("/held/Note C.md"));
+    expect(rows(view)).toEqual(["Note C.md, held", "Note A.md, held", "Note B.md, held*"]);
+    await act(async () => handlers().open());
+    expect(props.onOpen).toHaveBeenCalledWith("/held/Note B.md");
+    await act(async () => handlers().previous());
+    expect(rows(view)).toEqual(["Note C.md, held", "Note A.md, held*", "Note B.md, held"]);
+
+    await act(async () => fireEvent.changeText(view.getByLabelText("Search Markdown files"), "Note "));
+    expect(rows(view)).toEqual(["Note C.md, held*", "Note A.md, held", "Note B.md, held"]);
     await view.unmount();
   });
 
