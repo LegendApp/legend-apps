@@ -2,22 +2,37 @@ export type HeadingLevel = 1 | 2 | 3 | 4 | 5 | 6;
 
 type LinePrefixKind = "heading" | "blockquote" | "orderedList" | "taskList" | "unorderedList";
 
-function fencedCodeBlockContent(markdown: string): string | undefined {
+function fencedCodeBlockBody(markdown: string): { start: number; end: number } | undefined {
   const opening = /^ {0,3}(`{3,}|~{3,})([^\r\n]*)(?:\r?\n|$)/.exec(markdown);
   if (!opening || (opening[1][0] === "`" && opening[2].includes("`"))) {
     return undefined;
   }
-  const content = markdown.slice(opening[0].length);
+  const start = opening[0].length;
+  const content = markdown.slice(start);
   for (const closing of content.matchAll(/^ {0,3}(`+|~+)[ \t]*\r?$/gm)) {
     if (closing[1][0] === opening[1][0] && closing[1].length >= opening[1].length) {
       if (content.slice(closing.index + closing[0].length).trim()) {
         return undefined;
       }
-      return content.slice(0, closing.index).replace(/\r?\n$/, "");
+      return { start, end: start + content.slice(0, closing.index).replace(/\r?\n$/, "").length };
     }
   }
-  return content;
+  return { start, end: markdown.length };
 }
+
+function fencedCodeBlockContent(markdown: string): string | undefined {
+  const body = fencedCodeBlockBody(markdown);
+  return body && markdown.slice(body.start, body.end);
+}
+
+export function fencedCodeBlockBodyEnd(markdown: string): number {
+  const body = fencedCodeBlockBody(markdown.replace(/\r(?!\n)/g, "\n"));
+  if (!body) return markdown.length;
+  let end = body.end;
+  while (end > body.start && (markdown[end - 1] === "\r" || markdown[end - 1] === "\n")) end--;
+  return end;
+}
+
 const headingPrefixPattern = /^\s{0,3}#{1,6}\s+/;
 const blockquotePrefixPattern = /^\s{0,3}>\s?/;
 const unorderedListPrefixPattern = /^\s*[-*+]\s+/;
