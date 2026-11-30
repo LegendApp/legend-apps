@@ -58,6 +58,7 @@ export interface MarkdownTransactionResult {
   changedRange: MarkdownChangedRange;
   changedBlocks: MarkdownRenderBlock[];
   retiredBlockIds: string[];
+  removedSeparator?: string;
 }
 
 export interface MarkdownFileLoadResult {

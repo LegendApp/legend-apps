@@ -870,7 +870,7 @@ MarkdownTransactionResult HybridMarkdownDocument::applyTransaction(const Markdow
   if (transaction.type == "splitBlock") {
     return splitBlock(transaction);
   }
-  if (transaction.type == "replaceBlockRange") {
+  if (transaction.type == "replaceBlockRange" || transaction.type == "joinEmptyBlocks") {
     return replaceBlockRange(transaction);
   }
   if (transaction.type == "moveBlockRange") {
@@ -1094,6 +1094,10 @@ MarkdownTransactionResult HybridMarkdownDocument::splitBlock(const MarkdownTrans
   if (!transaction.beforeMarkdown.has_value() || !transaction.afterMarkdown.has_value()) {
     throw std::runtime_error("splitBlock requires beforeMarkdown and afterMarkdown.");
   }
+  if (transaction.markdown.has_value() && (!transaction.beforeMarkdown->empty() ||
+      !transaction.afterMarkdown->empty() || !isWhitespaceOnly(*transaction.markdown))) {
+    throw std::runtime_error("splitBlock requires empty halves and a whitespace separator for a separator override.");
+  }
 
   const size_t blockIndex = findBlockIndex(transaction.blockId);
   const auto block = blockSequence_->blockAt(blockIndex);
@@ -1110,7 +1114,7 @@ MarkdownTransactionResult HybridMarkdownDocument::splitBlock(const MarkdownTrans
       std::move(newBlock),
       // A single newline joins paragraphs when the next edit reparses this
       // window, retiring the preceding row and invalidating its native views.
-      lineEnding_ + lineEnding_);
+      transaction.markdown.value_or(lineEnding_ + lineEnding_));
   revision_ += 1;
   timing_.sourceBytes = static_cast<double>(blockSequence_->sourceSize());
   return makeTransactionResult(blockIndex, 1, {blockIndex, blockIndex + 1}, {}, true);
@@ -1125,6 +1129,22 @@ MarkdownTransactionResult HybridMarkdownDocument::replaceBlockRange(const Markdo
   const size_t secondIndex = findBlockIndex(*transaction.beforeMarkdown);
   const size_t rangeStartIndex = std::min(firstIndex, secondIndex);
   const size_t rangeEndIndex = std::max(firstIndex, secondIndex);
+  if (transaction.type == "joinEmptyBlocks") {
+    if (rangeEndIndex != rangeStartIndex + 1 || !blockSequence_->markdownAt(rangeStartIndex).empty() ||
+        !blockSequence_->markdownAt(rangeEndIndex).empty()) {
+      throw std::runtime_error("joinEmptyBlocks requires two adjacent empty blocks.");
+    }
+
+    const auto removedId = blockSequence_->blockAt(rangeEndIndex).id;
+    auto removedSeparator = blockSequence_->sourceForRange(rangeStartIndex, 1);
+    const auto trailingSeparator = blockSequence_->sourceForRange(rangeEndIndex, 1);
+    blockSequence_->replaceRange(rangeStartIndex, 2, trailingSeparator, {blockSequence_->blockAt(rangeStartIndex)});
+    revision_ += 1;
+    timing_.sourceBytes = static_cast<double>(blockSequence_->sourceSize());
+    auto result = makeTransactionResult(rangeStartIndex, 2, {rangeStartIndex}, {removedId}, true);
+    result.removedSeparator = std::move(removedSeparator);
+    return result;
+  }
   return replaceBlockRangeIncrementally(rangeStartIndex, rangeEndIndex, transaction.markdown, false, false);
 }
 
@@ -1494,7 +1514,8 @@ MarkdownTransactionResult HybridMarkdownDocument::makeTransactionResult(
           std::move(blockIds),
           retainsFirstChangedBlock),
       std::move(changedBlocks),
-      std::move(retiredBlockIds));
+      std::move(retiredBlockIds),
+      std::nullopt);
 }
 
 void HybridMarkdownDocument::resetDocument(std::string source, std::vector<MarkdownBlockRange> blocks) {

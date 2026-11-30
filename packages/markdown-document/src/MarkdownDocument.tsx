@@ -2089,10 +2089,14 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
           return;
         }
 
-        const currentMarkdown = peerBlockRef.current?.markdown ?? draftMarkdown$.peek();
+        const peerMarkdown = peerBlockRef.current?.markdown;
+        const currentMarkdown = peerMarkdown ?? draftMarkdown$.peek();
+        const startBlockId = direction === "previous" ? adjacentBlock.id : block.id;
+        const endBlockId = direction === "previous" ? block.id : adjacentBlock.id;
         const leadingMarkdown = direction === "previous" ? adjacentBlock.markdown : "";
         const trailingMarkdown = direction === "next" ? adjacentBlock.markdown : "";
         const mergedMarkdown = `${leadingMarkdown}${currentMarkdown}${trailingMarkdown}`;
+        const joinsEmptyBlocks = mergedMarkdown.length === 0 && (peerMarkdown ?? committedMarkdownRef.current).length === 0;
         const originalRangeMarkdown = direction === "previous"
           ? `${adjacentBlock.markdown}\n\n${currentMarkdown}`
           : `${currentMarkdown}\n\n${adjacentBlock.markdown}`;
@@ -2110,9 +2114,9 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
         try {
           clearTypingHistoryGroup();
           const transactionResult = adapter.applyTransaction(documentState.snapshot.documentId, {
-            type: "replaceBlockRange",
-            startBlockId: direction === "previous" ? adjacentBlock.id : block.id,
-            endBlockId: direction === "previous" ? block.id : adjacentBlock.id,
+            type: joinsEmptyBlocks ? "joinEmptyBlocks" : "replaceBlockRange",
+            startBlockId,
+            endBlockId,
             markdown: mergedMarkdown,
           });
           const result = transactionResult instanceof Promise ? await transactionResult : transactionResult;
@@ -2122,7 +2126,15 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
           const firstChangedBlockId = result.changedRange.blockIds[0];
           const lastChangedBlockId = result.changedRange.blockIds[result.changedRange.blockIds.length - 1];
           if (!suppressHistoryRef.current && firstChangedBlockId && lastChangedBlockId) {
-            pushHistoryEntry({
+            pushHistoryEntry(joinsEmptyBlocks ? {
+              type: "splitBlock",
+              blockId: firstChangedBlockId,
+              beforeMarkdown: "",
+              afterMarkdown: "",
+              replacementMarkdown: "",
+              restoredBlockIds: [startBlockId, endBlockId],
+              separator: result.removedSeparator,
+            } : {
               type: "replaceBlockRange",
               startBlockId: firstChangedBlockId,
               endBlockId: lastChangedBlockId,
@@ -2961,6 +2973,7 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
               blockId: entry.blockId,
               beforeMarkdown: entry.beforeMarkdown,
               afterMarkdown: entry.afterMarkdown,
+              separator: entry.separator,
             });
             remapRestoredBlockIds(result);
             applyTransactionResult(result);
@@ -2993,7 +3006,7 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
               return finishHistoryEntry(null);
             }
             return finishHistoryEntry({
-              type: "replaceBlockRange",
+              type: entry.beforeMarkdown === "" && entry.afterMarkdown === "" ? "joinEmptyBlocks" : "replaceBlockRange",
               startBlockId: firstChangedBlockId,
               endBlockId: lastChangedBlockId,
               replacementMarkdown: entry.replacementMarkdown,
@@ -3056,7 +3069,7 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
           const replacedBlockIds = Array.from({ length: Math.abs(endIndex - startIndex) + 1 }, (_, offset) =>
             blockDataSourceRef.current!.getKey(Math.min(startIndex, endIndex) + offset));
           const result = await adapter.applyTransaction(documentState.snapshot.documentId, {
-            type: "replaceBlockRange",
+            type: entry.type,
             startBlockId: entry.startBlockId,
             endBlockId: entry.endBlockId,
             markdown: entry.replacementMarkdown,
@@ -3096,6 +3109,7 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
               afterMarkdown: entry.inverseSplit.afterMarkdown,
               replacementMarkdown: entry.replacementMarkdown,
               restoredBlockIds: replacedBlockIds,
+              separator: entry.type === "joinEmptyBlocks" ? result.removedSeparator : undefined,
             } satisfies HistoryEntry);
           }
           return finishHistoryEntry({

@@ -46,9 +46,16 @@ export type MarkdownTransaction =
       blockId: string;
       beforeMarkdown: string;
       afterMarkdown: string;
+      separator?: string;
     }
   | {
       type: "replaceBlockRange";
+      startBlockId: string;
+      endBlockId: string;
+      markdown?: string;
+    }
+  | {
+      type: "joinEmptyBlocks";
       startBlockId: string;
       endBlockId: string;
       markdown?: string;
@@ -72,6 +79,7 @@ export type MarkdownTransactionResult = {
   };
   changedBlocks: MarkdownBlockSnapshot[];
   retiredBlockIds: string[];
+  removedSeparator?: string;
 };
 
 export type MarkdownDocumentAdapter = {

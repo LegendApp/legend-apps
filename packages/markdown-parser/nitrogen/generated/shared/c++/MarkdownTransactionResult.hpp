@@ -37,6 +37,7 @@ namespace margelo::nitro::legendapps::markdownparser { struct MarkdownRenderBloc
 #include "MarkdownRenderBlock.hpp"
 #include <vector>
 #include <string>
+#include <optional>
 
 namespace margelo::nitro::legendapps::markdownparser {
 
@@ -50,10 +51,11 @@ namespace margelo::nitro::legendapps::markdownparser {
     MarkdownChangedRange changedRange     SWIFT_PRIVATE;
     std::vector<MarkdownRenderBlock> changedBlocks     SWIFT_PRIVATE;
     std::vector<std::string> retiredBlockIds     SWIFT_PRIVATE;
+    std::optional<std::string> removedSeparator     SWIFT_PRIVATE;
 
   public:
     MarkdownTransactionResult() = default;
-    explicit MarkdownTransactionResult(double revision, double sourceLength, MarkdownChangedRange changedRange, std::vector<MarkdownRenderBlock> changedBlocks, std::vector<std::string> retiredBlockIds): revision(revision), sourceLength(sourceLength), changedRange(changedRange), changedBlocks(changedBlocks), retiredBlockIds(retiredBlockIds) {}
+    explicit MarkdownTransactionResult(double revision, double sourceLength, MarkdownChangedRange changedRange, std::vector<MarkdownRenderBlock> changedBlocks, std::vector<std::string> retiredBlockIds, std::optional<std::string> removedSeparator): revision(revision), sourceLength(sourceLength), changedRange(changedRange), changedBlocks(changedBlocks), retiredBlockIds(retiredBlockIds), removedSeparator(removedSeparator) {}
 
   public:
     friend bool operator==(const MarkdownTransactionResult& lhs, const MarkdownTransactionResult& rhs) = default;
@@ -73,7 +75,8 @@ namespace margelo::nitro {
         JSIConverter<double>::fromJSI(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "sourceLength"))),
         JSIConverter<margelo::nitro::legendapps::markdownparser::MarkdownChangedRange>::fromJSI(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "changedRange"))),
         JSIConverter<std::vector<margelo::nitro::legendapps::markdownparser::MarkdownRenderBlock>>::fromJSI(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "changedBlocks"))),
-        JSIConverter<std::vector<std::string>>::fromJSI(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "retiredBlockIds")))
+        JSIConverter<std::vector<std::string>>::fromJSI(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "retiredBlockIds"))),
+        JSIConverter<std::optional<std::string>>::fromJSI(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "removedSeparator")))
       );
     }
     static inline jsi::Value toJSI(jsi::Runtime& runtime, const margelo::nitro::legendapps::markdownparser::MarkdownTransactionResult& arg) {
@@ -83,6 +86,7 @@ namespace margelo::nitro {
       obj.setProperty(runtime, PropNameIDCache::get(runtime, "changedRange"), JSIConverter<margelo::nitro::legendapps::markdownparser::MarkdownChangedRange>::toJSI(runtime, arg.changedRange));
       obj.setProperty(runtime, PropNameIDCache::get(runtime, "changedBlocks"), JSIConverter<std::vector<margelo::nitro::legendapps::markdownparser::MarkdownRenderBlock>>::toJSI(runtime, arg.changedBlocks));
       obj.setProperty(runtime, PropNameIDCache::get(runtime, "retiredBlockIds"), JSIConverter<std::vector<std::string>>::toJSI(runtime, arg.retiredBlockIds));
+      obj.setProperty(runtime, PropNameIDCache::get(runtime, "removedSeparator"), JSIConverter<std::optional<std::string>>::toJSI(runtime, arg.removedSeparator));
       return obj;
     }
     static inline bool canConvert(jsi::Runtime& runtime, const jsi::Value& value) {
@@ -98,6 +102,7 @@ namespace margelo::nitro {
       if (!JSIConverter<margelo::nitro::legendapps::markdownparser::MarkdownChangedRange>::canConvert(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "changedRange")))) return false;
       if (!JSIConverter<std::vector<margelo::nitro::legendapps::markdownparser::MarkdownRenderBlock>>::canConvert(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "changedBlocks")))) return false;
       if (!JSIConverter<std::vector<std::string>>::canConvert(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "retiredBlockIds")))) return false;
+      if (!JSIConverter<std::optional<std::string>>::canConvert(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "removedSeparator")))) return false;
       return true;
     }
   };
