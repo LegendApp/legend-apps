@@ -28,6 +28,7 @@ function fixture(t: TestContext) {
   write("sdk/companion.tgz", "companion archive");
   write("sdk/manifest.json", { "@legendapp/spark": "spark.tgz", companion: "companion.tgz" });
   write("patches/local.patch", "patch");
+  write("project/patches/native@1.0.0.patch", "Spark patch");
   write("project/package.json", {
     dependencies: { "@legendapp/spark": "file:../sdk/spark.tgz" },
     overrides: { local: "file:../packages/local" },
@@ -94,7 +95,7 @@ test("postinstall stamps only a verified clone after native preparation succeeds
   assert.equal(fs.readFileSync(f.stamp, "utf8").trim(), sparkInstallHash(f.project, f.project));
 });
 
-for (const file of ["project/package.json", "project/bun.lock", "project/bunfig.toml", "sdk/spark.tgz", "sdk/companion.tgz", "sdk/manifest.json", "patches/local.patch", "packages/local/package.json"]) {
+for (const file of ["project/package.json", "project/bun.lock", "project/bunfig.toml", "sdk/spark.tgz", "sdk/companion.tgz", "sdk/manifest.json", "patches/local.patch", "project/patches/native@1.0.0.patch", "packages/local/package.json"]) {
   test(`install hash tracks content changes to ${file}`, t => {
     const f = fixture(t);
     const before = f.hash();

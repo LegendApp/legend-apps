@@ -44,6 +44,12 @@ export function sparkInstallHash(project: string, repoRoot = rootDir, includeLoc
     }
   }
   for (const patch of Object.values(pkg.patchedDependencies ?? {}) as string[]) files.add(path.resolve(project, patch));
+  const sparkPatches = path.join(project, "patches");
+  if (fs.existsSync(sparkPatches)) {
+    for (const patch of fs.readdirSync(sparkPatches)) {
+      if (/@[^@]+\.patch$/.test(patch)) files.add(path.join(sparkPatches, patch));
+    }
+  }
   for (const workspace of pkg.workspaces ?? []) {
     if (!workspace.endsWith("/*")) {
       files.add(path.resolve(project, workspace, "package.json"));
