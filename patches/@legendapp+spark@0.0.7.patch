@@ -1128,3 +1128,18 @@ index 1471815..04018b3 100644
    /** Shown while the input is empty. */
    placeholder?: string;
    /** Several lines that wrap and scroll (an NSTextView on macOS, a `textarea` on web); Return inserts a newline. Defaults to one line. */
+diff --git a/vendor/node_modules/@legendapp/spark-desktop-shortcuts/macos/keyboard-manager/RNKeyboardManager.mm b/vendor/node_modules/@legendapp/spark-desktop-shortcuts/macos/keyboard-manager/RNKeyboardManager.mm
+index ef0ee7e254d2ebdba2c511946a4ac17bb4a1c3de..388f9d002fb8e1b6d62f4dceeb9f0034c87cfe21 100644
+--- a/vendor/node_modules/@legendapp/spark-desktop-shortcuts/macos/keyboard-manager/RNKeyboardManager.mm
++++ b/vendor/node_modules/@legendapp/spark-desktop-shortcuts/macos/keyboard-manager/RNKeyboardManager.mm
+@@ -34,7 +34,9 @@ @implementation SparkKeyboardRule @end
+ // private-use code and U+007F instead. Tab and Return are also C0 but already spell their
+ // accelerators, so only keys whose unmodified character identifies them are substituted.
+ NSString *SparkKeyboardKeyString(NSEvent *event) {
+-  NSString *key = [event charactersByApplyingModifiers:0] ?: @"";
++  // Command can select a different layout, such as Dvorak–QWERTY Cmd.
++  NSEventModifierFlags layoutModifiers = event.modifierFlags & NSEventModifierFlagCommand;
++  NSString *key = [event charactersByApplyingModifiers:layoutModifiers] ?: @"";
+   if (key.length == 1 && [key characterAtIndex:0] < 0x20) {
+     NSString *unmodified = event.charactersIgnoringModifiers;
+     if (unmodified.length == 1) {
