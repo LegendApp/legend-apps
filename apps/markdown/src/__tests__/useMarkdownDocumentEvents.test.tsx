@@ -84,6 +84,22 @@ describe("useMarkdownAppExit", () => {
     }
   });
 
+  it("clears the staged native work before unregistering the quit guard", async () => {
+    const remove = jest.fn(async () => {});
+    mockAddAppExitListener.mockResolvedValue({ remove });
+    let cleared!: () => void;
+    jest.mocked(clearMarkdownQuitChanges).mockImplementationOnce(() => new Promise<void>(resolve => { cleared = resolve; }));
+    const view = await render(<AppExitHarness handleError={jest.fn()} />);
+    await view.unmount();
+    try {
+      await waitFor(() => expect(clearMarkdownQuitChanges).toHaveBeenCalledTimes(1));
+      expect(remove).not.toHaveBeenCalled();
+    } finally {
+      cleared();
+    }
+    await waitFor(() => expect(remove).toHaveBeenCalledTimes(1));
+  });
+
   it("never stages a vetoed or superseded attempt", async () => {
     let approve!: (value: boolean) => void;
     const prepare = jest.fn(async () => true)

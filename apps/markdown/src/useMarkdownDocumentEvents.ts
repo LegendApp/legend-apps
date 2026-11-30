@@ -55,6 +55,7 @@ export function useMarkdownAppExit(
     let attempt = 0;
     const onError = (error: unknown) => handleErrorRef.current(error);
     const subscription = ownRegistration(teardown.current.then(() => beforeQuit(async () => {
+      if (!active) return false;
       const request = ++attempt;
       const isCurrent = () => active && request === attempt;
       await clearMarkdownQuitChanges();
@@ -86,7 +87,7 @@ export function useMarkdownAppExit(
     }, { onError })), onError);
     return () => {
       active = false;
-      teardown.current = subscription.remove().finally(clearMarkdownQuitChanges).catch(onError);
+      teardown.current = clearMarkdownQuitChanges().then(() => subscription.remove()).catch(onError);
     };
   }, [stageWindows]);
 }
