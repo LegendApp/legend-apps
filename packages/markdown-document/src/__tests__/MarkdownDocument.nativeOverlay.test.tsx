@@ -1,4 +1,4 @@
-import { MarkdownBlockRenderer, MarkdownEditorHostCommands } from "@legend-apps/markdown-block-editor";
+import { MarkdownBlockRenderer, MarkdownEditorHost, MarkdownEditorHostCommands } from "@legend-apps/markdown-block-editor";
 import React from "react";
 import TestRenderer, { act } from "react-test-renderer";
 import { Image, Modal, Platform, Pressable, Text, View } from "react-native";
@@ -907,7 +907,7 @@ describe("native document text selection", () => {
     } }));
     jest.useFakeTimers();
     try {
-      await act(async () => nativeHost(renderer).props.onTextSelectionVerticalCollapse({ nativeEvent: {
+      await act(async () => renderer.root.findByType(MarkdownEditorHost).props.onTextSelectionVerticalCollapse({ nativeEvent: {
         blockId: `row-${edge}`, upwards, preferredX: 24,
       } }));
       await flushPromises();

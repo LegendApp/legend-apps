@@ -294,6 +294,7 @@ type MarkdownNativeEditorHostProps = {
   textSelectionJson: string;
   onTextSelectionChange: (event: { nativeEvent: { json: string; dragging: boolean } }) => void;
   onTextSelectionReveal: (event: { nativeEvent: { index: number; upwards: boolean } }) => void;
+  onTextSelectionVerticalCollapse: (event: { nativeEvent: { blockId: string; upwards: boolean; preferredX: number } }) => void;
   onTextSelectionAction: (event: { nativeEvent: { action: string; text: string } }) => void;
   onBeginEditing: (event: NativeEditorFrameEvent) => void;
   onBackspaceAtStart: (event: NativeBackspaceAtStartEvent) => void;
@@ -315,6 +316,7 @@ const MarkdownNativeEditorHost = memo(function MarkdownNativeEditorHost({
   textSelectionJson,
   onTextSelectionChange,
   onTextSelectionReveal,
+  onTextSelectionVerticalCollapse,
   onTextSelectionAction,
   onBeginEditing,
   onBackspaceAtStart,
@@ -335,6 +337,7 @@ const MarkdownNativeEditorHost = memo(function MarkdownNativeEditorHost({
       textSelectionJson={textSelectionJson}
       onTextSelectionChange={onTextSelectionChange}
       onTextSelectionReveal={onTextSelectionReveal}
+      onTextSelectionVerticalCollapse={onTextSelectionVerticalCollapse}
       onTextSelectionAction={onTextSelectionAction}
       onBeginEditing={onBeginEditing}
       onBackspaceAtStart={onBackspaceAtStart}
@@ -2523,8 +2526,7 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
                   if (targetBlock && generation === loadVersionRef.current) {
                     await prepareBlockIndexForKeyboardFocus(targetBlockIndex, request.direction);
                     if (generation !== loadVersionRef.current || activeEditor$.blockId.peek() !== activeBlockIdValue) continue;
-                    const collapseFrom = request.collapseFrom;
-                if (collapseFrom && documentRenderState$.blockSelection.peek() !== collapseFrom.selection) continue;
+                    if (collapseFrom && documentRenderState$.blockSelection.peek() !== collapseFrom.selection) continue;
                     const preferredX = atBoundary ? undefined : request.preferredX;
                     let targetSelection = Math.min(activeInputSelectionRef.current.start, targetBlock.markdown.length);
                     if (atBoundary) {
