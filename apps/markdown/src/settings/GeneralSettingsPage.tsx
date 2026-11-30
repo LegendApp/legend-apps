@@ -54,7 +54,7 @@ export function GeneralSettingsContent() {
           title={markdownPreferences.selectionToolbarLayout.label}
         />
       </SettingsSection>
-      <PluginSettingsSection />
+      {__DEV__ ? <PluginSettingsSection /> : null}
     </>
   );
 }

@@ -61,6 +61,22 @@ describe("GeneralSettingsContent", () => {
     await view.unmount();
   });
 
+  it.each([["DEV", true], ["production", false]])("shows the Plugins section only in DEV (%s)", async (_mode, dev) => {
+    const globals = globalThis as typeof globalThis & { __DEV__: boolean };
+    const original = globals.__DEV__;
+    globals.__DEV__ = dev;
+    try {
+      const view = await render(<GeneralSettingsContent />);
+      // The built-in Heading Check is enabled, so only the build decides.
+      expect(view.queryByText("Heading Check") !== null).toBe(dev);
+      expect(view.queryByText("Local Plugins") !== null).toBe(dev);
+      expect(view.getByText("Floating Toolbar")).toBeTruthy();
+      await view.unmount();
+    } finally {
+      globals.__DEV__ = original;
+    }
+  });
+
   it("updates startup autosave and toolbar mode settings", async () => {
     const view = await render(<GeneralSettingsContent />);
     const startup = view.getByLabelText("Startup");

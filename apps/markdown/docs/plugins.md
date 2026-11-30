@@ -7,6 +7,8 @@ Every plugin runs through one typed contract, plugin API version 1 ([`markdownPl
 
 Opening or viewing a file never installs a plugin or imports a preset. Both happen only from **Settings → General → Plugins**.
 
+That Settings section and the **Plugins** menu appear only in DEV builds. Stored plugins and settings are kept in every build.
+
 ## Plugin API (version 1)
 
 A `MarkdownPlugin` is `{ apiVersion: 1, id, name, version, commands, settings? }`. Activation checks the API version first, then that the ID is lowercase and dotted, that command and setting IDs start with the plugin ID and are unique, and that each setting's default has its declared type. A refused plugin registers nothing. Activation returns a disposer.

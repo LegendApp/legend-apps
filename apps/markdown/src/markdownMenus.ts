@@ -151,9 +151,9 @@ export const markdownMenuConfig: MenuRootItem[] = [
   },
 ];
 
-/** The menu bar with a Plugins menu for the enabled plugins' commands. */
+/** The menu bar, with a Plugins menu for the enabled plugins' commands in DEV. */
 export function getMarkdownMenuConfig(pluginCommands: readonly { id: string; title: string; pluginName: string }[]): MenuRootItem[] {
-  if (pluginCommands.length === 0) return markdownMenuConfig;
+  if (!__DEV__ || pluginCommands.length === 0) return markdownMenuConfig;
   return [...markdownMenuConfig, {
     type: "submenu",
     id: "plugins",

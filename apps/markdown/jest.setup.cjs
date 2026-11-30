@@ -1,3 +1,5 @@
+// Tests run as a DEV build, as Metro serves one; a test can switch it off.
+globalThis.__DEV__ = true;
 global.IS_REACT_ACT_ENVIRONMENT = true;
 process.env.RNTL_SKIP_AUTO_CLEANUP = "true";
 const { cleanup } = require("@testing-library/react-native/pure");
