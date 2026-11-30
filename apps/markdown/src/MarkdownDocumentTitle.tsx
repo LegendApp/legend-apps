@@ -1,17 +1,31 @@
 import { defaultMarkdownLayout, type MarkdownDocumentLayout } from "@legend-apps/markdown-document";
 import { useValue } from "@legendapp/state/react";
 import { useLayoutEffect, useRef, useState } from "react";
-import { StyleSheet, Text, TextInput, View } from "react-native";
+import { StyleSheet, Text, TextInput, View, type TextStyle } from "react-native";
 import { getMarkdownFilenameParts } from "./markdownFiles";
 import type { useMarkdownDocumentSession } from "./useMarkdownDocumentSession";
 
 type TitleEdit = { text: string; rejected?: boolean };
 
-export function MarkdownDocumentTitle({ filename, foregroundColor, dangerColor, h1FontSize = 28, layout, session, inScrollContent }: {
+export function MarkdownDocumentTitle({
+  filename,
+  foregroundColor,
+  dangerColor,
+  h1FontSize = 28,
+  h1LineHeight,
+  h1FontWeight = "600",
+  h1MarginBottom = 0,
+  layout,
+  session,
+  inScrollContent,
+}: {
   filename: string;
   foregroundColor: string;
   dangerColor: string;
   h1FontSize?: number;
+  h1LineHeight?: number;
+  h1FontWeight?: string;
+  h1MarginBottom?: number;
   inScrollContent?: boolean;
   layout?: MarkdownDocumentLayout;
   session: ReturnType<typeof useMarkdownDocumentSession>;
@@ -62,14 +76,14 @@ export function MarkdownDocumentTitle({ filename, foregroundColor, dangerColor, 
   }
 
   return (
-    <View style={[styles.column, !inScrollContent && { maxWidth, paddingHorizontal: horizontalPadding }]}>
+    <View style={[styles.column, { marginBottom: h1MarginBottom }, !inScrollContent && { maxWidth, paddingHorizontal: horizontalPadding }]}>
       <View>
         <TextInput
           accessibilityLabel="Document filename"
           autoCapitalize="none"
           autoCorrect={false}
           spellCheck={false}
-          style={[styles.input, { color: foregroundColor, fontSize: h1FontSize }]}
+          style={[styles.input, { color: foregroundColor, fontSize: h1FontSize, lineHeight: h1LineHeight, fontWeight: h1FontWeight as TextStyle["fontWeight"] }]}
           submitBehavior="submit"
           value={value ?? title}
           onFocus={() => {
@@ -109,7 +123,6 @@ const styles = StyleSheet.create({
     zIndex: 1,
   },
   input: {
-    fontWeight: "600",
     padding: 0,
   },
   error: {

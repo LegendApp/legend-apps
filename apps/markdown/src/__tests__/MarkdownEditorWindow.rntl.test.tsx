@@ -13,6 +13,7 @@ import type { MarkdownEditorWindowProps } from "../markdownWindows";
 import type { PaneLayout } from "@legend-apps/workspace";
 import { confirmDirtyDocumentTransition } from "../confirmDirtyDocumentTransition";
 import { createMarkdownDraft, removeMarkdownDraft } from "../markdownDrafts";
+import * as markdownAppearance from "../markdownAppearance";
 import { prepareMarkdownFileRename } from "../markdownEditorActions";
 import { newMarkdownDocumentLaunchArgument } from "../markdownFiles";
 import { type MarkdownAppearanceSettings } from "../markdownSettings";
@@ -1461,24 +1462,59 @@ describe("scroll header title placement", () => {
     mockAppearance = defaultAppearance;
   });
 
-  it("uses the default document H1 font size for the filename", async () => {
-    const view = await render(<MarkdownEditorWindow files={["/docs/note.md"]} />);
-    const fontSize = mockMarkdownDocument.mock.lastCall?.[0].markdownStyle?.h1?.fontSize;
+  function expectTitleStyle(input: TestInstance, { markdownStyle, markdownLayout }: MarkdownDocumentProps) {
+    const { fontSize, lineHeight, fontWeight, marginBottom = 0 } = markdownStyle!.h1!;
+    const headingSpacing = markdownLayout!.blockSpacing!.heading![1]!.marginBottom!;
+    expect(StyleSheet.flatten(input.props.style)).toMatchObject({ fontSize, lineHeight, fontWeight });
+    expect(StyleSheet.flatten(input.parent?.parent?.props.style)).toMatchObject({ marginBottom: marginBottom + headingSpacing });
+  }
 
-    expect(fontSize).toBeGreaterThan(0);
-    expect(StyleSheet.flatten(view.getByLabelText("Document filename").props.style).fontSize).toBe(fontSize);
+  it("matches the default document H1 style for the filename", async () => {
+    const view = await render(<MarkdownEditorWindow files={["/docs/note.md"]} />);
+    const docProps = mockMarkdownDocument.mock.lastCall![0];
+    const h1 = docProps.markdownStyle?.h1;
+
+    expect(h1).toEqual(expect.objectContaining({
+      fontSize: expect.any(Number),
+      lineHeight: expect.any(Number),
+      fontWeight: "700",
+      marginBottom: expect.any(Number),
+    }));
+    expectTitleStyle(view.getByLabelText("Document filename"), docProps);
   });
 
-  it("updates the filename font size when the document H1 size changes", async () => {
+  it("updates the filename style when the document H1 size changes", async () => {
     const view = await render(<MarkdownEditorWindow files={["/docs/note.md"]} />);
-    const initialFontSize = mockMarkdownDocument.mock.lastCall?.[0].markdownStyle?.h1?.fontSize;
+    const initialH1 = mockMarkdownDocument.mock.lastCall?.[0].markdownStyle?.h1;
     mockAppearance = { ...defaultAppearance, fontSize: "xlarge" };
     await view.rerender(<MarkdownEditorWindow files={["/docs/note.md"]} />);
 
-    const fontSize = mockMarkdownDocument.mock.lastCall?.[0].markdownStyle?.h1?.fontSize;
+    const docProps = mockMarkdownDocument.mock.lastCall![0];
+    const h1 = docProps.markdownStyle?.h1;
 
-    expect(fontSize).toBeGreaterThan(initialFontSize!);
-    expect(StyleSheet.flatten(view.getByLabelText("Document filename").props.style).fontSize).toBe(fontSize);
+    expect(h1?.fontSize).toBeGreaterThan(initialH1!.fontSize!);
+    expect(h1?.lineHeight).toBeGreaterThan(initialH1!.lineHeight!);
+    expectTitleStyle(view.getByLabelText("Document filename"), docProps);
+  });
+
+  it("uses custom document H1 typography and spacing for the filename", async () => {
+    const resolveStyle = markdownAppearance.getMarkdownStyleForAppearance;
+    const customH1 = { lineHeight: 62, fontWeight: "500", marginBottom: 17 };
+    const resolveCustomStyle = jest.spyOn(markdownAppearance, "getMarkdownStyleForAppearance")
+      .mockImplementation((...args) => {
+        const style = resolveStyle(...args);
+        return { ...style, h1: { ...style.h1, ...customH1 } };
+      });
+    try {
+      const view = await render(<MarkdownEditorWindow files={["/docs/note.md"]} />);
+      const docProps = mockMarkdownDocument.mock.lastCall![0];
+      const h1 = docProps.markdownStyle?.h1;
+
+      expect(h1).toMatchObject(customH1);
+      expectTitleStyle(view.getByLabelText("Document filename"), docProps);
+    } finally {
+      resolveCustomStyle.mockRestore();
+    }
   });
 
   it("passes renderScrollHeader to MarkdownDocument so the title scrolls with body content", async () => {
