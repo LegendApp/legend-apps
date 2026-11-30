@@ -25,6 +25,7 @@ const { __enrichedMarkdownTestHooks } = jest.requireMock("react-native-enriched-
   __enrichedMarkdownTestHooks: {
     inputInstances: () => Array<{
       setSelection: jest.Mock;
+      setSelectionForVerticalNavigation: jest.Mock;
       setValue: jest.Mock;
       insertLink: jest.Mock;
     }>;
@@ -876,6 +877,56 @@ describe("native document text selection", () => {
     await act(async () => commands.current!.focus());
     expect(nativeHost(renderer).props.activeBlockId).toBe("b");
     expect(input.setSelection).toHaveBeenLastCalledWith(9, 13);
+    await act(async () => renderer.unmount());
+  });
+
+  it.each([
+    { anchor: 1, focus: 2, edge: 2, upwards: false, target: 3, atBoundary: false },
+    { anchor: 2, focus: 1, edge: 2, upwards: false, target: 3, atBoundary: false },
+    { anchor: 2, focus: 1, edge: 1, upwards: true, target: 0, atBoundary: false },
+    { anchor: 0, focus: 1, edge: 0, upwards: true, target: 0, atBoundary: true },
+    { anchor: 2, focus: 3, edge: 3, upwards: false, target: 3, atBoundary: true },
+  ])("moves from cross-item edge $edge to row $target (upwards: $upwards)", async ({ anchor, focus, edge, upwards, target, atBoundary }) => {
+    const rows = ["First words", "Second words", "Third words", "Fourth words"];
+    const adapter = new NativeOverlayAdapter(snapshot(rows.map((text, index) => block(`row-${index}`, index, text))));
+    let renderer!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = TestRenderer.create(<MarkdownDocument adapter={adapter} filename="test.md" savePolicy={{ autosave: false }} />);
+    });
+    await flushPromises();
+    // The anchor stays the active editor while the selection field owns the keyboard.
+    await act(async () => nativeHost(renderer).props.onBeginEditing({ nativeEvent: {
+      blockId: `row-${anchor}`, markdown: rows[anchor], height: 25, rowHeight: 25, width: 640, x: 0, y: 0,
+    } }));
+    const endpoint = (index: number) => ({
+      blockId: `row-${index}`, index, offset: 2,
+      beforeMarkdown: rows[index]!.slice(0, 2), afterMarkdown: rows[index]!.slice(2),
+    });
+    await act(async () => nativeHost(renderer).props.onTextSelectionChange({ nativeEvent: {
+      json: JSON.stringify({ anchor: endpoint(anchor), focus: endpoint(focus), sameBlockMarkdown: "" }), dragging: false,
+    } }));
+    jest.useFakeTimers();
+    try {
+      await act(async () => nativeHost(renderer).props.onTextSelectionVerticalCollapse({ nativeEvent: {
+        blockId: `row-${edge}`, upwards, preferredX: 24,
+      } }));
+      await flushPromises();
+      await act(async () => jest.runOnlyPendingTimers());
+    } finally {
+      jest.useRealTimers();
+    }
+    const host = nativeHost(renderer);
+    expect(host.props.activeBlockId).toBe(`row-${target}`);
+    expect(host.props.textSelectionJson).toBe("");
+    const input = __enrichedMarkdownTestHooks.inputInstances().at(-1)!;
+    if (atBoundary) {
+      const offset = upwards ? 0 : rows[target]!.length;
+      expect(input.setSelection).toHaveBeenLastCalledWith(offset, offset);
+      expect(input.setSelectionForVerticalNavigation).not.toHaveBeenCalled();
+    } else {
+      expect(input.setSelectionForVerticalNavigation).toHaveBeenCalledWith(upwards ? "up" : "down", 24);
+    }
+    expect(adapter.applyTransactions).toEqual([]);
     await act(async () => renderer.unmount());
   });
 

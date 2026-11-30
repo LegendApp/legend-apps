@@ -384,7 +384,20 @@ static NSRange rawFencedBody(NSString *markdown) {
         NSInteger a = [_anchor[@"index"] integerValue], b = [_focus[@"index"] integerValue];
         BOOL forward = a < b || (a == b && [_anchor[@"offset"] integerValue] <= [_focus[@"offset"] integerValue]);
         BOOL end = event.keyCode == 124 || event.keyCode == 125;
-        [self collapseToEndpoint:end == forward ? _focus : _anchor];
+        NSDictionary *endpoint = end == forward ? _focus : _anchor;
+        if (event.keyCode >= 125 && ![_anchor[@"blockId"] isEqual:_focus[@"blockId"]] && self.onVerticalCollapse) {
+          NSString *blockId = endpoint[@"blockId"];
+          LEMarkdownSelectionBlock *block = [self blockWithId:blockId];
+          NSTextView *textView = block.textViews.firstObject;
+          CGFloat preferredX = -1;
+          if (textView) {
+            NSUInteger offset = [[self currentEdge:endpoint][@"offset"] unsignedIntegerValue];
+            preferredX = [textView convertPoint:pointForOffset(block, offset) fromView:nil].x;
+          }
+          self.onVerticalCollapse(blockId, !end, preferredX);
+        } else {
+          [self collapseToEndpoint:endpoint];
+        }
         return nil;
       }
       if (event.modifierFlags & NSEventModifierFlagCommand) {

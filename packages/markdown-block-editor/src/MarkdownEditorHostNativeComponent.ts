@@ -19,6 +19,7 @@ export interface NativeProps extends ViewProps {
   textSelectionJson?: string;
   onTextSelectionChange?: DirectEventHandler<Readonly<{ json: string; dragging: boolean }>>;
   onTextSelectionReveal?: DirectEventHandler<Readonly<{ index: Double; upwards: boolean }>>;
+  onTextSelectionVerticalCollapse?: DirectEventHandler<Readonly<{ blockId: string; upwards: boolean; preferredX: Double }>>;
   onTextSelectionAction?: DirectEventHandler<Readonly<{ action: string; text: string }>>;
   onBeginEditing?: DirectEventHandler<EditorFrameEvent>;
   onBackspaceAtStart?: DirectEventHandler<Readonly<{ blockId: string }>>;

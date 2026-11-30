@@ -548,6 +548,10 @@ static void collectSelectionTextViews(NSView *view, NSMutableArray<NSTextView *>
     NSString *text = [action isEqual:@"v"] ? [NSPasteboard.generalPasteboard stringForType:NSPasteboardTypeString] ?: @"" : @"";
     if (self && self->_eventEmitter) std::static_pointer_cast<const MarkdownEditorHostEventEmitter>(self->_eventEmitter)->onTextSelectionAction({.action = stringForNSString(action), .text = stringForNSString(text)});
   };
+  _textSelection.onVerticalCollapse = ^(NSString *blockId, BOOL upwards, CGFloat preferredX) {
+    RNMarkdownEditorHost *self = weakSelf;
+    if (self && self->_eventEmitter) std::static_pointer_cast<const MarkdownEditorHostEventEmitter>(self->_eventEmitter)->onTextSelectionVerticalCollapse({.blockId = stringForNSString(blockId), .upwards = (bool)upwards, .preferredX = preferredX});
+  };
   _textSelection.onCollapse = ^(NSString *blockId, NSPoint point, NSValue *codeSelection) {
     RNMarkdownEditorHost *self = weakSelf;
     if (!self) return;

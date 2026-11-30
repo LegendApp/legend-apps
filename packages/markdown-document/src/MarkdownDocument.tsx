@@ -100,6 +100,7 @@ const markdownFenceStartPattern = /^\s*(?:```|~~~)/;
 type FocusAdjacentBlockRequest = {
   direction: "up" | "down";
   preferredX?: number;
+  collapseFrom?: { blockId: string; selection: BlockSelectionState };
 };
 
 type PendingVerticalNavigationSelection = {
@@ -2477,9 +2478,23 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
       [applyMoveBlockRange, commitActiveBlock, getBlockIdAtIndex, getBlockIndexById, reportAsyncError, activeEditor$, documentRenderState$],
     );
 
+    const focusActiveInput = useCallback(() => {
+      const input = activeInputRef.current;
+      if (!input) return false;
+
+      const selection = activeInputSelectionRef.current;
+      const activeBlock = activeBlockSnapshotRef.current;
+      input.focus();
+      input.setSelection(
+        activeInputSelectionForBlock(activeBlock, selection.start, draftMarkdown$.peek()),
+        activeInputSelectionForBlock(activeBlock, selection.end, draftMarkdown$.peek()),
+      );
+      return true;
+    }, [draftMarkdown$]);
+
     const focusAdjacentBlock = useCallback(
-      (direction: "up" | "down", options?: { preferredX?: number }) => {
-        focusAdjacentBlockQueueRef.current.push({ direction, preferredX: options?.preferredX });
+      (direction: "up" | "down", options?: Omit<FocusAdjacentBlockRequest, "direction">) => {
+        focusAdjacentBlockQueueRef.current.push({ direction, ...options });
         if (!focusAdjacentBlockInFlightRef.current) {
           focusAdjacentBlockInFlightRef.current = true;
 
@@ -2493,30 +2508,38 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
                 else commit.catch(reportAsyncError);
                 if (generation !== loadVersionRef.current) continue;
                 const activeBlockIdValue = activeEditor$.blockId.peek();
-                if (activeBlockIdValue) {
-                  const activeBlockIndex = getBlockIndexById(activeBlockIdValue);
-                  const targetBlockIndex = request.direction === "up" ? activeBlockIndex - 1 : activeBlockIndex + 1;
+                const collapseFrom = request.collapseFrom;
+                if (collapseFrom && documentRenderState$.blockSelection.peek() !== collapseFrom.selection) continue;
+                const sourceBlockId = collapseFrom?.blockId ?? activeBlockIdValue;
+                if (sourceBlockId) {
+                  const sourceBlockIndex = getBlockIndexById(sourceBlockId);
+                  if (sourceBlockIndex < 0) continue;
+                  const upwards = request.direction === "up";
+                  const adjacentIndex = sourceBlockIndex + (upwards ? -1 : 1);
+                  const atBoundary = collapseFrom && (adjacentIndex < 0 || adjacentIndex >= getBlockCount());
+                  const targetBlockIndex = atBoundary ? sourceBlockIndex : adjacentIndex;
                   const targetBlockId = getBlockIdAtIndex(targetBlockIndex);
                   const targetBlock = await loadBlockAtIndex(targetBlockId, targetBlockIndex);
                   if (targetBlock && generation === loadVersionRef.current) {
                     await prepareBlockIndexForKeyboardFocus(targetBlockIndex, request.direction);
                     if (generation !== loadVersionRef.current || activeEditor$.blockId.peek() !== activeBlockIdValue) continue;
-                    const targetSelection = request.preferredX === undefined
-                      ? Math.min(activeInputSelectionRef.current.start, targetBlock.markdown.length)
-                      : request.direction === "up"
-                        ? targetBlock.markdown.length
-                        : 0;
+                    const collapseFrom = request.collapseFrom;
+                if (collapseFrom && documentRenderState$.blockSelection.peek() !== collapseFrom.selection) continue;
+                    const preferredX = atBoundary ? undefined : request.preferredX;
+                    let targetSelection = Math.min(activeInputSelectionRef.current.start, targetBlock.markdown.length);
+                    if (atBoundary) {
+                      targetSelection = upwards ? 0 : targetBlock.markdown.length;
+                    } else if (collapseFrom || preferredX !== undefined) {
+                      targetSelection = upwards ? targetBlock.markdown.length : 0;
+                    }
                     blockSelectionGestureRef.current = null;
                     setNextBlockSelection(null);
                     clearTextSelectionAnchor();
-                    if (request.preferredX !== undefined) {
-                      pendingVerticalNavigationSelectionRef.current = {
-                        blockId: targetBlock.id,
-                        direction: request.direction,
-                        preferredX: request.preferredX,
-                      };
-                    }
+                    pendingVerticalNavigationSelectionRef.current = preferredX !== undefined
+                      ? { blockId: targetBlock.id, direction: request.direction, preferredX }
+                      : null;
                     setActiveBlock(targetBlock, targetSelection);
+                    if (collapseFrom && targetBlock.id === activeBlockIdValue) focusActiveInput();
                     scrollBlockIntoView(targetBlock);
                   }
                 }
@@ -2533,6 +2556,9 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
       },
       [backing, clearTextSelectionAnchor,
         commitActiveBlock,
+        documentRenderState$,
+        focusActiveInput,
+        getBlockCount,
         getBlockIdAtIndex,
         getBlockIndexById,
         loadBlockAtIndex,
@@ -2647,20 +2673,6 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
       },
       [commitActiveBlock, getBlockIdAtIndex, getBlockIndexById, reportAsyncError, setKeyboardBlockSelection, setNextBlockSelection, activeEditor$, draftMarkdown$, documentRenderState$],
     );
-
-    const focusActiveInput = useCallback(() => {
-      const input = activeInputRef.current;
-      if (!input) return false;
-
-      const selection = activeInputSelectionRef.current;
-      const activeBlock = activeBlockSnapshotRef.current;
-      input.focus();
-      input.setSelection(
-        activeInputSelectionForBlock(activeBlock, selection.start, draftMarkdown$.peek()),
-        activeInputSelectionForBlock(activeBlock, selection.end, draftMarkdown$.peek()),
-      );
-      return true;
-    }, [draftMarkdown$]);
 
     const runActiveInputCommand = useCallback((command: () => void, delimiter?: Parameters<typeof toggleInlineMarkdown>[1]) => {
       if (delimiter && documentRenderState$.blockSelection.peek()) {
@@ -3752,6 +3764,17 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
       }
     }
 
+    function handleNativeTextSelectionVerticalCollapse(event: { nativeEvent: { blockId: string; upwards: boolean; preferredX: number } }) {
+      const { blockId, upwards, preferredX } = event.nativeEvent;
+      const selection = documentRenderState$.blockSelection.peek();
+      if (!selection?.textSelection || selection.anchorBlockId === selection.focusBlockId) return;
+      if (blockId !== selection.anchorBlockId && blockId !== selection.focusBlockId) return;
+      focusAdjacentBlock(upwards ? "up" : "down", {
+        collapseFrom: { blockId, selection },
+        preferredX: Number.isFinite(preferredX) && preferredX >= 0 ? preferredX : undefined,
+      });
+    }
+
     function handleNativeTextSelectionAction(event: { nativeEvent: { action: string; text: string } }) {
       const { action, text } = event.nativeEvent;
       const selection = documentRenderState$.blockSelection.peek();
@@ -3832,6 +3855,7 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
           markdownLayoutConfigJson={nativeMarkdownLayoutConfigJson}
           onTextSelectionChange={handleNativeTextSelectionChange}
           onTextSelectionReveal={handleNativeTextSelectionReveal}
+          onTextSelectionVerticalCollapse={handleNativeTextSelectionVerticalCollapse}
           onTextSelectionAction={handleNativeTextSelectionAction}
           onBeginEditing={handleNativeBeginEditing}
           onBackspaceAtStart={handleNativeBackspaceAtStart}
