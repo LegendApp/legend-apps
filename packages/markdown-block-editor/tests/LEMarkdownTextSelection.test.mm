@@ -42,8 +42,8 @@ static NSPoint pointAt(LEMarkdownSelectionBlock *block, NSUInteger offset) {
   point.y = NSMidY(line) + view.textContainerOrigin.y;
   return [view convertPoint:point toView:nil];
 }
-static NSEvent *mouse(NSWindow *window, NSEventType type, NSPoint point) {
-  return [NSEvent mouseEventWithType:type location:point modifierFlags:0 timestamp:0 windowNumber:window.windowNumber context:nil eventNumber:0 clickCount:1 pressure:1];
+static NSEvent *mouse(NSWindow *window, NSEventType type, NSPoint point, NSInteger clickCount = 1) {
+  return [NSEvent mouseEventWithType:type location:point modifierFlags:0 timestamp:0 windowNumber:window.windowNumber context:nil eventNumber:0 clickCount:clickCount pressure:1];
 }
 int main() {
   @autoreleasepool {
@@ -90,6 +90,32 @@ int main() {
     assert([selection[@"anchor"][@"offset"] integerValue] == 26);
     assert([selection[@"focus"][@"offset"] integerValue] == 2);
     [controller handleEvent:mouse(window, NSEventTypeLeftMouseUp, pointAt(a, 2))];
+    const auto assertWholeRows = ^(LEMarkdownSelectionBlock *origin, LEMarkdownSelectionBlock *target) {
+      NSPoint downPoint = pointAt(origin, 3);
+      NSPoint across = pointAt(target, 5);
+      [controller handleEvent:mouse(window, NSEventTypeLeftMouseDown, downPoint)];
+      [controller handleEvent:mouse(window, NSEventTypeLeftMouseUp, downPoint)];
+      NSEvent *secondDown = mouse(window, NSEventTypeLeftMouseDown, downPoint, 2);
+      assert([controller handleEvent:secondDown] == secondDown);
+      NSEvent *inside = mouse(window, NSEventTypeLeftMouseDragged, pointAt(origin, 8), 2);
+      assert([controller handleEvent:inside] == inside && !controller.hasSelection);
+      assert([controller handleEvent:mouse(window, NSEventTypeLeftMouseDragged, across, 2)] == nil);
+      assert(controller.hasSelection && dragging);
+      BOOL forward = origin.index < target.index;
+      NSDictionary *first = selection[forward ? @"anchor" : @"focus"];
+      NSDictionary *last = selection[forward ? @"focus" : @"anchor"];
+      assert([first[@"blockId"] isEqual:(forward ? origin : target).blockId]);
+      assert([last[@"blockId"] isEqual:(forward ? target : origin).blockId]);
+      assert([first[@"offset"] unsignedIntegerValue] == 0);
+      assert([last[@"offset"] unsignedIntegerValue] == (forward ? target : origin).markdown.length);
+      assert([first[@"afterMarkdown"] isEqual:(forward ? origin : target).markdown]);
+      assert([last[@"beforeMarkdown"] isEqual:(forward ? target : origin).markdown]);
+      NSDictionary *heldSelection = selection;
+      [controller handleEvent:mouse(window, NSEventTypeLeftMouseUp, across, 2)];
+      assert(!dragging && [selection isEqual:heldSelection]);
+    };
+    assertWholeRows(a, b);
+    assertWholeRows(b, a);
     // Shift-down uses a visual row, not the entire next paragraph.
     [controller setSelectionJSON:@""];
     [window makeFirstResponder:a.textViews.firstObject];
