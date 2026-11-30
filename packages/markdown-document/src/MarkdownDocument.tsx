@@ -13,6 +13,7 @@ import {
   type EnrichedMarkdownTextInputInstance,
 } from "react-native-enriched-markdown";
 import {
+  Platform,
   Text,
   TextInput,
   View,
@@ -349,6 +350,10 @@ const MarkdownNativeEditorHost = memo(function MarkdownNativeEditorHost({
   );
 });
 
+const blockSelectionInputPlatformProps = Platform.OS === "macos"
+  ? { enableFocusRing: false }
+  : {};
+
 const MarkdownBlockSelectionInput = memo(function MarkdownBlockSelectionInput({
   inputRef,
   inputText$,
@@ -359,6 +364,7 @@ const MarkdownBlockSelectionInput = memo(function MarkdownBlockSelectionInput({
 
   return (
     <TextInput
+      {...blockSelectionInputPlatformProps}
       ref={inputRef}
       autoCorrect={false}
       multiline={false}
