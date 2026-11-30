@@ -1,4 +1,4 @@
-import { beforeQuit } from "@legendapp/spark/app";
+import { beforeQuit, getAppContext } from "@legendapp/spark/app";
 import { beforeWindowClose, listWindows } from "@legendapp/spark/windows";
 import { useEffect, useRef } from "react";
 import { registerMarkdownEditorRecentDocumentHandler } from "./markdownEditorActions";
@@ -24,9 +24,13 @@ type WindowQuitGuard = {
 
 const windowQuitGuards = new Map<string, WindowQuitGuard>();
 let openingEditors = 0;
+let editorRevision = 0;
+let quitReplyPending: Promise<void> | undefined;
 
 export async function whileOpeningMarkdownEditors<T>(open: () => Promise<T>) {
+  while (quitReplyPending) await quitReplyPending;
   openingEditors++;
+  editorRevision++;
   try {
     return await open();
   } finally {
@@ -36,11 +40,12 @@ export async function whileOpeningMarkdownEditors<T>(open: () => Promise<T>) {
 
 export function registerMarkdownWindowQuitGuard(windowId: string, guard: WindowQuitGuard) {
   windowQuitGuards.set(windowId, guard);
-  return () => { if (windowQuitGuards.get(windowId) === guard) windowQuitGuards.delete(windowId); };
+  editorRevision++;
+  return () => { if (windowQuitGuards.get(windowId) === guard) unregisterMarkdownWindowQuitGuard(windowId); };
 }
 
 export function unregisterMarkdownWindowQuitGuard(windowId: string) {
-  windowQuitGuards.delete(windowId);
+  if (windowQuitGuards.delete(windowId)) editorRevision++;
 }
 
 export function useMarkdownAppExit(
@@ -57,13 +62,15 @@ export function useMarkdownAppExit(
     const subscription = ownRegistration(teardown.current.then(() => beforeQuit(async () => {
       if (!active) return false;
       const request = ++attempt;
+      const revision = editorRevision;
       const isCurrent = () => active && request === attempt;
+      const editorsUnchanged = () => openingEditors === 0 && revision === editorRevision;
       await clearMarkdownQuitChanges();
-      if (!isCurrent() || openingEditors > 0) return false;
+      if (!isCurrent() || !editorsUnchanged()) return false;
 
       const focusedId = getLastFocusedDocumentWindowId();
       const windows = await listWindows();
-      if (!isCurrent() || openingEditors > 0) return false;
+      if (!isCurrent() || !editorsUnchanged()) return false;
       const guards = new Map<string, WindowQuitGuard>();
       for (const { id } of windows) {
         if (!isMarkdownEditorWindowId(id)) continue;
@@ -77,13 +84,26 @@ export function useMarkdownAppExit(
         if (!isCurrent() || !await guard.prepare(approvedDocuments)) return false;
       }
       const liveIds = (await listWindows()).map(window => window.id).filter(isMarkdownEditorWindowId);
-      if (!isCurrent() || openingEditors > 0 || guards.size !== liveIds.length ||
+      if (!isCurrent() || !editorsUnchanged() || guards.size !== liveIds.length ||
           liveIds.some(id => !guards.has(id) || guards.get(id) !== windowQuitGuards.get(id))) return false;
 
       const approved = [...guards.values()];
       await stageWindows(approved.map(guard => guard.snapshot()), focusedId,
         [...new Set(approved.flatMap(guard => guard.draftPaths()))]);
-      return isCurrent();
+      if (!isCurrent()) return false;
+      if (!editorsUnchanged()) {
+        await clearMarkdownQuitChanges();
+        return false;
+      }
+
+      // Spark posts the reply from a promise continuation. Fence that reply on
+      // the same native module on the next JS turn before starting another open.
+      const reply = new Promise<void>(resolve => setTimeout(resolve, 0))
+        .then(getAppContext).then(() => {}, onError).finally(() => {
+          if (quitReplyPending === reply) quitReplyPending = undefined;
+        });
+      quitReplyPending = reply;
+      return true;
     }, { onError })), onError);
     return () => {
       active = false;

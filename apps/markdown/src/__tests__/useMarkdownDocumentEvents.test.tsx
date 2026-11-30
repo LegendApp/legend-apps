@@ -1,7 +1,7 @@
 import { render, waitFor } from "@testing-library/react-native";
 import React from "react";
 import { beforeWindowClose, listWindows } from "@legendapp/spark/windows";
-import { beforeQuit } from "@legendapp/spark/app";
+import { beforeQuit, getAppContext } from "@legendapp/spark/app";
 import { clearMarkdownQuitChanges } from "../markdownQuitChanges";
 import { registerMarkdownWindowQuitGuard, useMarkdownAppExit, useMarkdownWindowCloseRequest, whileOpeningMarkdownEditors } from "../useMarkdownDocumentEvents";
 
@@ -9,6 +9,7 @@ const mockAddAppExitListener = beforeQuit as jest.MockedFunction<typeof beforeQu
 
 jest.mock("@legendapp/spark/app", () => ({
   beforeQuit: jest.fn(),
+  getAppContext: jest.fn(async () => ({})),
 }));
 
 jest.mock("@legendapp/spark/app/documents", () => ({
@@ -39,6 +40,7 @@ describe("useMarkdownAppExit", () => {
   beforeEach(() => {
     stageWindows.mockClear();
     jest.mocked(clearMarkdownQuitChanges).mockClear();
+    jest.mocked(getAppContext).mockClear();
     jest.mocked(listWindows).mockResolvedValue([]);
     mockAddAppExitListener.mockReset();
     mockAddAppExitListener.mockResolvedValue({ remove: jest.fn(async () => {}) });
@@ -82,6 +84,106 @@ describe("useMarkdownAppExit", () => {
       await opening;
       await view.unmount();
     }
+  });
+
+  it("clears a pending stage and vetoes when a new editor opens before staging answers", async () => {
+    let finishStage!: () => void;
+    stageWindows.mockImplementationOnce(() => new Promise<void>(resolve => { finishStage = resolve; }));
+    const secondSnapshot = { ...firstSnapshot, id: "markdown-editor-2" };
+    const first = registerMarkdownWindowQuitGuard(firstSnapshot.id, {
+      prepare: async () => true, snapshot: () => firstSnapshot, draftPaths: () => [],
+    });
+    const prepareSecond = jest.fn(async () => false);
+    showWindows(firstSnapshot.id);
+    const view = await render(<AppExitHarness handleError={jest.fn()} />);
+    const [quit] = mockAddAppExitListener.mock.calls[0]!;
+    let second: (() => void) | undefined;
+    try {
+      const pending = quit();
+      await waitFor(() => expect(stageWindows).toHaveBeenCalledTimes(1));
+      await whileOpeningMarkdownEditors(async () => {
+        showWindows(firstSnapshot.id, secondSnapshot.id);
+        second = registerMarkdownWindowQuitGuard(secondSnapshot.id, {
+          prepare: prepareSecond, snapshot: () => secondSnapshot, draftPaths: () => [],
+        });
+      });
+      finishStage();
+      expect(await pending).toBe(false);
+      expect(clearMarkdownQuitChanges).toHaveBeenCalledTimes(2);
+      expect(await quit()).toBe(false);
+      expect(prepareSecond).toHaveBeenCalledTimes(1);
+      expect(stageWindows).toHaveBeenCalledTimes(1);
+    } finally {
+      first();
+      second?.();
+      await view.unmount();
+    }
+  });
+
+  it("keeps a newer valid stage when an invalidated older stage answers late", async () => {
+    let finishOld!: () => void;
+    stageWindows.mockImplementationOnce(() => new Promise<void>(resolve => { finishOld = resolve; }));
+    const secondSnapshot = { ...firstSnapshot, id: "markdown-editor-2" };
+    const first = registerMarkdownWindowQuitGuard(firstSnapshot.id, {
+      prepare: async () => true, snapshot: () => firstSnapshot, draftPaths: () => [],
+    });
+    showWindows(firstSnapshot.id);
+    const view = await render(<AppExitHarness handleError={jest.fn()} />);
+    const [quit] = mockAddAppExitListener.mock.calls[0]!;
+    let second: (() => void) | undefined;
+    try {
+      const stale = quit();
+      await waitFor(() => expect(stageWindows).toHaveBeenCalledTimes(1));
+      showWindows(firstSnapshot.id, secondSnapshot.id);
+      second = registerMarkdownWindowQuitGuard(secondSnapshot.id, {
+        prepare: async () => true, snapshot: () => secondSnapshot, draftPaths: () => [],
+      });
+      expect(await quit()).toBe(true);
+      expect(stageWindows).toHaveBeenLastCalledWith([firstSnapshot, secondSnapshot], undefined, []);
+      finishOld();
+      expect(await stale).toBe(false);
+      expect(clearMarkdownQuitChanges).toHaveBeenCalledTimes(2);
+    } finally {
+      first();
+      second?.();
+      await view.unmount();
+    }
+  });
+
+  it("defers another native open until Spark's approved reply has crossed the native queue", async () => {
+    let acknowledge!: () => void;
+    jest.mocked(getAppContext).mockImplementationOnce(() => new Promise(resolve => {
+      acknowledge = () => resolve({} as Awaited<ReturnType<typeof getAppContext>>);
+    }));
+    const view = await render(<AppExitHarness handleError={jest.fn()} />);
+    const [quit] = mockAddAppExitListener.mock.calls[0]!;
+    const open = jest.fn(async () => {});
+    try {
+      expect(await quit()).toBe(true);
+      const opening = whileOpeningMarkdownEditors(open);
+      await waitFor(() => expect(getAppContext).toHaveBeenCalledTimes(1));
+      expect(open).not.toHaveBeenCalled();
+      acknowledge();
+      await opening;
+      expect(open).toHaveBeenCalledTimes(1);
+    } finally {
+      acknowledge?.();
+      await view.unmount();
+    }
+  });
+
+  it("cannot approve a stage completed after teardown", async () => {
+    let finishStage!: () => void;
+    stageWindows.mockImplementationOnce(() => new Promise<void>(resolve => { finishStage = resolve; }));
+    const view = await render(<AppExitHarness handleError={jest.fn()} />);
+    const [quit] = mockAddAppExitListener.mock.calls[0]!;
+    const pending = quit();
+    await waitFor(() => expect(stageWindows).toHaveBeenCalledTimes(1));
+    await view.unmount();
+    await waitFor(() => expect(clearMarkdownQuitChanges).toHaveBeenCalledTimes(2));
+    finishStage();
+    expect(await pending).toBe(false);
+    expect(clearMarkdownQuitChanges).toHaveBeenCalledTimes(2);
   });
 
   it("clears the staged native work before unregistering the quit guard", async () => {
