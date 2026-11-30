@@ -110,7 +110,8 @@ diff --git a/ios/utils/TextViewLayoutManager.mm b/ios/utils/TextViewLayoutManage
 diff --git a/ios/segments/ENRMCodeBlockContainerView.m b/ios/segments/ENRMCodeBlockContainerView.m
 --- a/ios/segments/ENRMCodeBlockContainerView.m
 +++ b/ios/segments/ENRMCodeBlockContainerView.m
-@@ -146,6 +146,7 @@
+@@ -145,8 +145,9 @@
+ @property (nonatomic, readonly) CGFloat usedWidth;
  #if TARGET_OS_OSX
  @property (nonatomic, copy, nullable) NSMenu * (^menuProvider)(void);
  @property (nonatomic, strong) ENRMCodeBlockLineLayout *lineLayout;
@@ -118,35 +119,84 @@ diff --git a/ios/segments/ENRMCodeBlockContainerView.m b/ios/segments/ENRMCodeBl
  #endif
  @end
 
-@@ -159,6 +160,12 @@
- - (BOOL)isFlipped
+ @implementation ENRMCodeBlockContentView {
+@@ -160,8 +161,14 @@
  {
    return YES;
-+}
-+
+ }
+
 +- (void)setEnrmDocumentSelectionRange:(NSRange)range
 +{
 +  _enrmDocumentSelectionRange = range;
 +  self.needsDisplay = YES;
- }
-
++}
++
  - (NSMenu *)menuForEvent:(NSEvent *)event
-@@ -203,7 +210,17 @@
+ {
+   return self.menuProvider ? self.menuProvider() : [super menuForEvent:event];
+ }
+@@ -202,9 +209,22 @@
+ - (void)drawRect:(CGRect)rect
  {
  #if TARGET_OS_OSX
    if (self.attributedCode.length > 0) {
 -    [self.lineLayout drawInRect:CGRectIntersection(rect, self.visibleRect) atPoint:self.textOrigin];
 +    NSRect visible = NSIntersectionRect(rect, self.visibleRect);
++    NSColor *foreground = nil;
 +    if (_enrmDocumentSelectionRange.length) {
++      BOOL emphasized = self.window.isKeyWindow;
++      foreground = emphasized ? NSColor.selectedTextColor : NSColor.unemphasizedSelectedTextColor;
 +      NSRect code = {self.textOrigin, self.lineLayout.size};
-+      NSColor *color = self.window.isKeyWindow
++      NSColor *color = emphasized
 +          ? NSColor.selectedTextBackgroundColor : NSColor.unemphasizedSelectedTextBackgroundColor;
 +      [NSGraphicsContext saveGraphicsState];
 +      [color setFill];
 +      NSRectFill(NSIntersectionRect(visible, code));
 +      [NSGraphicsContext restoreGraphicsState];
 +    }
-+    [self.lineLayout drawInRect:visible atPoint:self.textOrigin];
++    [self.lineLayout drawInRect:visible atPoint:self.textOrigin foregroundColor:foreground];
    }
    return;
+ #endif
+   if (!_layoutManager) {
+diff --git a/ios/utils/ENRMCodeBlockLineLayout.h b/ios/utils/ENRMCodeBlockLineLayout.h
+--- a/ios/utils/ENRMCodeBlockLineLayout.h
++++ b/ios/utils/ENRMCodeBlockLineLayout.h
+@@ -9,7 +9,7 @@
+ @property (nonatomic, readonly) CGSize size;
+ - (instancetype)initWithAttributedCode:(NSAttributedString *)code;
+ + (CGFloat)heightForAttributedCode:(NSAttributedString *)code;
+ - (NSRange)lineRangeIntersectingRect:(CGRect)rect;
+-- (void)drawInRect:(CGRect)rect atPoint:(CGPoint)origin;
++- (void)drawInRect:(CGRect)rect atPoint:(CGPoint)origin foregroundColor:(nullable NSColor *)foregroundColor;
+ @end
+ #endif
+diff --git a/ios/utils/ENRMCodeBlockLineLayout.m b/ios/utils/ENRMCodeBlockLineLayout.m
+--- a/ios/utils/ENRMCodeBlockLineLayout.m
++++ b/ios/utils/ENRMCodeBlockLineLayout.m
+@@ -80,17 +80,23 @@
+   while (low < _lines.count && _lineOffsets[low].doubleValue < CGRectGetMaxY(rect)) low++;
+   return NSMakeRange(start, low - start);
+ }
+
+-- (void)drawInRect:(CGRect)rect atPoint:(CGPoint)origin
++- (void)drawInRect:(CGRect)rect atPoint:(CGPoint)origin foregroundColor:(nullable NSColor *)foregroundColor
+ {
+   // Include one line of glyph overhang beyond the dirty rectangle.
+   NSRange range = [self lineRangeIntersectingRect:CGRectOffset(rect, -origin.x, -origin.y)];
+   if (range.length == 0) return;
+   NSUInteger start = range.location > 0 ? range.location - 1 : 0;
+   NSUInteger end = MIN(NSMaxRange(range) + 1, _lines.count);
+   for (NSUInteger index = start; index < end; index++) {
+-    [_lines[index] drawAtPoint:CGPointMake(origin.x, origin.y + _lineOffsets[index].doubleValue)];
++    NSAttributedString *line = _lines[index];
++    if (foregroundColor) {
++      NSMutableAttributedString *selected = [line mutableCopy];
++      [selected addAttribute:NSForegroundColorAttributeName value:foregroundColor range:NSMakeRange(0, selected.length)];
++      line = selected;
++    }
++    [line drawAtPoint:CGPointMake(origin.x, origin.y + _lineOffsets[index].doubleValue)];
+   }
+ }
+ @end
  #endif
