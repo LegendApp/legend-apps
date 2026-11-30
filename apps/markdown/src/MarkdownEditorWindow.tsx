@@ -1281,18 +1281,27 @@ const MarkdownDocumentSurface = memo(function MarkdownDocumentSurface({
     () => ({ autosave: !isDraft && autosaveEnabled }),
     [autosaveEnabled, isDraft],
   );
+  const {
+    fontSize: h1FontSize,
+    lineHeight: h1LineHeight,
+    fontWeight: h1FontWeight,
+    marginBottom: h1StyleMarginBottom,
+  } = markdownStyle?.h1 ?? {};
   const renderScrollHeader = useCallback(() => (
     <MarkdownDocumentTitle
       key={filename}
       filename={filename}
       foregroundColor={foregroundColor}
       dangerColor={dangerColor}
-      h1FontSize={markdownStyle?.h1?.fontSize}
+      h1FontSize={h1FontSize}
+      h1LineHeight={h1LineHeight}
+      h1FontWeight={h1FontWeight}
+      h1MarginBottom={(h1StyleMarginBottom ?? 0) + (markdownLayout?.blockSpacing?.heading?.[1]?.marginBottom ?? 0)}
       inScrollContent
       layout={markdownLayout}
       session={session}
     />
-  ), [dangerColor, filename, foregroundColor, markdownLayout, markdownStyle, session]);
+  ), [dangerColor, filename, foregroundColor, h1FontSize, h1LineHeight, h1FontWeight, h1StyleMarginBottom, markdownLayout, session]);
 
   return (
     <View pointerEvents={linkPopoverOpen ? "none" : "auto"} style={styles.document} testID="markdown-document-input-surface">
