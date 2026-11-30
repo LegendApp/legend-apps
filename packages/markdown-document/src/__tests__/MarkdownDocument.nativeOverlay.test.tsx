@@ -1,4 +1,4 @@
-import { MarkdownEditorHostCommands } from "@legend-apps/markdown-block-editor";
+import { MarkdownBlockRenderer, MarkdownEditorHostCommands } from "@legend-apps/markdown-block-editor";
 import React from "react";
 import TestRenderer, { act } from "react-test-renderer";
 import { Image, Modal, Platform, Pressable, Text, View } from "react-native";
@@ -1482,6 +1482,47 @@ describe("MarkdownDocument native row editor", () => {
     await act(async () => {
       retainedRenderer!.unmount();
       renderer!.unmount();
+    });
+  });
+
+  it("remounts only the native preview when a retained row changes block ID", async () => {
+    const adapter = new NativeOverlayAdapter(snapshot([
+      block("d1:b0", 0, "Original"),
+      block("d1:b1", 1, "Replacement"),
+    ]));
+    let renderer!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = TestRenderer.create(
+        <MarkdownDocument adapter={adapter} filename="test.md" savePolicy={{ autosave: false }} />,
+      );
+      await Promise.resolve();
+    });
+
+    const row = renderer.root.find((node) => node.props.item === "d1:b0" && typeof node.props.getBlockMetadata === "function");
+    const rowProps = row.props as React.ComponentProps<typeof MarkdownBlockRow>;
+    let retainedRenderer!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      retainedRenderer = TestRenderer.create(<MarkdownBlockRow {...rowProps} />);
+    });
+    const wrapper = activationView(retainedRenderer, "d1:b0");
+    const preview = wrapper.findByType(MarkdownBlockRenderer);
+
+    await act(async () => {
+      rowProps.documentRenderState$.rowStatesById.get("d1:b0").set({ commentAnchor: null, renderRevision: 1 });
+    });
+    expect(wrapper.findByType(MarkdownBlockRenderer)).toBe(preview);
+    expect(preview.props.renderRevision).toBe(1);
+
+    await act(async () => {
+      retainedRenderer.update(<MarkdownBlockRow {...rowProps} item="d1:b1" index={1} />);
+    });
+    const retainedWrapper = activationView(retainedRenderer, "d1:b1");
+    expect(retainedWrapper).toBe(wrapper);
+    expect(retainedWrapper.findByType(MarkdownBlockRenderer)).not.toBe(preview);
+
+    await act(async () => {
+      retainedRenderer.unmount();
+      renderer.unmount();
     });
   });
 

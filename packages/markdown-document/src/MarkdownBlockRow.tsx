@@ -362,6 +362,7 @@ export const MarkdownBlockRow = memo(function MarkdownBlockRow({
     <View style={[styles.emptyParagraphPlaceholder, emptyParagraphPlaceholderStyle(markdownStyle)]} />
   ) : usesNativeEditorOverlay ? (
     <MarkdownBlockRenderer
+      key={block.id}
       allowTrailingMargin={false}
       blockId={block.id}
       containerStyle={styles.renderedText}
