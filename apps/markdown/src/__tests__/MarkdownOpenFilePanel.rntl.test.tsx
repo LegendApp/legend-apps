@@ -1,6 +1,7 @@
 import { act, fireEvent, render } from "@testing-library/react-native";
 import { useRoutedHotkeys } from "@legendapp/spark/shortcuts/commands";
 import React from "react";
+import { addRecentMarkdownFile, markdownAppMetadata$ } from "../appMetadata";
 import { MarkdownOpenFilePanel } from "../MarkdownOpenFilePanel";
 
 const mockTree: Record<string, string | null> = {
@@ -50,8 +51,8 @@ jest.mock("react-native", () => {
   };
 });
 jest.mock("@legendapp/spark/shortcuts/commands", () => ({ ...jest.requireActual("@legendapp/spark/shortcuts/commands"), createHotkeyRouter: jest.fn(() => ({})), useRoutedHotkeys: jest.fn() }));
-jest.mock("../appMetadata", () => ({
-  getRecentMarkdownFiles: () => [{ path: "/work/todo.md" }, { path: "/gone/x.md" }, { path: "/notes/archive/old.md" }],
+jest.mock("@legend-apps/storage", () => ({
+  createObservableFile: ({ initialValue }: { initialValue: unknown }) => jest.requireActual("@legendapp/state").observable(initialValue),
 }));
 
 const handlers = () => jest.mocked(useRoutedHotkeys).mock.calls.at(-1)![0].handlers as Record<string, () => void>;
@@ -60,7 +61,11 @@ const rows = (view: Awaited<ReturnType<typeof render>>) => view.queryAllByLabelT
 
 describe("MarkdownOpenFilePanel", () => {
   const props = { onBrowse: jest.fn(), onDismiss: jest.fn(), onError: jest.fn(), onOpen: jest.fn(), windowId: "w" };
-  beforeEach(() => jest.clearAllMocks());
+  beforeEach(() => {
+    jest.clearAllMocks();
+    markdownAppMetadata$.recentFiles.set([]);
+    for (const path of ["/notes/archive/old.md", "/gone/x.md", "/work/todo.md"]) addRecentMarkdownFile(path);
+  });
 
   it("lists recent files of every folder, searches all of them, and opens by keyboard", async () => {
     const view = await render(<MarkdownOpenFilePanel {...props} folders={["/notes", "/work"]} />);
@@ -98,6 +103,26 @@ describe("MarkdownOpenFilePanel", () => {
     expect(mockScrollTo).not.toHaveBeenCalled();
     await act(async () => handlers().next());
     expect(mockScrollTo).toHaveBeenLastCalledWith({ animated: false, y: 28 });
+    await view.unmount();
+  });
+
+  it("includes recents recorded during the scan and ranks a query with later recents", async () => {
+    mockTree["/held"] = null;
+    addRecentMarkdownFile("/held/Note A.md");
+    const view = await render(<MarkdownOpenFilePanel {...props} folders={["/held"]} />);
+
+    await act(async () => {
+      addRecentMarkdownFile("/held/Note B.md");
+      mockHeld!([
+        { name: "Note A.md", path: "/held/Note A.md" },
+        { name: "Note B.md", path: "/held/Note B.md" },
+      ]);
+    });
+    expect(rows(view)).toEqual(["Note B.md, held*", "Note A.md, held"]);
+
+    await act(async () => addRecentMarkdownFile("/held/Note A.md"));
+    await act(async () => fireEvent.changeText(view.getByLabelText("Search Markdown files"), "note"));
+    expect(rows(view)).toEqual(["Note A.md, held*", "Note B.md, held"]);
     await view.unmount();
   });
 

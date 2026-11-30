@@ -1,4 +1,4 @@
-import { findOpenFileResults } from "../markdownOpenFile";
+import { findOpenFileResults } from "../fileSearchResults";
 
 const folders = ["/a/notes", "/b/work"];
 const files = ["/a/notes/todo.md", "/a/notes/deep/nested/plan.md", "/b/work/todo.md", "/b/work/plans/q4.md", "/b/work/readme.md"];

@@ -4,6 +4,14 @@ import { macMenuPlacement, workspaceMenuItems } from "@legend-apps/workspace/men
 // File > Close stays native until this takes its role, so it is added only while a viewer window is key.
 export const closeTabMenuItem = { type: "action", id: "closeTab", target: { role: "close" }, label: "Close", shortcut: "Cmd+w" } as const;
 
+export const searchProjectFilesMenuItem = {
+  type: "action",
+  id: "searchProjectFiles",
+  label: "Search project files…",
+  shortcut: "Cmd+p",
+  placement: { after: { role: "open" } },
+} as const;
+
 export const codeMenuConfig: MenuRootItem[] = [
   { type: "submenu",
     id: "editor", label: "Editor", placement: macMenuPlacement.appMenu, items: [
