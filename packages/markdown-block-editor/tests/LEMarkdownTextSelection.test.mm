@@ -288,21 +288,10 @@ int main() {
       point.x += preview.textOrigin.x; point.y += preview.textOrigin.y;
       return [preview convertPoint:point toView:nil];
     };
-    for (NSString *opening in @[@"```ts\n", @"~~~~swift\n", @"  ```js\r\n"]) {
-      BOOL crlf = [opening hasSuffix:@"\r\n"];
-      NSString *body = [code.textViews.firstObject.string stringByReplacingOccurrencesOfString:@"\n" withString:crlf ? @"\r\n" : @"\n"];
-      code.markdown = [NSString stringWithFormat:@"%@%@\n%@", opening, body, [opening hasPrefix:@"~"] ? @"~~~~" : @"```"];
-      drawnCode.markdown = code.markdown;
-      for (LEMarkdownSelectionBlock *rendered in @[code, drawnCode]) {
-        blocks = @[rendered];
-        for (NSNumber *offset in @[@0, @6, @21]) {
-          NSValue *value = [controller codeSelectionForBlock:code.blockId atPoint:codePoint(offset.unsignedIntegerValue, rendered == drawnCode) clickCount:1];
-          NSUInteger precedingCRs = crlf ? [[code.textViews.firstObject.string substringToIndex:offset.unsignedIntegerValue] componentsSeparatedByString:@"\n"].count - 1 : 0;
-          assert(value && NSEqualRanges(value.rangeValue, NSMakeRange(opening.length + offset.unsignedIntegerValue + precedingCRs, 0)));
-        }
-        NSRange word = [controller codeSelectionForBlock:code.blockId atPoint:codePoint(7, rendered == drawnCode) clickCount:2].rangeValue;
-        assert([[code.markdown substringWithRange:word] isEqual:@"café"]);
-      }
+    BOOL (^assertFenceCollapse)(NSString *, NSString *, NSString *, NSString *) =
+        ^BOOL(NSString *opening, NSString *body, NSString *closing, NSString *rendered) {
+      drawnCode.markdown = [NSString stringWithFormat:@"%@%@%@", opening, body, closing];
+      preview.attributedCode = [[NSAttributedString alloc] initWithString:rendered];
       __block NSValue *collapsedRange = nil;
       controller.onCollapse = ^(NSString *blockId, NSPoint point, NSValue *codeSelection) {
         assert([blockId isEqual:drawnCode.blockId]);
@@ -323,10 +312,51 @@ int main() {
             isARepeat:NO keyCode:keyCode.unsignedShortValue];
         assert([controller handleEvent:key] == nil && !controller.hasSelection);
         NSUInteger expected = opening.length + (keyCode.unsignedShortValue == 124 ? body.length : 0);
-        assert(collapsedRange && NSEqualRanges(collapsedRange.rangeValue, NSMakeRange(expected, 0)));
+        if (!collapsedRange || !NSEqualRanges(collapsedRange.rangeValue, NSMakeRange(expected, 0))) {
+          std::cerr << opening.UTF8String << "  collapse " << keyCode.unsignedShortValue
+                    << " delivered " << (collapsedRange ? NSStringFromRange(collapsedRange.rangeValue).UTF8String : "nil")
+                    << ", expected " << expected << ":0\n";
+          return NO;
+        }
+      }
+      return YES;
+    };
+    for (NSString *opening in @[@"```ts\n", @"~~~~swift\n", @"  ```js\r\n"]) {
+      BOOL crlf = [opening hasSuffix:@"\r\n"];
+      NSString *body = [code.textViews.firstObject.string stringByReplacingOccurrencesOfString:@"\n" withString:crlf ? @"\r\n" : @"\n"];
+      code.markdown = [NSString stringWithFormat:@"%@%@\n%@", opening, body, [opening hasPrefix:@"~"] ? @"~~~~" : @"```"];
+      drawnCode.markdown = code.markdown;
+      for (LEMarkdownSelectionBlock *rendered in @[code, drawnCode]) {
+        blocks = @[rendered];
+        for (NSNumber *offset in @[@0, @6, @21]) {
+          NSValue *value = [controller codeSelectionForBlock:code.blockId atPoint:codePoint(offset.unsignedIntegerValue, rendered == drawnCode) clickCount:1];
+          NSUInteger precedingCRs = crlf ? [[code.textViews.firstObject.string substringToIndex:offset.unsignedIntegerValue] componentsSeparatedByString:@"\n"].count - 1 : 0;
+          assert(value && NSEqualRanges(value.rangeValue, NSMakeRange(opening.length + offset.unsignedIntegerValue + precedingCRs, 0)));
+        }
+        NSRange word = [controller codeSelectionForBlock:code.blockId atPoint:codePoint(7, rendered == drawnCode) clickCount:2].rangeValue;
+        assert([[code.markdown substringWithRange:word] isEqual:@"café"]);
       }
 
     }
+    BOOL correctFenceCollapse = YES;
+    for (NSArray<NSString *> *fixture in @[
+      @[@"```ts\n", @"const café = '🌍';\nsecond line", @"\n```", @"const café = '🌍';\nsecond line"],
+      @[@"~~~js\n", @"\tamber words", @"\n~~~", @"    amber words"],
+      @[@"  ~~~js\n", @"  amber words", @"\n  ~~~", @"amber words"],
+      @[@"````\r\n", @"```\r\n~~~~\r\n    ````\r\n```` suffix\r\nlast 👩",
+        @"\r\n\r\n   ````` \t\r\n", @"```\n~~~~\n    ````\n```` suffix\nlast 👩"],
+      @[@"~~~\n", @"amber\n~~~ suffix", @"", @"amber\n~~~ suffix"],
+      @[@"~~~\r\n", @"amber", @"\r\n\r\n", @"amber"],
+      @[@"~~~\n", @"", @"~~~", @""],
+      @[@"~~~\n", @"", @"", @""],
+      @[@"~~~", @"", @"", @""],
+      @[@"~~~\r", @"amber", @"\r~~~", @"amber"],
+      @[@"~~~\n", @"line", @"\n\n~~~", @"line"],
+      @[@"~~~\r\n", @"line", @"\r\n\r\n~~~", @"line"],
+    ]) {
+      if (!assertFenceCollapse(fixture[0], fixture[1], fixture[2], fixture[3])) correctFenceCollapse = NO;
+    }
+    assert(correctFenceCollapse);
     blocks = @[code];
     code.input = code.textViews.firstObject;
     assert(![controller codeSelectionForBlock:code.blockId atPoint:pointAt(code, 6) clickCount:1]);

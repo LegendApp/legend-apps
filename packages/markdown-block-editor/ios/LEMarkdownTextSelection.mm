@@ -118,6 +118,49 @@ static NSValue *sourceCodeSelection(NSString *markdown, NSRange newline, NSRange
   return [NSValue valueWithRange:NSMakeRange(start, end - start)];
 }
 
+static NSUInteger fenceMarkerStart(NSString *line) {
+  NSUInteger start = 0;
+  while (start < line.length && [line characterAtIndex:start] == ' ') start++;
+  return start;
+}
+static NSUInteger fenceMarkerCount(NSString *line, NSUInteger start, unichar marker) {
+  NSUInteger end = start;
+  while (end < line.length && [line characterAtIndex:end] == marker) end++;
+  return end - start;
+}
+static NSRange rawFencedBody(NSString *markdown) {
+  NSCharacterSet *lineBreaks = [NSCharacterSet characterSetWithCharactersInString:@"\r\n"];
+  NSRange openingBreak = [markdown rangeOfCharacterFromSet:lineBreaks];
+  NSString *opening = [markdown substringToIndex:openingBreak.location == NSNotFound ? markdown.length : openingBreak.location];
+  NSUInteger markerStart = fenceMarkerStart(opening);
+  if (markerStart > 3 || markerStart == opening.length) return NSMakeRange(NSNotFound, 0);
+  unichar marker = [opening characterAtIndex:markerStart];
+  if (marker != '`' && marker != '~') return NSMakeRange(NSNotFound, 0);
+  NSUInteger count = fenceMarkerCount(opening, markerStart, marker);
+  if (count < 3 || (marker == '`' && [[opening substringFromIndex:markerStart + count] containsString:@"`"])) {
+    return NSMakeRange(NSNotFound, 0);
+  }
+
+  NSUInteger start = openingBreak.location == NSNotFound ? markdown.length : NSMaxRange(openingBreak);
+  if (start < markdown.length && [markdown characterAtIndex:start - 1] == '\r' && [markdown characterAtIndex:start] == '\n') start++;
+  NSUInteger end = markdown.length;
+  while (end > start && [lineBreaks characterIsMember:[markdown characterAtIndex:end - 1]]) end--;
+
+  // The document parser ends a closed block on its closing fence.
+  NSRange lastBreak = [markdown rangeOfCharacterFromSet:lineBreaks options:NSBackwardsSearch range:NSMakeRange(start, end - start)];
+  NSUInteger lastStart = lastBreak.location == NSNotFound ? start : NSMaxRange(lastBreak);
+  NSString *lastLine = [markdown substringWithRange:NSMakeRange(lastStart, end - lastStart)];
+  NSUInteger closingStart = fenceMarkerStart(lastLine);
+  NSUInteger closingCount = fenceMarkerCount(lastLine, closingStart, marker);
+  if (closingStart <= 3 && closingCount >= count) {
+    NSString *suffix = [lastLine substringFromIndex:closingStart + closingCount];
+    NSCharacterSet *padding = [NSCharacterSet characterSetWithCharactersInString:@" \t"];
+    if (![[suffix stringByTrimmingCharactersInSet:padding] length]) end = lastStart;
+  }
+  while (end > start && [lineBreaks characterIsMember:[markdown characterAtIndex:end - 1]]) end--;
+  return NSMakeRange(start, end - start);
+}
+
 @implementation LEMarkdownTextSelection {
   __weak NSView *_host;
   __weak NSScrollView *_scroll;
@@ -241,8 +284,17 @@ static NSValue *sourceCodeSelection(NSString *markdown, NSRange newline, NSRange
   NSUInteger offset = [[self currentEdge:position][@"offset"] unsignedIntegerValue];
   NSValue *codeSelection = nil;
   if (!block.textViews.count && codePreview(block.view)) {
-    NSRange newline = codeOpeningLineBreak(block);
-    if (newline.location != NSNotFound) codeSelection = sourceCodeSelection(block.markdown, newline, NSMakeRange(offset, 0));
+    NSNumber *atEnd = position[@"wholeBlockEnd"];
+    if (atEnd) {
+      NSRange body = rawFencedBody(block.markdown);
+      if (body.location != NSNotFound) {
+        codeSelection = [NSValue valueWithRange:NSMakeRange(atEnd.boolValue ? NSMaxRange(body) : body.location, 0)];
+      }
+    }
+    if (!codeSelection) {
+      NSRange newline = codeOpeningLineBreak(block);
+      if (newline.location != NSNotFound) codeSelection = sourceCodeSelection(block.markdown, newline, NSMakeRange(offset, 0));
+    }
   }
   NSPoint point = codeSelection ? NSZeroPoint : pointForOffset(block, offset);
   [self setSelectionJSON:@""];
