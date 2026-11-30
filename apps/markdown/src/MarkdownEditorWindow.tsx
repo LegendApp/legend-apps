@@ -1,3 +1,4 @@
+import { showMessage } from "@legendapp/spark/dialogs";
 import { watch } from "@legendapp/spark/files";
 import { ownRegistration } from "@legend-apps/runtime-utils";
 import { SidebarSplitView } from "@legendapp/spark/ui/split-view";
@@ -16,8 +17,10 @@ import {
   closePane,
   closePaneTab,
   createPaneLayout,
+  createWorkspaceFile,
   createWorkspaceFolder,
   DocumentTabBar,
+  findWorkspaceRoot,
   focusAdjacentPane,
   focusPane,
   getNewEntryDirectory,
@@ -161,11 +164,12 @@ type PaneActions = {
   focus: (paneId: string) => void;
   openTab: (paneId: string, path: string) => void;
   /** Opens a file from the tab `from` (null in an idle pane) unless that tab has since closed, moved or been replaced. */
-  openFrom: (paneId: string, from: string | null, editorKey: number | undefined, file: string) => void;
+  openFrom: (paneId: string, from: string | null, editorKey: number | undefined, file: string) => boolean;
   /** Replaces the source tab after its close check. */
   openInPlace: (paneId: string, from: string | null, editorKey: number | undefined, file: string) => Promise<void>;
   register: (paneId: string, tabsForClose: (path?: string) => PrepareTabForClose[]) => () => void;
   renameTab: (paneId: string, from: string, to: string) => void;
+  reportNewFileError: (error: unknown) => void;
 };
 
 type TabRename = { paneId?: string; from: string; to: string };
@@ -203,6 +207,11 @@ function isFileTab(path: string) {
   return !isMarkdownDraft(path) && !isEmptyTab(path);
 }
 
+function newMarkdownFileRoot(folders: readonly string[], activePath: string | null) {
+  if (folders.length === 1) return folders[0];
+  if (activePath && isFileTab(activePath)) return findWorkspaceRoot(folders, activePath);
+}
+
 function splitMarkdownPane(layout: PaneLayout, axis: PaneAxis) {
   const next = splitPane(layout, axis);
   const path = next.panes[next.focused]?.active;
@@ -235,6 +244,9 @@ export function MarkdownEditorWindow({ files, folders, launchArguments, session,
   const workspaceFolders = workspace.state.folders;
   useDocumentWindow(windowId, workspace.toggleSidebar, refreshMarkdownEditorMenuState);
   const reportError = useCallback((error: unknown) => console.error(error), []);
+  const reportNewFileError = useCallback((error: unknown) => {
+    void showMessage({ windowId, kind: "error", title: "Could Not Create File", message: error instanceof Error ? error.message : String(error) }).catch(reportError);
+  }, [reportError, windowId]);
 
   const [initialPanes] = useState(() =>
     session ? restoreMarkdownPanes(session) : createPaneLayout(workspace.state.tabs));
@@ -322,6 +334,7 @@ export function MarkdownEditorWindow({ files, folders, launchArguments, session,
   const tabDrag = useRef<{ paneId: string; path: string } | null>(null);
   const paneActions = useMemo<PaneActions>(() => {
     const openTab = (paneId: string, path: string) => {
+      if (!layoutStateRef.current.layout.panes[paneId]) return;
       if (isFileTab(path)) openWorkspaceTab(path);
       setLayout(current => openPaneTab(current, paneId, path), false);
     };
@@ -337,12 +350,13 @@ export function MarkdownEditorWindow({ files, folders, launchArguments, session,
     const openFrom = (paneId: string, from: string | null, editorKey: number | undefined, file: string) => {
       const { editorKeys, layout } = layoutStateRef.current;
       const tabs = layout.panes[paneId];
-      if (!tabs || (from === null ? tabs.active !== null : editorKeys[paneId].get(from) !== editorKey)) return;
+      if (!tabs || (from === null ? tabs.active !== null : editorKeys[paneId].get(from) !== editorKey)) return false;
       if (from === null || !isEmptyTab(from)) openTab(paneId, file);
       else if (tabs.paths.includes(file)) {
         openTab(paneId, file);
         setLayout(current => closePaneTab(current, paneId, from));
       } else renameTab(paneId, from, file);
+      return true;
     };
     const tabWithKey = (paneId: string, editorKey: number | undefined) =>
       [...layoutStateRef.current.editorKeys[paneId] ?? []].find(([, key]) => key === editorKey)?.[0];
@@ -379,7 +393,10 @@ export function MarkdownEditorWindow({ files, folders, launchArguments, session,
       openTab,
       openFrom,
       openInPlace: async (paneId, from, editorKey, file) => {
-        if (from === null || isEmptyTab(from)) return openFrom(paneId, from, editorKey, file);
+        if (from === null || isEmptyTab(from)) {
+          openFrom(paneId, from, editorKey, file);
+          return;
+        }
         // The tab is found by its editor key, which follows a draft's Save As rename, before and after it is ready to close.
         const source = tabWithKey(paneId, editorKey);
         if (!source || source === file || !await preparePanes([paneId], "close", source)) return;
@@ -400,8 +417,9 @@ export function MarkdownEditorWindow({ files, folders, launchArguments, session,
         return () => { if (paneClosers.current.get(paneId) === prepareForClose) paneClosers.current.delete(paneId); };
       },
       renameTab,
+      reportNewFileError,
     };
-  }, [openWorkspaceTab, paneMinHeight, preparePanes, renameWorkspaceTab, reportError, setLayout]);
+  }, [openWorkspaceTab, paneMinHeight, preparePanes, renameWorkspaceTab, reportError, reportNewFileError, setLayout]);
   useEffect(() => registerMarkdownFileRenameHandler((from, to) => {
     const resolvePath = nativeMarkdownDocumentAdapter.resolveFilePath;
     const paths = new Set(Object.values(layoutStateRef.current.layout.panes).flatMap(tabs => tabs.paths));
@@ -488,8 +506,15 @@ export function MarkdownEditorWindow({ files, folders, launchArguments, session,
   const addFolder = useCallback(() => { chooseFolders().then(addFolders).catch(reportError); }, [addFolders, reportError]);
   const newEntryDirectory = getNewEntryDirectory(workspaceFolders, currentFile);
   const newFile = useCallback(async () => {
-    openInFocusedPane(createMarkdownDraft());
-  }, [openInFocusedPane]);
+    const { focused, panes } = layoutStateRef.current.layout;
+    const root = newMarkdownFileRoot(workspaceFolders, panes[focused].active);
+    if (!root) {
+      paneActions.openTab(focused, createMarkdownDraft());
+      return;
+    }
+    const path = await createWorkspaceFile(root, newMarkdownFileName).catch(reportNewFileError);
+    if (path) paneActions.openTab(focused, path);
+  }, [paneActions, reportNewFileError, workspaceFolders]);
   const newFolder = useCallback(() => {
     if (newEntryDirectory) createWorkspaceFolder(newEntryDirectory).catch(reportError);
   }, [newEntryDirectory, reportError]);
@@ -520,8 +545,12 @@ export function MarkdownEditorWindow({ files, folders, launchArguments, session,
   useEffect(() => {
     if (!newOnLaunch.current) return;
     newOnLaunch.current = false;
-    newFile().catch(reportError);
-  }, [newFile, reportError]);
+    try {
+      openInFocusedPane(createMarkdownDraft());
+    } catch (error) {
+      reportError(error);
+    }
+  }, [openInFocusedPane, reportError]);
   useMarkdownWindowCloseRequest({
     windowId: e2eRun ? undefined : windowId,
     handleError: reportError,
@@ -625,7 +654,7 @@ export function MarkdownEditorWindow({ files, folders, launchArguments, session,
             activePath={currentFile}
             colors={workspaceColors}
             files={workspace.state.files}
-            folderMenu={{ newFileName: newMarkdownFileName, onRemoveFolder: workspace.removeFolder, windowId }}
+            folderMenu={{ newFileName: newMarkdownFileName, onNewFileError: reportNewFileError, onRemoveFolder: workspace.removeFolder, windowId }}
             folders={workspaceFolders}
             isDocumentPath={isMarkdownPath}
             listStyle="inset"
@@ -729,7 +758,15 @@ function MarkdownPane({
   const openInPlace = useCallback((from: string | null, file: string) => {
     actions.openInPlace(paneId, from, from === null ? undefined : editorKeys.get(from), file).catch(reportError);
   }, [actions, editorKeys, paneId, reportError]);
-  const newDocument = useCallback(async (from: string | null) => { openFrom(from, createMarkdownDraft()); }, [openFrom]);
+  const newDocument = useCallback(async (from: string | null) => {
+    const root = newMarkdownFileRoot(folders, from);
+    if (!root) {
+      openFrom(from, createMarkdownDraft());
+      return;
+    }
+    const path = await createWorkspaceFile(root, newMarkdownFileName).catch(actions.reportNewFileError);
+    if (path && !openFrom(from, path)) openTab(path);
+  }, [actions, folders, openFrom, openTab]);
   // Open File searches the root folders in a panel over this pane; without folders, or from the panel's footer, it is the system picker.
   const activeKey = active === null ? undefined : editorKeys.get(active);
   const [openFile, setOpenFile] = useState<{ browse: () => Promise<void>; from: string | null; key: number | undefined } | null>(null);

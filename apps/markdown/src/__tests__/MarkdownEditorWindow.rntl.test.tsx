@@ -1,6 +1,6 @@
 import { act, fireEvent, render, within } from "@testing-library/react-native";
-import { openFileDialog, saveFileDialog } from "@legendapp/spark/dialogs";
-import { watch } from "@legendapp/spark/files";
+import { openFileDialog, saveFileDialog, showMessage } from "@legendapp/spark/dialogs";
+import { watch, writeChunks } from "@legendapp/spark/files";
 import { useRoutedHotkeys } from "@legendapp/spark/shortcuts/commands";
 import { beforeWindowClose } from "@legendapp/spark/windows";
 import { observable } from "@legendapp/state";
@@ -14,7 +14,7 @@ import type { PaneLayout } from "@legend-apps/workspace";
 import { confirmDirtyDocumentTransition } from "../confirmDirtyDocumentTransition";
 import { createMarkdownDraft, removeMarkdownDraft } from "../markdownDrafts";
 import * as markdownAppearance from "../markdownAppearance";
-import { prepareMarkdownFileRename } from "../markdownEditorActions";
+import { dispatchMarkdownEditorMenuAction, prepareMarkdownFileRename } from "../markdownEditorActions";
 import { newMarkdownDocumentLaunchArgument } from "../markdownFiles";
 import { type MarkdownAppearanceSettings } from "../markdownSettings";
 import { preferenceSpecs } from "../settings/preferenceSpecs";
@@ -93,12 +93,14 @@ jest.mock("@legendapp/spark/shortcuts/commands", () => ({ getDefaultHotkeyBindin
 jest.mock("@legendapp/spark/files", () => ({
   list: jest.fn(async () => []),
   watch: jest.fn(async () => ({ remove: jest.fn(async () => {}) })),
+  writeChunks: jest.fn(async () => 0),
 }));
 
 
 jest.mock("@legendapp/spark/dialogs", () => ({
   openFileDialog: jest.fn(),
   saveFileDialog: jest.fn(),
+  showMessage: jest.fn(async () => ({ buttonId: "ok" })),
 }));
 
 jest.mock("@legend-apps/markdown-document", () => ({
@@ -252,6 +254,7 @@ describe("MarkdownEditorWindow e2e launch routing", () => {
     mockInvalidateLayoutMeasurements.mockClear();
     mockReloadDocument.mockClear();
     mockWatchFiles.mockClear();
+    jest.mocked(writeChunks).mockClear();
     mockWatchFiles.mockResolvedValue({ remove: jest.fn(async () => {}) });
     mockRegisterMarkdownWindowQuitGuard.mockClear();
     mockBeforeWindowClose.mockClear();
@@ -420,6 +423,56 @@ describe("MarkdownEditorWindow e2e launch routing", () => {
     await view.unmount();
   });
 
+  describe("workspace New File", () => {
+    const menus = () => jest.requireMock("../useMarkdownMenus").useMarkdownMenus.mock.calls.at(-1)[0];
+
+    it("opens a saved file at the only root, even when the active document is nested", async () => {
+      const view = await render(<MarkdownEditorWindow files={["/notes/deep/old.md"]} folders={["/notes"]} />);
+      await act(async () => menus().onNewFile());
+
+      expect(writeChunks).toHaveBeenCalledWith("/notes/Untitled.md", [], { mode: "createNew" });
+      expect(mockSession.openSelectedFile).toHaveBeenLastCalledWith("/notes/Untitled.md");
+      expect(createMarkdownDraft).not.toHaveBeenCalled();
+      await view.unmount();
+    });
+
+    it("reports a delayed workspace New File error after the user switches tabs and preserves the draft", async () => {
+      const menuHook = jest.requireMock("../useMarkdownMenus").useMarkdownMenus;
+      jest.mocked(showMessage).mockClear();
+      menuHook.mockImplementation(jest.requireActual("../useMarkdownMenus").useMarkdownMenus);
+      try {
+        const draft = "/test-drafts/Untitled.md";
+        const error = Object.assign(new Error("Read-only workspace"), { code: "E_PERMISSION_DENIED" });
+        let failWrite!: (error: Error) => void;
+        jest.mocked(writeChunks).mockReturnValueOnce(new Promise((_resolve, reject) => { failWrite = reject; }));
+        const view = await render(<MarkdownEditorWindow files={["/notes/previous.md", draft]} folders={["/notes"]} />);
+        const tab = (label: string) => view.getAllByLabelText(label).find(node => node.props.accessibilityRole === "tab")!;
+        await fireEvent.press(tab("Untitled.md"));
+        expect(dispatchMarkdownEditorMenuAction({ type: "action", itemId: "newFile" })).toBe(true);
+        await fireEvent.press(tab("previous.md"));
+        await act(async () => { failWrite(error); });
+
+        expect(showMessage).toHaveBeenCalledWith(expect.objectContaining({ kind: "error", title: "Could Not Create File", message: "Read-only workspace" }));
+        expect(tab("previous.md").props.accessibilityState.selected).toBe(true);
+        expect(tab("Untitled.md").props.accessibilityState.selected).toBe(false);
+        expect(removeMarkdownDraft).not.toHaveBeenCalled();
+        await view.unmount();
+      } finally {
+        menuHook.mockImplementation(() => {});
+      }
+    });
+
+    it("keeps the draft fallback when multiple roots do not contain the active document", async () => {
+      const view = await render(<MarkdownEditorWindow files={["/elsewhere/old.md"]} folders={["/notes", "/work"]} />);
+      jest.mocked(createMarkdownDraft).mockReturnValueOnce("/test-drafts/Untitled.md");
+      await act(async () => menus().onNewFile());
+
+      expect(mockSession.openSelectedFile).toHaveBeenLastCalledWith("/test-drafts/Untitled.md");
+      expect(writeChunks).not.toHaveBeenCalled();
+      await view.unmount();
+    });
+  });
+
   describe("empty tabs", () => {
     const { useMarkdownMenus } = jest.requireMock("../useMarkdownMenus");
     const menus = () => useMarkdownMenus.mock.calls.at(-1)[0];
@@ -456,6 +509,19 @@ describe("MarkdownEditorWindow e2e launch routing", () => {
       expect(tabs(view)).toEqual(["a.md", "Untitled.md*"]);
       expect(mockSession.openSelectedFile).toHaveBeenCalledWith("/test-drafts/Untitled.md");
       expect(mockSession.prepareCurrentDocumentForClose).not.toHaveBeenCalled();
+      await view.unmount();
+    });
+
+    it("opens a saved New File in its surviving pane when the user adds a new tab during the write", async () => {
+      let finishWrite!: (bytes: number) => void;
+      jest.mocked(writeChunks).mockReturnValueOnce(new Promise(resolve => { finishWrite = resolve; }));
+      const view = await render(<MarkdownEditorWindow folders={["/notes"]} />);
+      await fireEvent.press(button(view, "New File"));
+      expect(writeChunks).toHaveBeenCalledWith("/notes/Untitled.md", [], { mode: "createNew" });
+      await act(async () => menus().onNewTab());
+      await act(async () => { finishWrite(0); });
+
+      expect(tabs(view)).toEqual(["New Tab", "Untitled.md*"]);
       await view.unmount();
     });
 
@@ -784,11 +850,39 @@ describe("MarkdownEditorWindow e2e launch routing", () => {
       jest.spyOn(Animated, "parallel").mockReturnValue(animation);
     };
 
-    afterEach(() => jest.restoreAllMocks());
+    afterEach(() => {
+      jest.restoreAllMocks();
+      mockSidebarFolders = [];
+    });
 
     beforeEach(() => {
       mockSavedPaneLayout = undefined;
       mockSessionState$.assign({ documentSource: "file", filename: "/docs/a.md" });
+    });
+
+    it("uses the invoking pane's containing root and opens there even if focus moves during creation", async () => {
+      const north = "/notes/North.md";
+      const south = "/work/nested/South.md";
+      mockSidebarFolders = ["/notes", "/work"];
+      mockSavedPaneLayout = {
+        focused: "p1", nextId: 2,
+        panes: { p0: { active: north, paths: [north] }, p1: { active: south, paths: [south] } },
+        root: { kind: "split", id: "s1", axis: "horizontal", fraction: 0.5, first: { kind: "pane", id: "p0" }, second: { kind: "pane", id: "p1" } },
+      };
+      let finishWrite!: (bytes: number) => void;
+      jest.mocked(writeChunks).mockReturnValueOnce(new Promise(resolve => { finishWrite = resolve; }));
+      const view = await render(<MarkdownEditorWindow />);
+      await measure(view);
+      const created = menus().onNewFile();
+      expect(writeChunks).toHaveBeenCalledWith("/work/Untitled.md", [], { mode: "createNew" });
+      await act(async () => menus().paneCommands.focusPreviousPane());
+      await act(async () => { finishWrite(0); await created; });
+
+      const selected = (paneId: string, label: string) => within(paneRect(view, paneId)).getAllByLabelText(label)
+        .find(node => node.props.accessibilityRole === "tab")?.props.accessibilityState.selected;
+      expect(selected("p1", "Untitled.md")).toBe(true);
+      expect(selected("p0", "North.md")).toBe(true);
+      await view.unmount();
     });
 
     it("splits right into a focused pane on the same document, and closes it back into its neighbour", async () => {

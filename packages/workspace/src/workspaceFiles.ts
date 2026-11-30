@@ -1,5 +1,5 @@
 import { openFileDialog } from "@legendapp/spark/dialogs";
-import { getDirectory, list, mkdir, readText, writeText } from "@legendapp/spark/files";
+import { getDirectory, list, mkdir, readText, writeChunks, writeText } from "@legendapp/spark/files";
 import { getPathName } from "./fileTree";
 import type { WorkspaceWindowProps } from "./workspaceState";
 
@@ -51,9 +51,18 @@ async function getUnusedPath(directory: string, base: string, extension = "") {
 export async function createWorkspaceFile(directory: string, fileName: string) {
   const dot = fileName.lastIndexOf(".");
   const extensionStart = dot > 0 ? dot : fileName.length;
-  const path = await getUnusedPath(directory, fileName.slice(0, extensionStart), fileName.slice(extensionStart));
-  await writeText(path, "");
-  return path;
+  const base = fileName.slice(0, extensionStart);
+  const extension = fileName.slice(extensionStart);
+  const prefix = `${directory.replace(/\/+$/, "")}/`;
+  for (let count = 1; ; count++) {
+    const path = `${prefix}${count === 1 ? base : `${base} ${count}`}${extension}`;
+    try {
+      await writeChunks(path, [], { mode: "createNew" });
+      return path;
+    } catch (error) {
+      if (!error || typeof error !== "object" || !("code" in error) || error.code !== "E_ALREADY_EXISTS") throw error;
+    }
+  }
 }
 
 export async function createWorkspaceFolder(directory: string) {

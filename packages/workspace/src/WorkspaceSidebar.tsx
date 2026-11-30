@@ -18,7 +18,7 @@ export type WorkspaceSidebarProps = {
   files: readonly string[];
   folders: readonly string[];
   /** Enables folder menus (right-click, and the section header's hover button). New File creates `newFileName`. */
-  folderMenu?: { newFileName: string; onRemoveFolder: (path: string) => void; windowId: string };
+  folderMenu?: { newFileName: string; onNewFileError?: (error: unknown) => void; onRemoveFolder: (path: string) => void; windowId: string };
   /** Rows for other files are shown dimmed and cannot be opened. */
   isDocumentPath?: (path: string) => boolean;
   listStyle?: SidebarListStyle;
@@ -142,7 +142,8 @@ export function WorkspaceSidebar({ activePath, colors, files, folderMenu, folder
     if (selection.canceled) return;
     switch (selection.itemId) {
       case "newFile": {
-        const file = await createWorkspaceFile(path, folderMenu.newFileName);
+        const file = await createWorkspaceFile(path, folderMenu.newFileName).catch(folderMenu.onNewFileError ?? onError);
+        if (!file) return;
         expand(path);
         onOpenFile(file);
         return;

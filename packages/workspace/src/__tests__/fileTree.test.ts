@@ -1,4 +1,4 @@
-import { flattenWorkspaceTree, listWorkspaceDirectory, listWorkspaceFiles } from "../fileTree";
+import { findWorkspaceRoot, flattenWorkspaceTree, listWorkspaceDirectory, listWorkspaceFiles } from "../fileTree";
 
 const tree: Record<string, string | null> = {
   "/repo": null,
@@ -26,6 +26,12 @@ jest.mock("@legendapp/spark/files", () => ({
   readText: jest.fn(async (path: string) => tree[path]),
   stat: jest.fn(async (path: string) => ({ type: tree[path] === null ? "directory" : "file" })),
 }));
+
+it("finds the most specific containing workspace root across trailing slashes and filesystem root", () => {
+  expect(findWorkspaceRoot(["/notes", "/notes/nested/"], "/notes/nested/a.md")).toBe("/notes/nested");
+  expect(findWorkspaceRoot(["/notes", "/"], "/outside/a.md")).toBe("/");
+  expect(findWorkspaceRoot(["/notes"], "/notes-extra/a.md")).toBeUndefined();
+});
 
 describe("listWorkspaceDirectory", () => {
   it("lists directories first and hides ignored entries", async () => {

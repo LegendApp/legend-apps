@@ -1,7 +1,7 @@
 import React, { Profiler } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { showContextMenu } from "@legendapp/spark/context-menu";
-import { list, mkdir, revealInFileManager, watch, writeText } from "@legendapp/spark/files";
+import { list, mkdir, revealInFileManager, watch, writeChunks, writeText } from "@legendapp/spark/files";
 import { useWorkspaceWindow } from "../useWorkspaceWindow";
 import { WorkspaceSidebar } from "../WorkspaceSidebar";
 import type { WorkspaceWindowProps } from "../workspaceState";
@@ -23,6 +23,11 @@ jest.mock("@legendapp/spark/files", () => ({
   watch: jest.fn(async (_path: string, listener: (path: string) => void) => {
     mockWatchers.push(listener);
     return { remove: async () => { mockWatchers.splice(mockWatchers.indexOf(listener), 1); } };
+  }),
+  writeChunks: jest.fn(async (path: string) => {
+    if (path in mockTree) throw Object.assign(new Error("Already exists"), { code: "E_ALREADY_EXISTS" });
+    mockTree[path] = "";
+    return 0;
   }),
   writeText: jest.fn(async (path: string, text: string) => { if (!path.startsWith("/data/")) mockTree[path] = text; }),
 }));
@@ -193,7 +198,7 @@ describe("WorkspaceSidebar", () => {
     chooseMenuItem("newFile");
     await act(async () => pressable("repo Actions").props.onPress());
     expect(showContextMenu).toHaveBeenCalledWith(expect.objectContaining({ position: { x: 10, y: 38 } }));
-    expect(writeText).toHaveBeenCalledWith("/repo/Untitled 2.md", "");
+    expect(writeChunks).toHaveBeenCalledWith("/repo/Untitled 2.md", [], { mode: "createNew" });
     expect(workspace.state.tabs.active).toBe("/repo/Untitled 2.md");
 
     chooseMenuItem("reveal");

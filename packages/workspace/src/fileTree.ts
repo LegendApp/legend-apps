@@ -5,6 +5,13 @@ export type WorkspaceEntry = { isDirectory: boolean; name: string; path: string 
 export type DirectoryListing = { entries: WorkspaceEntry[]; scopes: IgnoreScope[] };
 export type WorkspaceTreeRow = WorkspaceEntry & { depth: number; expanded: boolean; parent: string | null };
 
+export function findWorkspaceRoot(folders: readonly string[], path: string) {
+  const root = folders.map(folder => folder.replace(/\/+$/, ""))
+    .filter(folder => path.startsWith(`${folder}/`))
+    .sort((a, b) => b.length - a.length)[0];
+  return root === "" ? "/" : root;
+}
+
 export function getPathName(path: string) {
   return path.slice(path.lastIndexOf("/") + 1) || path;
 }
