@@ -237,6 +237,36 @@ int main() {
     };
     assertWholeRows(a, b);
     assertWholeRows(b, a);
+    __block NSString *verticalEdge = nil;
+    __block BOOL verticalUp = NO;
+    __block CGFloat verticalX = -1;
+    controller.onVerticalCollapse = ^(NSString *blockId, BOOL upwards, CGFloat preferredX) {
+      verticalEdge = blockId;
+      verticalUp = upwards;
+      verticalX = preferredX;
+    };
+    [window makeFirstResponder:a.textViews.firstObject];
+    for (BOOL reversed : {NO, YES}) {
+      LEMarkdownSelectionBlock *origin = reversed ? b : a;
+      LEMarkdownSelectionBlock *destination = reversed ? a : b;
+      NSPoint start = pointAt(origin, 3);
+      NSPoint finish = pointAt(destination, 5);
+      [controller handleEvent:mouse(window, NSEventTypeLeftMouseDown, start)];
+      [controller handleEvent:mouse(window, NSEventTypeLeftMouseDragged, finish)];
+      [controller handleEvent:mouse(window, NSEventTypeLeftMouseUp, finish)];
+      for (unsigned short keyCode : {125, 126}) {
+        NSEvent *key = [NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint modifierFlags:0 timestamp:0
+            windowNumber:window.windowNumber context:nil characters:@"" charactersIgnoringModifiers:@"" isARepeat:NO keyCode:keyCode];
+        assert([controller handleEvent:key] == nil);
+        assert(verticalUp == (keyCode == 126));
+        LEMarkdownSelectionBlock *edge = verticalUp ? a : b;
+        assert([verticalEdge isEqualToString:edge.blockId]);
+        NSUInteger offset = edge == origin ? 3 : 5;
+        CGFloat expectedX = [edge.textViews.firstObject convertPoint:pointAt(edge, offset) fromView:nil].x;
+        assert(fabs(verticalX - expectedX) < 1);
+        assert(controller.hasSelection);
+      }
+    }
     // Shift-down uses a visual row, not the entire next paragraph.
     [controller setSelectionJSON:@""];
     [window makeFirstResponder:a.textViews.firstObject];

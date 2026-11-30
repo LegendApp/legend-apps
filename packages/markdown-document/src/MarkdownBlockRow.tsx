@@ -44,6 +44,7 @@ export const MarkdownEditorInput = memo(
     initialMarkdown,
     initialSelection,
     markdownStyle,
+    onEditorReady,
     onBlurRef,
     onChangeMarkdownRef,
     onChangeSelectionRef,
@@ -56,6 +57,7 @@ export const MarkdownEditorInput = memo(
     initialMarkdown: string;
     initialSelection: number;
     markdownStyle: NonNullable<MarkdownDocumentProps["markdownStyle"]>;
+    onEditorReady?: (blockId: string) => void;
     onBlurRef: RefObject<(blockId: string) => void>;
     onChangeMarkdownRef: RefObject<ChangeMarkdownHandler>;
     onChangeSelectionRef: RefObject<ChangeSelectionHandler>;
@@ -71,10 +73,11 @@ export const MarkdownEditorInput = memo(
         activeInputRef.current?.focus();
         const selection = initialSelectionRef.current;
         activeInputRef.current?.setSelection(selection, selection);
+        onEditorReady?.(block.id);
       }, 0);
 
       return () => clearTimeout(timeout);
-    }, [activeInputRef, block.id, initialSelectionRef]);
+    }, [activeInputRef, block.id, initialSelectionRef, onEditorReady]);
 
     return (
       <EnrichedMarkdownTextInput
@@ -105,6 +108,7 @@ export const MarkdownEditorInput = memo(
     previousProps.initialMarkdown === nextProps.initialMarkdown &&
     previousProps.initialSelection === nextProps.initialSelection &&
     previousProps.markdownStyle === nextProps.markdownStyle &&
+    previousProps.onEditorReady === nextProps.onEditorReady &&
     previousProps.onBlurRef === nextProps.onBlurRef &&
     previousProps.onChangeMarkdownRef === nextProps.onChangeMarkdownRef &&
     previousProps.onChangeSelectionRef === nextProps.onChangeSelectionRef &&
@@ -339,6 +343,7 @@ export const MarkdownBlockRow = memo(function MarkdownBlockRow({
       >
         <MarkdownEditorInput
           activeInputRef={activeInputRef}
+          onEditorReady={onEditorReady}
           block={activeEditorBlock}
           initialMarkdown={draftMarkdown}
           initialSelection={initialSelection}

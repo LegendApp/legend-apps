@@ -1,4 +1,4 @@
-import { MarkdownBlockRenderer, MarkdownEditorHostCommands } from "@legend-apps/markdown-block-editor";
+import { MarkdownBlockRenderer, MarkdownEditorHost, MarkdownEditorHostCommands } from "@legend-apps/markdown-block-editor";
 import React from "react";
 import TestRenderer, { act } from "react-test-renderer";
 import { Image, Modal, Platform, Pressable, Text, View } from "react-native";
@@ -25,6 +25,7 @@ const { __enrichedMarkdownTestHooks } = jest.requireMock("react-native-enriched-
   __enrichedMarkdownTestHooks: {
     inputInstances: () => Array<{
       setSelection: jest.Mock;
+      setSelectionForVerticalNavigation: jest.Mock;
       setValue: jest.Mock;
       insertLink: jest.Mock;
     }>;
@@ -878,6 +879,155 @@ describe("native document text selection", () => {
     expect(input.setSelection).toHaveBeenLastCalledWith(9, 13);
     await act(async () => renderer.unmount());
   });
+
+  it.each([
+    { anchor: 1, focus: 2, edge: 2, upwards: false, target: 3, atBoundary: false },
+    { anchor: 2, focus: 1, edge: 2, upwards: false, target: 3, atBoundary: false },
+    { anchor: 2, focus: 1, edge: 1, upwards: true, target: 0, atBoundary: false },
+    { anchor: 0, focus: 1, edge: 0, upwards: true, target: 0, atBoundary: true },
+    { anchor: 2, focus: 3, edge: 3, upwards: false, target: 3, atBoundary: true },
+  ])("moves from cross-item edge $edge to row $target (upwards: $upwards)", async ({ anchor, focus, edge, upwards, target, atBoundary }) => {
+    const rows = ["First words", "Second words", "Third words", "Fourth words"];
+    const adapter = new NativeOverlayAdapter(snapshot(rows.map((text, index) => block(`row-${index}`, index, text))));
+    let renderer!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = TestRenderer.create(<MarkdownDocument adapter={adapter} filename="test.md" savePolicy={{ autosave: false }} />);
+    });
+    await flushPromises();
+    // The anchor stays the active editor while the selection field owns the keyboard.
+    await act(async () => nativeHost(renderer).props.onBeginEditing({ nativeEvent: {
+      blockId: `row-${anchor}`, markdown: rows[anchor], height: 25, rowHeight: 25, width: 640, x: 0, y: 0,
+    } }));
+    const endpoint = (index: number) => ({
+      blockId: `row-${index}`, index, offset: 2,
+      beforeMarkdown: rows[index]!.slice(0, 2), afterMarkdown: rows[index]!.slice(2),
+    });
+    await act(async () => nativeHost(renderer).props.onTextSelectionChange({ nativeEvent: {
+      json: JSON.stringify({ anchor: endpoint(anchor), focus: endpoint(focus), sameBlockMarkdown: "" }), dragging: false,
+    } }));
+    jest.useFakeTimers();
+    try {
+      await act(async () => renderer.root.findByType(MarkdownEditorHost).props.onTextSelectionVerticalCollapse({ nativeEvent: {
+        blockId: `row-${edge}`, upwards, preferredX: 24,
+      } }));
+      await flushPromises();
+      await act(async () => jest.runOnlyPendingTimers());
+    } finally {
+      jest.useRealTimers();
+    }
+    const host = nativeHost(renderer);
+    expect(host.props.activeBlockId).toBe(`row-${target}`);
+    expect(host.props.textSelectionJson).toBe("");
+    const input = __enrichedMarkdownTestHooks.inputInstances().at(-1)!;
+    if (atBoundary) {
+      const offset = upwards ? 0 : rows[target]!.length;
+      expect(input.setSelection).toHaveBeenLastCalledWith(offset, offset);
+      expect(input.setSelectionForVerticalNavigation).not.toHaveBeenCalled();
+    } else {
+      expect(input.setSelectionForVerticalNavigation).toHaveBeenCalledWith(upwards ? "up" : "down", 24);
+    }
+    expect(adapter.applyTransactions).toEqual([]);
+    await act(async () => renderer.unmount());
+  });
+
+  it.each(["fence-start-cr", "fence-end", "opposite-arrow", "late-mount", "superseded-mount"] as const)(
+    "resolves cross-item navigation through %s",
+    async (scenario) => {
+      const fence = "~~~js\n\tamber words\n~~~";
+      const firstFence = scenario === "fence-start-cr";
+      const wrapped = "maple larch alder aspen fir ".repeat(20);
+      const rows = [block("top", 0, "Top words"), block("a", 1, "First words"), block("b", 2, "Last words"), block("bottom", 3, wrapped)];
+      if (firstFence) rows[0] = { ...block("top", 0, "~~~js\ramber words\r~~~"), type: "codeBlock" };
+      if (scenario === "fence-end") rows.splice(2, 2, { ...block("b", 2, fence), type: "codeBlock" });
+      const adapter = new NativeOverlayAdapter(snapshot(rows));
+      const { __legendListTestHooks: list } = jest.requireMock("@legendapp/list/react-native");
+      jest.useFakeTimers();
+      let renderer!: TestRenderer.ReactTestRenderer;
+      try {
+        await act(async () => {
+          renderer = TestRenderer.create(<MarkdownDocument adapter={adapter} filename="test.md" savePolicy={{ autosave: false }} />);
+        });
+        await flushPromises();
+        const leaf = () => renderer.root.findByType(MarkdownEditorHost);
+        const activate = (id: string, markdown: string) => act(async () => leaf().props.onBeginEditing({ nativeEvent: {
+          blockId: id, markdown, height: 25, rowHeight: 25, width: 640, x: 0, y: 0,
+        } }));
+        const arrow = (upwards: boolean) => act(async () => leaf().props.onTextSelectionVerticalCollapse({
+          nativeEvent: { blockId: upwards ? firstFence ? "top" : "a" : "b", upwards, preferredX: 61 },
+        }));
+        await activate("a", "First words");
+        await act(async () => jest.runOnlyPendingTimers());
+        await act(async () => leaf().props.onTextSelectionChange({ nativeEvent: {
+          dragging: false,
+          json: JSON.stringify({
+            anchor: { blockId: "a", index: 1, offset: 2, beforeMarkdown: "Fi", afterMarkdown: "rst words" },
+            focus: firstFence
+              ? { blockId: "top", index: 0, offset: 0, beforeMarkdown: "", afterMarkdown: rows[0]!.markdown }
+              : { blockId: "b", index: 2, offset: 2, beforeMarkdown: "La", afterMarkdown: "st words" },
+            sameBlockMarkdown: "",
+          }),
+        } }));
+        if (scenario === "opposite-arrow") {
+          let releaseReveal!: () => void;
+          list.viewport.override = { start: 0, end: 2, elementAtIndex: (index: number) => index === 3 ? undefined : {} };
+          list.scrollToIndex.mockClear();
+          list.scrollToIndex.mockImplementationOnce(() => new Promise<void>((resolve) => { releaseReveal = resolve; }));
+          await arrow(false);
+          expect(list.scrollToIndex).toHaveBeenCalledWith({ animated: false, index: 3, viewPosition: 1 });
+          await arrow(true);
+          expect(leaf().props.activeBlockId).toBe("a");
+          await act(async () => {
+            list.viewport.override = undefined;
+            releaseReveal();
+          });
+          expect(leaf().props.activeBlockId).toBe("top");
+          expect(__enrichedMarkdownTestHooks.inputInstances().at(-1)?.setSelectionForVerticalNavigation).not.toHaveBeenCalled();
+          await act(async () => jest.runOnlyPendingTimers());
+          expect(__enrichedMarkdownTestHooks.inputInstances().at(-1)?.setSelectionForVerticalNavigation).toHaveBeenCalledWith("up", 61);
+          return;
+        }
+        await arrow(firstFence);
+        if (firstFence) {
+          await act(async () => jest.runOnlyPendingTimers());
+          expect(leaf().props.activeBlockId).toBe("top");
+          expect(__enrichedMarkdownTestHooks.inputInstances().at(-1)?.setSelection).toHaveBeenLastCalledWith(6, 6);
+          return;
+        }
+        if (scenario === "fence-end") {
+          await act(async () => jest.runOnlyPendingTimers());
+          expect(leaf().props.activeBlockId).toBe("b");
+          expect(__enrichedMarkdownTestHooks.inputInstances().at(-1)?.setSelection).toHaveBeenLastCalledWith(18, 18);
+          return;
+        }
+        const row = renderer.root.findByType(MarkdownRowEditorInput);
+        expect(row.props.block.markdown).toBe(wrapped);
+        const { activeInputRef, onEditorReady } = row.props;
+        const input = activeInputRef.current;
+        activeInputRef.current = null;
+        await act(async () => jest.runOnlyPendingTimers());
+        expect(input.setSelectionForVerticalNavigation).not.toHaveBeenCalled();
+        if (scenario === "superseded-mount") {
+          await activate("top", "Top words");
+          expect(leaf().props.activeBlockId).toBe("top");
+          onEditorReady("bottom");
+          expect(input.setSelectionForVerticalNavigation).not.toHaveBeenCalled();
+          await activate("bottom", wrapped);
+          await act(async () => jest.runOnlyPendingTimers());
+          expect(__enrichedMarkdownTestHooks.inputInstances().at(-1)?.setSelectionForVerticalNavigation).not.toHaveBeenCalled();
+          return;
+        }
+        activeInputRef.current = input;
+        onEditorReady("bottom");
+        onEditorReady("bottom");
+        expect(input.setSelectionForVerticalNavigation).toHaveBeenCalledTimes(1);
+        expect(input.setSelectionForVerticalNavigation).toHaveBeenCalledWith("down", 61);
+      } finally {
+        list.viewport.override = undefined;
+        if (renderer) await act(async () => renderer.unmount());
+        jest.useRealTimers();
+      }
+    },
+  );
 
   it.each([
     ["toggleBold", "**"], ["toggleItalic", "*"], ["toggleUnderline", "_"],
