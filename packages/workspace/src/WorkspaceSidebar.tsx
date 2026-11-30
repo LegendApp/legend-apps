@@ -15,6 +15,7 @@ export type WorkspaceColors = { border: string; foreground: string; muted: strin
 export type WorkspaceSidebarProps = {
   activePath: string | null;
   colors: WorkspaceColors;
+  contextHighlightEnabled?: boolean;
   files: readonly string[];
   folders: readonly string[];
   /** Enables folder menus (right-click, and the section header's hover button). New File creates `newFileName`. */
@@ -46,7 +47,7 @@ const folderMenuItems: MenuItem[] = [
 ];
 const rootFolderMenuItems: MenuItem[] = [...folderMenuItems, { type: "separator" }, { type: "action", id: "remove", label: "Remove Folder from Sidebar" }];
 
-export function WorkspaceSidebar({ activePath, colors, files, folderMenu, folders, isDocumentPath, listStyle, onAddFolder, onError, onOpenFile, onToggleSidebar, titleBarHeight }: WorkspaceSidebarProps) {
+export function WorkspaceSidebar({ activePath, colors, contextHighlightEnabled, files, folderMenu, folders, isDocumentPath, listStyle, onAddFolder, onError, onOpenFile, onToggleSidebar, titleBarHeight }: WorkspaceSidebarProps) {
   const [listings, setListings] = useState<ReadonlyMap<string, DirectoryListing>>(new Map());
   // Root folders start expanded and other directories collapsed; a toggle flips that.
   const [toggled, setToggled] = useState<ReadonlySet<string>>(new Set());
@@ -176,6 +177,7 @@ export function WorkspaceSidebar({ activePath, colors, files, folderMenu, folder
         )
         : null}
       <Sidebar
+        contextHighlightEnabled={contextHighlightEnabled}
         defaultRowHeight={rowHeight}
         listStyle={listStyle}
         onSelectionChange={({ id }) => { if (id && id !== activePath) onOpenFile(id); }}

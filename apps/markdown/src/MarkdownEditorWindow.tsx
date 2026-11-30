@@ -653,6 +653,7 @@ export function MarkdownEditorWindow({ files, folders, launchArguments, session,
           <WorkspaceSidebar
             activePath={currentFile}
             colors={workspaceColors}
+            contextHighlightEnabled={false}
             files={workspace.state.files}
             folderMenu={{ newFileName: newMarkdownFileName, onNewFileError: reportNewFileError, onRemoveFolder: workspace.removeFolder, windowId }}
             folders={workspaceFolders}
