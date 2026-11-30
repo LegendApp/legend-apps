@@ -248,7 +248,10 @@ int main() {
     assert([selection[@"focus"][@"offset"] integerValue] > 4);
     assert([selection[@"focus"][@"offset"] integerValue] < b.markdown.length);
     __block NSString *collapsedBlock = nil;
-    controller.onCollapse = ^(NSString *blockId, NSPoint point) { collapsedBlock = blockId; };
+    controller.onCollapse = ^(NSString *blockId, NSPoint point, NSValue *codeSelection) {
+      assert(!codeSelection);
+      collapsedBlock = blockId;
+    };
     NSEvent *right = [NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint modifierFlags:0 timestamp:0 windowNumber:window.windowNumber context:nil characters:@"" charactersIgnoringModifiers:@"" isARepeat:NO keyCode:124];
     assert([controller handleEvent:right] == nil);
     assert(!controller.hasSelection && !selection);
@@ -300,6 +303,29 @@ int main() {
         NSRange word = [controller codeSelectionForBlock:code.blockId atPoint:codePoint(7, rendered == drawnCode) clickCount:2].rangeValue;
         assert([[code.markdown substringWithRange:word] isEqual:@"café"]);
       }
+      __block NSValue *collapsedRange = nil;
+      controller.onCollapse = ^(NSString *blockId, NSPoint point, NSValue *codeSelection) {
+        assert([blockId isEqual:drawnCode.blockId]);
+        collapsedRange = codeSelection;
+      };
+      blocks = @[a, drawnCode];
+      [window makeFirstResponder:a.textViews.firstObject];
+      NSDictionary *start = @{@"blockId": drawnCode.blockId, @"index": @2, @"offset": @0, @"wholeBlockEnd": @NO};
+      NSDictionary *end = @{@"blockId": drawnCode.blockId, @"index": @2,
+                            @"offset": @(preview.attributedCode.length), @"wholeBlockEnd": @YES};
+      NSData *data = [NSJSONSerialization dataWithJSONObject:@{@"anchor": start, @"focus": end} options:0 error:nil];
+      NSString *json = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
+      for (NSNumber *keyCode in @[@123, @124]) {
+        [controller setSelectionJSON:json];
+        collapsedRange = nil;
+        NSEvent *key = [NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint modifierFlags:0
+            timestamp:0 windowNumber:window.windowNumber context:nil characters:@"" charactersIgnoringModifiers:@""
+            isARepeat:NO keyCode:keyCode.unsignedShortValue];
+        assert([controller handleEvent:key] == nil && !controller.hasSelection);
+        NSUInteger expected = opening.length + (keyCode.unsignedShortValue == 124 ? body.length : 0);
+        assert(collapsedRange && NSEqualRanges(collapsedRange.rangeValue, NSMakeRange(expected, 0)));
+      }
+
     }
     blocks = @[code];
     code.input = code.textViews.firstObject;

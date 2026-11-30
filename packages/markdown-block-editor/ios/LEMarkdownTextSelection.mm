@@ -97,6 +97,27 @@ static NSUInteger hitOffset(LEMarkdownSelectionBlock *block, NSPoint windowPoint
   return bestOffset;
 }
 
+static NSRange codeOpeningLineBreak(LEMarkdownSelectionBlock *block) {
+  if (block.input || ![block.type isEqual:@"codeBlock"]) return NSMakeRange(NSNotFound, 0);
+  NSRange newline = [block.markdown rangeOfString:@"\n"];
+  if (newline.location == NSNotFound) return NSMakeRange(NSNotFound, 0);
+  NSString *opening = [[block.markdown substringToIndex:newline.location] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+  if (![opening hasPrefix:@"```"] && ![opening hasPrefix:@"~~~"]) return NSMakeRange(NSNotFound, 0);
+  return newline;
+}
+static NSValue *sourceCodeSelection(NSString *markdown, NSRange newline, NSRange range) {
+  // The renderer normalizes CRLF to LF; the raw input keeps both characters.
+  NSUInteger start = NSMaxRange(newline), end = start;
+  for (NSUInteger index = 0; index < NSMaxRange(range) && end < markdown.length; index++) {
+    if (index == range.location) start = end;
+    if ([markdown characterAtIndex:end] == '\r' && end + 1 < markdown.length &&
+        [markdown characterAtIndex:end + 1] == '\n') end++;
+    end++;
+  }
+  if (range.length == 0) start = end;
+  return [NSValue valueWithRange:NSMakeRange(start, end - start)];
+}
+
 @implementation LEMarkdownTextSelection {
   __weak NSView *_host;
   __weak NSScrollView *_scroll;
@@ -217,18 +238,21 @@ static NSUInteger hitOffset(LEMarkdownSelectionBlock *block, NSPoint windowPoint
 - (void)collapseToEndpoint:(NSDictionary *)position {
   LEMarkdownSelectionBlock *block = [self blockWithId:position[@"blockId"]];
   if (!block) return;
-  NSPoint point = pointForOffset(block, [[self currentEdge:position][@"offset"] unsignedIntegerValue]);
+  NSUInteger offset = [[self currentEdge:position][@"offset"] unsignedIntegerValue];
+  NSValue *codeSelection = nil;
+  if (!block.textViews.count && codePreview(block.view)) {
+    NSRange newline = codeOpeningLineBreak(block);
+    if (newline.location != NSNotFound) codeSelection = sourceCodeSelection(block.markdown, newline, NSMakeRange(offset, 0));
+  }
+  NSPoint point = codeSelection ? NSZeroPoint : pointForOffset(block, offset);
   [self setSelectionJSON:@""];
   if (self.onChange) self.onChange(@"", NO);
-  if (self.onCollapse) self.onCollapse(block.blockId, point);
+  if (self.onCollapse) self.onCollapse(block.blockId, point, codeSelection);
 }
 - (NSValue *)codeSelectionForBlock:(NSString *)blockId atPoint:(NSPoint)point clickCount:(NSInteger)clickCount {
   LEMarkdownSelectionBlock *block = [self blockWithId:blockId];
-  if (block.input || ![block.type isEqual:@"codeBlock"]) return nil;
-  NSRange newline = [block.markdown rangeOfString:@"\n"];
+  NSRange newline = codeOpeningLineBreak(block);
   if (newline.location == NSNotFound) return nil;
-  NSString *opening = [[block.markdown substringToIndex:newline.location] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
-  if (![opening hasPrefix:@"```"] && ![opening hasPrefix:@"~~~"]) return nil;
   // Resolve against the preview before it is replaced by an editor with fences
   // and different padding. Window coordinates cannot survive that layout change.
   NSTextView *textView = block.textViews.count == 1 ? block.textViews.firstObject : nil;
@@ -253,17 +277,7 @@ static NSUInteger hitOffset(LEMarkdownSelectionBlock *block, NSPoint windowPoint
   if (clickCount > 1) {
     range = [textView selectionRangeForProposedRange:range granularity:NSSelectByWord];
   }
-  // The renderer normalizes CRLF to LF; the raw input keeps both characters.
-  NSUInteger start = NSMaxRange(newline), end = start;
-  for (NSUInteger index = 0; index < NSMaxRange(range) && end < block.markdown.length; index++) {
-    if (index == range.location) start = end;
-    if ([block.markdown characterAtIndex:end] == '\r' && end + 1 < block.markdown.length &&
-        [block.markdown characterAtIndex:end + 1] == '\n') end++;
-    end++;
-  }
-  if (range.length == 0) start = end;
-  range = NSMakeRange(start, end - start);
-  return [NSValue valueWithRange:range];
+  return sourceCodeSelection(block.markdown, newline, range);
 }
 - (NSEvent *)handleEvent:(NSEvent *)event {
   NSWindow *hostWindow = _host.window;

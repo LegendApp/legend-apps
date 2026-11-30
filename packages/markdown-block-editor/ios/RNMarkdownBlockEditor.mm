@@ -548,13 +548,13 @@ static void collectSelectionTextViews(NSView *view, NSMutableArray<NSTextView *>
     NSString *text = [action isEqual:@"v"] ? [NSPasteboard.generalPasteboard stringForType:NSPasteboardTypeString] ?: @"" : @"";
     if (self && self->_eventEmitter) std::static_pointer_cast<const MarkdownEditorHostEventEmitter>(self->_eventEmitter)->onTextSelectionAction({.action = stringForNSString(action), .text = stringForNSString(text)});
   };
-  _textSelection.onCollapse = ^(NSString *blockId, NSPoint point) {
+  _textSelection.onCollapse = ^(NSString *blockId, NSPoint point, NSValue *codeSelection) {
     RNMarkdownEditorHost *self = weakSelf;
     if (!self) return;
     RNMarkdownBlockActivationView *view = [self activationViewForBlockId:blockId];
     if (!view) return;
     NSEvent *event = [NSEvent mouseEventWithType:NSEventTypeLeftMouseDown location:point modifierFlags:0 timestamp:0 windowNumber:self.window.windowNumber context:nil eventNumber:0 clickCount:1 pressure:0];
-    [self activateBlockView:view withEvent:event];
+    [self activateBlockView:view withEvent:event codeSelection:codeSelection];
   };
 }
 
@@ -1055,7 +1055,7 @@ static void collectSelectionTextViews(NSView *view, NSMutableArray<NSTextView *>
   }
 }
 
-- (void)activateBlockView:(RNMarkdownBlockActivationView *)view withEvent:(NSEvent *)event
+- (void)activateBlockView:(RNMarkdownBlockActivationView *)view withEvent:(NSEvent *)event codeSelection:(nullable NSValue *)codeSelection
 {
   if (view.blockId.length == 0) {
     return;
@@ -1065,7 +1065,7 @@ static void collectSelectionTextViews(NSView *view, NSMutableArray<NSTextView *>
     [self showActiveBlockContents];
   }
 
-  view.pendingCodeSelection = [_textSelection codeSelectionForBlock:view.blockId atPoint:event.locationInWindow clickCount:event.clickCount];
+  view.pendingCodeSelection = codeSelection ?: [_textSelection codeSelectionForBlock:view.blockId atPoint:event.locationInWindow clickCount:event.clickCount];
   _activeBlockId = [view.blockId copy];
   [self setBlockView:view contentsHidden:YES];
   [self observeScrollViewForBlockView:view];
@@ -1507,7 +1507,7 @@ static void collectSelectionTextViews(NSView *view, NSMutableArray<NSTextView *>
     return;
   }
 
-  [host activateBlockView:self withEvent:event];
+  [host activateBlockView:self withEvent:event codeSelection:nil];
 }
 
 - (nullable NSView *)hitTest:(NSPoint)point

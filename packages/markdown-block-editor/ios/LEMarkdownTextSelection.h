@@ -25,7 +25,7 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, copy) void (^onChange)(NSString *json, BOOL dragging);
 @property (nonatomic, copy) void (^onReveal)(NSInteger index, BOOL upwards);
 @property (nonatomic, copy) void (^onAction)(NSString *action);
-@property (nonatomic, copy) void (^onCollapse)(NSString *blockId, NSPoint windowPoint);
+@property (nonatomic, copy) void (^onCollapse)(NSString *blockId, NSPoint windowPoint, NSValue *_Nullable codeSelection);
 - (void)setSelectionJSON:(NSString *)json;
 - (nullable NSValue *)codeSelectionForBlock:(NSString *)blockId atPoint:(NSPoint)point clickCount:(NSInteger)clickCount;
 - (void)refresh;

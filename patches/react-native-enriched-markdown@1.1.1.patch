@@ -57,26 +57,52 @@ diff --git a/ios/input/ENRMInputTextView.mm b/ios/input/ENRMInputTextView.mm
 -
 +
  #endif
+diff --git a/ios/utils/ENRMTextViewSetup.h b/ios/utils/ENRMTextViewSetup.h
+--- a/ios/utils/ENRMTextViewSetup.h
++++ b/ios/utils/ENRMTextViewSetup.h
+@@ -25,6 +25,9 @@
+ {
+   NSLayoutManager *layoutManager = textView.layoutManager;
+   if (layoutManager != nil && [object_getClass(layoutManager) isEqual:[TextViewLayoutManager class]]) {
++#if TARGET_OS_OSX
++    [(TextViewLayoutManager *)layoutManager setEnrmDocumentSelectionRange:NSMakeRange(0, 0)];
++#endif
+     [layoutManager setValue:nil forKey:@"config"];
+     object_setClass(layoutManager, [NSLayoutManager class]);
+   }
+diff --git a/ios/utils/TextViewLayoutManager.h b/ios/utils/TextViewLayoutManager.h
+--- a/ios/utils/TextViewLayoutManager.h
++++ b/ios/utils/TextViewLayoutManager.h
+@@ -9,6 +9,10 @@
+
+ @property (nonatomic, strong) StyleConfig *config;
+
++#if TARGET_OS_OSX
++- (void)setEnrmDocumentSelectionRange:(NSRange)range;
++#endif
++
+ @end
+
+ NS_ASSUME_NONNULL_END
 diff --git a/ios/utils/TextViewLayoutManager.mm b/ios/utils/TextViewLayoutManager.mm
 --- a/ios/utils/TextViewLayoutManager.mm
 +++ b/ios/utils/TextViewLayoutManager.mm
-@@ -7,7 +7,46 @@
- #import "StyleConfig.h"
- #import <objc/runtime.h>
+@@ -9,6 +9,46 @@
+
+ @implementation TextViewLayoutManager
 
 +#if TARGET_OS_OSX
-+@interface TextViewLayoutManager ()
-+@property (nonatomic) NSRange enrmDocumentSelectionRange;
-+@end
-+#endif
++- (NSRange)enrmDocumentSelectionRange
++{
++  NSValue *value = objc_getAssociatedObject(self, @selector(enrmDocumentSelectionRange));
++  return value ? value.rangeValue : NSMakeRange(0, 0);
++}
 +
- @implementation TextViewLayoutManager
-+
-+#if TARGET_OS_OSX
 +- (void)setEnrmDocumentSelectionRange:(NSRange)range
 +{
-+  NSRange previous = _enrmDocumentSelectionRange;
-+  _enrmDocumentSelectionRange = range;
++  NSRange previous = [self enrmDocumentSelectionRange];
++  NSValue *value = range.length ? [NSValue valueWithRange:range] : nil;
++  objc_setAssociatedObject(self, @selector(enrmDocumentSelectionRange), value, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 +  NSRange changed = previous.length && range.length ? NSUnionRange(previous, range) : previous.length ? previous : range;
 +  changed = NSIntersectionRange(changed, NSMakeRange(0, self.textStorage.length));
 +  if (changed.length) [self invalidateDisplayForCharacterRange:changed];
@@ -84,7 +110,7 @@ diff --git a/ios/utils/TextViewLayoutManager.mm b/ios/utils/TextViewLayoutManage
 +
 +- (void)drawGlyphsForGlyphRange:(NSRange)glyphsToShow atPoint:(CGPoint)origin
 +{
-+  NSRange selected = NSIntersectionRange(_enrmDocumentSelectionRange, NSMakeRange(0, self.textStorage.length));
++  NSRange selected = NSIntersectionRange([self enrmDocumentSelectionRange], NSMakeRange(0, self.textStorage.length));
 +  if (selected.length) {
 +    NSRange glyphs = NSIntersectionRange(glyphsToShow, [self glyphRangeForCharacterRange:selected actualCharacterRange:NULL]);
 +    if (glyphs.length) {
@@ -104,9 +130,10 @@ diff --git a/ios/utils/TextViewLayoutManager.mm b/ios/utils/TextViewLayoutManage
 +  [super drawGlyphsForGlyphRange:glyphsToShow atPoint:origin];
 +}
 +#endif
-
++
  - (void)drawBackgroundForGlyphRange:(NSRange)glyphsToShow atPoint:(CGPoint)origin
  {
+   // 1. UIKit standard background drawing
 diff --git a/ios/segments/ENRMCodeBlockContainerView.m b/ios/segments/ENRMCodeBlockContainerView.m
 --- a/ios/segments/ENRMCodeBlockContainerView.m
 +++ b/ios/segments/ENRMCodeBlockContainerView.m
