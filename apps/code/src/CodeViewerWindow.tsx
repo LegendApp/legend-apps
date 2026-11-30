@@ -7,7 +7,7 @@ import { ownRegistration } from "@legend-apps/runtime-utils";
 import { prepareDocument, SourceDocumentEditor, type SourceDocumentEditorHandle } from "@legend-apps/source-editor";
 import { defaultLegendChromeTheme, getLegendDisplayTheme } from "@legend-apps/theme";
 import { createWorkspaceMenuHandlers, DocumentTabBar, useDocumentWindow, useWorkspaceWindow, WorkspaceSidebar } from "@legend-apps/workspace";
-import { WorkspaceFileSearch } from "@legend-apps/workspace/file-search";
+import { WorkspaceFileSearch, type WorkspaceFileSearchProps } from "@legend-apps/workspace/file-search";
 import { useValue } from "@legendapp/state/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
@@ -28,7 +28,6 @@ import { focusCodeViewerWindow, openCodeViewerWindow, setCodeViewerWindowOptions
 
 const editorCommands = ["save", "saveAs", "find", "goToLine", "indent", "outdent", "duplicateLine", "moveLineUp", "moveLineDown", "toggleComment"];
 const codeHotkeyRouter = createHotkeyRouter();
-const getRecentPaths = async () => (await getRecentDocuments()).map(file => file.path);
 const closeHotkeys = [{ id: "closeTab", title: "Close", defaultBindings: ["Cmd+w"], repeat: true }] as const;
 
 /** A tab's React key outlives Save As, so renaming its path does not remount the native editor. */
@@ -39,6 +38,26 @@ function moveTabDocument(documents: Record<string, CodeTabDocument>, from: strin
   const { [from]: document, ...rest } = documents;
   // An open destination may have unsaved edits; retain its native document.
   return document && to && !rest[to] ? { ...rest, [to]: document } : rest;
+}
+
+function CodeFileSearch(props: Omit<WorkspaceFileSearchProps, "recentPaths">) {
+  const { folders, onError } = props;
+  const [recents, setRecents] = useState<{ folders: readonly string[]; paths: readonly string[] } | null>(null);
+  useEffect(() => {
+    let current = true;
+    void getRecentDocuments().then(
+      files => { if (current) setRecents({ folders, paths: files.map(file => file.path) }); },
+      error => {
+        if (current) {
+          onError(error);
+          setRecents({ folders, paths: [] });
+        }
+      },
+    );
+    return () => { current = false; };
+  }, [folders, onError]);
+
+  return <WorkspaceFileSearch {...props} recentPaths={recents?.folders === folders ? recents.paths : null} />;
 }
 
 export function CodeViewerWindow({ files, folders, launchArguments, preparedDocumentId, windowId = codeViewerWindowIdentifier, workspacePath }: CodeViewerWindowProps) {
@@ -260,11 +279,10 @@ export function CodeViewerWindow({ files, folders, launchArguments, preparedDocu
         ) : null}
       </View>
       {searchOpen ? (
-        <WorkspaceFileSearch
+        <CodeFileSearch
           acceptsPath={isCodePath}
           colors={workspaceColors}
           folders={sidebarFolders}
-          getRecentPaths={getRecentPaths}
           label="Search project files"
           onBrowse={() => { setSearchOpen(false); void openCodeDialog(); }}
           onDismiss={() => setSearchOpen(false)}

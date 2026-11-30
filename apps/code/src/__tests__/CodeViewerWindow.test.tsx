@@ -24,6 +24,7 @@ const mockEditorCommand = jest.fn(async () => true);
 jest.mock("@legendapp/spark/app/documents", () => ({
     createDocumentTransitionGuard: jest.requireActual("@legendapp/spark/app/documents").createDocumentTransitionGuard,
     getLaunchDocumentPath: jest.fn(() => null),
+    getRecentDocuments: jest.fn(async () => [{ path: "/repo/nested/Makefile" }]),
     getFilename: (path: string) => path.split("/").pop(),
     useWatchedDocumentReload: jest.fn(),
     noteRecentDocument: jest.fn(),
@@ -156,6 +157,7 @@ describe("Code default editor", () => {
         const search = () => renderer.root.findByType(WorkspaceFileSearch).props;
         expect(search().folders).toEqual(["/repo", "/repo/nested", "/other"]);
         expect(search().windowId).toBe("code-viewer");
+        expect(search().recentPaths).toEqual(["/repo/nested/Makefile"]);
         expect(search().acceptsPath("/repo/nested/Makefile")).toBe(true);
         await act(async () => search().onOpen("/repo/nested/Makefile"));
         expect(editor().props.filePath).toBe("/repo/nested/Makefile");

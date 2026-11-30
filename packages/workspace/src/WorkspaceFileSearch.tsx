@@ -24,16 +24,17 @@ export type WorkspaceFileSearchProps = {
   onDismiss: () => void;
   onError: (error: unknown) => void;
   onOpen: (path: string) => void;
-  getRecentPaths: () => readonly string[] | Promise<readonly string[]>;
   label: string;
+  recentPaths: readonly string[] | null;
   router: HotkeyRouter;
   searchLabel?: string;
   windowId: string;
 };
 
-export function WorkspaceFileSearch({ acceptsPath, colors, folders, getRecentPaths, label, onBrowse, onDismiss, onError, onOpen, router, searchLabel = label, windowId }: WorkspaceFileSearchProps) {
-  const [listing, setListing] = useState<{ folders: readonly string[]; paths: string[]; recents: readonly string[] } | null>(null);
-  const currentListing = listing?.folders === folders ? listing : null;
+export function WorkspaceFileSearch({ acceptsPath, colors, folders, label, onBrowse, onDismiss, onError, onOpen, recentPaths, router, searchLabel = label, windowId }: WorkspaceFileSearchProps) {
+  const [listing, setListing] = useState<{ folders: readonly string[]; paths: string[] } | null>(null);
+  const paths = listing?.folders === folders ? listing.paths : null;
+  const ready = paths !== null && recentPaths !== null;
   const [query, setQuery] = useState("");
   const [highlighted, setHighlighted] = useState(0);
   // autoFocus does not take focus on macOS here, so focus once the panel is in the window.
@@ -44,20 +45,14 @@ export function WorkspaceFileSearch({ acceptsPath, colors, folders, getRecentPat
   }, []);
   useEffect(() => {
     let current = true;
-    void Promise.all([
-      listWorkspaceFiles(folders, error => { if (current) onError(error); }),
-      Promise.resolve().then(getRecentPaths).catch(error => {
-        if (current) onError(error);
-        return [];
-      }),
-    ]).then(([paths, recents]) => {
-      if (current) setListing({ folders, paths: paths.filter(acceptsPath), recents });
+    void listWorkspaceFiles(folders, error => { if (current) onError(error); }).then(paths => {
+      if (current) setListing({ folders, paths: paths.filter(acceptsPath) });
     });
     return () => { current = false; };
-  }, [acceptsPath, folders, getRecentPaths, onError]);
+  }, [acceptsPath, folders, onError]);
   const results = useMemo(
-    () => currentListing ? findOpenFileResults(currentListing.paths, folders, currentListing.recents, query) : [],
-    [currentListing, folders, query],
+    () => paths && recentPaths ? findOpenFileResults(paths, folders, recentPaths, query) : [],
+    [folders, paths, query, recentPaths],
   );
   const selectedIndex = Math.min(highlighted, results.length - 1);
   const selected = results[selectedIndex];
@@ -124,7 +119,7 @@ export function WorkspaceFileSearch({ acceptsPath, colors, folders, getRecentPat
                 <Text numberOfLines={1} style={[styles.directory, { color: colors.muted }]}>{result.directory}</Text>
               </Pressable>
             ))}
-            {currentListing && results.length === 0
+            {ready && results.length === 0
               ? <Text style={[styles.empty, { color: colors.muted }]}>{query.trim() ? "No matching files" : "No recent files"}</Text>
               : null}
           </ScrollView>
