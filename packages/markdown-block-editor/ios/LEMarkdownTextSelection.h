@@ -29,6 +29,7 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)setSelectionJSON:(NSString *)json;
 - (nullable NSValue *)codeSelectionForBlock:(NSString *)blockId atPoint:(NSPoint)point clickCount:(NSInteger)clickCount;
 - (void)refresh;
+- (void)refreshAppearance;
 - (void)invalidate;
 @end
 NS_ASSUME_NONNULL_END

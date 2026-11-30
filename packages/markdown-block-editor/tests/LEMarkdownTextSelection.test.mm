@@ -14,8 +14,16 @@
 @interface TestMarkdownCodePreview : TestMarkdownCanvas
 @property (nonatomic, copy) NSAttributedString *attributedCode;
 @property (nonatomic) NSPoint textOrigin;
+@property (nonatomic) NSRange enrmDocumentSelectionRange;
 @end
 @implementation TestMarkdownCodePreview
+@end
+
+@interface TestMarkdownWindow : NSWindow
+@property (nonatomic) BOOL selectionTestKey;
+@end
+@implementation TestMarkdownWindow
+- (BOOL)isKeyWindow { return self.selectionTestKey; }
 @end
 
 static LEMarkdownSelectionBlock *makeBlock(NSView *host, NSInteger index, NSString *text, CGFloat y) {
@@ -45,9 +53,122 @@ static NSPoint pointAt(LEMarkdownSelectionBlock *block, NSUInteger offset) {
 static NSEvent *mouse(NSWindow *window, NSEventType type, NSPoint point, NSInteger clickCount = 1) {
   return [NSEvent mouseEventWithType:type location:point modifierFlags:0 timestamp:0 windowNumber:window.windowNumber context:nil eventNumber:0 clickCount:clickCount pressure:1];
 }
+static void testRichDrag() {
+  TestMarkdownWindow *window = [[TestMarkdownWindow alloc] initWithContentRect:NSMakeRect(0, 0, 400, 360)
+      styleMask:NSWindowStyleMaskBorderless backing:NSBackingStoreBuffered defer:NO];
+  window.selectionTestKey = YES;
+  TestMarkdownCanvas *host = [[TestMarkdownCanvas alloc] initWithFrame:NSMakeRect(0, 0, 400, 360)];
+  window.contentView = host;
+  LEMarkdownSelectionBlock *rich = makeBlock(host, 0, @"alpha code words omega", 10);
+  rich.markdown = @"alpha `code words` omega";
+  NSString *richMarkdown = rich.markdown;
+  rich.markdownForRange = ^NSString *(NSRange range) { return richMarkdown; };
+  LEMarkdownSelectionBlock *tail = makeBlock(host, 2, @"tail words remain", 220);
+  NSString *body = @"let café = '🌍';";
+  NSString *markdown = [NSString stringWithFormat:@"```js\n%@\n```", body];
+  TestMarkdownCodePreview *preview = [[TestMarkdownCodePreview alloc] initWithFrame:NSMakeRect(10, 100, 220, 60)];
+  preview.attributedCode = [[NSAttributedString alloc] initWithString:body];
+  LEMarkdownSelectionBlock *code = [LEMarkdownSelectionBlock new];
+  code.blockId = @"b1"; code.type = @"codeBlock"; code.index = 1; code.markdown = markdown;
+  code.view = preview; code.textViews = @[];
+  LEMarkdownSelectionBlock *input = makeBlock(host, 1, markdown, 100);
+  input.type = @"codeBlock";
+  input.input = input.textViews.firstObject;
+  [input.view removeFromSuperview];
+  [host addSubview:preview];
+  __block NSArray *blocks = @[rich, code, tail];
+  __block NSDictionary *selection = nil;
+  __block BOOL dragging = NO;
+  LEMarkdownTextSelection *controller = [[LEMarkdownTextSelection alloc] initWithHost:host];
+  controller.testEventWindow = window;
+  controller.blocks = ^NSArray *{ return blocks; };
+  controller.onChange = ^(NSString *json, BOOL active) {
+    selection = json.length ? [NSJSONSerialization JSONObjectWithData:[json dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil] : nil;
+    dragging = active;
+  };
+
+  NSPoint start = [preview convertPoint:NSMakePoint(32, 18) toView:nil];
+  NSPoint upper = pointAt(rich, 4), lower = pointAt(tail, 4);
+  void (^begin)(void) = ^{
+    [controller handleEvent:mouse(window, NSEventTypeLeftMouseDown, start)];
+    [controller handleEvent:mouse(window, NSEventTypeLeftMouseUp, start)];
+    [controller handleEvent:mouse(window, NSEventTypeLeftMouseDown, start, 2)];
+  };
+  void (^reverse)(NSUInteger) = ^(NSUInteger end) {
+    assert([selection[@"anchor"][@"blockId"] isEqual:code.blockId]);
+    assert([selection[@"anchor"][@"offset"] unsignedIntegerValue] == end);
+    assert([selection[@"anchor"][@"beforeMarkdown"] isEqual:markdown]);
+    assert([selection[@"anchor"][@"afterMarkdown"] isEqual:@""]);
+    assert([selection[@"focus"][@"blockId"] isEqual:rich.blockId]);
+    assert([selection[@"focus"][@"offset"] unsignedIntegerValue] == 0);
+    assert([selection[@"focus"][@"afterMarkdown"] isEqual:richMarkdown]);
+  };
+
+  begin();
+  [controller handleEvent:mouse(window, NSEventTypeLeftMouseDragged, upper, 2)];
+  assert(dragging);
+  reverse(body.length);
+  assert(NSEqualRanges(preview.enrmDocumentSelectionRange, NSMakeRange(0, body.length)));
+  blocks = @[rich, tail];
+  [preview removeFromSuperview];
+  [controller refresh];
+  [controller handleEvent:mouse(window, NSEventTypeLeftMouseDragged, upper, 2)];
+  reverse(body.length);
+  assert(preview.enrmDocumentSelectionRange.length == 0);
+  [host addSubview:input.view];
+  blocks = @[rich, input, tail];
+  [controller handleEvent:mouse(window, NSEventTypeLeftMouseUp, upper, 2)];
+  assert(!dragging);
+  reverse(markdown.length);
+
+  [input.view removeFromSuperview];
+  [host addSubview:preview];
+  blocks = @[rich, code, tail];
+  begin();
+  [controller handleEvent:mouse(window, NSEventTypeLeftMouseDragged, upper, 2)];
+  [preview removeFromSuperview];
+  [host addSubview:input.view];
+  blocks = @[rich, input, tail];
+  [controller handleEvent:mouse(window, NSEventTypeLeftMouseDragged, upper, 2)];
+  reverse(markdown.length);
+  [controller handleEvent:mouse(window, NSEventTypeLeftMouseDragged, start, 2)];
+  assert(dragging && [selection[@"sameBlockMarkdown"] isEqual:markdown]);
+  assert([selection[@"anchor"][@"blockId"] isEqual:code.blockId]);
+  assert([selection[@"anchor"][@"offset"] unsignedIntegerValue] == 0);
+  assert([selection[@"focus"][@"blockId"] isEqual:code.blockId]);
+  assert([selection[@"focus"][@"offset"] unsignedIntegerValue] == markdown.length);
+  [controller handleEvent:mouse(window, NSEventTypeLeftMouseDragged, lower, 2)];
+  [controller handleEvent:mouse(window, NSEventTypeLeftMouseUp, lower, 2)];
+  assert(!dragging && [selection[@"anchor"][@"afterMarkdown"] isEqual:markdown]);
+  assert([selection[@"focus"][@"blockId"] isEqual:tail.blockId]);
+  assert([selection[@"focus"][@"offset"] unsignedIntegerValue] == tail.markdown.length);
+
+  NSLayoutManager *layout = input.textViews.firstObject.layoutManager;
+  auto highlight = ^NSColor *{
+    return [layout temporaryAttribute:NSBackgroundColorAttributeName atCharacterIndex:0 effectiveRange:NULL];
+  };
+  NSDictionary *released = selection;
+  assert([highlight() isEqual:NSColor.selectedTextBackgroundColor]);
+  window.selectionTestKey = NO;
+  [NSNotificationCenter.defaultCenter postNotificationName:NSWindowDidResignKeyNotification object:window];
+  assert([highlight() isEqual:NSColor.unemphasizedSelectedTextBackgroundColor] && [selection isEqual:released]);
+  window.selectionTestKey = YES;
+  [NSNotificationCenter.defaultCenter postNotificationName:NSWindowDidBecomeKeyNotification object:window];
+  for (NSAppearanceName name in @[NSAppearanceNameAqua, NSAppearanceNameDarkAqua]) {
+    window.appearance = [NSAppearance appearanceNamed:name];
+    [window.appearance performAsCurrentDrawingAppearance:^{
+      assert([[highlight() colorUsingColorSpace:NSColorSpace.sRGBColorSpace]
+          isEqual:[NSColor.selectedTextBackgroundColor colorUsingColorSpace:NSColorSpace.sRGBColorSpace]]);
+      assert([selection isEqual:released]);
+    }];
+  }
+  [controller invalidate];
+}
+
 int main() {
   @autoreleasepool {
     [NSApplication sharedApplication];
+    testRichDrag();
     NSWindow *window = [[NSWindow alloc] initWithContentRect:NSMakeRect(100, 100, 400, 400) styleMask:NSWindowStyleMaskBorderless backing:NSBackingStoreBuffered defer:NO];
     TestMarkdownCanvas *host = [[TestMarkdownCanvas alloc] initWithFrame:NSMakeRect(0, 0, 400, 400)];
     window.contentView = host;

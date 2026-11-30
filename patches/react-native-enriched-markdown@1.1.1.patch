@@ -57,3 +57,96 @@ diff --git a/ios/input/ENRMInputTextView.mm b/ios/input/ENRMInputTextView.mm
 -
 +
  #endif
+diff --git a/ios/utils/TextViewLayoutManager.mm b/ios/utils/TextViewLayoutManager.mm
+--- a/ios/utils/TextViewLayoutManager.mm
++++ b/ios/utils/TextViewLayoutManager.mm
+@@ -7,7 +7,46 @@
+ #import "StyleConfig.h"
+ #import <objc/runtime.h>
+
++#if TARGET_OS_OSX
++@interface TextViewLayoutManager ()
++@property (nonatomic) NSRange enrmDocumentSelectionRange;
++@end
++#endif
++
+ @implementation TextViewLayoutManager
++
++#if TARGET_OS_OSX
++- (void)setEnrmDocumentSelectionRange:(NSRange)range
++{
++  NSRange previous = _enrmDocumentSelectionRange;
++  _enrmDocumentSelectionRange = range;
++  NSRange changed = previous.length && range.length ? NSUnionRange(previous, range) : previous.length ? previous : range;
++  changed = NSIntersectionRange(changed, NSMakeRange(0, self.textStorage.length));
++  if (changed.length) [self invalidateDisplayForCharacterRange:changed];
++}
++
++- (void)drawGlyphsForGlyphRange:(NSRange)glyphsToShow atPoint:(CGPoint)origin
++{
++  NSRange selected = NSIntersectionRange(_enrmDocumentSelectionRange, NSMakeRange(0, self.textStorage.length));
++  if (selected.length) {
++    NSRange glyphs = NSIntersectionRange(glyphsToShow, [self glyphRangeForCharacterRange:selected actualCharacterRange:NULL]);
++    if (glyphs.length) {
++      NSTextContainer *container = [self textContainerForGlyphAtIndex:glyphs.location effectiveRange:NULL];
++      NSColor *color = container.textView.window.isKeyWindow
++          ? NSColor.selectedTextBackgroundColor : NSColor.unemphasizedSelectedTextBackgroundColor;
++      [NSGraphicsContext saveGraphicsState];
++      [color setFill];
++      // TextKit has drawn the code pill by this point. Paint before the glyphs.
++      [self enumerateEnclosingRectsForGlyphRange:glyphs withinSelectedGlyphRange:NSMakeRange(NSNotFound, 0)
++                                 inTextContainer:container usingBlock:^(NSRect rect, BOOL *stop) {
++        NSRectFill(NSOffsetRect(rect, origin.x, origin.y));
++      }];
++      [NSGraphicsContext restoreGraphicsState];
++    }
++  }
++  [super drawGlyphsForGlyphRange:glyphsToShow atPoint:origin];
++}
++#endif
+
+ - (void)drawBackgroundForGlyphRange:(NSRange)glyphsToShow atPoint:(CGPoint)origin
+ {
+diff --git a/ios/segments/ENRMCodeBlockContainerView.m b/ios/segments/ENRMCodeBlockContainerView.m
+--- a/ios/segments/ENRMCodeBlockContainerView.m
++++ b/ios/segments/ENRMCodeBlockContainerView.m
+@@ -146,6 +146,7 @@
+ #if TARGET_OS_OSX
+ @property (nonatomic, copy, nullable) NSMenu * (^menuProvider)(void);
+ @property (nonatomic, strong) ENRMCodeBlockLineLayout *lineLayout;
++@property (nonatomic) NSRange enrmDocumentSelectionRange;
+ #endif
+ @end
+
+@@ -159,6 +160,12 @@
+ - (BOOL)isFlipped
+ {
+   return YES;
++}
++
++- (void)setEnrmDocumentSelectionRange:(NSRange)range
++{
++  _enrmDocumentSelectionRange = range;
++  self.needsDisplay = YES;
+ }
+
+ - (NSMenu *)menuForEvent:(NSEvent *)event
+@@ -203,7 +210,17 @@
+ {
+ #if TARGET_OS_OSX
+   if (self.attributedCode.length > 0) {
+-    [self.lineLayout drawInRect:CGRectIntersection(rect, self.visibleRect) atPoint:self.textOrigin];
++    NSRect visible = NSIntersectionRect(rect, self.visibleRect);
++    if (_enrmDocumentSelectionRange.length) {
++      NSRect code = {self.textOrigin, self.lineLayout.size};
++      NSColor *color = self.window.isKeyWindow
++          ? NSColor.selectedTextBackgroundColor : NSColor.unemphasizedSelectedTextBackgroundColor;
++      [NSGraphicsContext saveGraphicsState];
++      [color setFill];
++      NSRectFill(NSIntersectionRect(visible, code));
++      [NSGraphicsContext restoreGraphicsState];
++    }
++    [self.lineLayout drawInRect:visible atPoint:self.textOrigin];
+   }
+   return;
+ #endif

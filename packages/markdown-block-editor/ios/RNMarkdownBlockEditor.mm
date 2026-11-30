@@ -490,6 +490,12 @@ static void collectSelectionTextViews(NSView *view, NSMutableArray<NSTextView *>
   return self;
 }
 
+- (void)viewDidChangeEffectiveAppearance
+{
+  [super viewDidChangeEffectiveAppearance];
+  [_textSelection refreshAppearance];
+}
+
 - (void)dealloc
 {
   [_textSelection invalidate];
