@@ -1,18 +1,18 @@
-import { createDocumentTransitionGuard } from "@legendapp/spark/app/documents";
+import { createDocumentTransitionGuard, getRecentDocuments, noteRecentDocument } from "@legendapp/spark/app/documents";
 import { beforeQuit } from "@legendapp/spark/app";
 import { createHotkeyRouter, useRoutedHotkeys } from "@legendapp/spark/shortcuts/commands";
 import { SidebarSplitView } from "@legendapp/spark/ui/split-view";
 import { beforeWindowClose, closeWindow } from "@legendapp/spark/windows";
 import { ownRegistration } from "@legend-apps/runtime-utils";
-import { noteRecentDocument } from "@legendapp/spark/app/documents";
 import { prepareDocument, SourceDocumentEditor, type SourceDocumentEditorHandle } from "@legend-apps/source-editor";
 import { defaultLegendChromeTheme, getLegendDisplayTheme } from "@legend-apps/theme";
 import { createWorkspaceMenuHandlers, DocumentTabBar, useDocumentWindow, useWorkspaceWindow, WorkspaceSidebar } from "@legend-apps/workspace";
+import { WorkspaceFileSearch } from "@legend-apps/workspace/file-search";
 import { useValue } from "@legendapp/state/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { codeViewerWindowIdentifier } from "./appConstants";
-import { getCodeLanguage, getLaunchCodeFile, openCodeFileDialog } from "./codeFiles";
+import { getCodeLanguage, getLaunchCodeFile, isCodePath, openCodeFileDialog } from "./codeFiles";
 import {
   getCodeSidebarOpenSetting,
   setCodeSidebarOpenSetting,
@@ -27,7 +27,8 @@ import { codeAutomaticPairs$, codeViewerWindows } from "./codeViewerRequests";
 import { focusCodeViewerWindow, openCodeViewerWindow, setCodeViewerWindowOptions, type CodeViewerWindowProps } from "./codeWindows";
 
 const editorCommands = ["save", "saveAs", "find", "goToLine", "indent", "outdent", "duplicateLine", "moveLineUp", "moveLineDown", "toggleComment"];
-const closeHotkeyRouter = createHotkeyRouter();
+const codeHotkeyRouter = createHotkeyRouter();
+const getRecentPaths = async () => (await getRecentDocuments()).map(file => file.path);
 const closeHotkeys = [{ id: "closeTab", title: "Close", defaultBindings: ["Cmd+w"], repeat: true }] as const;
 
 /** A tab's React key outlives Save As, so renaming its path does not remount the native editor. */
@@ -72,14 +73,16 @@ export function CodeViewerWindow({ files, folders, launchArguments, preparedDocu
   const foregroundColor = syntaxTheme.foreground;
   const borderColor = displayTheme.colors.border;
   const workspaceColors = useMemo(() => ({ ...displayTheme.colors, foreground: foregroundColor }), [displayTheme.colors, foregroundColor]);
+  const [searchOpen, setSearchOpen] = useState(false);
   const activeKey = tabs.active ? tabDocuments[tabs.active]?.key : undefined;
   useDocumentWindow(windowId, workspace.toggleSidebar);
 
   useEffect(() => {
-    void (activeKey ? editors.current.get(activeKey) : undefined)?.command("focus").catch(reportError);
-  }, [activeKey, reportError]);
+    if (!searchOpen) void (activeKey ? editors.current.get(activeKey) : undefined)?.command("focus").catch(reportError);
+  }, [activeKey, reportError, searchOpen]);
 
   const openFile = useCallback((path: string) => {
+    setSearchOpen(false);
     setError(null);
     if (!tabDocuments[path]) {
       // Begin I/O before the tab renders; the editor adopts the prepared document.
@@ -116,7 +119,7 @@ export function CodeViewerWindow({ files, folders, launchArguments, preparedDocu
         if (!repeated) closeActiveTabOrWindow();
       },
     },
-    router: closeHotkeyRouter,
+    router: codeHotkeyRouter,
     scope: { kind: "window", windowId },
     onError: reportError,
   });
@@ -152,19 +155,6 @@ export function CodeViewerWindow({ files, folders, launchArguments, preparedDocu
     if (replace && blank.current) await closeWindow(windowId);
   }, reportError), [addFolders, reportError, windowId]);
 
-  useEffect(() => codeViewerWindows.register(windowId, {
-    command: (itemId) => {
-      if (itemId === "automaticPairs") codeAutomaticPairs$.set(value => !value);
-      if (itemId === "openFolder" || itemId === "openWorkspace") workspaceHandlers[itemId]();
-      if (itemId === "closeTab") closeActiveTabOrWindow();
-      if (itemId === "saveWorkspace") workspace.saveWorkspace().catch(reportError);
-      if (editorCommands.includes(itemId))
-        void (activeKey ? editors.current.get(activeKey) : undefined)?.command(itemId).then(completed => { if (completed) setError(null); }).catch(reportError);
-    },
-    openFile,
-    windowId,
-  }), [activeKey, closeActiveTabOrWindow, openFile, reportError, windowId, workspace, workspaceHandlers]);
-
   const openCodeDialog = useCallback(async () => {
     try {
       const path = await openCodeFileDialog();
@@ -173,6 +163,23 @@ export function CodeViewerWindow({ files, folders, launchArguments, preparedDocu
       reportError(cause);
     }
   }, [openFile, reportError]);
+
+  useEffect(() => codeViewerWindows.register(windowId, {
+    command: (itemId) => {
+      if (itemId === "automaticPairs") codeAutomaticPairs$.set(value => !value);
+      if (itemId === "openFolder" || itemId === "openWorkspace") workspaceHandlers[itemId]();
+      if (itemId === "closeTab") closeActiveTabOrWindow();
+      if (itemId === "searchProjectFiles") {
+        if (workspace.getState().folders.length) setSearchOpen(true);
+        else void openCodeDialog();
+      }
+      if (itemId === "saveWorkspace") workspace.saveWorkspace().catch(reportError);
+      if (editorCommands.includes(itemId))
+        void (activeKey ? editors.current.get(activeKey) : undefined)?.command(itemId).then(completed => { if (completed) setError(null); }).catch(reportError);
+    },
+    openFile,
+    windowId,
+  }), [activeKey, closeActiveTabOrWindow, openCodeDialog, openFile, reportError, windowId, workspace, workspaceHandlers]);
 
   useEffect(() => {
     if (launchFile && loadedLaunchFileRef.current !== launchFile) {
@@ -252,6 +259,21 @@ export function CodeViewerWindow({ files, folders, launchArguments, preparedDocu
           </View>
         ) : null}
       </View>
+      {searchOpen ? (
+        <WorkspaceFileSearch
+          acceptsPath={isCodePath}
+          colors={workspaceColors}
+          folders={sidebarFolders}
+          getRecentPaths={getRecentPaths}
+          label="Search project files"
+          onBrowse={() => { setSearchOpen(false); void openCodeDialog(); }}
+          onDismiss={() => setSearchOpen(false)}
+          onError={reportError}
+          onOpen={openFile}
+          router={codeHotkeyRouter}
+          windowId={windowId}
+        />
+      ) : null}
     </View>
   );
 

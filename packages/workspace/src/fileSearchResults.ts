@@ -1,4 +1,4 @@
-import { findWorkspaceRoot, getPathName } from "@legend-apps/workspace";
+import { findWorkspaceRoot, getPathName } from "./fileTree";
 
 export type OpenFileResult = { directory: string; name: string; path: string };
 

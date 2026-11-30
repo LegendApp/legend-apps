@@ -18,6 +18,7 @@ import { setCodeViewerWindowOptions } from "../codeWindows";
 import { prepareDocument, cancelPreparedDocument } from "@legend-apps/source-editor";
 import { openFileDialog } from "@legendapp/spark/dialogs";
 import { WorkspaceSidebar } from "@legend-apps/workspace";
+import { WorkspaceFileSearch } from "@legend-apps/workspace/file-search";
 import { useRoutedHotkeys, type HotkeyHandlerContext } from "@legendapp/spark/shortcuts/commands";
 const mockEditorCommand = jest.fn(async () => true);
 jest.mock("@legendapp/spark/app/documents", () => ({
@@ -27,6 +28,7 @@ jest.mock("@legendapp/spark/app/documents", () => ({
     useWatchedDocumentReload: jest.fn(),
     noteRecentDocument: jest.fn(),
 }));
+jest.mock("@legend-apps/workspace/file-search", () => ({ WorkspaceFileSearch: () => null }));
 jest.mock("@legendapp/spark/dialogs", () => ({ openFileDialog: jest.fn() }));
 jest.mock("@legendapp/spark/shortcuts/commands", () => ({ createHotkeyRouter: jest.fn(() => ({})), useRoutedHotkeys: jest.fn() }));
 jest.mock("@legendapp/spark/app", () => ({ beforeQuit: jest.fn(async () => ({ remove: async () => {} })) }));
@@ -140,6 +142,30 @@ describe("Code default editor", () => {
         await act(async () => { renderer = create(<CodeViewerWindow files={["/sample.txt"]} />); });
         expect(editor().props.rightAlignLineNumbers).toBe(true);
         expect(editor().props.highlightActiveLine).toBe(false);
+    });
+    it("falls back to the native picker before a root is added, then searches the current roots and opens a tab", async () => {
+        await act(async () => { renderer = create(<CodeViewerWindow launchArguments={[]} />); });
+        jest.mocked(openFileDialog).mockResolvedValueOnce({ canceled: true });
+        await act(async () => dispatchCodeViewerMenu("searchProjectFiles"));
+        expect(openFileDialog).toHaveBeenCalledWith({ selection: "files" });
+        expect(renderer.root.findAllByType(WorkspaceFileSearch)).toHaveLength(0);
+
+        jest.mocked(chooseFolders).mockResolvedValueOnce(["/repo", "/repo/nested", "/other"]);
+        await act(async () => dispatchCodeViewerMenu("openFolder"));
+        await act(async () => dispatchCodeViewerMenu("searchProjectFiles"));
+        const search = () => renderer.root.findByType(WorkspaceFileSearch).props;
+        expect(search().folders).toEqual(["/repo", "/repo/nested", "/other"]);
+        expect(search().windowId).toBe("code-viewer");
+        expect(search().acceptsPath("/repo/nested/Makefile")).toBe(true);
+        await act(async () => search().onOpen("/repo/nested/Makefile"));
+        expect(editor().props.filePath).toBe("/repo/nested/Makefile");
+        expect(renderer.root.findAllByType(WorkspaceFileSearch)).toHaveLength(0);
+
+        await act(async () => dispatchCodeViewerMenu("searchProjectFiles"));
+        mockEditorCommand.mockClear();
+        await act(async () => search().onDismiss());
+        expect(mockEditorCommand).toHaveBeenCalledWith("focus");
+        expect(editor().props.filePath).toBe("/repo/nested/Makefile");
     });
     it("opens folders and workspaces into a blank window instead of leaving it behind", async () => {
         await act(async () => { renderer = create(<CodeViewerWindow />); });

@@ -14,6 +14,7 @@
   },
   "exports": {
     ".": "./src/index.ts",
+    "./file-search": "./src/WorkspaceFileSearch.tsx",
     "./menu-items": "./src/menuItems.ts"
   }
 }
