@@ -210,6 +210,17 @@ function AnimatedRect({ animate, children, enterFrom, immediate, rect, style }: 
   // A glide already running keeps going when a later render stops asking for one.
   const animateRef = useRef(animate);
   animateRef.current = animate;
+  // Track the previous destination width to detect shrink vs grow before each paint.
+  const prevWidth = useRef(width);
+  // When shrinking, give content the destination width immediately so text doesn't reflow
+  // at each animation frame — LegendList height callbacks can't keep up at 60 fps and
+  // items visually overlap. Growing panes use flex fill (card clips nothing on close).
+  const [fixedWidth, setFixedWidth] = useState<number | undefined>(undefined);
+  useLayoutEffect(() => {
+    const prevW = prevWidth.current;
+    prevWidth.current = width;
+    setFixedWidth(!immediate && animateRef.current && width < prevW ? width : undefined);
+  }, [height, immediate, values, width, x, y]);
   useEffect(() => {
     const targets = { height, width, x, y };
     const keys = Object.keys(targets) as (keyof typeof targets)[];
@@ -218,12 +229,14 @@ function AnimatedRect({ animate, children, enterFrom, immediate, rect, style }: 
       return;
     }
     const animation = Animated.parallel(keys.map(key => animatePaneLayout(values[key], targets[key])));
-    animation.start();
+    animation.start(({ finished }) => { if (finished) setFixedWidth(undefined); });
     return () => animation.stop();
   }, [height, immediate, values, width, x, y]);
   return (
     <Animated.View style={[styles.rect, style, { height: values.height, left: values.x, top: values.y, width: values.width }]}>
-      {children}
+      <View style={fixedWidth !== undefined ? [StyleSheet.absoluteFillObject, { width: fixedWidth }] : styles.fill}>
+        {children}
+      </View>
     </Animated.View>
   );
 }
@@ -356,6 +369,7 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
   clip: { overflow: "hidden" },
+  fill: { flex: 1 },
   dropZone: {
     borderCurve: "continuous",
     borderRadius: cardRadius - 4,
