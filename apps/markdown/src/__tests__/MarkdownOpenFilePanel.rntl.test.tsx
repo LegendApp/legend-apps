@@ -139,6 +139,39 @@ describe("MarkdownOpenFilePanel", () => {
     await view.unmount();
   });
 
+  it.each(["next", "previous"])("waits for %s to choose a row after a recent selection disappears", async direction => {
+    const names = Array.from({ length: 11 }, (_, index) => `Note ${String(index).padStart(2, "0")}.md`);
+    const files = names.map(name => ({ name, path: `/held/${name}` }));
+    mockTree["/held"] = null;
+    const view = await render(<MarkdownOpenFilePanel {...props} folders={["/held"]} />);
+    await act(async () => {
+      for (const file of files.slice(0, 10)) addRecentMarkdownFile(file.path);
+      mockHeld!(files);
+    });
+    await act(async () => mockScrollLayout!({ nativeEvent: { layout: { height: 56 } } }));
+    for (let index = 0; index < 9; index++) await act(async () => handlers().next());
+    expect(rows(view)).toEqual(names.slice(1, 10).reverse().map(name => `${name}, held`).concat("Note 00.md, held*"));
+    mockScrollTo.mockClear();
+
+    await act(async () => addRecentMarkdownFile(files[10].path));
+    await act(async () => handlers().open());
+    expect(props.onOpen).not.toHaveBeenCalled();
+    expect(rows(view)).toEqual(names.slice(1).reverse().map(name => `${name}, held`));
+    expect(mockScrollTo).not.toHaveBeenCalled();
+
+    await act(async () => handlers()[direction]());
+    expect(rows(view)[0]).toBe("Note 10.md, held*");
+    await act(async () => handlers().open());
+    expect(props.onOpen).toHaveBeenCalledTimes(1);
+    expect(props.onOpen).toHaveBeenLastCalledWith(files[10].path);
+
+    await act(async () => fireEvent.changeText(view.getByLabelText("Search Markdown files"), "note 00"));
+    expect(rows(view)).toEqual(["Note 00.md, held*"]);
+    await act(async () => handlers().open());
+    expect(props.onOpen).toHaveBeenLastCalledWith(files[0].path);
+    await view.unmount();
+  });
+
   it("ignores a listing that finishes after the folders change", async () => {
     mockTree["/held"] = null;
     const view = await render(<MarkdownOpenFilePanel {...props} folders={["/held"]} />);

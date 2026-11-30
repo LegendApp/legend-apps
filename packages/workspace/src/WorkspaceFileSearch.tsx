@@ -55,7 +55,7 @@ export function WorkspaceFileSearch({ acceptsPath, colors, folders, label, onBro
     [folders, paths, query, recentPaths],
   );
   const indexForPath = (path: string | null) =>
-    path === null ? 0 : Math.max(0, results.findIndex(result => result.path === path));
+    path === null ? 0 : results.findIndex(result => result.path === path);
   const selectedIndex = results.length ? indexForPath(highlightedPath) : -1;
   const selected = results[selectedIndex];
   // Keeps the highlighted row in view as the keyboard moves it.
