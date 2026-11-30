@@ -11,11 +11,41 @@ index 6247314..daaa9b0 100644
        ((NSPanel *)window).hidesOnDeactivate = NO;
        window.styleMask |= NSWindowStyleMaskNonactivatingPanel;
 diff --git a/vendor/node_modules/@legendapp/spark-ui/macos/sidebar/RNSidebar.mm b/vendor/node_modules/@legendapp/spark-ui/macos/sidebar/RNSidebar.mm
-index 3a00ed7..cb52a77 100644
+index 3a00ed7..05c56be 100644
 --- a/vendor/node_modules/@legendapp/spark-ui/macos/sidebar/RNSidebar.mm
 +++ b/vendor/node_modules/@legendapp/spark-ui/macos/sidebar/RNSidebar.mm
-@@ -959,7 +959,21 @@ - (void)updateProps:(Props::Shared const &)props oldProps:(Props::Shared const &
+@@ -145,3 +145,3 @@ - (void)drawRect:(NSRect)dirtyRect
+ @interface RNSidebarTableView : NSOutlineView
+-@property (nonatomic, assign) BOOL rightMouseDown;
++@property (nonatomic, readonly) BOOL handlingRightClick;
+ @end
+@@ -156,5 +156,6 @@ - (void)rightMouseDown:(NSEvent *)event
+ {
+-  _rightMouseDown = YES;
++  _handlingRightClick = YES;
+   [self.window makeFirstResponder:self];
+   [super rightMouseDown:event];
++  _handlingRightClick = NO;
+ }
+@@ -163,4 +164,5 @@ - (void)rightMouseUp:(NSEvent *)event
+ {
++  _handlingRightClick = YES;
+   [super rightMouseUp:event];
+-  _rightMouseDown = NO;
++  _handlingRightClick = NO;
+ }
+@@ -628,2 +630,3 @@ - (void)setContextHighlightedItem:(RNSidebarItem *)item
+ {
++  if (item && !std::static_pointer_cast<const SidebarProps>(_props)->contextHighlightEnabled) return;
+   RNSidebarItem *previous = _contextHighlightedItem;
+@@ -829,3 +832,3 @@ - (BOOL)outlineView:(NSOutlineView *)outlineView shouldSelectItem:(id)item
+ {
+-  if (_tableView.rightMouseDown) {
++  if (_tableView.handlingRightClick) {
+     return NO;
+@@ -959,5 +962,20 @@ - (void)updateProps:(Props::Shared const &)props oldProps:(Props::Shared const &
    _tableView.allowsMultipleSelection = newProps.allowsMultipleSelection;
++  if (!newProps.contextHighlightEnabled && _contextHighlightedItem) [self setContextHighlightedItem:nil];
    _scrollView.contentInsets = NSEdgeInsetsMake(_contentInsetTop, 0, 0, 0);
    if (!previous || newProps.listStyle != previous->listStyle) {
 -    _tableView.style = newProps.listStyle == SidebarListStyle::Plain ? NSTableViewStylePlain : NSTableViewStyleSourceList;
@@ -35,8 +65,6 @@ index 3a00ed7..cb52a77 100644
 +        break;
 +    }
      [self setNeedsLayout:YES];
-   }
-   if (rowsChanged) [self reloadRows];
 diff --git a/vendor/node_modules/@legendapp/spark-ui/macos/appkit-split-view/RNSidebarSplitViewComponent.mm b/vendor/node_modules/@legendapp/spark-ui/macos/appkit-split-view/RNSidebarSplitViewComponent.mm
 index d122726..4a9f493 100644
 --- a/vendor/node_modules/@legendapp/spark-ui/macos/appkit-split-view/RNSidebarSplitViewComponent.mm
@@ -708,11 +736,14 @@ index 2ef36591..2b8aff94 100644
    sidebarRow: { flexDirection: "row", alignItems: "center", height: 30, gap: 10, paddingHorizontal: 10 },
    sidebarIcon: { width: 20, height: 20, alignItems: "center", justifyContent: "center" },
 diff --git a/vendor/node_modules/@legendapp/spark-ui/src/sidebar/SidebarNativeComponent.ts b/vendor/node_modules/@legendapp/spark-ui/src/sidebar/SidebarNativeComponent.ts
-index b8c6e66..cefa44c 100644
+index b8c6e66..1033cbe 100644
 --- a/vendor/node_modules/@legendapp/spark-ui/src/sidebar/SidebarNativeComponent.ts
 +++ b/vendor/node_modules/@legendapp/spark-ui/src/sidebar/SidebarNativeComponent.ts
-@@ -31,7 +31,7 @@ export interface NativeProps extends ViewProps {
+@@ -29,9 +29,10 @@ export interface NativeProps extends ViewProps {
+   allowsMultipleSelection?: boolean;
+   collapsedIdsJson?: string;
    contentInsetTop?: Double;
++  contextHighlightEnabled?: WithDefault<boolean, true>;
    defaultRowHeight?: Double;
    itemsJson?: string;
 -  listStyle?: WithDefault<"sidebar" | "plain", "sidebar">;
@@ -721,10 +752,10 @@ index b8c6e66..cefa44c 100644
    onSidebarExpandedChange?: DirectEventHandler<SidebarExpandedChangeEvent>;
    onSidebarLayout?: DirectEventHandler<SidebarLayoutEvent>;
 diff --git a/vendor/node_modules/@legendapp/spark-ui/src/sidebar/index.tsx b/vendor/node_modules/@legendapp/spark-ui/src/sidebar/index.tsx
-index 23be243..e762b78 100644
+index 23be243..77819c7 100644
 --- a/vendor/node_modules/@legendapp/spark-ui/src/sidebar/index.tsx
 +++ b/vendor/node_modules/@legendapp/spark-ui/src/sidebar/index.tsx
-@@ -28,10 +28,10 @@ export interface SidebarContextMenuEvent {
+@@ -28,10 +28,12 @@ export interface SidebarContextMenuEvent {
    windowPosition: { x: number; y: number };
    modifiers: { alt: boolean; control: boolean; meta: boolean; shift: boolean };
  }
@@ -733,12 +764,19 @@ index 23be243..e762b78 100644
  export interface SidebarBaseProps extends Omit<SpecializedViewProps, "children"> {
    contentInsetTop?: number;
 -  /** `sidebar` (default) is the source list for window sidebars; `plain` is a content list with standard selection. */
++  /** Draws an outline around a right-clicked row. Defaults to true. */
++  contextHighlightEnabled?: boolean;
 +  /** `sidebar` (default) is the source list for window sidebars; `plain` is a content list with standard selection. `inset` has rounded selection over a clear background. */
    listStyle?: SidebarListStyle;
    defaultRowHeight?: number;
    /** IDs of collapsed rows. Applied when the value changes; the user's toggles report through `onExpandedChange`. */
-@@ -97,7 +97,7 @@ function childRows(children: ReactNode): ReactElement<SidebarItemProps>[] {
- export function Sidebar({ items, children, selectedId, selectedIds, collapsedIds, contentInsetTop = 0, defaultRowHeight = 28, listStyle = "sidebar", onContentLayout, onDoubleClick, onExpandedChange, onSelectionChange, ref, onError, ...props }: SidebarProps) {
+@@ -94,10 +96,11 @@ function childRows(children: ReactNode): ReactElement<SidebarItemProps>[] {
+   });
+   return rows;
+ }
+-export function Sidebar({ items, children, selectedId, selectedIds, collapsedIds, contentInsetTop = 0, defaultRowHeight = 28, listStyle = "sidebar", onContentLayout, onDoubleClick, onExpandedChange, onSelectionChange, ref, onError, ...props }: SidebarProps) {
++export function Sidebar({ items, children, selectedId, selectedIds, collapsedIds, contentInsetTop = 0, contextHighlightEnabled = true, defaultRowHeight = 28, listStyle = "sidebar", onContentLayout, onDoubleClick, onExpandedChange, onSelectionChange, ref, onError, ...props }: SidebarProps) {
++  flag(contextHighlightEnabled, "contextHighlightEnabled");
    finite(contentInsetTop, "content inset"); finite(defaultRowHeight, "row height", 1);
    callback(onContentLayout, "content layout"); callback(onDoubleClick, "double click"); callback(onExpandedChange, "expanded change");
 -  if (listStyle !== "sidebar" && listStyle !== "plain") throw new SparkError("E_INVALID_ARGUMENT", "Invalid sidebar list style");
@@ -746,6 +784,15 @@ index 23be243..e762b78 100644
    if (typeof onSelectionChange !== "function") throw new SparkError("E_INVALID_ARGUMENT", "Sidebar selection is controlled and requires onSelectionChange");
    if (items !== undefined && (children !== undefined || !Array.isArray(items))) throw new SparkError("E_INVALID_ARGUMENT", "Use either items or SidebarItem children");
    const multiple = selectedIds !== undefined;
+@@ -163,7 +166,7 @@ export function Sidebar({ items, children, selectedId, selectedIds, collapsedIds
+   }
+   const context = useMemo(() => ({ rowWidth }), [rowWidth]);
+   if (control.failed) return <View {...props} ref={control.ref}><SidebarContext.Provider value={context}>{items ? flattenItems(items, undefined, []).map(item => <Text key={item.id}>{item.label}</Text>) : children}</SidebarContext.Provider></View>;
+-  return <NativeSidebar {...props} ref={control.ref} itemsJson={itemsJson} listStyle={listStyle} allowsMultipleSelection={multiple} selectedIdsJson={selectedIdsJson} selectionRevision={selectionRevision} collapsedIdsJson={collapsedIdsJson} contentInsetTop={contentInsetTop} defaultRowHeight={defaultRowHeight} onSidebarLayout={layout} onSidebarRowLayout={rowLayout} onSidebarSelectionChange={selection} onSidebarExpandedChange={expandedChange} onSidebarDoubleClick={doubleClick}>
++  return <NativeSidebar {...props} ref={control.ref} itemsJson={itemsJson} listStyle={listStyle} contextHighlightEnabled={contextHighlightEnabled} allowsMultipleSelection={multiple} selectedIdsJson={selectedIdsJson} selectionRevision={selectionRevision} collapsedIdsJson={collapsedIdsJson} contentInsetTop={contentInsetTop} defaultRowHeight={defaultRowHeight} onSidebarLayout={layout} onSidebarRowLayout={rowLayout} onSidebarSelectionChange={selection} onSidebarExpandedChange={expandedChange} onSidebarDoubleClick={doubleClick}>
+     <SidebarContext.Provider value={context}>{children}</SidebarContext.Provider>
+   </NativeSidebar>;
+ }
 diff --git a/vendor/node_modules/@legendapp/spark-ui/macos/RNSparkTextInput.mm b/vendor/node_modules/@legendapp/spark-ui/macos/RNSparkTextInput.mm
 index 7613c6ca..ca53c012 100644
 --- a/vendor/node_modules/@legendapp/spark-ui/macos/RNSparkTextInput.mm
