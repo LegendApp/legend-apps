@@ -3555,7 +3555,6 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
           item={props.item}
           activeInputRef={activeInputRef}
           documentRenderState$={documentRenderState$}
-          getBlockCount={getBlockCount}
           getBlockIdAtIndex={getBlockIdAtIndex}
           getBlockMetadata={getBlockAtIndexForRender}
           markdownLayout={resolvedMarkdownLayout}
@@ -3578,7 +3577,6 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
         handleEditorReady,
         handleTaskListItemPress,
         documentRenderState$,
-        getBlockCount,
         getBlockIdAtIndex,
         getBlockAtIndexForRender,
         handleEditorBlurRef,

@@ -250,7 +250,6 @@ function HeadingEditMarker({
 
 export const MarkdownBlockRow = memo(function MarkdownBlockRow({
   activeInputRef,
-  getBlockCount,
   getBlockIdAtIndex,
   getBlockMetadata,
   onActivate,
@@ -272,7 +271,6 @@ export const MarkdownBlockRow = memo(function MarkdownBlockRow({
 }: Omit<LegendListDataSourceRenderItemProps<string>, "item"> & {
   item: string;
   activeInputRef: RefObject<EnrichedMarkdownTextInputInstance | null>;
-  getBlockCount: () => number;
   getBlockIdAtIndex: (index: number) => string | undefined;
   getBlockMetadata: (blockId: string, index: number) => MarkdownBlockMetadata | undefined;
   documentRenderState$: Observable<MarkdownDocumentRenderState>;
@@ -290,19 +288,22 @@ export const MarkdownBlockRow = memo(function MarkdownBlockRow({
   renderCommentBubble?: (anchor: MarkdownSelectionAnchor) => ReactNode;
   selectionOverlayStyle: StyleProp<ViewStyle>;
 }) {
+  "use no memo"; // The stable block getters read the live document order.
+
   const activeBlock = useValue(documentRenderState$.activeBlocksById.get(blockId));
   const isBlockSelected = useValue(documentRenderState$.selectedBlocksById.get(blockId)) === true;
   const rowState = useValue(documentRenderState$.rowStatesById.get(blockId));
   const block = getBlockMetadata(blockId, itemIndex);
   const index = block?.index ?? itemIndex;
   const previousBlockId = getBlockIdAtIndex(index - 1);
+  const nextBlockId = getBlockIdAtIndex(index + 1);
   const previousBlock = previousBlockId ? getBlockMetadata(previousBlockId, index - 1) : undefined;
   const draftMarkdown = activeBlock?.draftMarkdown ?? "";
   const activationMode = activeBlock?.activationMode ?? "programmatic";
   const initialSelection = activeBlock?.selection ?? 0;
   const isActive = activeBlock !== undefined;
   const hasPreviousBlock = index > 0;
-  const hasNextBlock = index + 1 < getBlockCount();
+  const hasNextBlock = nextBlockId !== undefined;
   const rowWidth$ = useObservable(700);
   const rowRef = useRef<View>(null);
 
@@ -417,7 +418,7 @@ export const MarkdownBlockRow = memo(function MarkdownBlockRow({
           blockId={block.id}
           blockIndex={index}
           contentsHidden={isActive}
-          nextBlockId={getBlockIdAtIndex(index + 1) ?? ""}
+          nextBlockId={nextBlockId ?? ""}
           onLayout={(event) => {
             rowWidth$.set(event.nativeEvent.layout.width);
           }}

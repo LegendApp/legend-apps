@@ -1663,6 +1663,7 @@ describe("MarkdownDocument native row editor", () => {
       await Promise.resolve();
     });
 
+    expect(activationView(renderer!, "d1:b0").props.nextBlockId).toBe("");
     const host = nativeHost(renderer!);
     await act(async () => {
       host.props.onBeginEditing({
@@ -1698,6 +1699,7 @@ describe("MarkdownDocument native row editor", () => {
       },
     ]);
     expect(adapter.sourceMarkdown).toBe("First **bold**\n\n line");
+    expect(activationView(renderer!, "d1:b0").props.nextBlockId).toBe("d1:b100");
     expect(nativeHost(renderer!).props.activeBlockId).toBe("d1:b100");
     expect(__enrichedMarkdownTestHooks.inputInstances().at(-1)?.setSelection).toHaveBeenCalledWith(0, 0);
     expect(flattenStyle(activationView(renderer!, "d1:b100").props.style).minHeight).toBeCloseTo(62.4);
