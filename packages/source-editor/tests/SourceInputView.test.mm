@@ -14,19 +14,38 @@
 - (BOOL)isFlipped { return YES; }
 @end
 
+@interface SourceAppearanceTestRow : LESourceRowView
+@property (nonatomic) BOOL invalidated;
+@end
+@implementation SourceAppearanceTestRow
+- (void)setNeedsDisplay:(BOOL)needsDisplay {
+  [super setNeedsDisplay:needsDisplay];
+  if (needsDisplay) self.invalidated = YES;
+}
+@end
+
 static const NSRange implicitRange = {NSNotFound, 0};
-static NSData *gutterPixels(LESourceRowView *row) {
+static NSData *rowPixels(LESourceRowView *row, NSUInteger width = 64) {
   [row layout];
-  NSMutableData *pixels = [NSMutableData dataWithLength:64 * 24 * 4];
+  NSMutableData *pixels = [NSMutableData dataWithLength:width * 24 * 4];
   CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
-  CGContextRef context = CGBitmapContextCreate(pixels.mutableBytes, 64, 24, 8, 64 * 4, space, kCGImageAlphaPremultipliedLast);
+  CGContextRef context = CGBitmapContextCreate(pixels.mutableBytes, width, 24, 8, width * 4, space, kCGImageAlphaPremultipliedLast);
   assert(context);
   [NSGraphicsContext saveGraphicsState];
   NSGraphicsContext.currentContext = [NSGraphicsContext graphicsContextWithCGContext:context flipped:YES];
-  [row drawRect:NSMakeRect(0, 0, 64, 24)];
+  [row drawRect:NSMakeRect(0, 0, width, 24)];
   [NSGraphicsContext restoreGraphicsState];
   CGContextRelease(context); CGColorSpaceRelease(space);
   return pixels;
+}
+static NSInteger rightmostGutterPixel(NSData *pixels) {
+  const auto *rgba = static_cast<const uint8_t *>(pixels.bytes);
+  for (NSInteger x = 63; x >= 0; --x) {
+    for (NSUInteger y = 0; y < 24; ++y) {
+      if (rgba[(y * 64 + x) * 4 + 3] > 16) return x;
+    }
+  }
+  return -1;
 }
 static void closeUndoGroup(NSUndoManager *history) {
   while (history.groupingLevel > 0) [history endUndoGrouping];
@@ -108,40 +127,88 @@ int main() {
       [input loadSource:@"a\nb\nc"];
       LESourceRowView *row = [[LESourceRowView alloc] initWithFrame:NSMakeRect(0, 22, 400, 22)];
       [row applyLineId:2 index:1]; row.input = input;
-      NSData *before = gutterPixels(row);
+      NSData *before = rowPixels(row);
       [input insertText:@"" replacementRange:NSMakeRange(1, 2)];
       assert(row.lineIndex == NSNotFound);
-      assert([gutterPixels(row) isEqual:before]);
+      assert([rowPixels(row) isEqual:before]);
       assert(!row.isAccessibilityElement);
       row.input = nil;
-      assert(![gutterPixels(row) isEqual:before]);
+      assert(![rowPixels(row) isEqual:before]);
     }
     {
       LESourceInputView *input = [[LESourceInputView alloc] initWithFrame:NSZeroRect];
       [input loadSource:@"a\nb\nc\nd"];
       LESourceRowView *row = [[LESourceRowView alloc] initWithFrame:NSMakeRect(0, 66, 400, 22)];
       [row applyLineId:4 index:3]; row.input = input;
-      NSData *before = gutterPixels(row);
+      NSData *before = rowPixels(row);
       [input insertText:@"" replacementRange:NSMakeRange(0, 2)];
       assert(row.lineIndex == 2); // Logical positions advance immediately for editing.
-      assert([gutterPixels(row) isEqual:before]); // But its view has not moved yet.
+      assert([rowPixels(row) isEqual:before]); // But its view has not moved yet.
       [row applyLineId:4 index:2]; [row setFrameOrigin:NSMakePoint(0, 44)];
-      NSData *after = gutterPixels(row);
+      NSData *after = rowPixels(row);
       assert(![after isEqual:before]);
       [row applyLineId:4 index:3]; // Stale metrics commit cannot revert the gutter.
-      assert([gutterPixels(row) isEqual:after]);
+      assert([rowPixels(row) isEqual:after]);
       [input insertText:@"new\n" replacementRange:NSMakeRange(0, 0)];
       assert(row.lineIndex == 3);
-      assert([gutterPixels(row) isEqual:after]);
+      assert([rowPixels(row) isEqual:after]);
       [row applyLineId:4 index:3]; [row setFrameOrigin:NSMakePoint(0, 66)];
-      assert([gutterPixels(row) isEqual:before]);
+      assert([rowPixels(row) isEqual:before]);
       // Recycled views must not retain the previous document's gutter index.
       row.input = nil;
       LESourceInputView *other = [[LESourceInputView alloc] initWithFrame:NSZeroRect];
       [other loadSource:@"first\nsecond\nthird\nfourth"];
       [row applyLineId:3 index:2]; row.input = other;
-      assert([gutterPixels(row) isEqual:after]);
+      assert([rowPixels(row) isEqual:after]);
       row.input = nil;
+    }
+    {
+      LESourceInputView *input = [[LESourceInputView alloc] initWithFrame:NSZeroRect];
+      [input loadSource:[@"" stringByPaddingToLength:110 withString:@"\n" startingAtIndex:0]];
+      SourceAppearanceTestRow *first = [[SourceAppearanceTestRow alloc] initWithFrame:NSMakeRect(0, 0, 400, 24)];
+      SourceAppearanceTestRow *second = [[SourceAppearanceTestRow alloc] initWithFrame:NSMakeRect(0, 24, 400, 24)];
+      [first applyLineId:99 index:98]; first.input = input;
+      [second applyLineId:100 index:99]; second.input = input;
+      assert(rightmostGutterPixel(rowPixels(second)) > rightmostGutterPixel(rowPixels(first)));
+      [input configureRightAlignedLineNumbers:YES highlightActiveLine:NO];
+      const NSInteger edge99 = rightmostGutterPixel(rowPixels(first));
+      const NSInteger edge100 = rightmostGutterPixel(rowPixels(second));
+      assert(edge99 >= 53 && edge100 <= 55 && labs(edge99 - edge100) <= 2);
+
+      [input selectLine:98];
+      first.invalidated = second.invalidated = NO;
+      [input configureRightAlignedLineNumbers:YES highlightActiveLine:YES];
+      assert(first.invalidated);
+      auto alpha = ^(LESourceRowView *row, NSUInteger x) {
+        NSData *pixels = rowPixels(row, 400);
+        return static_cast<const uint8_t *>(pixels.bytes)[(12 * 400 + x) * 4 + 3];
+      };
+      assert(alpha(first, 0) > 0 && alpha(first, 399) == alpha(first, 0));
+      assert(alpha(second, 0) == 0);
+      first.invalidated = second.invalidated = NO;
+      [input doCommandBySelector:@selector(moveDown:)];
+      assert(first.invalidated && second.invalidated);
+      assert(alpha(first, 0) == 0 && alpha(second, 399) > 0);
+
+      [second applyLineId:101 index:100];
+      assert(alpha(second, 399) == 0);
+      [first applyLineId:100 index:99];
+      assert(alpha(first, 399) > 0);
+      [input configureRightAlignedLineNumbers:YES highlightActiveLine:NO];
+      assert(alpha(first, 399) == 0);
+      assert(rightmostGutterPixel(rowPixels(first)) == edge100);
+
+      // A long gutter label must fit even at Code's largest font size.
+      [first applyLineId:1000000 index:999999];
+      first.fontSize = 16;
+      NSData *wideNumber = rowPixels(first);
+      const auto *rgba = static_cast<const uint8_t *>(wideNumber.bytes);
+      BOOL firstDigitVisible = NO;
+      for (NSUInteger y = 0; y < 24; ++y) {
+        for (NSUInteger x = 0; x < 8; ++x) assert(rgba[(y * 64 + x) * 4 + 3] == 0);
+        for (NSUInteger x = 8; x < 15; ++x) firstDigitVisible |= rgba[(y * 64 + x) * 4 + 3] > 16;
+      }
+      assert(firstDigitVisible && rightmostGutterPixel(wideNumber) >= 53 && rightmostGutterPixel(wideNumber) <= 55);
     }
     {
       // Prepare exact heights without mounting a single native row.

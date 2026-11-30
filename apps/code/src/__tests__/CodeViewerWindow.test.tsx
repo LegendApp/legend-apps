@@ -5,7 +5,7 @@ import { noteRecentDocument } from "@legendapp/spark/app/documents";
 import { loadCodeFile } from "@legend-apps/syntax-parser";
 import { VirtualizedFixedDocumentList } from "@legend-apps/virtualized-document";
 import { CodeViewerWindow } from "../CodeViewerWindow";
-import { useCodeSyntaxThemeSetting, useCodeSyntaxHighlightingEnabledSetting } from "../codeSettings";
+import { useCodeHighlightActiveLineSetting, useCodeSyntaxThemeSetting, useCodeSyntaxHighlightingEnabledSetting } from "../codeSettings";
 import { requestCodeViewerFile } from "../codeViewerRequests";
 import { getCodeLanguage, getCodeRepresentedUri, getLaunchCodeFile, isCodePath } from "../codeFiles";
 import { beforeWindowClose } from "@legendapp/spark/windows";
@@ -66,6 +66,7 @@ jest.mock("../codeSettings", () => ({
     setCodeSidebarOpenSetting: jest.fn(),
     useCodeFontFamilySetting: () => "Menlo",
     useCodeFontSizeSetting: () => 13,
+    useCodeHighlightActiveLineSetting: jest.fn(() => true),
     useCodeSyntaxHighlightingEnabledSetting: jest.fn(() => true),
     useCodeSyntaxThemeSetting: jest.fn(() => "dark"),
     useCodeSyntaxTheme: () => ({ appearance: "dark", background: "#000", foreground: "#fff" }),
@@ -97,6 +98,7 @@ describe("Code default editor", () => {
         mockEditorCommand.mockReset().mockResolvedValue(true);
         jest.replaceProperty(process, "argv", ["node", "code"]);
         jest.mocked(getLaunchDocumentPath).mockReturnValue(null);
+        jest.mocked(useCodeHighlightActiveLineSetting).mockReturnValue(true);
         jest.mocked(useCodeSyntaxThemeSetting).mockReturnValue("dark");
         jest.mocked(useCodeSyntaxHighlightingEnabledSetting).mockReturnValue(true);
     });
@@ -117,6 +119,8 @@ describe("Code default editor", () => {
         expect(editor().props.preparedDocumentId).toBe("prepared:/one.ts");
         expect(editor().props.filePath).toBe("/one.ts");
         expect(editor().props.language).toBe("typescript");
+        expect(editor().props.rightAlignLineNumbers).toBe(true);
+        expect(editor().props.highlightActiveLine).toBe(true);
         expect(editor().props.syntaxHighlightingEnabled).toBe(true);
         expect(editor().props.syntaxHighlightingMode).toBe("background");
         expect(editor().props.showFileLoadingBanner).toBe(false);
@@ -130,6 +134,12 @@ describe("Code default editor", () => {
         expect(noteRecentDocument).not.toHaveBeenCalled();
         await act(async () => editor().props.onLoad());
         expect(noteRecentDocument).toHaveBeenCalledWith("/one.ts");
+    });
+    it("keeps gutter alignment when the active line highlight is disabled", async () => {
+        jest.mocked(useCodeHighlightActiveLineSetting).mockReturnValue(false);
+        await act(async () => { renderer = create(<CodeViewerWindow files={["/sample.txt"]} />); });
+        expect(editor().props.rightAlignLineNumbers).toBe(true);
+        expect(editor().props.highlightActiveLine).toBe(false);
     });
     it("opens folders and workspaces into a blank window instead of leaving it behind", async () => {
         await act(async () => { renderer = create(<CodeViewerWindow />); });

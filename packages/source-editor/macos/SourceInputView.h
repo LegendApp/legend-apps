@@ -35,6 +35,8 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)confirmDiscardWithCompletion:(void (^)(BOOL allow))completion;
 @property (nonatomic, copy) NSString *indentUnit;
 @property (nonatomic) BOOL automaticPairs;
+@property (nonatomic, readonly) BOOL rightAlignLineNumbers;
+- (void)configureRightAlignedLineNumbers:(BOOL)rightAlignLineNumbers highlightActiveLine:(BOOL)highlightActiveLine;
 - (BOOL)performEditingCommand:(NSString *)command;
 - (void)selectLine:(NSUInteger)line;
 - (void)replaceSelectionWithText:(NSString *)text;

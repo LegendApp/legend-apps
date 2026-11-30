@@ -27,6 +27,8 @@ export type SourceDocumentEditorProps = {
   fontFamily?: string;
   fontSize?: number;
   foreground?: string;
+  rightAlignLineNumbers?: boolean;
+  highlightActiveLine?: boolean;
   wrap?: boolean;
   language?: string;
   indentUnit?: string;
@@ -72,6 +74,7 @@ function EditorLine({ item, index, fontFamily, fontSize, foreground, wrap, heigh
 }
 
 export function SourceDocumentEditor({ ref, onDocumentState, filePath, fontFamily = "Menlo", fontSize = 14, foreground = "#eeeeee", wrap = true, indentUnit = "  ", automaticPairs = true,
+  rightAlignLineNumbers, highlightActiveLine,
   language: preferredLanguage, showLanguageSelector = true, showFileLoadingBanner = true, syntaxTheme = defaultSyntaxThemeName, syntaxHighlightingEnabled = true,
   syntaxHighlightingMode = "viewport", syntaxBackend = "tree-sitter", onChange, onLoad, initialSource, onSelectionChange, preparedDocumentId, lineBackground,
 }: SourceDocumentEditorProps) {
@@ -133,6 +136,8 @@ export function SourceDocumentEditor({ ref, onDocumentState, filePath, fontFamil
     ref={host}
     automaticPairs={automaticPairs}
     indentUnit={indentUnit}
+    rightAlignLineNumbers={rightAlignLineNumbers}
+    highlightActiveLine={highlightActiveLine}
     onDocumentState={({ nativeEvent }) => onDocumentState?.(nativeEvent)}
     onCommandResult={({ nativeEvent }) => {
       const request = pending.current.get(nativeEvent.id);

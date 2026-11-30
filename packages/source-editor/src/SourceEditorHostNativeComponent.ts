@@ -7,6 +7,8 @@ export interface NativeProps extends ViewProps {
   preparedDocumentId?: string;
   automaticPairs?: WithDefault<boolean, true>;
   indentUnit?: WithDefault<string, "  ">;
+  rightAlignLineNumbers?: WithDefault<boolean, false>;
+  highlightActiveLine?: WithDefault<boolean, false>;
   initialSource?: string;
   useInitialSource?: boolean;
   syntaxLanguage: string;

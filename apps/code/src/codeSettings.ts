@@ -18,6 +18,7 @@ import { useValue } from "@legendapp/state/react";
 export type CodeSettingsFile = {
   fontFamily?: CodeFontFamilySetting;
   fontSize?: number;
+  highlightActiveLine?: boolean;
   sidebarOpen?: boolean;
   syntaxHighlightingEnabled?: boolean;
   syntaxTheme: string;
@@ -49,6 +50,10 @@ const codeSettings = createObservableSettings({
       defaultValue: defaultCodeFontSize,
       normalize: normalizeCodeFontSize,
     },
+    highlightActiveLine: {
+      defaultValue: true,
+      normalize: (value) => normalizeBooleanSetting(value, true),
+    },
     sidebarOpen: {
       defaultValue: true,
       normalize: (value) => normalizeBooleanSetting(value, true),
@@ -66,6 +71,7 @@ const codeSettings = createObservableSettings({
 });
 const fontFamilySetting = codeSettings.field("fontFamily");
 const fontSizeSetting = codeSettings.field("fontSize");
+const highlightActiveLineSetting = codeSettings.field("highlightActiveLine");
 const sidebarOpenSetting = codeSettings.field("sidebarOpen");
 const syntaxHighlightingEnabledSetting = codeSettings.field("syntaxHighlightingEnabled");
 const syntaxThemeSetting = codeSettings.field("syntaxTheme");
@@ -108,6 +114,10 @@ export function useCodeFontSizeSetting(): number {
   return normalizeCodeFontSize(useValue(codeSettings$.fontSize));
 }
 
+export function useCodeHighlightActiveLineSetting(): boolean {
+  return highlightActiveLineSetting.use();
+}
+
 export function useCodeSyntaxHighlightingEnabledSetting(): boolean {
   return normalizeBooleanSetting(useValue(codeSettings$.syntaxHighlightingEnabled), defaultCodeSyntaxHighlightingEnabled);
 }
@@ -126,6 +136,10 @@ export function setCodeFontFamilySetting(fontFamily: CodeFontFamilySetting) {
 
 export function setCodeFontSizeSetting(fontSize: number) {
   fontSizeSetting.set(fontSize);
+}
+
+export function setCodeHighlightActiveLineSetting(enabled: boolean) {
+  highlightActiveLineSetting.set(enabled);
 }
 
 export function setCodeSyntaxHighlightingEnabledSetting(enabled: boolean) {

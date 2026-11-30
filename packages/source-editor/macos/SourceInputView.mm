@@ -21,6 +21,7 @@ static NSString *string(const std::u16string &text) {
 
 @interface LESourceInputView ()
 - (void)publishSelection;
+- (BOOL)shouldHighlightRow:(LESourceRowView *)row;
 - (void)replaceRange:(NSRange)range text:(NSString *)text recordUndo:(BOOL)recordUndo;
 - (void)revealSelectionInRow:(LESourceRowView *)row;
 - (void)resetSyntax;
@@ -56,6 +57,7 @@ static NSString *string(const std::u16string &text) {
   NSRange _compositionRange;
   uint64_t _compositionState;
   BOOL _needsSelectionReveal;
+  BOOL _highlightActiveLine;
   NSString *_syntaxLanguage, *_syntaxTheme;
   BOOL _syntaxEnabled;
   NSDictionary *_layoutAttributes;
@@ -301,6 +303,15 @@ static NSString *string(const std::u16string &text) {
     _treeDirtyEnd = _document->lineCount();
     [self scheduleSyntax];
   }
+}
+- (void)configureRightAlignedLineNumbers:(BOOL)rightAlignLineNumbers highlightActiveLine:(BOOL)highlightActiveLine {
+  if (_rightAlignLineNumbers == rightAlignLineNumbers && _highlightActiveLine == highlightActiveLine) return;
+  _rightAlignLineNumbers = rightAlignLineNumbers;
+  _highlightActiveLine = highlightActiveLine;
+  for (LESourceRowView *row in _rows) row.needsDisplay = YES;
+}
+- (BOOL)shouldHighlightRow:(LESourceRowView *)row {
+  return _highlightActiveLine && row.lineIndex == _document->position(_head).line;
 }
 - (void)setSyntaxHighlightingInBackground:(BOOL)enabled {
   if (_syntaxHighlightingInBackground == enabled) return;
@@ -1353,16 +1364,37 @@ static NSString *string(const std::u16string &text) {
   // Messaging nil returns 0, which is NOT our invalid-offset sentinel.
   if (!self.input) return;
   [self layoutSubtreeIfNeeded];
+  NSUInteger offset = [self.input offsetForRow:self];
+  if (offset != NSNotFound && [self.input shouldHighlightRow:self]) {
+    [[(self.foreground ?: NSColor.textColor) colorWithAlphaComponent:0.07] setFill];
+    NSRectFillUsingOperation(NSIntersectionRect(self.bounds, dirtyRect), NSCompositingOperationSourceOver);
+  }
   // A deleted line can still occupy its old container until Fabric removes it.
   // Preserve that position's gutter, but never draw stale text or selection.
   NSUInteger gutterIndex = _presentedLineIndex == NSNotFound ? self.lineIndex : _presentedLineIndex;
   if (gutterIndex != NSNotFound) {
-    [[NSString stringWithFormat:@"%lu", gutterIndex + 1] drawAtPoint:NSMakePoint(8, 2) withAttributes:@{
-      NSFontAttributeName:[NSFont fontWithName:@"Menlo" size:MAX(10, self.fontSize - 1)] ?: [NSFont systemFontOfSize:12],
+    NSString *number = [NSString stringWithFormat:@"%lu", gutterIndex + 1];
+    NSFont *font = [NSFont fontWithName:@"Menlo" size:MAX(10, self.fontSize - 1)] ?: [NSFont systemFontOfSize:12];
+    NSDictionary *attributes = @{
+      NSFontAttributeName:font,
       NSForegroundColorAttributeName:[(self.foreground ?: NSColor.textColor) colorWithAlphaComponent:0.5],
-    }];
+    };
+    const CGFloat padding = 8;
+    CGFloat x = padding;
+    if (self.input.rightAlignLineNumbers) {
+      const CGFloat rightEdge = 64 - padding;
+      const CGFloat availableWidth = rightEdge - padding;
+      CGFloat width = [number sizeWithAttributes:attributes].width;
+      if (width > availableWidth) {
+        NSMutableDictionary *fittedAttributes = [attributes mutableCopy];
+        fittedAttributes[NSFontAttributeName] = [NSFont fontWithDescriptor:font.fontDescriptor size:font.pointSize * availableWidth / width];
+        attributes = fittedAttributes;
+        width = [number sizeWithAttributes:attributes].width;
+      }
+      x = rightEdge - width;
+    }
+    [number drawAtPoint:NSMakePoint(x, 2) withAttributes:attributes];
   }
-  NSUInteger offset = [self.input offsetForRow:self];
   if (offset == NSNotFound) return;
   NSUInteger start = MIN(self.input.anchor, self.input.head), end = MAX(self.input.anchor, self.input.head);
   NSUInteger localStart = start > offset ? start - offset : 0;

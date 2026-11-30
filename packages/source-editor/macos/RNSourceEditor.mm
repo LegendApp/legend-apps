@@ -90,6 +90,7 @@ static std::string utf8String(NSString *value) {
   _input.grammarRevision = next.grammarRevision;
   _input.automaticPairs = next.automaticPairs;
   _input.indentUnit = str(next.indentUnit);
+  [_input configureRightAlignedLineNumbers:next.rightAlignLineNumbers highlightActiveLine:next.highlightActiveLine];
   [_input configureSyntaxLanguage:str(next.syntaxLanguage) theme:str(next.syntaxTheme) enabled:next.syntaxHighlightingEnabled];
   _input.syntaxHighlightingInBackground = next.syntaxHighlightingInBackground;
   [super updateProps:props oldProps:oldProps];
@@ -236,6 +237,7 @@ static std::string utf8String(NSString *value) {
   _input.fileSession = nil;
   _input.automaticPairs = YES;
   _input.indentUnit = @"  ";
+  [_input configureRightAlignedLineNumbers:NO highlightActiveLine:NO];
   _input.syntaxBackend = @"tree-sitter";
   _input.grammarRevision = 0;
   _path = nil; _loaded = NO; [_input loadSource:@""];

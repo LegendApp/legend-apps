@@ -54,6 +54,18 @@ describe("shared editor language selection", () => {
   });
   const host = () => renderer.root.findByType("SourceEditorHost" as never);
   const select = () => renderer.root.findByType("SelectControl" as never);
+  it("forwards optional row appearance to the native host and updates it in place", async () => {
+    await act(async () => { renderer = create(<SourceDocumentEditor filePath="/sample.txt" />); });
+    const originalHost = host();
+    expect(host().props.rightAlignLineNumbers).toBeUndefined();
+    expect(host().props.highlightActiveLine).toBeUndefined();
+    await act(async () => renderer.update(<SourceDocumentEditor filePath="/sample.txt" rightAlignLineNumbers highlightActiveLine />));
+    expect(host()).toBe(originalHost);
+    expect(host().props.rightAlignLineNumbers).toBe(true);
+    expect(host().props.highlightActiveLine).toBe(true);
+    await act(async () => renderer.update(<SourceDocumentEditor filePath="/sample.txt" rightAlignLineNumbers highlightActiveLine={false} />));
+    expect(host().props.highlightActiveLine).toBe(false);
+  });
   it("mounts prepared rows in the first render and keeps them on native adoption", async () => {
     const metadata = { lineCount: 129, firstId: 1, complete: false, error: "", sourcePrefix: "#!/bin/bash\n" };
     jest.mocked(NativeSourceDocuments.snapshot).mockReturnValue(JSON.stringify(metadata));

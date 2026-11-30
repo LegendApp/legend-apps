@@ -1,6 +1,7 @@
 import {
   SettingsPage,
   SettingsSection,
+  SettingsSwitchRow,
   VirtualizedSettingsWindow,
 } from "@legendapp/spark/ui/settings";
 import {
@@ -13,10 +14,12 @@ import {
   codeFontFamilyOptions,
   setCodeFontFamilySetting,
   setCodeFontSizeSetting,
+  setCodeHighlightActiveLineSetting,
   setCodeSyntaxHighlightingEnabledSetting,
   setCodeSyntaxThemeSetting,
   useCodeFontFamilySetting,
   useCodeFontSizeSetting,
+  useCodeHighlightActiveLineSetting,
   useCodeSyntaxHighlightingEnabledSetting,
   useCodeSyntaxTheme,
   useCodeSyntaxThemeSetting,
@@ -25,6 +28,7 @@ import {
 function AppearanceSettingsContent() {
   const fontFamily = useCodeFontFamilySetting();
   const fontSize = useCodeFontSizeSetting();
+  const highlightActiveLine = useCodeHighlightActiveLineSetting();
   const syntaxHighlightingEnabled = useCodeSyntaxHighlightingEnabledSetting();
   const selectedSyntaxTheme = useCodeSyntaxThemeSetting();
 
@@ -45,6 +49,11 @@ function AppearanceSettingsContent() {
         rowDescription={null}
         selectedTheme={selectedSyntaxTheme}
         title={null}
+      />
+      <SettingsSwitchRow
+        label="Highlight active line"
+        value={highlightActiveLine}
+        onValueChange={setCodeHighlightActiveLineSetting}
       />
       <SourceSyntaxToggleSettingsRows
         onSyntaxHighlightingChange={setCodeSyntaxHighlightingEnabledSetting}

@@ -17,6 +17,7 @@ import {
   setCodeSidebarOpenSetting,
   useCodeFontFamilySetting,
   useCodeFontSizeSetting,
+  useCodeHighlightActiveLineSetting,
   useCodeSyntaxHighlightingEnabledSetting,
   useCodeSyntaxTheme,
   useCodeSyntaxThemeSetting,
@@ -39,6 +40,7 @@ function moveTabDocument(documents: Record<string, CodeTabDocument>, from: strin
 export function CodeViewerWindow({ files, folders, launchArguments, preparedDocumentId, windowId = codeViewerWindowIdentifier, workspacePath }: CodeViewerWindowProps) {
   const fontFamily = useCodeFontFamilySetting();
   const fontSize = useCodeFontSizeSetting();
+  const highlightActiveLine = useCodeHighlightActiveLineSetting();
   const selectedSyntaxTheme = useCodeSyntaxThemeSetting();
   const syntaxHighlightingEnabled = useCodeSyntaxHighlightingEnabledSetting();
   const syntaxTheme = useCodeSyntaxTheme();
@@ -193,6 +195,8 @@ export function CodeViewerWindow({ files, folders, launchArguments, preparedDocu
                 fontFamily={fontFamily}
                 fontSize={fontSize}
                 foreground={foregroundColor}
+                rightAlignLineNumbers
+                highlightActiveLine={highlightActiveLine}
                 language={getCodeLanguage(path)}
                 syntaxTheme={selectedSyntaxTheme}
                 syntaxHighlightingEnabled={syntaxHighlightingEnabled}
