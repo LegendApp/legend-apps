@@ -456,7 +456,7 @@ function isFencedCodeMarkdown(markdown: string) {
 }
 
 function getCodeBlockBodyStart(markdown: string) {
-  return /^ {0,3}(?:`{3,}|~{3,})[^\r\n]*\r?\n/.exec(markdown)?.[0].length ?? 0;
+  return /^ {0,3}(?:`{3,}|~{3,})[^\r\n]*(?:\r\n|\r|\n)/.exec(markdown)?.[0].length ?? 0;
 }
 
 function getStructuralSplitMarkdown(
