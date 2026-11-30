@@ -23,18 +23,24 @@ type WindowQuitGuard = {
 };
 
 const windowQuitGuards = new Map<string, WindowQuitGuard>();
-let openingEditors = 0;
+let editorChangesPending = 0;
 let editorRevision = 0;
 let quitReplyPending: Promise<void> | undefined;
 
+// Both Spark handlers send their native reply in promise continuations. On
+// the next JS turn a read on the same native module follows it on AppKit's queue.
+function afterSparkReply(read: () => Promise<unknown>, onError: (error: unknown) => void) {
+  return new Promise<void>(resolve => setTimeout(resolve, 0)).then(read).then(() => {}, onError);
+}
+
 export async function whileOpeningMarkdownEditors<T>(open: () => Promise<T>) {
   while (quitReplyPending) await quitReplyPending;
-  openingEditors++;
+  editorChangesPending++;
   editorRevision++;
   try {
     return await open();
   } finally {
-    openingEditors--;
+    editorChangesPending--;
   }
 }
 
@@ -64,7 +70,7 @@ export function useMarkdownAppExit(
       const request = ++attempt;
       const revision = editorRevision;
       const isCurrent = () => active && request === attempt;
-      const editorsUnchanged = () => openingEditors === 0 && revision === editorRevision;
+      const editorsUnchanged = () => editorChangesPending === 0 && revision === editorRevision;
       await clearMarkdownQuitChanges();
       if (!isCurrent() || !editorsUnchanged()) return false;
 
@@ -96,12 +102,9 @@ export function useMarkdownAppExit(
         return false;
       }
 
-      // Spark posts the reply from a promise continuation. Fence that reply on
-      // the same native module on the next JS turn before starting another open.
-      const reply = new Promise<void>(resolve => setTimeout(resolve, 0))
-        .then(getAppContext).then(() => {}, onError).finally(() => {
-          if (quitReplyPending === reply) quitReplyPending = undefined;
-        });
+      const reply = afterSparkReply(getAppContext, onError).finally(() => {
+        if (quitReplyPending === reply) quitReplyPending = undefined;
+      });
       quitReplyPending = reply;
       return true;
     }, { onError })), onError);
@@ -128,9 +131,23 @@ export function useMarkdownWindowCloseRequest({
     if (windowId === undefined) return;
     let active = true;
     const onError = (error: unknown) => latest.current.handleError(error);
-    const subscription = ownRegistration(teardown.current.then(() => beforeWindowClose(windowId, () => active
-      ? latest.current.prepareWindowForClose()
-      : false, { onError })), onError);
+    const subscription = ownRegistration(teardown.current.then(() => beforeWindowClose(windowId, async () => {
+      while (quitReplyPending) await quitReplyPending;
+      if (!active) return false;
+      editorRevision++;
+      editorChangesPending++;
+      let approved = false;
+      try {
+        approved = await latest.current.prepareWindowForClose();
+        return approved;
+      } finally {
+        if (approved) {
+          void afterSparkReply(listWindows, onError).finally(() => { editorChangesPending--; });
+        } else {
+          editorChangesPending--;
+        }
+      }
+    }, { onError })), onError);
     return () => {
       active = false;
       teardown.current = subscription.remove().catch(onError);

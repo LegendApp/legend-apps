@@ -1,4 +1,4 @@
-import { render, waitFor } from "@testing-library/react-native";
+import { act, render, waitFor } from "@testing-library/react-native";
 import React from "react";
 import { beforeWindowClose, listWindows } from "@legendapp/spark/windows";
 import { beforeQuit, getAppContext } from "@legendapp/spark/app";
@@ -184,6 +184,64 @@ describe("useMarkdownAppExit", () => {
     finishStage();
     expect(await pending).toBe(false);
     expect(clearMarkdownQuitChanges).toHaveBeenCalledTimes(2);
+  });
+
+  it("vetoes Quit until an approved editor close has passed its native reply", async () => {
+    let settleClose!: (windows: WindowInfo[]) => void;
+    const listed = jest.mocked(listWindows);
+    listed.mockClear();
+    listed.mockImplementationOnce(() => new Promise(resolve => { settleClose = resolve; }));
+    const prepare = jest.fn(async () => true);
+    function Harness() {
+      useMarkdownAppExit(jest.fn(), stageWindows);
+      useMarkdownWindowCloseRequest({ windowId: firstSnapshot.id, handleError: jest.fn(), prepareWindowForClose: prepare });
+      return null;
+    }
+    const view = await render(<Harness />);
+    const [quit] = mockAddAppExitListener.mock.calls[0]!;
+    const [, close] = jest.mocked(beforeWindowClose).mock.lastCall!;
+    try {
+      expect(await close()).toBe(true);
+      await waitFor(() => expect(listed).toHaveBeenCalledTimes(1));
+      expect(await quit()).toBe(false);
+      expect(listed).toHaveBeenCalledTimes(1);
+      expect(stageWindows).not.toHaveBeenCalled();
+      await act(async () => settleClose([]));
+      expect(await quit()).toBe(true);
+      expect(stageWindows).toHaveBeenCalledWith([], undefined, []);
+    } finally {
+      settleClose?.([]);
+      await view.unmount();
+    }
+  });
+
+  it("defers a close across the app Quit reply and preserves Cancel if Quit was vetoed", async () => {
+    let acknowledge!: () => void;
+    jest.mocked(getAppContext).mockImplementationOnce(() => new Promise(resolve => {
+      acknowledge = () => resolve({} as Awaited<ReturnType<typeof getAppContext>>);
+    }));
+    const prepare = jest.fn(async () => false);
+    function Harness() {
+      useMarkdownAppExit(jest.fn(), stageWindows);
+      useMarkdownWindowCloseRequest({ windowId: firstSnapshot.id, handleError: jest.fn(), prepareWindowForClose: prepare });
+      return null;
+    }
+    const view = await render(<Harness />);
+    const [quit] = mockAddAppExitListener.mock.calls[0]!;
+    const [, close] = jest.mocked(beforeWindowClose).mock.lastCall!;
+    try {
+      expect(await quit()).toBe(true);
+      await waitFor(() => expect(getAppContext).toHaveBeenCalledTimes(1));
+      const pendingClose = close();
+      await act(async () => {});
+      expect(prepare).not.toHaveBeenCalled();
+      await act(async () => acknowledge());
+      expect(await pendingClose).toBe(false);
+      expect(prepare).toHaveBeenCalledTimes(1);
+    } finally {
+      acknowledge?.();
+      await view.unmount();
+    }
   });
 
   it("clears the staged native work before unregistering the quit guard", async () => {
