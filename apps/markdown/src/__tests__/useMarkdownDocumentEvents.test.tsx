@@ -1,8 +1,9 @@
 import { render, waitFor } from "@testing-library/react-native";
 import React from "react";
-import { beforeWindowClose } from "@legendapp/spark/windows";
+import { beforeWindowClose, listWindows } from "@legendapp/spark/windows";
 import { beforeQuit } from "@legendapp/spark/app";
-import { registerMarkdownWindowQuitGuard, useMarkdownAppExit, useMarkdownWindowCloseRequest } from "../useMarkdownDocumentEvents";
+import { clearMarkdownQuitChanges } from "../markdownQuitChanges";
+import { registerMarkdownWindowQuitGuard, useMarkdownAppExit, useMarkdownWindowCloseRequest, whileOpeningMarkdownEditors } from "../useMarkdownDocumentEvents";
 
 const mockAddAppExitListener = beforeQuit as jest.MockedFunction<typeof beforeQuit>;
 
@@ -15,62 +16,103 @@ jest.mock("@legendapp/spark/app/documents", () => ({
 }));
 
 jest.mock("@legendapp/spark/windows", () => ({
+  listWindows: jest.fn(),
   beforeWindowClose: jest.fn(async () => ({ remove: jest.fn(async () => {}) })),
 }));
 
-jest.mock("../appMetadata", () => ({
-  getRecentMarkdownFiles: jest.fn(() => []),
-}));
+jest.mock("../markdownQuitChanges", () => ({ clearMarkdownQuitChanges: jest.fn(async () => {}) }));
+jest.mock("../markdownWindowSession", () => ({ isMarkdownEditorWindowId: (id: string) => id.startsWith("markdown-editor") }));
 
-jest.mock("../markdownSettings", () => ({
-  getLastMarkdownDocumentPath: jest.fn(),
-  getMarkdownStartupBehaviorSetting: jest.fn(),
-}));
-
-jest.mock("../markdownWindows", () => ({
-  closeMarkdownEditorWindow: jest.fn(),
-}));
-
-const persistWindows = jest.fn();
+const stageWindows = jest.fn(async () => {});
+type WindowInfo = Awaited<ReturnType<typeof listWindows>>[number];
+function showWindows(...ids: string[]) {
+  jest.mocked(listWindows).mockResolvedValue(ids.map(id => ({ id }) as WindowInfo));
+}
 const firstSnapshot = { id: "markdown-editor", layout: null, files: ["/tmp/file.md"], folders: [], sidebarOpen: false, workspacePath: null };
 
 function AppExitHarness({ handleError }: { handleError: (error: unknown) => void }) {
-  useMarkdownAppExit(handleError, persistWindows);
+  useMarkdownAppExit(handleError, stageWindows);
   return null;
 }
 
 describe("useMarkdownAppExit", () => {
   beforeEach(() => {
-    persistWindows.mockReset();
+    stageWindows.mockClear();
+    jest.mocked(clearMarkdownQuitChanges).mockClear();
+    jest.mocked(listWindows).mockResolvedValue([]);
     mockAddAppExitListener.mockReset();
     mockAddAppExitListener.mockResolvedValue({ remove: jest.fn(async () => {}) });
   });
 
-  it("discards draft files only after every window approves quit", async () => {
-    const first = { prepare: jest.fn(async () => true), snapshot: jest.fn(() => firstSnapshot), discardDrafts: jest.fn() };
-    const second = { prepare: jest.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true), snapshot: jest.fn(() => ({ ...firstSnapshot, id: "markdown-editor-2" })), discardDrafts: jest.fn() };
-    const unregisterFirst = registerMarkdownWindowQuitGuard("markdown-editor", first);
-    const unregisterSecond = registerMarkdownWindowQuitGuard("markdown-editor-2", second);
-    const handleError = jest.fn();
-    const view = await render(<AppExitHarness handleError={handleError} />);
+  it("vetoes a shown editor until its React quit guard has registered", async () => {
+    const secondSnapshot = { ...firstSnapshot, id: "markdown-editor-2" };
+    const first = { prepare: jest.fn(async () => true), snapshot: () => firstSnapshot, draftPaths: jest.fn(() => ["Drafts/Untitled.md"]) };
+    const second = { ...first, snapshot: () => secondSnapshot };
+    const unregister = registerMarkdownWindowQuitGuard(firstSnapshot.id, first);
+    const view = await render(<AppExitHarness handleError={jest.fn()} />);
+    const [quit] = mockAddAppExitListener.mock.calls[0]!;
+    showWindows(firstSnapshot.id, secondSnapshot.id);
     try {
-      const [guard] = mockAddAppExitListener.mock.calls[0];
-      expect(await guard()).toBe(false);
-      expect(persistWindows).not.toHaveBeenCalled();
-      expect(first.discardDrafts).not.toHaveBeenCalled();
-      expect(second.discardDrafts).not.toHaveBeenCalled();
-      expect(await guard()).toBe(true);
-      expect(persistWindows).toHaveBeenCalledWith([firstSnapshot, { ...firstSnapshot, id: "markdown-editor-2" }], undefined);
-      expect(persistWindows.mock.invocationCallOrder[0]).toBeLessThan(first.discardDrafts.mock.invocationCallOrder[0]!);
-      expect(first.discardDrafts).toHaveBeenCalledTimes(1);
-      expect(second.discardDrafts).toHaveBeenCalledTimes(1);
-      expect(handleError).not.toHaveBeenCalled();
+      expect(await quit()).toBe(false);
+      expect(stageWindows).not.toHaveBeenCalled();
+      expect(first.prepare).not.toHaveBeenCalled();
+      const unregisterSecond = registerMarkdownWindowQuitGuard(secondSnapshot.id, second);
+      try {
+        expect(await quit()).toBe(true);
+        expect(stageWindows).toHaveBeenCalledWith([firstSnapshot, secondSnapshot], undefined, ["Drafts/Untitled.md"]);
+      } finally {
+        unregisterSecond();
+      }
     } finally {
-      unregisterFirst();
-      unregisterSecond();
+      unregister();
       await view.unmount();
     }
   });
+
+  it("vetoes an opening editor even before it appears in the native window list", async () => {
+    const view = await render(<AppExitHarness handleError={jest.fn()} />);
+    const [quit] = mockAddAppExitListener.mock.calls[0]!;
+    let finish!: () => void;
+    const opening = whileOpeningMarkdownEditors(() => new Promise<void>(resolve => { finish = resolve; }));
+    try {
+      expect(await quit()).toBe(false);
+      expect(stageWindows).not.toHaveBeenCalled();
+    } finally {
+      finish();
+      await opening;
+      await view.unmount();
+    }
+  });
+
+  it("never stages a vetoed or superseded attempt", async () => {
+    let approve!: (value: boolean) => void;
+    const prepare = jest.fn(async () => true)
+      .mockResolvedValueOnce(false)
+      .mockImplementationOnce(() => new Promise<boolean>(resolve => { approve = resolve; }));
+    const unregister = registerMarkdownWindowQuitGuard(firstSnapshot.id, {
+      prepare, snapshot: () => firstSnapshot, draftPaths: () => ["Drafts/Untitled.md"],
+    });
+    showWindows(firstSnapshot.id);
+    const view = await render(<AppExitHarness handleError={jest.fn()} />);
+    try {
+      const [quit] = mockAddAppExitListener.mock.calls[0]!;
+      expect(await quit()).toBe(false);
+      expect(stageWindows).not.toHaveBeenCalled();
+      const stale = quit();
+      await waitFor(() => expect(prepare).toHaveBeenCalledTimes(2));
+      expect(await quit()).toBe(true);
+      approve(true);
+      expect(await stale).toBe(false);
+      expect(stageWindows).toHaveBeenCalledTimes(1);
+      expect(stageWindows).toHaveBeenCalledWith([firstSnapshot], undefined, ["Drafts/Untitled.md"]);
+      expect(clearMarkdownQuitChanges).toHaveBeenCalledTimes(3);
+    } finally {
+      unregister();
+      await view.unmount();
+    }
+    await waitFor(() => expect(clearMarkdownQuitChanges).toHaveBeenCalledTimes(4));
+  });
+
 });
 
 describe("useMarkdownWindowCloseRequest", () => {

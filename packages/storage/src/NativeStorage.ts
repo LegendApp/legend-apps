@@ -9,6 +9,7 @@ export interface Spec extends TurboModule {
   pathExists(pathOrUri: string, isDirectory: boolean): boolean;
   readStorageText(root: string, relativePath: string): string | null;
   readTextFile(pathOrUri: string): string | null;
+  stageApplicationSupportQuitChanges(file: string, snapshot: string | null, drafts: readonly string[]): Promise<boolean>;
   writeStorageBytes(root: string, relativePath: string, value: readonly number[]): boolean;
   writeStorageText(root: string, relativePath: string, value: string): boolean;
 }

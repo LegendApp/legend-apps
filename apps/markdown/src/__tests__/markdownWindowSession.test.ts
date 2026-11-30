@@ -1,10 +1,14 @@
+import { pathExists } from "@legend-apps/storage";
+import { stageMarkdownQuitChanges } from "../markdownQuitChanges";
 import { createPaneLayout, openPaneTab, splitPane } from "@legend-apps/workspace";
-import { captureMarkdownWindow, readMarkdownWindowSession, restoreMarkdownPanes, writeMarkdownWindowSession } from "../markdownWindowSession";
+import { captureMarkdownWindow, readMarkdownWindowSession, restoreMarkdownPanes, stageMarkdownWindowSession } from "../markdownWindowSession";
 import { isEmptyTab } from "../MarkdownEmptyTab";
 import { markdownStorage } from "../markdownStorage";
 import { getLastMarkdownDocumentPath, getMarkdownPaneLayoutSetting, getMarkdownSidebarFoldersSetting } from "../markdownSettings";
 
-jest.mock("../markdownStorage", () => ({ markdownStorage: { read: jest.fn(), write: jest.fn() } }));
+jest.mock("../markdownQuitChanges", () => ({ stageMarkdownQuitChanges: jest.fn(async () => {}) }));
+jest.mock("@legend-apps/storage", () => ({ pathExists: jest.fn(() => false) }));
+jest.mock("../markdownStorage", () => ({ markdownStorage: { read: jest.fn(), file: () => ({ uri: "/app-data/open-windows.json" }) } }));
 jest.mock("../markdownSettings", () => ({
   getLastMarkdownDocumentPath: jest.fn(), getMarkdownPaneLayoutSetting: jest.fn(),
   getMarkdownSidebarFoldersSetting: jest.fn(() => []), getMarkdownSidebarOpenSetting: () => true,
@@ -21,6 +25,7 @@ const workspace = { files: [diskFile], folders: ["/notes"], sidebarOpen: false, 
 
 beforeEach(() => {
   jest.clearAllMocks();
+  jest.mocked(pathExists).mockReturnValue(false);
   jest.mocked(markdownStorage.read).mockReturnValue(undefined);
   jest.mocked(getLastMarkdownDocumentPath).mockReturnValue(null);
   jest.mocked(getMarkdownPaneLayoutSetting).mockReturnValue(undefined);
@@ -33,10 +38,10 @@ it("round trips split panes, missing tabs, active blank tabs, workspace and last
   const first = captureMarkdownWindow(firstId, workspace, layout);
   const blank = { ...workspace, files: [], folders: [], workspacePath: null };
   const second = captureMarkdownWindow(secondId, blank, createPaneLayout());
-  writeMarkdownWindowSession([first, second], firstId);
-  const value = jest.mocked(markdownStorage.write).mock.calls[0]![1];
-  expect(JSON.stringify(value)).not.toContain(draft);
-  jest.mocked(markdownStorage.read).mockReturnValue(JSON.parse(JSON.stringify(value)));
+  stageMarkdownWindowSession([first, second], firstId, []);
+  const value = jest.mocked(stageMarkdownQuitChanges).mock.calls[0]![1];
+  expect(value).not.toContain(draft);
+  jest.mocked(markdownStorage.read).mockReturnValue(value);
 
   const saved = readMarkdownWindowSession();
   expect(saved.map(window => window.id)).toEqual([secondId, firstId]);
@@ -56,17 +61,33 @@ it("opens the original legacy last file when no layout exists and respects a sav
   jest.mocked(getMarkdownPaneLayoutSetting).mockReturnValue(createPaneLayout());
   const [empty] = readMarkdownWindowSession();
   expect(restoreMarkdownPanes(empty!)).toEqual(createPaneLayout());
-  jest.mocked(markdownStorage.read).mockReturnValue([]);
+  jest.mocked(markdownStorage.read).mockReturnValue("[]");
   expect(readMarkdownWindowSession()).toEqual([]);
 });
 
 it("keeps valid partial entries and ignores invalid and duplicate IDs", () => {
-  jest.mocked(markdownStorage.read).mockReturnValue([
+  jest.mocked(markdownStorage.read).mockReturnValue(JSON.stringify([
     null, { id: "main" }, { id: firstId, layout: { broken: true }, files: [diskFile, 42] },
     { id: firstId, files: ["/notes/duplicate.md"] }, { id: secondId, folders: ["/other"], sidebarOpen: true },
-  ]);
+  ]));
   const saved = readMarkdownWindowSession();
   expect(saved.map(window => window.id)).toEqual([firstId, secondId]);
   expect(restoreMarkdownPanes(saved[0]!).panes.p0.active).toBe(diskFile);
   expect(saved[1]?.folders).toEqual(["/other"]);
+});
+
+
+it("never falls back to stale legacy settings when an authoritative file is corrupt", () => {
+  jest.mocked(getLastMarkdownDocumentPath).mockReturnValue(diskFile);
+  jest.mocked(markdownStorage.read).mockImplementation((_file, options) =>
+    options.format === "text" ? "{invalid" : undefined);
+  expect(readMarkdownWindowSession()).toEqual([]);
+  expect(getLastMarkdownDocumentPath).not.toHaveBeenCalled();
+});
+
+it("treats an unreadable but present session as authoritative", () => {
+  jest.mocked(pathExists).mockReturnValue(true);
+  jest.mocked(getLastMarkdownDocumentPath).mockReturnValue(diskFile);
+  expect(readMarkdownWindowSession()).toEqual([]);
+  expect(getLastMarkdownDocumentPath).not.toHaveBeenCalled();
 });

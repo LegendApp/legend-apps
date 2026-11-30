@@ -157,6 +157,7 @@ jest.mock("@legendapp/spark/app/documents", () => ({
 }));
 
 jest.mock("../markdownDrafts", () => ({
+  getMarkdownDraftRelativePath: (path: string) => path.startsWith("/test-drafts/") ? path.replace("/test-drafts/", "Drafts/") : undefined,
   createMarkdownDraft: jest.fn(),
   isMarkdownDraft: (path: string) => path.startsWith("/test-drafts/"),
   removeMarkdownDraft: jest.fn(),
@@ -172,6 +173,7 @@ jest.mock("../useMarkdownDocumentSession", () => ({
   useMarkdownDocumentSession: jest.fn(() => mockSession),
 }));
 
+jest.mock("../markdownQuitChanges", () => ({}));
 jest.mock("../markdownStorage", () => ({ markdownStorage: {} }));
 jest.mock("../useMarkdownDocumentEvents", () => ({
   registerMarkdownWindowQuitGuard: jest.fn(),

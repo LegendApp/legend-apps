@@ -22,8 +22,8 @@ import { getMarkdownE2ERunFromLaunchArguments } from "./MarkdownE2ERunner";
 import { getMarkdownMenuConfig, markdownMenuState$ } from "./markdownMenus";
 import { getMarkdownPluginCommands, useMarkdownPluginCommands } from "./markdownPluginHost";
 import { applyMarkdownThemeSetting } from "./markdownSettings";
-import { isMarkdownEditorWindowId, readMarkdownWindowSession, writeMarkdownWindowSession, type MarkdownWindowSession } from "./markdownWindowSession";
-import { unregisterMarkdownWindowQuitGuard, useMarkdownAppExit } from "./useMarkdownDocumentEvents";
+import { isMarkdownEditorWindowId, readMarkdownWindowSession, stageMarkdownWindowSession, unadoptedMarkdownWindows, type MarkdownWindowSession } from "./markdownWindowSession";
+import { unregisterMarkdownWindowQuitGuard, useMarkdownAppExit, whileOpeningMarkdownEditors } from "./useMarkdownDocumentEvents";
 import { loadMarkdownUserThemesSync } from "./userThemes";
 import {
   openMarkdownEditorWindow,
@@ -156,8 +156,10 @@ function createMarkdownStartup() {
         for (const session of readMarkdownWindowSession()) {
           try {
             await openMarkdownEditorWindow({ windowId: session.id, session });
+            unadoptedMarkdownWindows.delete(session.id);
             lastWindowId = session.id;
           } catch (error) {
+            unadoptedMarkdownWindows.set(session.id, session);
             reportMarkdownAppControllerError(error);
           }
         }
@@ -176,7 +178,7 @@ function createMarkdownStartup() {
 
   return {
     async onInitialOpen(launchArguments: string[] | undefined, controller: DocumentAppController) {
-      await (initialOpen ??= restore(launchArguments));
+      await (initialOpen ??= whileOpeningMarkdownEditors(() => restore(launchArguments)));
       controller.setDocumentWindowOpen(true);
     },
     onOpenDocument(path: string, controller: DocumentAppController) {
@@ -201,15 +203,19 @@ function createMarkdownStartup() {
         controller.setDocumentWindowOpen(true);
       });
     },
-    persist(windows: MarkdownWindowSession[], focusedId: string | undefined) {
-      if (persistSession) writeMarkdownWindowSession(windows, focusedId);
+    async stage(windows: MarkdownWindowSession[], focusedId: string | undefined, drafts: string[]) {
+      if (persistSession) {
+        const sessions = new Map(unadoptedMarkdownWindows);
+        for (const window of windows) sessions.set(window.id, window);
+        await stageMarkdownWindowSession([...sessions.values()], focusedId, drafts);
+      }
     },
   };
 }
 
 export function App({ launchArguments }: MarkdownAppProps) {
   const [startup] = useState(createMarkdownStartup);
-  useMarkdownAppExit(reportMarkdownAppControllerError, startup.persist);
+  useMarkdownAppExit(reportMarkdownAppControllerError, startup.stage);
   const menuState = useValue(markdownMenuState$);
   const menus = withMenuState(getMarkdownMenuConfig(useMarkdownPluginCommands()), menuState);
   useDocumentAppController({

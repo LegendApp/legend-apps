@@ -33,10 +33,11 @@ export async function openDocumentWindow(
   baseId: string,
   { windowId: requestedId, ...props }: WorkspaceWindowProps & Record<string, unknown>,
   options: NavigatorWindowOptions,
+  reservedIds?: Pick<ReadonlySet<string>, "has">,
 ) {
   let windowId = requestedId ?? baseId;
   if (requestedId === undefined) {
-    for (let count = 2; liveWindowIds.has(windowId); count++) windowId = `${baseId}-${count}`;
+    for (let count = 2; liveWindowIds.has(windowId) || reservedIds?.has(windowId); count++) windowId = `${baseId}-${count}`;
   } else if (liveWindowIds.has(requestedId)) {
     throw new Error(`Document window "${requestedId}" is already open`);
   }

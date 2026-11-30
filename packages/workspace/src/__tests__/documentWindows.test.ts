@@ -43,6 +43,12 @@ describe("document windows", () => {
     expect(openWindow).toHaveBeenLastCalledWith(expect.objectContaining({ id: "viewer" }));
   });
 
+  it("keeps an unadopted window ID available for the next session", async () => {
+    const failed = new Set(["pending", "pending-2"]);
+    await openDocumentWindow("pending", {}, {}, failed);
+    expect(openWindow).toHaveBeenLastCalledWith(expect.objectContaining({ id: "pending-3" }));
+  });
+
   it("routes to the most recently focused registered window", async () => {
     const registry = createDocumentWindowRegistry<string>();
     const cleanups = [trackDocumentWindow("a"), trackDocumentWindow("b")];

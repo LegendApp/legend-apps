@@ -1,8 +1,13 @@
 #import "RNStorage.h"
+#import "RNStorageQuitChanges.h"
 
 #import <React/RCTBridgeModule.h>
 
-@implementation RNStorage
+@implementation RNStorage {
+#if TARGET_OS_OSX
+  RNStorageQuitChanges *_quitChanges;
+#endif
+}
 
 RCT_EXPORT_MODULE(NativeStorage)
 
@@ -93,14 +98,43 @@ RCT_EXPORT_MODULE(NativeStorage)
   if (!url) {
     return @NO;
   }
-  NSFileManager *fileManager = [NSFileManager defaultManager];
-  if (![fileManager createDirectoryAtURL:url.URLByDeletingLastPathComponent
-             withIntermediateDirectories:YES
-                              attributes:nil
-                                   error:nil]) {
-    return @NO;
-  }
-  return @([value writeToURL:url atomically:YES encoding:NSUTF8StringEncoding error:nil]);
+  return @(RNStorageWriteText(url, value));
+}
+
+- (void)stageApplicationSupportQuitChanges:(NSString *)file
+                                   snapshot:(NSString * _Nullable)snapshot
+                                     drafts:(NSArray<NSString *> *)drafts
+                                    resolve:(RCTPromiseResolveBlock)resolve
+                                     reject:(__unused RCTPromiseRejectBlock)reject
+{
+#if TARGET_OS_OSX
+  dispatch_async(dispatch_get_main_queue(), ^{
+    [self->_quitChanges clear];
+    if (snapshot == nil || snapshot == (id)NSNull.null) {
+      resolve(@YES);
+      return;
+    }
+    NSURL *session = file.length > 0 ? [self storageURLForRoot:@"applicationSupport" relativePath:file] : nil;
+    NSMutableArray<NSURL *> *urls = [NSMutableArray new];
+    for (NSString *path in drafts) {
+      NSURL *url = path.length > 0 ? [self storageURLForRoot:@"applicationSupport" relativePath:path] : nil;
+      if (!url || [url isEqual:session]) {
+        resolve(@NO);
+        return;
+      }
+      [urls addObject:url];
+    }
+    if (!session) {
+      resolve(@NO);
+      return;
+    }
+    if (!self->_quitChanges) self->_quitChanges = [RNStorageQuitChanges new];
+    [self->_quitChanges stageSnapshot:snapshot atURL:session drafts:urls];
+    resolve(@YES);
+  });
+#else
+  resolve(@NO);
+#endif
 }
 
 - (NSNumber *)deleteStoragePath:(NSString *)root relativePath:(NSString *)relativePath

@@ -2,14 +2,14 @@ import { act, render, waitFor } from "@testing-library/react-native";
 import React from "react";
 import { subscribeToOpenRequests } from "@legendapp/spark/app/documents";
 import { createMenu } from "@legendapp/spark/menus";
-import { addAppListener, finishWindowRestoration } from "@legendapp/spark/app";
+import { addAppListener, beforeQuit, finishWindowRestoration } from "@legendapp/spark/app";
 import { editorWindowIdentifier } from "../appConstants";
 import { App } from "../App";
 import { registerMarkdownEditorMenuHandlers, registerMarkdownEditorRecentDocumentHandler } from "../markdownEditorActions";
 import { markdownMenuConfig } from "../markdownMenus";
 import { newMarkdownDocumentLaunchArgument } from "../markdownFiles";
 import { listWindows, showWindow } from "@legendapp/spark/windows";
-import { readMarkdownWindowSession } from "../markdownWindowSession";
+import { readMarkdownWindowSession, stageMarkdownWindowSession, unadoptedMarkdownWindows } from "../markdownWindowSession";
 import { openMarkdownEditorWindow } from "../markdownWindows";
 const mockAddRecentDocumentOpenListener = subscribeToOpenRequests as jest.MockedFunction<typeof subscribeToOpenRequests>;
 const mockAddWindowClosedListener = addAppListener as jest.MockedFunction<typeof addAppListener>;
@@ -45,10 +45,12 @@ jest.mock("@legendapp/spark/windows", () => ({
     showWindow: jest.fn(async () => {}),
 }));
 jest.mock("../MarkdownE2ERunner", () => ({ getMarkdownE2ERunFromLaunchArguments: () => null }));
+jest.mock("../markdownQuitChanges", () => ({ clearMarkdownQuitChanges: jest.fn(async () => {}) }));
 jest.mock("../markdownStorage", () => ({ markdownStorage: {} }));
 jest.mock("../markdownWindowSession", () => ({
     ...jest.requireActual("../markdownWindowSession"),
     readMarkdownWindowSession: jest.fn(() => []),
+    stageMarkdownWindowSession: jest.fn(),
 }));
 const mockPluginState = { installed: [] };
 
@@ -67,6 +69,8 @@ jest.mock("../userThemes", () => ({
 }));
 describe("App markdown shell actions", () => {
     beforeEach(() => {
+        unadoptedMarkdownWindows.clear();
+        jest.mocked(stageMarkdownWindowSession).mockClear();
         mockAddRecentDocumentOpenListener.mockReset();
         mockAddWindowClosedListener.mockReset();
         mockOpenMarkdownEditorWindow.mockReset();
@@ -128,6 +132,21 @@ describe("App markdown shell actions", () => {
         await waitFor(() => expect(mockOpenMarkdownEditorWindow).toHaveBeenLastCalledWith());
         expect(readMarkdownWindowSession).toHaveBeenCalledTimes(1);
         unregister();
+    });
+    it("retains a failed adoption through the next quit", async () => {
+        const failed = { id: editorWindowIdentifier, layout: null, files: ["/tmp/pending.md"], folders: [], sidebarOpen: false, workspacePath: null };
+        jest.mocked(readMarkdownWindowSession).mockReturnValueOnce([failed]);
+        mockOpenMarkdownEditorWindow.mockRejectedValueOnce(new Error("adoption failed"));
+        const error = jest.spyOn(console, "error").mockImplementation(() => {});
+        const view = await render(<App />);
+        try {
+            await waitFor(() => expect(finishWindowRestoration).toHaveBeenCalledTimes(1));
+            expect(await jest.mocked(beforeQuit).mock.lastCall![0]()).toBe(true);
+            expect(stageMarkdownWindowSession).toHaveBeenCalledWith([failed], undefined, []);
+        } finally {
+            await view.unmount();
+            error.mockRestore();
+        }
     });
     it("opens a recent file in a fresh window after the editor closes", async () => {
         const staleRecentHandler = jest.fn(async () => undefined);

@@ -1,14 +1,18 @@
 import { createPaneLayout, parsePaneLayout, type PaneLayout, type WorkspaceWindowState } from "@legend-apps/workspace";
+import { pathExists } from "@legend-apps/storage";
 import { editorWindowIdentifier } from "./appConstants";
 import { createEmptyTab, isEmptyTab } from "./MarkdownEmptyTab";
 import { isMarkdownDraft } from "./markdownDrafts";
 import { getLastMarkdownDocumentPath, getMarkdownPaneLayoutSetting, getMarkdownSidebarFoldersSetting, getMarkdownSidebarOpenSetting } from "./markdownSettings";
+import { stageMarkdownQuitChanges } from "./markdownQuitChanges";
 import { markdownStorage } from "./markdownStorage";
 
 export type MarkdownWindowSession = {
   id: string;
   layout: PaneLayout | null;
 } & Pick<WorkspaceWindowState, "files" | "folders" | "sidebarOpen" | "workspacePath">;
+
+export const unadoptedMarkdownWindows = new Map<string, MarkdownWindowSession>();
 
 const sessionFile = "open-windows.json";
 const editorId = new RegExp(`^${editorWindowIdentifier}(?:-[1-9][0-9]*)?$`);
@@ -37,8 +41,17 @@ function parseSession(value: unknown): MarkdownWindowSession[] {
 }
 
 export function readMarkdownWindowSession(): MarkdownWindowSession[] {
-  const saved = markdownStorage.read(sessionFile, { format: "json" });
-  if (saved !== undefined) return parseSession(saved);
+  const saved = markdownStorage.read(sessionFile, { format: "text" });
+  if (saved !== undefined) {
+    let value: unknown;
+    try {
+      value = JSON.parse(saved);
+    } catch {
+      return [];
+    }
+    return parseSession(value);
+  }
+  if (pathExists(markdownStorage.file(sessionFile).uri)) return [];
 
   const layout = getMarkdownPaneLayoutSetting();
   const folders = getMarkdownSidebarFoldersSetting();
@@ -51,11 +64,11 @@ export function readMarkdownWindowSession(): MarkdownWindowSession[] {
   }];
 }
 
-export function writeMarkdownWindowSession(windows: MarkdownWindowSession[], focusedId: string | undefined) {
+export function stageMarkdownWindowSession(windows: MarkdownWindowSession[], focusedId: string | undefined, drafts: string[]) {
   const ordered = windows.filter(window => window.id !== focusedId);
   const focused = windows.find(window => window.id === focusedId);
   if (focused) ordered.push(focused);
-  markdownStorage.write(sessionFile, ordered, { format: "json" });
+  return stageMarkdownQuitChanges(sessionFile, JSON.stringify(ordered), drafts);
 }
 
 function mapTabs(layout: PaneLayout, map: (path: string) => string): PaneLayout {

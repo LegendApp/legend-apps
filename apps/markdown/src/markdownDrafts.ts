@@ -9,7 +9,7 @@ function filePath(uri: string) {
   return decodeURIComponent(uri.replace(/^file:\/\//, ""));
 }
 
-function draftRelativePath(path: string) {
+export function getMarkdownDraftRelativePath(path: string) {
   const name = getFilename(path);
   if (!draftName.test(name)) return undefined;
   const directory = filePath(markdownStorage.directory(draftsFolder).uri).replace(/\/+$/, "");
@@ -17,7 +17,7 @@ function draftRelativePath(path: string) {
 }
 
 export function isMarkdownDraft(path: string) {
-  return draftRelativePath(path) !== undefined;
+  return getMarkdownDraftRelativePath(path) !== undefined;
 }
 
 export function createMarkdownDraft() {
@@ -32,7 +32,7 @@ export function createMarkdownDraft() {
 }
 
 export function removeMarkdownDraft(path: string) {
-  const relativePath = draftRelativePath(path);
+  const relativePath = getMarkdownDraftRelativePath(path);
   if (!relativePath) return;
   markdownStorage.delete(relativePath);
   if (pathExists(path)) throw new Error("Could not remove the Markdown draft.");

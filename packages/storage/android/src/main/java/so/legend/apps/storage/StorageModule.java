@@ -1,5 +1,6 @@
 package so.legend.apps.storage;
 
+import com.facebook.react.bridge.Promise;
 import com.facebook.react.bridge.ReactApplicationContext;
 import com.facebook.react.bridge.ReadableArray;
 
@@ -30,6 +31,11 @@ public class StorageModule extends NativeStorageSpec {
   @Override
   public String getName() {
     return NAME;
+  }
+
+  @Override
+  public void stageApplicationSupportQuitChanges(String file, String snapshot, ReadableArray drafts, Promise promise) {
+    promise.resolve(false);
   }
 
   private File storageRoot(String rootName) throws IOException {

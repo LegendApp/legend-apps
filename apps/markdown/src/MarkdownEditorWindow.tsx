@@ -95,7 +95,7 @@ import { getMarkdownMeasurementSignature } from "./markdownMeasurementSignature"
 import { MarkdownLinkPopover } from "./MarkdownLinkPopover";
 import { MarkdownDocumentTitle } from "./MarkdownDocumentTitle";
 import { loadMarkdownUserThemesSync } from "./userThemes";
-import { createMarkdownDraft, isMarkdownDraft, removeMarkdownDraft } from "./markdownDrafts";
+import { createMarkdownDraft, getMarkdownDraftRelativePath, isMarkdownDraft, removeMarkdownDraft } from "./markdownDrafts";
 import { createEmptyTab, getMarkdownTabTitle, isEmptyTab, MarkdownEmptyState } from "./MarkdownEmptyTab";
 import { MarkdownOpenFilePanel, openFilePanelMinHeight } from "./MarkdownOpenFilePanel";
 import { refreshMarkdownEditorMenuState, registerMarkdownFileRenameHandler } from "./markdownEditorActions";
@@ -531,11 +531,12 @@ export function MarkdownEditorWindow({ files, folders, launchArguments, session,
       return true;
     },
   });
-  useEffect(() => e2eRun ? undefined : registerMarkdownWindowQuitGuard(windowId, {
+  useEffect(() => registerMarkdownWindowQuitGuard(windowId, {
     prepare: (approvedDocuments) => preparePanes(getPaneIds(layoutStateRef.current.layout.root), "quit", undefined, approvedDocuments),
     snapshot: () => captureMarkdownWindow(windowId, getWorkspaceState(), layoutStateRef.current.layout),
-    discardDrafts: discardWindowDrafts,
-  }), [discardWindowDrafts, e2eRun, getWorkspaceState, preparePanes, windowId]);
+    draftPaths: () => Object.values(layoutStateRef.current.layout.panes)
+      .flatMap(tabs => tabs.paths.map(getMarkdownDraftRelativePath).filter((path): path is string => path !== undefined)),
+  }), [getWorkspaceState, preparePanes, windowId]);
 
   const workspaceColors = displayTheme.colors;
 

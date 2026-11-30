@@ -1,10 +1,11 @@
 import { beforeQuit } from "@legendapp/spark/app";
-import { beforeWindowClose } from "@legendapp/spark/windows";
+import { beforeWindowClose, listWindows } from "@legendapp/spark/windows";
 import { useEffect, useRef } from "react";
 import { registerMarkdownEditorRecentDocumentHandler } from "./markdownEditorActions";
 import { ownRegistration } from "@legend-apps/runtime-utils";
 import { getLastFocusedDocumentWindowId } from "@legend-apps/workspace";
-import type { MarkdownWindowSession } from "./markdownWindowSession";
+import { isMarkdownEditorWindowId, type MarkdownWindowSession } from "./markdownWindowSession";
+import { clearMarkdownQuitChanges } from "./markdownQuitChanges";
 
 export function useRecentMarkdownDocumentOpener({
   openSelectedFile,
@@ -18,10 +19,20 @@ export function useRecentMarkdownDocumentOpener({
 type WindowQuitGuard = {
   prepare: (approvedDocuments: Set<object>) => Promise<boolean>;
   snapshot: () => MarkdownWindowSession;
-  discardDrafts: () => void;
+  draftPaths: () => string[];
 };
 
 const windowQuitGuards = new Map<string, WindowQuitGuard>();
+let openingEditors = 0;
+
+export async function whileOpeningMarkdownEditors<T>(open: () => Promise<T>) {
+  openingEditors++;
+  try {
+    return await open();
+  } finally {
+    openingEditors--;
+  }
+}
 
 export function registerMarkdownWindowQuitGuard(windowId: string, guard: WindowQuitGuard) {
   windowQuitGuards.set(windowId, guard);
@@ -34,38 +45,50 @@ export function unregisterMarkdownWindowQuitGuard(windowId: string) {
 
 export function useMarkdownAppExit(
   handleError: (error: unknown) => void,
-  persistWindows: (windows: MarkdownWindowSession[], focusedId: string | undefined) => void,
+  stageWindows: (windows: MarkdownWindowSession[], focusedId: string | undefined, drafts: string[]) => Promise<void>,
 ) {
   const handleErrorRef = useRef(handleError);
   handleErrorRef.current = handleError;
   const teardown = useRef(Promise.resolve());
   useEffect(() => {
     let active = true;
+    let attempt = 0;
     const onError = (error: unknown) => handleErrorRef.current(error);
     const subscription = ownRegistration(teardown.current.then(() => beforeQuit(async () => {
+      const request = ++attempt;
+      const isCurrent = () => active && request === attempt;
+      await clearMarkdownQuitChanges();
+      if (!isCurrent() || openingEditors > 0) return false;
+
       const focusedId = getLastFocusedDocumentWindowId();
-      const guards = [...windowQuitGuards];
+      const windows = await listWindows();
+      if (!isCurrent() || openingEditors > 0) return false;
+      const guards = new Map<string, WindowQuitGuard>();
+      for (const { id } of windows) {
+        if (!isMarkdownEditorWindowId(id)) continue;
+        const guard = windowQuitGuards.get(id);
+        if (!guard) return false;
+        guards.set(id, guard);
+      }
+
       const approvedDocuments = new Set<object>();
-      for (const [id, guard] of guards) {
-        if (!active || (windowQuitGuards.get(id) === guard && !await guard.prepare(approvedDocuments))) return false;
+      for (const guard of guards.values()) {
+        if (!isCurrent() || !await guard.prepare(approvedDocuments)) return false;
       }
-      const liveGuards = guards.filter(([id, guard]) => windowQuitGuards.get(id) === guard).map(([, guard]) => guard);
-      if (!active || liveGuards.length !== windowQuitGuards.size) return false;
-      persistWindows(liveGuards.map(guard => guard.snapshot()), focusedId);
-      for (const guard of liveGuards) {
-        try {
-          guard.discardDrafts();
-        } catch (error) {
-          onError(error);
-        }
-      }
-      return true;
+      const liveIds = (await listWindows()).map(window => window.id).filter(isMarkdownEditorWindowId);
+      if (!isCurrent() || openingEditors > 0 || guards.size !== liveIds.length ||
+          liveIds.some(id => !guards.has(id) || guards.get(id) !== windowQuitGuards.get(id))) return false;
+
+      const approved = [...guards.values()];
+      await stageWindows(approved.map(guard => guard.snapshot()), focusedId,
+        [...new Set(approved.flatMap(guard => guard.draftPaths()))]);
+      return isCurrent();
     }, { onError })), onError);
     return () => {
       active = false;
-      teardown.current = subscription.remove().catch(onError);
+      teardown.current = subscription.remove().finally(clearMarkdownQuitChanges).catch(onError);
     };
-  }, [persistWindows]);
+  }, [stageWindows]);
 }
 
 export function useMarkdownWindowCloseRequest({

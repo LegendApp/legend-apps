@@ -6,11 +6,12 @@ import type { MarkdownSaveState } from "@legend-apps/markdown-document";
 import { editorWindowIdentifier, editorWindowModuleName, settingsWindowIdentifier, settingsWindowModuleName, } from "./appConstants";
 import { getMarkdownChromeTheme, getMarkdownDisplayThemeSetting } from "./markdownSettings";
 import { markdownEditorWindowTitle } from "./markdownWindowTitle";
-import type { MarkdownWindowSession } from "./markdownWindowSession";
+import { unadoptedMarkdownWindows, type MarkdownWindowSession } from "./markdownWindowSession";
 import { SettingsWindow } from "./SettingsWindow";
 import { loadMarkdownUserThemesSync } from "./userThemes";
 import { openOrShowWindow } from "@legend-apps/runtime-utils";
 import { openDocumentWindow, type WorkspaceWindowProps } from "@legend-apps/workspace";
+import { whileOpeningMarkdownEditors } from "./useMarkdownDocumentEvents";
 loadMarkdownUserThemesSync();
 function createMarkdownEditorWindowStyle({ appearance, includeFrame, }: {
     appearance?: "dark" | "light";
@@ -71,7 +72,8 @@ export function openMarkdownSettingsWindow() {
 export type MarkdownEditorWindowProps = WorkspaceWindowProps & { launchArguments?: string[]; session?: MarkdownWindowSession };
 /** Opens a new editor window; the first takes the restorable base ID and later ones are numbered. */
 export function openMarkdownEditorWindow(props: MarkdownEditorWindowProps = {}) {
-    return openDocumentWindow(editorWindowIdentifier, props, createMarkdownEditorWindowOptions());
+    return whileOpeningMarkdownEditors(() =>
+        openDocumentWindow(editorWindowIdentifier, props, createMarkdownEditorWindowOptions(), unadoptedMarkdownWindows));
 }
 export function setMarkdownEditorWindowOptions({ appearance, filename, isDirty, isUntitledDocument, saveState, windowId, }: {
     appearance: "dark" | "light";
