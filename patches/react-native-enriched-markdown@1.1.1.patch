@@ -162,26 +162,27 @@ diff --git a/ios/segments/ENRMCodeBlockContainerView.m b/ios/segments/ENRMCodeBl
 diff --git a/ios/utils/ENRMCodeBlockLineLayout.h b/ios/utils/ENRMCodeBlockLineLayout.h
 --- a/ios/utils/ENRMCodeBlockLineLayout.h
 +++ b/ios/utils/ENRMCodeBlockLineLayout.h
-@@ -9,7 +9,7 @@
- @property (nonatomic, readonly) CGSize size;
+@@ -10,6 +10,7 @@
  - (instancetype)initWithAttributedCode:(NSAttributedString *)code;
  + (CGFloat)heightForAttributedCode:(NSAttributedString *)code;
  - (NSRange)lineRangeIntersectingRect:(CGRect)rect;
--- (void)drawInRect:(CGRect)rect atPoint:(CGPoint)origin;
+ - (void)drawInRect:(CGRect)rect atPoint:(CGPoint)origin;
 +- (void)drawInRect:(CGRect)rect atPoint:(CGPoint)origin foregroundColor:(nullable NSColor *)foregroundColor;
  @end
  #endif
 diff --git a/ios/utils/ENRMCodeBlockLineLayout.m b/ios/utils/ENRMCodeBlockLineLayout.m
 --- a/ios/utils/ENRMCodeBlockLineLayout.m
 +++ b/ios/utils/ENRMCodeBlockLineLayout.m
-@@ -80,17 +80,23 @@
-   while (low < _lines.count && _lineOffsets[low].doubleValue < CGRectGetMaxY(rect)) low++;
-   return NSMakeRange(start, low - start);
+@@ -82,15 +82,26 @@
  }
 
--- (void)drawInRect:(CGRect)rect atPoint:(CGPoint)origin
-+- (void)drawInRect:(CGRect)rect atPoint:(CGPoint)origin foregroundColor:(nullable NSColor *)foregroundColor
+ - (void)drawInRect:(CGRect)rect atPoint:(CGPoint)origin
  {
++  [self drawInRect:rect atPoint:origin foregroundColor:nil];
++}
++
++- (void)drawInRect:(CGRect)rect atPoint:(CGPoint)origin foregroundColor:(nullable NSColor *)foregroundColor
++{
    // Include one line of glyph overhang beyond the dirty rectangle.
    NSRange range = [self lineRangeIntersectingRect:CGRectOffset(rect, -origin.x, -origin.y)];
    if (range.length == 0) return;
