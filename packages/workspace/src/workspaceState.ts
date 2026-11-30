@@ -2,6 +2,7 @@
 export type WorkspaceWindowProps = {
   files?: string[];
   folders?: string[];
+  sidebarOpen?: boolean;
   windowId?: string;
   workspacePath?: string;
 };
@@ -21,12 +22,12 @@ export function addUniquePaths(paths: readonly string[], added: readonly string[
   return [...new Set([...paths, ...added])];
 }
 
-export function createWorkspaceWindowState({ files = [], folders = [], workspacePath }: WorkspaceWindowProps, sidebarOpenSetting: boolean): WorkspaceWindowState {
+export function createWorkspaceWindowState({ files = [], folders = [], sidebarOpen, workspacePath }: WorkspaceWindowProps, sidebarOpenSetting: boolean): WorkspaceWindowState {
   return {
     files: addUniquePaths([], files),
     folders: addUniquePaths([], folders),
     // A window opened on files alone never starts with the sidebar open, whatever the setting says.
-    sidebarOpen: sidebarOpenSetting && (workspacePath !== undefined || folders.length > 0),
+    sidebarOpen: sidebarOpen ?? (sidebarOpenSetting && (workspacePath !== undefined || folders.length > 0)),
     tabs: { active: files[0] ?? null, paths: addUniquePaths([], files) },
     workspacePath: workspacePath ?? null,
   };

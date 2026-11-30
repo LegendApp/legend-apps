@@ -12,7 +12,6 @@ import {
   setMarkdownAutosaveSetting,
   setMarkdownDisplayThemeSetting,
   setMarkdownLayoutThemeSetting,
-  setMarkdownStartupBehaviorSetting,
   setMarkdownContentWidthSetting,
   setMarkdownDocumentDensitySetting,
   setMarkdownFontFamilySetting,
@@ -73,7 +72,6 @@ const defaults: AssistantSettings = {
   ...originalPreferences,
   displayTheme: "dark",
   layoutTheme: "default",
-  startupBehavior: "newDocument",
   autosave: "enabled",
   titleBarHeight: 36,
   topToolbarLayout: getMarkdownToolbarLayoutSetting("top").shown,
@@ -92,7 +90,6 @@ beforeEach(() => {
   setMarkdownAutosaveSetting(defaults.autosave);
   setMarkdownDisplayThemeSetting(defaults.displayTheme);
   setMarkdownLayoutThemeSetting(defaults.layoutTheme);
-  setMarkdownStartupBehaviorSetting(defaults.startupBehavior);
   setMarkdownContentWidthSetting(defaults.contentWidth);
   setMarkdownDocumentDensitySetting(defaults.density);
   setMarkdownFontFamilySetting(defaults.fontFamily);
@@ -121,6 +118,7 @@ describe("parseAssistantReply", () => {
     ["no message", JSON.stringify({ changes: { fontFamily: "serif" } })],
     ["changes as a list", JSON.stringify({ message: "ok", changes: [["fontFamily", "serif"]] })],
     ["an unknown setting", JSON.stringify({ message: "ok", changes: { sidebarFolders: ["/private-folder"] } })],
+    ["the retired Startup preference", JSON.stringify({ message: "ok", changes: { startupBehavior: "newDocument" } })],
     ["an invalid value", JSON.stringify({ message: "ok", changes: { fontSize: "huge" } })],
     ["no changes object", JSON.stringify({ message: "ok" })],
     ["an object inside prose", `Here you go: ${JSON.stringify({ message: "ok", changes: { fontFamily: "serif" } })} Enjoy!`],
@@ -205,7 +203,7 @@ describe("createMarkdownAssistant", () => {
     const prompt = run.mock.calls[0]![0];
     expect(prompt).toContain('"light" (Light)');
     expect(prompt).toContain("Autosave, apply only");
-    expect(prompt).not.toMatch(/my-private-|"autosave":|"startupBehavior":/);
+    expect(prompt).not.toMatch(/my-private-|"autosave":|startupBehavior/);
     assistant.setShowAfter(true);
     expect(assistant.preview$.get()).toEqual({ displayTheme: "light" });
     expect(readAssistantSettings()).toMatchObject({ displayTheme: "my-private-display-theme", autosave: "enabled" });

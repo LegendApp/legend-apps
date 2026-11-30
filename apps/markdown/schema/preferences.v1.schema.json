@@ -101,15 +101,6 @@
           ],
           "default": "selection"
         },
-        "startupBehavior": {
-          "title": "Startup",
-          "type": "string",
-          "enum": [
-            "newDocument",
-            "lastDocument"
-          ],
-          "default": "newDocument"
-        },
         "autosave": {
           "title": "Autosave",
           "type": "string",

@@ -14,7 +14,6 @@ import { addRecentMarkdownFile, removeRecentMarkdownFile } from "./appMetadata";
 import { confirmDirtyDocumentTransition } from "./confirmDirtyDocumentTransition";
 import { prepareMarkdownFileRename } from "./markdownEditorActions";
 import { getDirectory, getFilename, getMarkdownFilenameParts, isMarkdownPath } from "./markdownFiles";
-import { clearLastMarkdownDocumentPath, setLastMarkdownDocumentPath } from "./markdownSettings";
 import { isMarkdownDraft, removeMarkdownDraft } from "./markdownDrafts";
 
 export type MarkdownCloseGroup = {
@@ -47,7 +46,6 @@ export type MarkdownDocumentSessionOptions = {
 
 function markOpenedFile(path: string) {
   addRecentMarkdownFile(path);
-  setLastMarkdownDocumentPath(path);
   noteRecentDocument(path);
 }
 
@@ -132,7 +130,6 @@ export function useMarkdownDocumentSession({ onOpenFile, onFileSavedAs, windowId
     const { documentSource, filename } = sessionState$.peek();
     if (documentSource === "file" && filename) {
       removeRecentMarkdownFile(filename);
-      clearLastMarkdownDocumentPath(filename);
     }
   }, [handleError, sessionState$]);
 

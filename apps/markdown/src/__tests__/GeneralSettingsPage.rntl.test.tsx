@@ -6,7 +6,6 @@ import { ToolbarLayoutSettingsContent } from "../settings/ToolbarLayoutSettingsP
 const mockSettings = {
   autosave: "enabled",
   formattingToolbarMode: "selection",
-  startupBehavior: "newDocument",
   toolbarLayouts: {
     selection: {
       shown: ["bold", "italic", "link"],
@@ -22,9 +21,6 @@ const mockSetMarkdownAutosaveSetting = jest.fn((autosave: string) => {
 const mockSetMarkdownFormattingToolbarModeSetting = jest.fn((formattingToolbarMode: string) => {
   mockSettings.formattingToolbarMode = formattingToolbarMode;
 });
-const mockSetMarkdownStartupBehaviorSetting = jest.fn((startupBehavior: string) => {
-  mockSettings.startupBehavior = startupBehavior;
-});
 
 const mockPluginState = { installed: [] };
 
@@ -32,13 +28,11 @@ jest.mock("../markdownSettings", () => ({
   useMarkdownPluginState: () => mockPluginState,
   setMarkdownAutosaveSetting: (autosave: string) => mockSetMarkdownAutosaveSetting(autosave),
   setMarkdownFormattingToolbarModeSetting: (formattingToolbarMode: string) => mockSetMarkdownFormattingToolbarModeSetting(formattingToolbarMode),
-  setMarkdownStartupBehaviorSetting: (startupBehavior: string) => mockSetMarkdownStartupBehaviorSetting(startupBehavior),
   setMarkdownToolbarLayoutSetting: jest.fn(),
   useMarkdownAutosaveSetting: () => mockSettings.autosave,
   useMarkdownDisplayThemeSetting: () => "light",
   useMarkdownFormattingToolbarModeSetting: () => mockSettings.formattingToolbarMode,
   useMarkdownInstalledPlugins: () => [],
-  useMarkdownStartupBehaviorSetting: () => mockSettings.startupBehavior,
   useMarkdownToolbarLayoutSetting: (layoutId: "selection" | "top") => mockSettings.toolbarLayouts[layoutId],
 }));
 
@@ -46,10 +40,8 @@ describe("GeneralSettingsContent", () => {
   beforeEach(() => {
     mockSettings.autosave = "enabled";
     mockSettings.formattingToolbarMode = "selection";
-    mockSettings.startupBehavior = "newDocument";
     mockSetMarkdownAutosaveSetting.mockClear();
     mockSetMarkdownFormattingToolbarModeSetting.mockClear();
-    mockSetMarkdownStartupBehaviorSetting.mockClear();
   });
 
   it.each([["DEV", true], ["production", false]])("shows the Plugins section only in DEV (%s)", async (_mode, dev) => {
@@ -69,17 +61,10 @@ describe("GeneralSettingsContent", () => {
     }
   });
 
-  it("updates startup autosave and toolbar mode settings", async () => {
+  it("offers autosave and toolbar mode settings without a Startup preference", async () => {
     const view = await render(<GeneralSettingsContent />);
-    const startup = view.getByLabelText("Startup");
+    expect(view.queryByLabelText("Startup")).toBeNull();
     const autosave = view.getByLabelText("Autosave");
-
-    expect(startup.type).toBe("NativeSegmentedControl");
-    expect(JSON.parse(startup.props.segmentsJson)).toEqual([
-      { label: "New", value: "newDocument" },
-      { label: "Last", value: "lastDocument" },
-    ]);
-    expect(startup.props.value).toBe("newDocument");
     expect(autosave.props.accessibilityState?.checked).toBe(true);
     const toolbar = view.getByLabelText("Formatting Toolbar");
     expect(toolbar.type).toBe("NativeSelect");
@@ -92,15 +77,12 @@ describe("GeneralSettingsContent", () => {
       { label: "Hidden", value: "hidden" },
     ]);
 
-    await fireEvent(startup, "valueChange", { nativeEvent: { value: "lastDocument" } });
     await fireEvent(autosave, "valueChange", false);
     await fireEvent(toolbar, "valueChange", { nativeEvent: { value: "bottom" } });
     await view.rerender(<GeneralSettingsContent />);
 
-    expect(mockSetMarkdownStartupBehaviorSetting).toHaveBeenCalledWith("lastDocument");
     expect(mockSetMarkdownAutosaveSetting).toHaveBeenCalledWith("disabled");
     expect(mockSetMarkdownFormattingToolbarModeSetting).toHaveBeenCalledWith("bottom");
-    expect(view.getByLabelText("Startup").props.value).toBe("lastDocument");
     expect(view.getByLabelText("Autosave").props.accessibilityState?.checked).toBe(false);
     expect(view.getByLabelText("Formatting Toolbar").props.value).toBe("bottom");
     await view.unmount();

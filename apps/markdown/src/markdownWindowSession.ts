@@ -1,0 +1,82 @@
+import { createPaneLayout, parsePaneLayout, type PaneLayout, type WorkspaceWindowState } from "@legend-apps/workspace";
+import { editorWindowIdentifier } from "./appConstants";
+import { createEmptyTab, isEmptyTab } from "./MarkdownEmptyTab";
+import { isMarkdownDraft } from "./markdownDrafts";
+import { getLastMarkdownDocumentPath, getMarkdownPaneLayoutSetting, getMarkdownSidebarFoldersSetting, getMarkdownSidebarOpenSetting } from "./markdownSettings";
+import { markdownStorage } from "./markdownStorage";
+
+export type MarkdownWindowSession = {
+  id: string;
+  layout: PaneLayout | null;
+} & Pick<WorkspaceWindowState, "files" | "folders" | "sidebarOpen" | "workspacePath">;
+
+const sessionFile = "open-windows.json";
+const editorId = new RegExp(`^${editorWindowIdentifier}(?:-[1-9][0-9]*)?$`);
+
+export function isMarkdownEditorWindowId(id: string) {
+  return id.length <= 100 && editorId.test(id);
+}
+
+function paths(value: unknown) {
+  return Array.isArray(value) ? value.filter((path): path is string => typeof path === "string" && path.length > 0) : [];
+}
+
+function parseSession(value: unknown): MarkdownWindowSession[] {
+  if (!Array.isArray(value)) return [];
+  const windows = new Map<string, MarkdownWindowSession>();
+  for (const candidate of value) {
+    if (!candidate || typeof candidate !== "object") continue;
+    const { id, files, folders, layout, sidebarOpen, workspacePath } = candidate as Record<string, unknown>;
+    if (typeof id !== "string" || !isMarkdownEditorWindowId(id) || windows.has(id)) continue;
+    windows.set(id, {
+      id, layout: parsePaneLayout(layout) ?? null, files: paths(files), folders: paths(folders),
+      sidebarOpen: sidebarOpen === true, workspacePath: typeof workspacePath === "string" && workspacePath ? workspacePath : null,
+    });
+  }
+  return [...windows.values()];
+}
+
+export function readMarkdownWindowSession(): MarkdownWindowSession[] {
+  const saved = markdownStorage.read(sessionFile, { format: "json" });
+  if (saved !== undefined) return parseSession(saved);
+
+  const layout = getMarkdownPaneLayoutSetting();
+  const folders = getMarkdownSidebarFoldersSetting();
+  // An explicitly saved empty pane is a session. Only older profiles need the last-file fallback.
+  const lastFile = layout ? null : getLastMarkdownDocumentPath();
+  if (!layout && !folders.length && !lastFile) return [];
+  return [{
+    id: editorWindowIdentifier, layout: layout ?? null, folders, files: lastFile ? [lastFile] : [],
+    sidebarOpen: folders.length > 0 && getMarkdownSidebarOpenSetting(), workspacePath: null,
+  }];
+}
+
+export function writeMarkdownWindowSession(windows: MarkdownWindowSession[], focusedId: string | undefined) {
+  const ordered = windows.filter(window => window.id !== focusedId);
+  const focused = windows.find(window => window.id === focusedId);
+  if (focused) ordered.push(focused);
+  markdownStorage.write(sessionFile, ordered, { format: "json" });
+}
+
+function mapTabs(layout: PaneLayout, map: (path: string) => string): PaneLayout {
+  return {
+    ...layout,
+    panes: Object.fromEntries(Object.entries(layout.panes).map(([id, tabs]) => {
+      const paths = tabs.paths.map(map);
+      return [id, { paths, active: tabs.active ? paths[tabs.paths.indexOf(tabs.active)] ?? null : null }];
+    })),
+  };
+}
+
+export function captureMarkdownWindow(id: string, state: WorkspaceWindowState, layout: PaneLayout): MarkdownWindowSession {
+  const { files, folders, sidebarOpen, workspacePath } = state;
+  return {
+    id, files, folders, sidebarOpen, workspacePath,
+    layout: mapTabs(layout, path => isMarkdownDraft(path) ? createEmptyTab() : path),
+  };
+}
+
+export function restoreMarkdownPanes(session: MarkdownWindowSession) {
+  const saved = session.layout ?? createPaneLayout({ active: session.files[0] ?? null, paths: session.files });
+  return mapTabs(saved, path => isEmptyTab(path) || isMarkdownDraft(path) ? createEmptyTab() : path);
+}

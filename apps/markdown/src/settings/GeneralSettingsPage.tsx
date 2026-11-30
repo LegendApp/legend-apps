@@ -1,32 +1,22 @@
 import {
   SettingsSection,
-  SettingsSegmentedRow,
   SettingsSelectRow,
   SettingsSwitchRow,
 } from "@legendapp/spark/ui/settings";
 import {
   useMarkdownAutosaveSetting,
   useMarkdownFormattingToolbarModeSetting,
-  useMarkdownStartupBehaviorSetting,
 } from "../markdownSettings";
 import { PluginSettingsSection } from "./PluginSettingsSection";
 import { markdownPreferences } from "./settingOptions";
 
 export function GeneralSettingsContent() {
-  const startupBehavior = useMarkdownStartupBehaviorSetting();
   const autosave = useMarkdownAutosaveSetting();
   const formattingToolbarMode = useMarkdownFormattingToolbarModeSetting();
 
   return (
     <>
       <SettingsSection title="Editor">
-        <SettingsSegmentedRow
-          description="Choose the document that appears when Markdown starts."
-          label={markdownPreferences.startupBehavior.label}
-          options={markdownPreferences.startupBehavior.options}
-          value={startupBehavior}
-          onValueChange={markdownPreferences.startupBehavior.set}
-        />
         <SettingsSwitchRow
           description="Save file-backed documents automatically while you edit."
           label={markdownPreferences.autosave.label}

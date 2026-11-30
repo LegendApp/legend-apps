@@ -8,12 +8,14 @@ import React from "react";
 import { Animated, StyleSheet, Text } from "react-native";
 import type { TestInstance } from "test-renderer";
 import { nativeMarkdownDocumentAdapter, type MarkdownDocumentProps, type PrepareMarkdownFileRename } from "@legend-apps/markdown-document";
-import { MarkdownEditorWindow } from "../MarkdownEditorWindow";
+import { MarkdownEditorWindow as Editor } from "../MarkdownEditorWindow";
+import type { MarkdownEditorWindowProps } from "../markdownWindows";
+import type { PaneLayout } from "@legend-apps/workspace";
 import { confirmDirtyDocumentTransition } from "../confirmDirtyDocumentTransition";
 import { createMarkdownDraft, removeMarkdownDraft } from "../markdownDrafts";
 import { prepareMarkdownFileRename } from "../markdownEditorActions";
 import { newMarkdownDocumentLaunchArgument } from "../markdownFiles";
-import { getLastMarkdownDocumentPath, getMarkdownStartupBehaviorSetting, type MarkdownAppearanceSettings } from "../markdownSettings";
+import { type MarkdownAppearanceSettings } from "../markdownSettings";
 import { preferenceSpecs } from "../settings/preferenceSpecs";
 import { registerMarkdownWindowQuitGuard } from "../useMarkdownDocumentEvents";
 import type { MarkdownDocumentSessionState } from "../useMarkdownDocumentSession";
@@ -170,8 +172,8 @@ jest.mock("../useMarkdownDocumentSession", () => ({
   useMarkdownDocumentSession: jest.fn(() => mockSession),
 }));
 
+jest.mock("../markdownStorage", () => ({ markdownStorage: {} }));
 jest.mock("../useMarkdownDocumentEvents", () => ({
-  getStartupMarkdownPath: jest.requireActual("../useMarkdownDocumentEvents").getStartupMarkdownPath,
   registerMarkdownWindowQuitGuard: jest.fn(),
   useMarkdownWindowCloseRequest: jest.requireActual("../useMarkdownDocumentEvents").useMarkdownWindowCloseRequest,
   useRecentMarkdownDocumentOpener: jest.fn(),
@@ -198,7 +200,16 @@ let mockAppearance = defaultAppearance;
 let mockDisplayTheme = "system";
 let mockAutosave: "enabled" | "disabled" = "enabled";
 let mockSidebarFolders: string[] = [];
-let mockSavedPaneLayout: unknown;
+let mockSavedPaneLayout: PaneLayout | undefined;
+
+function MarkdownEditorWindow(props: MarkdownEditorWindowProps) {
+  const id = props.windowId ?? "markdown-editor";
+  const session = id === "markdown-editor" && mockSavedPaneLayout
+    ? { id, layout: mockSavedPaneLayout, files: [], folders: mockSidebarFolders, sidebarOpen: mockSidebarFolders.length > 0, workspacePath: null }
+    : undefined;
+  return <Editor {...props} session={props.session ?? session}
+    folders={props.folders ?? (id === "markdown-editor" && !props.workspacePath ? mockSidebarFolders : undefined)} />;
+}
 
 const mockPluginState = { installed: [] };
 
@@ -206,14 +217,7 @@ jest.mock("../markdownSettings", () => ({
   applyMarkdownThemeSetting: jest.fn(),
   getMarkdownPluginState: () => mockPluginState,
   useMarkdownPluginState: () => mockPluginState,
-  getLastMarkdownDocumentPath: jest.fn(),
-  getMarkdownStartupBehaviorSetting: jest.fn(),
-  getMarkdownPaneLayoutSetting: () => jest.requireActual("@legend-apps/workspace").parsePaneLayout(mockSavedPaneLayout),
-  setMarkdownPaneLayoutSetting: jest.fn(),
-  getMarkdownSidebarFoldersSetting: () => mockSidebarFolders,
   getMarkdownSidebarOpenSetting: () => true,
-  setLastMarkdownDocumentPath: jest.fn(),
-  setMarkdownSidebarFoldersSetting: jest.fn(),
   setMarkdownSidebarOpenSetting: jest.fn(),
   useMarkdownAppearanceSettings: () => mockAppearance,
   useMarkdownAutosaveSetting: () => mockAutosave,
@@ -233,8 +237,6 @@ jest.mock("../userThemes", () => ({
 describe("MarkdownEditorWindow e2e launch routing", () => {
   beforeEach(() => {
     mockDisplayTheme = "system";
-    jest.mocked(getLastMarkdownDocumentPath).mockReturnValue(null);
-    jest.mocked(getMarkdownStartupBehaviorSetting).mockReturnValue("lastDocument");
     mockCheckForExternalChanges.mockClear();
     (globalThis as typeof globalThis & { __DEV__?: boolean }).__DEV__ = true;
     mockMarkdownE2EEditorSmoke.mockClear();
@@ -332,8 +334,8 @@ describe("MarkdownEditorWindow e2e launch routing", () => {
   it("uses the autosave-aware close preparation for app quit", async () => {
     const view = await render(<MarkdownEditorWindow files={["/docs/a.md"]} />);
 
-    const quit = mockRegisterMarkdownWindowQuitGuard.mock.lastCall?.[0];
-    expect(await quit?.prepare()).toBe(true);
+    const quit = mockRegisterMarkdownWindowQuitGuard.mock.lastCall?.[1];
+    expect(await quit?.prepare(new Set())).toBe(true);
     expect(mockSession.prepareCurrentDocumentForClose).toHaveBeenCalledWith(expect.objectContaining({ autosaveEnabled: true, reason: "quit" }));
     await view.unmount();
   });
@@ -368,24 +370,22 @@ describe("MarkdownEditorWindow e2e launch routing", () => {
     await view.unmount();
   });
 
-  it("restores and saves the main window's sidebar folders, and leaves other windows' folders alone", async () => {
-    const { setMarkdownSidebarFoldersSetting } = jest.requireMock("../markdownSettings");
+  it("keeps each window's sidebar folders in its own quit snapshot", async () => {
     const { useMarkdownMenus } = jest.requireMock("../useMarkdownMenus");
     mockSidebarFolders = ["/notes"];
     try {
       const view = await render(<MarkdownEditorWindow />);
       expect(view.getByLabelText("notes")).toBeTruthy();
       expect(view.queryByText("Add Folder…")).toBeNull();
-      expect(setMarkdownSidebarFoldersSetting).toHaveBeenLastCalledWith(["/notes"]);
+      expect(mockRegisterMarkdownWindowQuitGuard.mock.lastCall![1].snapshot().folders).toEqual(["/notes"]);
       expect(useMarkdownMenus).toHaveBeenLastCalledWith(expect.objectContaining({ hasFolders: true }));
       await view.unmount();
 
-      setMarkdownSidebarFoldersSetting.mockClear();
       const other = await render(<MarkdownEditorWindow windowId="markdown-editor-2" />);
       expect(other.queryByLabelText("notes")).toBeNull();
       expect(other.getByText("Add Folder…")).toBeTruthy();
       expect(useMarkdownMenus).toHaveBeenLastCalledWith(expect.objectContaining({ hasFolders: false }));
-      expect(setMarkdownSidebarFoldersSetting).not.toHaveBeenCalled();
+      expect(mockRegisterMarkdownWindowQuitGuard.mock.lastCall![1].snapshot().folders).toEqual([]);
       await other.unmount();
     } finally {
       mockSidebarFolders = [];
@@ -671,26 +671,19 @@ describe("MarkdownEditorWindow e2e launch routing", () => {
     });
   });
 
-  it("opens a draft tab for the New startup setting", async () => {
-    jest.mocked(getMarkdownStartupBehaviorSetting).mockReturnValue("newDocument");
-    jest.mocked(createMarkdownDraft).mockReturnValue("/test-drafts/Untitled.md");
+  it("starts a fresh window at the empty editor", async () => {
+    jest.mocked(createMarkdownDraft).mockClear();
     const view = await render(<MarkdownEditorWindow />);
-
-    expect(createMarkdownDraft).toHaveBeenCalledTimes(1);
-    expect(mockSession.openSelectedFile).toHaveBeenCalledWith("/test-drafts/Untitled.md");
+    expect(createMarkdownDraft).not.toHaveBeenCalled();
+    expect(view.getByLabelText("New File")).toBeTruthy();
     await view.unmount();
   });
 
-  it("creates a draft tab on a new-document launch even when startup restores the last document", async () => {
-    jest.mocked(getMarkdownStartupBehaviorSetting).mockReturnValue("lastDocument");
-    jest.mocked(getLastMarkdownDocumentPath).mockReturnValue("/tmp/recent.md");
+  it("still creates a draft for an explicit new-document launch", async () => {
     jest.mocked(createMarkdownDraft).mockReturnValue("/test-drafts/Untitled.md");
-
     const view = await render(<MarkdownEditorWindow launchArguments={[newMarkdownDocumentLaunchArgument]} />);
-
     expect(createMarkdownDraft).toHaveBeenCalledTimes(1);
     expect(mockSession.openSelectedFile).toHaveBeenCalledWith("/test-drafts/Untitled.md");
-    expect(mockSession.openSelectedFile).not.toHaveBeenCalledWith("/tmp/recent.md");
     await view.unmount();
   });
 
@@ -792,7 +785,6 @@ describe("MarkdownEditorWindow e2e launch routing", () => {
 
     beforeEach(() => {
       mockSavedPaneLayout = undefined;
-      jest.requireMock("../markdownSettings").setMarkdownPaneLayoutSetting.mockClear();
       mockSessionState$.assign({ documentSource: "file", filename: "/docs/a.md" });
     });
 
@@ -816,9 +808,7 @@ describe("MarkdownEditorWindow e2e launch routing", () => {
       const tabsOf = (paneId: string) => within(paneRect(view, paneId)).queryAllByLabelText(/\.md$/).filter(node => node.props.accessibilityRole === "tab").map(node => node.props.accessibilityLabel);
       expect(tabsOf("p1")).toEqual(["a.md"]);
 
-      await act(async () => { jest.advanceTimersByTime(300); });
-      const { setMarkdownPaneLayoutSetting } = jest.requireMock("../markdownSettings");
-      expect(setMarkdownPaneLayoutSetting).toHaveBeenLastCalledWith(expect.objectContaining({ focused: "p1", root: expect.objectContaining({ axis: "horizontal" }) }));
+      expect(mockRegisterMarkdownWindowQuitGuard.mock.lastCall![1].snapshot().layout).toEqual(expect.objectContaining({ focused: "p1", root: expect.objectContaining({ axis: "horizontal" }) }));
 
       await act(async () => menus().paneCommands.closePane());
       expect(view.queryByTestId("markdown-pane-p1")).toBeNull();
@@ -980,9 +970,7 @@ describe("MarkdownEditorWindow e2e launch routing", () => {
       expect(view.queryByTestId("markdown-pane-p1")).toBeNull();
       expect(tabsOf("p0")).toEqual(["c.md", "a.md"]);
 
-      await act(async () => { jest.advanceTimersByTime(300); });
-      const { setMarkdownPaneLayoutSetting } = jest.requireMock("../markdownSettings");
-      expect(setMarkdownPaneLayoutSetting).toHaveBeenLastCalledWith(expect.objectContaining({
+      expect(mockRegisterMarkdownWindowQuitGuard.mock.lastCall![1].snapshot().layout).toEqual(expect.objectContaining({
         focused: "p0",
         panes: { p0: { active: "/docs/c.md", paths: ["/docs/c.md", "/docs/a.md"] }, p2: { active: "/docs/b.md", paths: ["/docs/b.md"] } },
       }));

@@ -3,29 +3,32 @@ import {
   useDocumentAppController,
   type DocumentAppController,
 } from "@legendapp/spark/app/documents";
+import { addAppListener, finishWindowRestoration, getAppContext } from "@legendapp/spark/app";
 import type { MenuAction } from "@legendapp/spark/menus";
 import { useValue } from "@legendapp/state/react";
 import { withMenuState } from "@legend-apps/runtime-utils";
-import { createWorkspaceMenuHandlers, isDocumentWindowFocused } from "@legend-apps/workspace";
-import { closeWindow } from "@legendapp/spark/windows";
+import { createWorkspaceMenuHandlers, getLastFocusedDocumentWindowId, isDocumentWindowFocused } from "@legend-apps/workspace";
+import { closeWindow, listWindows, showWindow } from "@legendapp/spark/windows";
 import { markdownPaneMenuItems } from "./useMarkdownMenus";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { editorWindowIdentifier, markdownFileTypes, markdownMenuOwnerId, settingsWindowIdentifier } from "./appConstants";
 import {
   dispatchMarkdownEditorMenuAction,
-  getMarkdownEditorRecentDocumentHandler,
+  clearPendingMarkdownDocuments,
+  openMarkdownDocumentInWindow,
 } from "./markdownEditorActions";
-import { isMarkdownPath, newMarkdownDocumentLaunchArgument } from "./markdownFiles";
+import { getLaunchMarkdownFile, isMarkdownPath, newMarkdownDocumentLaunchArgument, shouldLaunchNewMarkdownDocument } from "./markdownFiles";
+import { getMarkdownE2ERunFromLaunchArguments } from "./MarkdownE2ERunner";
 import { getMarkdownMenuConfig, markdownMenuState$ } from "./markdownMenus";
 import { getMarkdownPluginCommands, useMarkdownPluginCommands } from "./markdownPluginHost";
 import { applyMarkdownThemeSetting } from "./markdownSettings";
-import { useMarkdownAppExit } from "./useMarkdownDocumentEvents";
+import { isMarkdownEditorWindowId, readMarkdownWindowSession, writeMarkdownWindowSession, type MarkdownWindowSession } from "./markdownWindowSession";
+import { unregisterMarkdownWindowQuitGuard, useMarkdownAppExit } from "./useMarkdownDocumentEvents";
 import { loadMarkdownUserThemesSync } from "./userThemes";
 import {
   openMarkdownEditorWindow,
   openMarkdownSettingsWindow,
   registerMarkdownWindows,
-  showMarkdownEditorWindow,
 } from "./markdownWindows";
 
 loadMarkdownUserThemesSync();
@@ -122,44 +125,100 @@ function createMarkdownMenuHandlers(controller: DocumentAppController): MenuHand
   };
 }
 
-async function openRecentMarkdownDocument(path: string, controller: DocumentAppController) {
-  if (isMarkdownPath(path)) {
-    const editorHandler = getMarkdownEditorRecentDocumentHandler();
-    if (editorHandler) {
-      await editorHandler(path);
-    } else {
-      await openMarkdownEditorWindow({ files: [path] });
-      controller.setDocumentWindowOpen(true);
-    }
-  }
+async function findOpenEditor() {
+  const editors = (await listWindows()).filter(window => isMarkdownEditorWindowId(window.id));
+  const lastFocused = getLastFocusedDocumentWindowId();
+  return editors.find(window => window.focused) ?? editors.find(window => window.id === lastFocused) ?? editors[0];
 }
 
-async function openInitialMarkdownEditor(launchArguments: string[] | undefined, controller: DocumentAppController) {
-  applyMarkdownThemeSetting();
-  console.info("[MarkdownAppController] mounted in hidden host; opening editor window.");
-  try {
-    await openMarkdownEditorWindow({ launchArguments });
-    controller.setDocumentWindowOpen(true);
-  } catch (error) {
-    if (error && typeof error === "object" && "code" in error && error.code === "E_ALREADY_EXISTS") {
-      await showMarkdownEditorWindow();
-      controller.setDocumentWindowOpen(true);
-      return;
-    }
-    throw error instanceof Error ? new Error(`Unable to open editor window: ${error.message}`) : error;
+function createMarkdownStartup() {
+  let initialOpen: Promise<void> | undefined;
+  const startupFiles = new Set<string>();
+  let openRequests = Promise.resolve();
+  let persistSession = false;
+
+  function afterInitialOpen(action: () => Promise<void>) {
+    const request = openRequests.then(() => initialOpen).then(action);
+    openRequests = request.catch(() => {});
+    return request;
   }
+
+  async function restore(launchArguments: string[] | undefined) {
+    applyMarkdownThemeSetting();
+    const { launch } = await getAppContext();
+    const restoresSession = !launch.safeMode && launch.instance === "primary" && !getMarkdownE2ERunFromLaunchArguments(launchArguments);
+    const launchFile = getLaunchMarkdownFile(launchArguments);
+    const files = [...new Set([...(launchFile ? [launchFile] : []), ...startupFiles])];
+    startupFiles.clear();
+    let lastWindowId = (await findOpenEditor())?.id;
+    try {
+      if (!lastWindowId && restoresSession) {
+        for (const session of readMarkdownWindowSession()) {
+          try {
+            await openMarkdownEditorWindow({ windowId: session.id, session });
+            lastWindowId = session.id;
+          } catch (error) {
+            reportMarkdownAppControllerError(error);
+          }
+        }
+      }
+      if (!lastWindowId || shouldLaunchNewMarkdownDocument(launchArguments)) {
+        await openMarkdownEditorWindow({ launchArguments, files });
+      } else {
+        await showWindow(lastWindowId);
+        for (const path of files) openMarkdownDocumentInWindow(lastWindowId, path);
+      }
+    } finally {
+      await finishWindowRestoration();
+    }
+    persistSession = restoresSession;
+  }
+
+  return {
+    async onInitialOpen(launchArguments: string[] | undefined, controller: DocumentAppController) {
+      await (initialOpen ??= restore(launchArguments));
+      controller.setDocumentWindowOpen(true);
+    },
+    onOpenDocument(path: string, controller: DocumentAppController) {
+      if (!isMarkdownPath(path)) return;
+      // Spark replays Finder open requests before it calls onInitialOpen.
+      if (!initialOpen) {
+        startupFiles.add(path);
+        return;
+      }
+      return afterInitialOpen(async () => {
+        const editor = await findOpenEditor();
+        if (editor) openMarkdownDocumentInWindow(editor.id, path);
+        else await openMarkdownEditorWindow({ files: [path] });
+        controller.setDocumentWindowOpen(true);
+      });
+    },
+    onReopenRequested(controller: DocumentAppController) {
+      return afterInitialOpen(async () => {
+        const editor = await findOpenEditor();
+        if (editor) await showWindow(editor.id);
+        else await openMarkdownEditorWindow();
+        controller.setDocumentWindowOpen(true);
+      });
+    },
+    persist(windows: MarkdownWindowSession[], focusedId: string | undefined) {
+      if (persistSession) writeMarkdownWindowSession(windows, focusedId);
+    },
+  };
 }
 
 export function App({ launchArguments }: MarkdownAppProps) {
-  useMarkdownAppExit(reportMarkdownAppControllerError);
+  const [startup] = useState(createMarkdownStartup);
+  useMarkdownAppExit(reportMarkdownAppControllerError, startup.persist);
   const menuState = useValue(markdownMenuState$);
   const menus = withMenuState(getMarkdownMenuConfig(useMarkdownPluginCommands()), menuState);
   useDocumentAppController({
     onMenuAction: (action, controller) => { if (action.type === "action") createMarkdownMenuHandlers(controller)[action.itemId]?.(action); },
     launchArguments,
     menus,
-    onInitialOpen: openInitialMarkdownEditor,
-    onOpenDocument: openRecentMarkdownDocument,
+    onInitialOpen: startup.onInitialOpen,
+    onOpenDocument: startup.onOpenDocument,
+    onReopenRequested: startup.onReopenRequested,
     ownerId: markdownMenuOwnerId,
     reportError: reportMarkdownAppControllerError,
     windowId: editorWindowIdentifier,
@@ -167,6 +226,11 @@ export function App({ launchArguments }: MarkdownAppProps) {
 
   useEffect(() => {
     applyMarkdownThemeSetting();
+    const registration = addAppListener("windowClosed", ({ windowId }) => {
+      clearPendingMarkdownDocuments(windowId);
+      unregisterMarkdownWindowQuitGuard(windowId);
+    });
+    return () => registration.remove();
   }, []);
 
   return null;

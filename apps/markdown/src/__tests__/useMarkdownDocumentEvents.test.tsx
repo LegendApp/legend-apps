@@ -31,30 +31,37 @@ jest.mock("../markdownWindows", () => ({
   closeMarkdownEditorWindow: jest.fn(),
 }));
 
+const persistWindows = jest.fn();
+const firstSnapshot = { id: "markdown-editor", layout: null, files: ["/tmp/file.md"], folders: [], sidebarOpen: false, workspacePath: null };
+
 function AppExitHarness({ handleError }: { handleError: (error: unknown) => void }) {
-  useMarkdownAppExit(handleError);
+  useMarkdownAppExit(handleError, persistWindows);
   return null;
 }
 
 describe("useMarkdownAppExit", () => {
   beforeEach(() => {
+    persistWindows.mockReset();
     mockAddAppExitListener.mockReset();
     mockAddAppExitListener.mockResolvedValue({ remove: jest.fn(async () => {}) });
   });
 
   it("discards draft files only after every window approves quit", async () => {
-    const first = { prepare: jest.fn(async () => true), discardDrafts: jest.fn() };
-    const second = { prepare: jest.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true), discardDrafts: jest.fn() };
-    const unregisterFirst = registerMarkdownWindowQuitGuard(first);
-    const unregisterSecond = registerMarkdownWindowQuitGuard(second);
+    const first = { prepare: jest.fn(async () => true), snapshot: jest.fn(() => firstSnapshot), discardDrafts: jest.fn() };
+    const second = { prepare: jest.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true), snapshot: jest.fn(() => ({ ...firstSnapshot, id: "markdown-editor-2" })), discardDrafts: jest.fn() };
+    const unregisterFirst = registerMarkdownWindowQuitGuard("markdown-editor", first);
+    const unregisterSecond = registerMarkdownWindowQuitGuard("markdown-editor-2", second);
     const handleError = jest.fn();
     const view = await render(<AppExitHarness handleError={handleError} />);
     try {
       const [guard] = mockAddAppExitListener.mock.calls[0];
       expect(await guard()).toBe(false);
+      expect(persistWindows).not.toHaveBeenCalled();
       expect(first.discardDrafts).not.toHaveBeenCalled();
       expect(second.discardDrafts).not.toHaveBeenCalled();
       expect(await guard()).toBe(true);
+      expect(persistWindows).toHaveBeenCalledWith([firstSnapshot, { ...firstSnapshot, id: "markdown-editor-2" }], undefined);
+      expect(persistWindows.mock.invocationCallOrder[0]).toBeLessThan(first.discardDrafts.mock.invocationCallOrder[0]!);
       expect(first.discardDrafts).toHaveBeenCalledTimes(1);
       expect(second.discardDrafts).toHaveBeenCalledTimes(1);
       expect(handleError).not.toHaveBeenCalled();

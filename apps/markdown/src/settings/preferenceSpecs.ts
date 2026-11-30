@@ -49,11 +49,6 @@ const formattingToolbarModeOptions = [
   { label: "Hidden", value: "hidden" },
 ] as const;
 
-const startupBehaviorOptions = [
-  { label: "New", value: "newDocument" },
-  { label: "Last", value: "lastDocument" },
-] as const;
-
 const autosaveOptions = [
   { label: "On", value: "enabled" },
   { label: "Off", value: "disabled" },
@@ -109,7 +104,6 @@ export const preferenceSpecs = {
   contentWidth: choice("Maximum Width", contentWidthOptions, "standard"),
   density: choice("Density", densityOptions, "comfortable"),
   formattingToolbarMode: choice("Formatting Toolbar", formattingToolbarModeOptions, "selection"),
-  startupBehavior: choice("Startup", startupBehaviorOptions, "newDocument", "apply"),
   autosave: choice("Autosave", autosaveOptions, "enabled", "apply"),
   titleBarHeight: {
     label: "Title Bar", mode: "apply" as const,

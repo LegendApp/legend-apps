@@ -21,7 +21,6 @@ import type { MarkdownPluginManifest, MarkdownPreset, MarkdownRuleOverride } fro
 export type MarkdownDisplayThemeSetting = string;
 export type MarkdownLayoutThemeSetting = string;
 export type MarkdownThemeSetting = MarkdownDisplayThemeSetting;
-export type MarkdownStartupBehaviorSetting = (typeof preferenceSpecs.startupBehavior.options)[number]["value"];
 export type MarkdownAutosaveSetting = (typeof preferenceSpecs.autosave.options)[number]["value"];
 export type MarkdownFormattingToolbarModeSetting = (typeof preferenceSpecs.formattingToolbarMode.options)[number]["value"];
 export type MarkdownFontFamilySetting = (typeof preferenceSpecs.fontFamily.options)[number]["value"];
@@ -76,7 +75,6 @@ type MarkdownSettingsFile = {
   selectionToolbarLayout: MarkdownToolbarLayout;
   sidebarFolders: string[];
   sidebarOpen: boolean;
-  startupBehavior: MarkdownStartupBehaviorSetting;
   theme?: MarkdownDisplayThemeSetting;
   topToolbarLayout: MarkdownToolbarLayout;
 };
@@ -97,7 +95,6 @@ const initialMarkdownSettings: MarkdownSettingsFile = {
   selectionToolbarLayout: getDefaultMarkdownToolbarLayout("selection"),
   sidebarFolders: [],
   sidebarOpen: true,
-  startupBehavior: preferenceSpecs.startupBehavior.defaultValue,
   topToolbarLayout: getDefaultMarkdownToolbarLayout("top"),
 };
 
@@ -147,11 +144,6 @@ export function getMarkdownLayoutThemeSetting(): MarkdownLayoutThemeSetting {
   return isMarkdownThemeSetting(layoutTheme) ? layoutTheme : initialMarkdownSettings.layoutTheme;
 }
 
-export function getMarkdownStartupBehaviorSetting(): MarkdownStartupBehaviorSetting {
-  const startupBehavior = markdownSettings$.startupBehavior.get();
-  return preferenceSpecs.startupBehavior.isValue(startupBehavior) ? startupBehavior : initialMarkdownSettings.startupBehavior;
-}
-
 /** Whether folder and workspace windows open with the sidebar shown. */
 export function getMarkdownSidebarOpenSetting(): boolean {
   return markdownSettings$.sidebarOpen.get() !== false;
@@ -167,16 +159,8 @@ export function getMarkdownSidebarFoldersSetting(): string[] {
   return Array.isArray(folders) ? folders.filter((folder): folder is string => typeof folder === "string") : [];
 }
 
-export function setMarkdownSidebarFoldersSetting(folders: string[]) {
-  markdownSettings$.sidebarFolders.set(folders);
-}
-
 export function getMarkdownPaneLayoutSetting(): PaneLayout | undefined {
   return parsePaneLayout(markdownSettings$.paneLayout.get());
-}
-
-export function setMarkdownPaneLayoutSetting(layout: PaneLayout) {
-  markdownSettings$.paneLayout.set(layout);
 }
 
 export function getMarkdownAutosaveSetting(): MarkdownAutosaveSetting {
@@ -282,11 +266,6 @@ export function useMarkdownLayoutThemeSetting(): MarkdownLayoutThemeSetting {
   return isMarkdownThemeSetting(layoutTheme) ? layoutTheme : initialMarkdownSettings.layoutTheme;
 }
 
-export function useMarkdownStartupBehaviorSetting(): MarkdownStartupBehaviorSetting {
-  const startupBehavior = useValue(markdownSettings$.startupBehavior);
-  return preferenceSpecs.startupBehavior.isValue(startupBehavior) ? startupBehavior : initialMarkdownSettings.startupBehavior;
-}
-
 export function useMarkdownAutosaveSetting(): MarkdownAutosaveSetting {
   const autosave = useValue(markdownSettings$.autosave);
   return preferenceSpecs.autosave.isValue(autosave) ? autosave : initialMarkdownSettings.autosave;
@@ -370,10 +349,6 @@ export function setMarkdownLayoutThemeSetting(layoutTheme: MarkdownLayoutThemeSe
   markdownSettings$.layoutTheme.set(layoutTheme);
 }
 
-export function setMarkdownStartupBehaviorSetting(startupBehavior: MarkdownStartupBehaviorSetting) {
-  markdownSettings$.startupBehavior.set(startupBehavior);
-}
-
 export function setMarkdownAutosaveSetting(autosave: MarkdownAutosaveSetting) {
   markdownSettings$.autosave.set(autosave);
 }
@@ -446,17 +421,6 @@ export function setMarkdownToolbarLayoutSetting(layoutId: MarkdownToolbarLayoutI
 
 export function resetMarkdownToolbarLayoutSetting(layoutId: MarkdownToolbarLayoutId) {
   setMarkdownToolbarLayoutSetting(layoutId, getDefaultMarkdownToolbarLayout(layoutId));
-}
-
-export function setLastMarkdownDocumentPath(path: string) {
-  markdownSettings$.lastDocumentPath.set(path);
-}
-
-export function clearLastMarkdownDocumentPath(path?: string) {
-  const currentPath = getLastMarkdownDocumentPath();
-  if (!path || currentPath === path) {
-    markdownSettings$.lastDocumentPath.set(null);
-  }
 }
 
 export function applyMarkdownThemeSetting() {

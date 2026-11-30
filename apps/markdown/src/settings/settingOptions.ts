@@ -11,7 +11,6 @@ import {
   getMarkdownFormattingToolbarModeSetting,
   getMarkdownLayoutThemeSetting,
   getMarkdownLineHeightSetting,
-  getMarkdownStartupBehaviorSetting,
   setMarkdownAutosaveSetting,
   setMarkdownChromeTheme,
   setMarkdownToolbarLayoutSetting,
@@ -23,7 +22,6 @@ import {
   setMarkdownFormattingToolbarModeSetting,
   setMarkdownLayoutThemeSetting,
   setMarkdownLineHeightSetting,
-  setMarkdownStartupBehaviorSetting,
 } from "../markdownSettings";
 
 export { themeOptions } from "./preferenceSpecs";
@@ -55,7 +53,6 @@ export const markdownPreferences = {
   contentWidth: preference(preferenceSpecs.contentWidth, getMarkdownContentWidthSetting, setMarkdownContentWidthSetting),
   density: preference(preferenceSpecs.density, getMarkdownDocumentDensitySetting, setMarkdownDocumentDensitySetting),
   formattingToolbarMode: preference(preferenceSpecs.formattingToolbarMode, getMarkdownFormattingToolbarModeSetting, setMarkdownFormattingToolbarModeSetting),
-  startupBehavior: preference(preferenceSpecs.startupBehavior, getMarkdownStartupBehaviorSetting, setMarkdownStartupBehaviorSetting),
   autosave: preference(preferenceSpecs.autosave, getMarkdownAutosaveSetting, setMarkdownAutosaveSetting),
   titleBarHeight: preference(preferenceSpecs.titleBarHeight,
     () => getMarkdownChromeTheme().titleBarHeight,

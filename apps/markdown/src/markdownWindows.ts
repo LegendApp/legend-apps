@@ -1,11 +1,12 @@
 import { createSettingsWindowOptions } from "@legendapp/spark/ui/settings";
 import { createWindowsNavigator, type WindowsConfig } from "@legendapp/spark/windows";
-import { closeWindow, setWindowOptions, } from "@legendapp/spark/windows";
+import { setWindowOptions } from "@legendapp/spark/windows";
 import { getLegendDisplayThemeAppearance } from "@legend-apps/theme";
 import type { MarkdownSaveState } from "@legend-apps/markdown-document";
 import { editorWindowIdentifier, editorWindowModuleName, settingsWindowIdentifier, settingsWindowModuleName, } from "./appConstants";
 import { getMarkdownChromeTheme, getMarkdownDisplayThemeSetting } from "./markdownSettings";
 import { markdownEditorWindowTitle } from "./markdownWindowTitle";
+import type { MarkdownWindowSession } from "./markdownWindowSession";
 import { SettingsWindow } from "./SettingsWindow";
 import { loadMarkdownUserThemesSync } from "./userThemes";
 import { openOrShowWindow } from "@legend-apps/runtime-utils";
@@ -67,16 +68,10 @@ export function registerMarkdownWindows() {
 export function openMarkdownSettingsWindow() {
     return openOrShowWindow(settingsWindowIdentifier, () => MarkdownWindowsNavigator.open(settingsWindowModuleName));
 }
-export type MarkdownEditorWindowProps = WorkspaceWindowProps & { launchArguments?: string[] };
+export type MarkdownEditorWindowProps = WorkspaceWindowProps & { launchArguments?: string[]; session?: MarkdownWindowSession };
 /** Opens a new editor window; the first takes the restorable base ID and later ones are numbered. */
 export function openMarkdownEditorWindow(props: MarkdownEditorWindowProps = {}) {
     return openDocumentWindow(editorWindowIdentifier, props, createMarkdownEditorWindowOptions());
-}
-export function closeMarkdownEditorWindow() {
-    return closeWindow(editorWindowIdentifier);
-}
-export function showMarkdownEditorWindow() {
-    return MarkdownWindowsNavigator.show(editorWindowModuleName);
 }
 export function setMarkdownEditorWindowOptions({ appearance, filename, isDirty, isUntitledDocument, saveState, windowId, }: {
     appearance: "dark" | "light";

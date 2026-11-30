@@ -14,6 +14,10 @@ export function isDocumentWindowFocused() {
   return focusedWindowId !== null;
 }
 
+export function getLastFocusedDocumentWindowId() {
+  return focusOrder.at(-1);
+}
+
 function noteFocus(windowId: string) {
   focusedWindowId = windowId;
   const index = focusOrder.indexOf(windowId);
@@ -27,11 +31,15 @@ function noteFocus(windowId: string) {
  */
 export async function openDocumentWindow(
   baseId: string,
-  props: WorkspaceWindowProps & Record<string, unknown>,
+  { windowId: requestedId, ...props }: WorkspaceWindowProps & Record<string, unknown>,
   options: NavigatorWindowOptions,
 ) {
-  let windowId = baseId;
-  for (let count = 2; liveWindowIds.has(windowId); count++) windowId = `${baseId}-${count}`;
+  let windowId = requestedId ?? baseId;
+  if (requestedId === undefined) {
+    for (let count = 2; liveWindowIds.has(windowId); count++) windowId = `${baseId}-${count}`;
+  } else if (liveWindowIds.has(requestedId)) {
+    throw new Error(`Document window "${requestedId}" is already open`);
+  }
   liveWindowIds.add(windowId);
   try {
     // Optional props must be absent rather than undefined at the native JSON boundary.

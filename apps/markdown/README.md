@@ -7,7 +7,7 @@ Legend Markdown is a local-first block Markdown editor for macOS. It combines re
 - create untitled documents and open `.md`, `.markdown`, `.mdown`, `.mkd`, and `.mdx` files
 - save, Save As, and optionally autosave file-backed documents
 - prompt before discarding unsaved work when opening, creating, closing, or quitting
-- restore the last document or start a new one according to the startup setting
+- reopen the editor windows, tabs and panes from the previous session
 - keep recent documents and reload a clean file after an external change
 - edit Markdown as blocks with undo/redo and keyboard navigation
 - format headings, emphasis, links, lists, quotes, code, dividers, and other supported block types through native menus and toolbars

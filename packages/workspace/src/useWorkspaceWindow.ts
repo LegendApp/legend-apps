@@ -26,6 +26,7 @@ export function useWorkspaceWindow(props: WorkspaceWindowProps, { onSidebarOpenC
     setState(stateRef.current);
   }, []);
 
+  const getState = useCallback(() => stateRef.current, []);
   const openTab = useCallback((path: string) => update(({ files, folders, tabs, workspacePath }) => ({
     files: files.length === 0 && folders.length === 0 && !workspacePath ? [path] : files,
     tabs: openDocumentTab(tabs, path),
@@ -69,6 +70,7 @@ export function useWorkspaceWindow(props: WorkspaceWindowProps, { onSidebarOpenC
   return {
     addFolders,
     closeTab,
+    getState,
     openTab,
     removeFolder,
     renameTab,

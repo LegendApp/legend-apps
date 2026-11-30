@@ -8,7 +8,7 @@ it("publishes the versioned preset schema from the Settings catalog without loca
   expect(checkedInSchema.properties.version.const).toBe(1);
   const portableKeys = [
     "displayTheme", "layoutTheme", "fontFamily", "fontSize", "lineHeight", "contentWidth",
-    "density", "formattingToolbarMode", "startupBehavior", "autosave", "titleBarHeight",
+    "density", "formattingToolbarMode", "autosave", "titleBarHeight",
     "topToolbarLayout", "selectionToolbarLayout",
   ];
   expect(Object.keys(checkedInSchema.properties.preferences.properties)).toEqual(portableKeys);
