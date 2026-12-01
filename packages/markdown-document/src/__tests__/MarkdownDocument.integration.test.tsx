@@ -3846,6 +3846,33 @@ describe("MarkdownDocument mounted editing", () => {
     expect(onError).not.toHaveBeenCalled();
   });
 
+  it.each([
+    { name: "first paragraph", texts: ["First **raw** text", "Second paragraph"], index: 0, direction: "up", expected: 0 },
+    { name: "last paragraph", texts: ["First paragraph", "Last **raw** text"], index: 1, direction: "down", expected: 17 },
+    { name: "single item up", texts: ["Single item"], index: 0, direction: "up", expected: 0 },
+    { name: "single item down", texts: ["Single item"], index: 0, direction: "down", expected: 11 },
+    { name: "raw opening fence", texts: ["~~~js\ramber words\r~~~"], index: 0, direction: "up", start: 2, expected: 0, fenced: true },
+    { name: "raw closing fence", texts: ["~~~js\r\n\tamber words\r\n~~~"], index: 0, direction: "down", start: 23, expected: 24, fenced: true },
+  ] as const)("moves an ordinary caret to the editable edge of $name", async ({ texts, index, direction, expected, ...options }) => {
+    const adapter = new MountedEditorAdapter(snapshot(texts.map((markdown, row) => ({
+      ...block(`d1:b${row}`, row, markdown),
+      ...("fenced" in options ? { type: "codeBlock" as const } : {}),
+    }))));
+    const { renderer, onError } = await renderDocument({ adapter, autoFocusFirstBlock: false });
+    await pressRenderedMarkdown(renderer, texts[index]!);
+    await runPendingTimers();
+    await changeSelection(editorInput(renderer), "start" in options ? options.start : 8);
+    const input = __enrichedMarkdownTestHooks.inputInstances().at(-1)!;
+    input.setSelection.mockClear();
+
+    await navigateVerticallyOutside(renderer, direction);
+    expect(__enrichedMarkdownTestHooks.inputInstances().at(-1)).toBe(input);
+    expect(input.setSelection).toHaveBeenLastCalledWith(expected, expected);
+    expect(input.setSelectionForVerticalNavigation).not.toHaveBeenCalled();
+    expect(adapter.applyTransactions).toEqual([]);
+    expect(onError).not.toHaveBeenCalled();
+  });
+
   it("focuses adjacent blocks when the native editor reports vertical navigation outside", async () => {
     const adapter = new MountedEditorAdapter(snapshot([
       block("d1:b0", 0, "Previous"),

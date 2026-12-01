@@ -2553,12 +2553,25 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
     );
 
     const handleVerticalNavigationOutside = useCallback(
-      (_blockId: string, event: VerticalNavigationOutsideEvent) => {
-        if ((event.direction === "up" || event.direction === "down") && Number.isFinite(event.preferredX)) {
-          focusAdjacentBlock(event.direction, { preferredX: event.preferredX });
+      (blockId: string, { direction, preferredX }: VerticalNavigationOutsideEvent) => {
+        if ((direction !== "up" && direction !== "down") || !Number.isFinite(preferredX) ||
+          activeEditor$.blockId.peek() !== blockId) return;
+
+        const index = getBlockIndexById(blockId);
+        if (index < 0) return;
+        const atBoundary = direction === "up" ? index === 0 : index === getBlockCount() - 1;
+        if (!atBoundary) {
+          focusAdjacentBlock(direction, { preferredX });
+          return;
         }
+
+        const input = activeInputRef.current;
+        if (!input) return;
+        const offset = direction === "up" ? 0 : draftMarkdown$.peek().length;
+        pendingVerticalNavigationSelectionRef.current = null;
+        input.setSelection(offset, offset);
       },
-      [focusAdjacentBlock],
+      [activeEditor$, draftMarkdown$, focusAdjacentBlock, getBlockCount, getBlockIndexById],
     );
     const handleVerticalNavigationOutsideRef = useLatestRef(handleVerticalNavigationOutside);
 
