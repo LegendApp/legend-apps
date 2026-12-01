@@ -1,4 +1,5 @@
 #import "../ios/LEMarkdownTextSelection.h"
+#import <QuartzCore/QuartzCore.h>
 #include <cassert>
 #include <iostream>
 
@@ -81,8 +82,8 @@ static void testRichDrag() {
   __block BOOL dragging = NO;
   LEMarkdownTextSelection *controller = [[LEMarkdownTextSelection alloc] initWithHost:host];
   controller.testEventWindow = window;
-  controller.blocks = ^NSArray *{ return blocks; };
-  controller.onChange = ^(NSString *json, BOOL active) {
+  controller.blocks = ^NSArray *(BOOL includeNonText) { return blocks; };
+  controller.onChange = ^(NSString *json, BOOL active, NSUInteger clearedSelectAllVersion) {
     selection = json.length ? [NSJSONSerialization JSONObjectWithData:[json dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil] : nil;
     dragging = active;
   };
@@ -186,12 +187,16 @@ static void testPaneSelectionHandoff() {
   LEMarkdownTextSelection *leftSelection = [[LEMarkdownTextSelection alloc] initWithHost:left];
   LEMarkdownTextSelection *rightSelection = [[LEMarkdownTextSelection alloc] initWithHost:right];
   leftSelection.testEventWindow = rightSelection.testEventWindow = window;
-  leftSelection.blocks = ^NSArray *{ return @[a, b]; };
-  rightSelection.blocks = ^NSArray *{ return @[c, d]; };
+  leftSelection.blocks = ^NSArray *(BOOL includeNonText) { return @[a, b]; };
+  rightSelection.blocks = ^NSArray *(BOOL includeNonText) { return @[c, d]; };
   __block NSString *leftJSON = @"";
+  __block NSUInteger leftClearedSelectAllVersion = 0;
   __block NSString *rightJSON = @"";
-  leftSelection.onChange = ^(NSString *json, BOOL dragging) { leftJSON = json; };
-  rightSelection.onChange = ^(NSString *json, BOOL dragging) { rightJSON = json; };
+  leftSelection.onChange = ^(NSString *json, BOOL dragging, NSUInteger clearedSelectAllVersion) {
+    leftJSON = json;
+    leftClearedSelectAllVersion = clearedSelectAllVersion;
+  };
+  rightSelection.onChange = ^(NSString *json, BOOL dragging, NSUInteger clearedSelectAllVersion) { rightJSON = json; };
   auto drag = ^(LEMarkdownTextSelection *controller, LEMarkdownSelectionBlock *from, LEMarkdownSelectionBlock *to) {
     [controller handleEvent:mouse(window, NSEventTypeLeftMouseDown, pointAt(from, 2))];
     [controller handleEvent:mouse(window, NSEventTypeLeftMouseDragged, pointAt(to, 4))];
@@ -280,13 +285,173 @@ static void testPaneSelectionHandoff() {
   assert(NSEqualRanges(destination.selectedRange, selected) && window.firstResponder == destination);
   [destination unmarkText];
 
+  [leftSelection applySelectAllVersion:1 replacingVersion:0];
+  assert(leftSelection.selectAllVersion == 1 && !leftSelection.hasSelection);
+  [window makeFirstResponder:destination];
+  assert(leftSelection.selectAllVersion == 1);
+  drag(rightSelection, c, d);
+  assert(rightSelection.hasSelection);
+  assert(leftSelection.selectAllVersion == 0 && leftClearedSelectAllVersion == 1);
+  [leftSelection applySelectAllVersion:1 replacingVersion:0];
+  assert(leftSelection.selectAllVersion == 0 && rightSelection.hasSelection);
+  [leftSelection applySelectAllVersion:2 replacingVersion:1];
+  assert(leftSelection.selectAllVersion == 2 && !rightSelection.hasSelection);
+  [leftSelection applySelectAllVersion:0 replacingVersion:1];
+  assert(leftSelection.selectAllVersion == 2);
+  [leftSelection applySelectAllVersion:0 replacingVersion:2];
+  assert(leftSelection.selectAllVersion == 0);
+
   [leftSelection invalidate];
   [rightSelection invalidate];
+}
+
+static void testSelectAllPaint() {
+  TestMarkdownWindow *window = [[TestMarkdownWindow alloc] initWithContentRect:NSMakeRect(0, 0, 400, 360)
+      styleMask:NSWindowStyleMaskBorderless backing:NSBackingStoreBuffered defer:NO];
+  window.selectionTestKey = YES;
+  TestMarkdownCanvas *host = [[TestMarkdownCanvas alloc] initWithFrame:NSMakeRect(0, 0, 400, 360)];
+  window.contentView = host;
+  LEMarkdownSelectionBlock *middle = makeBlock(host, 81, @"first mounted text", 10);
+  LEMarkdownSelectionBlock *later = makeBlock(host, 130, @"later mounted text", 230);
+  [later.view removeFromSuperview];
+  TestMarkdownCodePreview *preview = [[TestMarkdownCodePreview alloc] initWithFrame:NSMakeRect(10, 90, 220, 60)];
+  preview.attributedCode = [[NSAttributedString alloc] initWithString:@"const sample = 1;"];
+  LEMarkdownSelectionBlock *code = [LEMarkdownSelectionBlock new];
+  code.blockId = @"code"; code.type = @"codeBlock"; code.index = 82; code.view = preview; code.textViews = @[];
+  [host addSubview:preview];
+  NSView *nonTextView = [[NSView alloc] initWithFrame:NSMakeRect(10, 160, 220, 50)];
+  nonTextView.wantsLayer = YES;
+  NSTextView *attachmentView = [[NSTextView alloc] initWithFrame:NSMakeRect(0, 0, 220, 50)];
+  [attachmentView.textStorage setAttributedString:[NSAttributedString attributedStringWithAttachment:[NSTextAttachment new]]];
+  [nonTextView addSubview:attachmentView];
+  LEMarkdownSelectionBlock *nonText = [LEMarkdownSelectionBlock new];
+  nonText.blockId = @"image"; nonText.type = @"paragraph"; nonText.index = 83; nonText.view = nonTextView; nonText.textViews = @[];
+  nonText.markdown = @"![Synthetic](./synthetic.png)";
+  nonText.markdownForRange = ^NSString *(NSRange range) {
+    return range.length ? @"![Synthetic](./synthetic.png)" : @"";
+  };
+  [host addSubview:nonTextView];
+  NSUInteger attachmentLayers = nonTextView.layer.sublayers.count;
+  __block NSArray *mounted = @[middle, code, nonText];
+  NSMutableArray<NSString *> *events = [NSMutableArray new];
+  LEMarkdownTextSelection *controller = [[LEMarkdownTextSelection alloc] initWithHost:host];
+  controller.testEventWindow = window;
+  controller.blocks = ^NSArray *(BOOL includeNonText) {
+    return includeNonText ? mounted : [mounted filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(LEMarkdownSelectionBlock *block, NSDictionary *bindings) {
+      return block != nonText;
+    }]];
+  };
+  controller.onChange = ^(NSString *json, BOOL dragging, NSUInteger clearedSelectAllVersion) { [events addObject:json]; };
+  NSColor *(^highlight)(LEMarkdownSelectionBlock *) = ^NSColor *(LEMarkdownSelectionBlock *block) {
+    NSTextView *text = block.textViews.firstObject;
+    return [text.layoutManager temporaryAttribute:NSBackgroundColorAttributeName atCharacterIndex:text.string.length - 1 effectiveRange:NULL];
+  };
+  [controller applySelectAllVersion:1 replacingVersion:0];
+  assert(!controller.hasSelection && events.count == 0);
+  assert([highlight(middle) isEqual:NSColor.selectedTextBackgroundColor]);
+  assert(NSEqualRanges(preview.enrmDocumentSelectionRange, NSMakeRange(0, preview.attributedCode.length)));
+  assert(nonTextView.layer.sublayers.count == attachmentLayers + 1 && nonTextView.layer.sublayers.lastObject.backgroundColor);
+  assert(nonTextView.layer.sublayers.lastObject.zPosition > attachmentView.layer.zPosition);
+  [window makeFirstResponder:middle.textViews.firstObject];
+  NSEvent *shiftUp = [NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint
+      modifierFlags:NSEventModifierFlagShift timestamp:0 windowNumber:window.windowNumber context:nil
+      characters:@"\uF700" charactersIgnoringModifiers:@"\uF700" isARepeat:NO keyCode:126];
+  assert([controller handleEvent:shiftUp] == shiftUp && events.count == 0);
+  window.selectionTestKey = NO;
+  [NSNotificationCenter.defaultCenter postNotificationName:NSWindowDidResignKeyNotification object:window];
+  assert([highlight(middle) isEqual:NSColor.unemphasizedSelectedTextBackgroundColor] && events.count == 0);
+  window.selectionTestKey = YES;
+  [NSNotificationCenter.defaultCenter postNotificationName:NSWindowDidBecomeKeyNotification object:window];
+
+  [middle.view removeFromSuperview];
+  [host addSubview:later.view];
+  mounted = @[code, nonText, later];
+  nonText.textViews = @[attachmentView];
+  [controller refresh];
+  assert(!highlight(middle) && [highlight(later) isEqual:NSColor.selectedTextBackgroundColor]);
+  assert(nonTextView.layer.sublayers.count == attachmentLayers + 1 && !highlight(nonText));
+  NSPoint imagePoint = [nonTextView convertPoint:NSMakePoint(5, 5) toView:nil];
+  NSEvent *clear = mouse(window, NSEventTypeLeftMouseDown, imagePoint);
+  assert([controller handleEvent:clear] == clear);
+  assert(events.count == 1 && !events.lastObject.length);
+  assert(!highlight(later) && !preview.enrmDocumentSelectionRange.length && nonTextView.layer.sublayers.count == attachmentLayers);
+  [controller handleEvent:mouse(window, NSEventTypeLeftMouseUp, imagePoint)];
+  [controller applySelectAllVersion:1 replacingVersion:0];
+  assert(!highlight(later) && !controller.hasSelection);
+  [controller applySelectAllVersion:2 replacingVersion:0];
+  assert(highlight(later) && !controller.hasSelection);
+  [host addSubview:middle.view];
+  mounted = @[middle, later];
+  [controller handleEvent:mouse(window, NSEventTypeLeftMouseDown, pointAt(middle, 3))];
+  assert(events.count == 2 && !events.lastObject.length && !highlight(later));
+  [controller handleEvent:mouse(window, NSEventTypeLeftMouseDragged, pointAt(later, 5))];
+  [controller handleEvent:mouse(window, NSEventTypeLeftMouseUp, pointAt(later, 5))];
+  NSDictionary *selection = [NSJSONSerialization JSONObjectWithData:[events.lastObject dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
+  assert(controller.hasSelection && [selection[@"anchor"][@"offset"] unsignedIntegerValue] == 3);
+  assert([selection[@"focus"][@"offset"] unsignedIntegerValue] == 5);
+  [controller invalidate];
+}
+
+static void testMouseSelectionTakeover() {
+  TestMarkdownWindow *window = [[TestMarkdownWindow alloc] initWithContentRect:NSMakeRect(0, 0, 400, 360)
+      styleMask:NSWindowStyleMaskBorderless backing:NSBackingStoreBuffered defer:NO];
+  window.selectionTestKey = YES;
+  TestMarkdownCanvas *host = [[TestMarkdownCanvas alloc] initWithFrame:NSMakeRect(0, 0, 400, 360)];
+  window.contentView = host;
+  LEMarkdownSelectionBlock *origin = makeBlock(host, 4, @"alpha amber birch cedar elm fir granite juniper maple olive", 10);
+  LEMarkdownSelectionBlock *target = makeBlock(host, 5, @"target cedar fern", 180);
+  NSTextView *originText = origin.textViews.firstObject;
+  [window makeFirstResponder:originText];
+  __block NSArray *mounted = @[origin, target];
+  LEMarkdownTextSelection *controller = [[LEMarkdownTextSelection alloc] initWithHost:host];
+  controller.blocks = ^NSArray *(BOOL includeNonText) { return mounted; };
+  controller.testEventWindow = window;
+  __block NSRange nativeRangeAtPublish = NSMakeRange(0, 0);
+  __block NSDictionary *range = nil;
+  controller.onChange = ^(NSString *json, BOOL dragging, NSUInteger clearedSelectAllVersion) {
+    nativeRangeAtPublish = originText.selectedRange;
+    range = json.length ? [NSJSONSerialization JSONObjectWithData:[json dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil] : nil;
+  };
+
+  NSPoint start = pointAt(origin, 2), wrapped = pointAt(origin, 30), end = pointAt(target, 5);
+  assert(fabs(start.y - wrapped.y) > 5);
+  [controller handleEvent:mouse(window, NSEventTypeLeftMouseDown, start)];
+  originText.selectedRange = NSMakeRange(2, 28);
+  NSEvent *within = mouse(window, NSEventTypeLeftMouseDragged, wrapped);
+  assert([controller handleEvent:within] == within && !controller.hasSelection && !range);
+  assert(NSEqualRanges(originText.selectedRange, NSMakeRange(2, 28)));
+  assert(![controller handleEvent:mouse(window, NSEventTypeLeftMouseDragged, end)]);
+  assert(controller.hasSelection && range);
+  assert(nativeRangeAtPublish.length == 0);
+  assert([range[@"anchor"][@"blockId"] isEqual:origin.blockId]);
+  assert([range[@"anchor"][@"offset"] unsignedIntegerValue] == 2);
+  assert([range[@"focus"][@"blockId"] isEqual:target.blockId]);
+  assert([range[@"focus"][@"offset"] unsignedIntegerValue] == 5);
+  [controller handleEvent:mouse(window, NSEventTypeLeftMouseUp, end)];
+  assert(nativeRangeAtPublish.length == 0);
+
+  NSColor *(^paint)(NSUInteger) = ^NSColor *(NSUInteger offset) {
+    return [originText.layoutManager temporaryAttribute:NSBackgroundColorAttributeName atCharacterIndex:offset effectiveRange:NULL];
+  };
+  assert(!paint(0) && paint(2));
+  mounted = @[target];
+  [controller refresh];
+  assert(!paint(2));
+  origin.blockId = @"recycled"; origin.index = 70;
+  mounted = @[origin, target];
+  [controller refresh];
+  assert(!paint(2));
+  origin.blockId = @"b4"; origin.index = 4;
+  [controller refresh];
+  assert(!paint(0) && paint(2));
+  [controller invalidate];
 }
 
 int main() {
   @autoreleasepool {
     [NSApplication sharedApplication];
+    testSelectAllPaint();
+    testMouseSelectionTakeover();
     testRichDrag();
     testPaneSelectionHandoff();
     NSWindow *window = [[NSWindow alloc] initWithContentRect:NSMakeRect(100, 100, 400, 400) styleMask:NSWindowStyleMaskBorderless backing:NSBackingStoreBuffered defer:NO];
@@ -301,8 +466,8 @@ int main() {
     __block BOOL dragging = NO;
     LEMarkdownTextSelection *controller = [[LEMarkdownTextSelection alloc] initWithHost:host];
     controller.testEventWindow = window;
-    controller.blocks = ^NSArray *{ return blocks; };
-    controller.onChange = ^(NSString *json, BOOL activeDrag) {
+    controller.blocks = ^NSArray *(BOOL includeNonText) { return blocks; };
+    controller.onChange = ^(NSString *json, BOOL activeDrag, NSUInteger clearedSelectAllVersion) {
       selection = json.length ? [NSJSONSerialization JSONObjectWithData:[json dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil] : nil;
       dragging = activeDrag;
     };
@@ -527,8 +692,8 @@ int main() {
     __block NSDictionary *sel22 = nil;
     LEMarkdownTextSelection *c22 = [[LEMarkdownTextSelection alloc] initWithHost:h22];
     c22.testEventWindow = w22;
-    c22.blocks = ^NSArray *{ return @[p0, p1, p2, p3]; };
-    c22.onChange = ^(NSString *json, BOOL d) {
+    c22.blocks = ^NSArray *(BOOL includeNonText) { return @[p0, p1, p2, p3]; };
+    c22.onChange = ^(NSString *json, BOOL d, NSUInteger clearedSelectAllVersion) {
       sel22 = json.length ? [NSJSONSerialization JSONObjectWithData:[json dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil] : nil;
     };
 

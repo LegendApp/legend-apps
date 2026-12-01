@@ -18,7 +18,8 @@ export interface NativeProps extends ViewProps {
   markdownLayoutConfigJson?: string;
   textSelectionJson?: string;
   textSelectionRevision?: Double;
-  onTextSelectionChange?: DirectEventHandler<Readonly<{ json: string; dragging: boolean; revision: Double }>>;
+  selectAllPaintVersion?: Double;
+  onTextSelectionChange?: DirectEventHandler<Readonly<{ json: string; dragging: boolean; revision: Double; clearedSelectAllVersion: Double }>>;
   onTextSelectionReveal?: DirectEventHandler<Readonly<{ index: Double; upwards: boolean }>>;
   onTextSelectionVerticalCollapse?: DirectEventHandler<Readonly<{ blockId: string; upwards: boolean; preferredX: Double }>>;
   onTextSelectionAction?: DirectEventHandler<Readonly<{ action: string; text: string }>>;
@@ -50,6 +51,7 @@ interface NativeCommands {
   synchronizeActiveBlock: (viewRef: React.ElementRef<ComponentType>, blockId: string, before: string, after: string) => void;
   focusTextSelection: (viewRef: React.ElementRef<ComponentType>, revision: Double) => void;
   writeSelectionClipboard: (viewRef: React.ElementRef<ComponentType>, markdown: string) => void;
+  writeSelectAllClipboard: (viewRef: React.ElementRef<ComponentType>, version: Double, markdown: string) => void;
 }
-export const Commands = codegenNativeCommands<NativeCommands>({ supportedCommands: ["beginKeyboardHandoff", "cancelKeyboardHandoff", "completeKeyboardHandoff", "writeSelectionClipboard", "focusTextSelection", "setSelectionAfterMarkdown", "setSelectionForMarkdownRange", "synchronizeActiveBlock"] });
+export const Commands = codegenNativeCommands<NativeCommands>({ supportedCommands: ["beginKeyboardHandoff", "cancelKeyboardHandoff", "completeKeyboardHandoff", "writeSelectionClipboard", "writeSelectAllClipboard", "focusTextSelection", "setSelectionAfterMarkdown", "setSelectionForMarkdownRange", "synchronizeActiveBlock"] });
 export default codegenNativeComponent<NativeProps>("MarkdownEditorHost") as ComponentType;
