@@ -2924,3 +2924,46 @@ describe("native editor handoff readiness", () => {
     jest.useRealTimers();
   });
 });
+
+it("copies literal Select All Markdown through the exact host and rejects stale requests", async () => {
+  const rows = ["quartz amber", "~~~js\n\tconst signal = 1;\n~~~", "![Synthetic](./sample.png)", "olive fern"];
+  const adapter = new NativeOverlayAdapter(snapshot(rows.map((markdown, index) => block("row-" + index, index, markdown))), { metadataOnlySyncBlocks: true });
+  const load = jest.spyOn(adapter, "getBlocks");
+  const write = jest.mocked(MarkdownEditorHostCommands.writeSelectAllClipboard);
+  write.mockClear();
+  const commands = React.createRef<MarkdownDocumentCommands>();
+  let renderer!: TestRenderer.ReactTestRenderer;
+  await act(async () => {
+    renderer = TestRenderer.create(<MarkdownDocument ref={commands} adapter={adapter} filename="test.md" savePolicy={{ autosave: false }} />, {
+      createNodeMock: (element) => element.props.onTextSelectionAction ? { owner: "primary-host" } : { focus: jest.fn() },
+    });
+  });
+  try {
+    await act(async () => commands.current!.selectAll());
+    await flushPromises();
+    load.mockClear();
+    const copy = (version: string) => nativeHost(renderer).props.onTextSelectionAction({ nativeEvent: { action: "copySelectAll", text: version } });
+    await act(async () => { copy("2"); });
+    expect(load).not.toHaveBeenCalled();
+    await act(async () => { copy("1"); });
+    await flushPromises();
+    expect(load).toHaveBeenCalledWith("test-document", 0, 4);
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(write).toHaveBeenCalledWith({ owner: "primary-host" }, 1, rows.join("\n\n"));
+
+    let release!: () => void;
+    load.mockImplementationOnce(async (...args) => {
+      await new Promise<void>((resolve) => { release = resolve; });
+      return rows.slice(args[1], args[1] + args[2]).map((markdown, offset) => block("row-" + (args[1] + offset), args[1] + offset, markdown));
+    });
+    await act(async () => { copy("1"); });
+    expect(release).toBeDefined();
+    await act(async () => nativeHost(renderer).props.onTextSelectionChange({ nativeEvent: { json: "", dragging: false } }));
+    await act(async () => { release(); });
+    await flushPromises();
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(adapter.applyTransactions).toEqual([]);
+  } finally {
+    await act(async () => renderer.unmount());
+  }
+});

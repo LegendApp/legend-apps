@@ -390,6 +390,7 @@ const MarkdownBlockSelectionInput = memo(function MarkdownBlockSelectionInput({
       {...blockSelectionInputPlatformProps}
       {...(handlesArrows ? { keyDownEvents: selectAllArrowKeys, onKeyDown } : {})}
       ref={inputRef}
+      nativeID="markdown-block-selection-input"
       autoCorrect={false}
       multiline={false}
       onChangeText={onChangeText}
@@ -3805,6 +3806,17 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
     function handleNativeTextSelectionAction(event: { nativeEvent: { action: string; text: string } }) {
       const { action, text } = event.nativeEvent;
       const selection = documentRenderState$.blockSelection.peek();
+      if (action === "copySelectAll") {
+        const host = containerRef.current;
+        if (!selection?.selectAllVersion || selection.selectAllVersion !== Number(text) || !host) return;
+        const version = selection.selectAllVersion;
+        loadSelectedBlockMarkdown(selection).then((selected) => {
+          if (selected && documentRenderState$.blockSelection.peek() === selection && containerRef.current === host) {
+            MarkdownEditorHostCommands.writeSelectAllClipboard(host, version, selected.markdown);
+          }
+        }).catch(reportAsyncError);
+        return;
+      }
       if (!selection?.textSelection) return;
       if (action === "clear") {
         setNextBlockSelection(null);

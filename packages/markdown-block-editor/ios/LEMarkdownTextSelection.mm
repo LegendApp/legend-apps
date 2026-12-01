@@ -57,6 +57,19 @@ static NSDictionary *endpoint(LEMarkdownSelectionBlock *block, NSUInteger offset
 static NSUInteger wholeBlockLength(LEMarkdownSelectionBlock *block) {
   return block.textViews.count ? textLength(block) : codePreview(block.view).attributedCode.length;
 }
+static BOOL hasTextToHighlight(LEMarkdownSelectionBlock *block) {
+  static NSCharacterSet *textCharacters;
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    NSMutableCharacterSet *nonText = [NSCharacterSet.whitespaceAndNewlineCharacterSet mutableCopy];
+    [nonText addCharactersInString:@"\uFFFC"];
+    textCharacters = nonText.invertedSet;
+  });
+  for (NSTextView *view in block.textViews) {
+    if ([view.string rangeOfCharacterFromSet:textCharacters].location != NSNotFound) return YES;
+  }
+  return NO;
+}
 static NSDictionary *blockEdge(LEMarkdownSelectionBlock *block, BOOL atEnd) {
   NSUInteger length = wholeBlockLength(block);
   NSString *markdown = block.textViews.count && length ? fragment(block, NSMakeRange(0, length)) : block.markdown;
@@ -233,6 +246,7 @@ static NSRange rawFencedBody(NSString *markdown) {
   [_timer invalidate]; _timer = nil;
 }
 - (BOOL)hasSelection { return _selecting; }
+- (NSUInteger)selectAllVersion { return _paintsSelectAll ? _lastSelectAllVersion : 0; }
 - (void)observeScroll:(NSScrollView *)scroll {
   if (_scroll == scroll && _scrollObserver) return;
   if (_scrollObserver) [NSNotificationCenter.defaultCenter removeObserver:_scrollObserver];
@@ -469,7 +483,15 @@ static NSRange rawFencedBody(NSString *markdown) {
   } else {
     focus = endpoint(block, hitOffset(block, point));
   }
+  BOOL takesOver = !_selecting;
   _selecting = YES;
+  if (takesOver) {
+    LEMarkdownSelectionBlock *origin = [self blockWithId:_anchor[@"blockId"]];
+    for (NSTextView *view in origin.textViews) {
+      NSRange range = view.selectedRange;
+      if (range.length && !view.hasMarkedText) view.selectedRange = NSMakeRange(range.location, 0);
+    }
+  }
   if (![_focus isEqual:focus] || ![_anchor isEqual:previousAnchor]) { _focus = focus; [self publish]; }
 }
 - (BOOL)moveVertically:(NSInteger)direction {
@@ -631,7 +653,7 @@ static NSRange rawFencedBody(NSString *markdown) {
     BOOL endsHere = [block.blockId isEqual:end[@"blockId"]];
     NSUInteger last = endsHere && ![end[@"wholeBlockEnd"] boolValue]
         ? [end[@"offset"] unsignedIntegerValue] : wholeBlockLength(block);
-    if (_paintsSelectAll && last == 0) {
+    if (_paintsSelectAll && (last == 0 || (block.textViews.count && !hasTextToHighlight(block)))) {
       [ranges setObject:[NSValue valueWithRange:NSMakeRange(NSNotFound, 0)] forKey:block.view];
       continue;
     }

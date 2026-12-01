@@ -48,6 +48,7 @@ interface NativeCommands {
   setSelectionAfterMarkdown: (viewRef: React.ElementRef<ComponentType>, blockId: string, markdownPrefix: string) => void;
   synchronizeActiveBlock: (viewRef: React.ElementRef<ComponentType>, blockId: string, before: string, after: string) => void;
   writeSelectionClipboard: (viewRef: React.ElementRef<ComponentType>, markdown: string) => void;
+  writeSelectAllClipboard: (viewRef: React.ElementRef<ComponentType>, version: Double, markdown: string) => void;
 }
-export const Commands = codegenNativeCommands<NativeCommands>({ supportedCommands: ["beginKeyboardHandoff", "cancelKeyboardHandoff", "completeKeyboardHandoff", "writeSelectionClipboard", "setSelectionAfterMarkdown", "setSelectionForMarkdownRange", "synchronizeActiveBlock"] });
+export const Commands = codegenNativeCommands<NativeCommands>({ supportedCommands: ["beginKeyboardHandoff", "cancelKeyboardHandoff", "completeKeyboardHandoff", "writeSelectionClipboard", "writeSelectAllClipboard", "setSelectionAfterMarkdown", "setSelectionForMarkdownRange", "synchronizeActiveBlock"] });
 export default codegenNativeComponent<NativeProps>("MarkdownEditorHost") as ComponentType;

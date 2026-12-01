@@ -182,9 +182,13 @@ static void testSelectAllPaint() {
   [host addSubview:preview];
   NSView *nonTextView = [[NSView alloc] initWithFrame:NSMakeRect(10, 160, 220, 50)];
   nonTextView.wantsLayer = YES;
+  NSTextView *attachmentView = [[NSTextView alloc] initWithFrame:NSMakeRect(0, 0, 220, 50)];
+  [attachmentView.textStorage setAttributedString:[NSAttributedString attributedStringWithAttachment:[NSTextAttachment new]]];
+  [nonTextView addSubview:attachmentView];
   LEMarkdownSelectionBlock *nonText = [LEMarkdownSelectionBlock new];
   nonText.blockId = @"image"; nonText.type = @"paragraph"; nonText.index = 83; nonText.view = nonTextView; nonText.textViews = @[];
   [host addSubview:nonTextView];
+  NSUInteger attachmentLayers = nonTextView.layer.sublayers.count;
   __block NSArray *mounted = @[middle, code, nonText];
   NSMutableArray<NSString *> *events = [NSMutableArray new];
   LEMarkdownTextSelection *controller = [[LEMarkdownTextSelection alloc] initWithHost:host];
@@ -203,7 +207,7 @@ static void testSelectAllPaint() {
   assert(!controller.hasSelection && events.count == 0);
   assert([highlight(middle) isEqual:NSColor.selectedTextBackgroundColor]);
   assert(NSEqualRanges(preview.enrmDocumentSelectionRange, NSMakeRange(0, preview.attributedCode.length)));
-  assert(nonTextView.layer.sublayers.count == 1 && nonTextView.layer.sublayers.firstObject.backgroundColor);
+  assert(nonTextView.layer.sublayers.count == attachmentLayers + 1 && nonTextView.layer.sublayers.lastObject.backgroundColor);
   [window makeFirstResponder:middle.textViews.firstObject];
   NSEvent *shiftUp = [NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint
       modifierFlags:NSEventModifierFlagShift timestamp:0 windowNumber:window.windowNumber context:nil
@@ -218,13 +222,16 @@ static void testSelectAllPaint() {
   [middle.view removeFromSuperview];
   [host addSubview:later.view];
   mounted = @[code, nonText, later];
+  nonText.textViews = @[attachmentView];
   [controller refresh];
   assert(!highlight(middle) && [highlight(later) isEqual:NSColor.selectedTextBackgroundColor]);
+  assert(nonTextView.layer.sublayers.count == attachmentLayers + 1 && !highlight(nonText));
   NSPoint imagePoint = [nonTextView convertPoint:NSMakePoint(5, 5) toView:nil];
   NSEvent *clear = mouse(window, NSEventTypeLeftMouseDown, imagePoint);
   assert([controller handleEvent:clear] == clear);
   assert(events.count == 1 && !events.lastObject.length);
-  assert(!highlight(later) && !preview.enrmDocumentSelectionRange.length && !nonTextView.layer.sublayers.count);
+  assert(!highlight(later) && !preview.enrmDocumentSelectionRange.length && nonTextView.layer.sublayers.count == attachmentLayers);
+  [controller handleEvent:mouse(window, NSEventTypeLeftMouseUp, imagePoint)];
   [controller setSelectionJSON:@"{\"selectAllVersion\":1}"];
   assert(!highlight(later) && !controller.hasSelection);
   [controller setSelectionJSON:@"{\"selectAllVersion\":2}"];
@@ -241,10 +248,66 @@ static void testSelectAllPaint() {
   [controller invalidate];
 }
 
+static void testMouseSelectionTakeover() {
+  TestMarkdownWindow *window = [[TestMarkdownWindow alloc] initWithContentRect:NSMakeRect(0, 0, 400, 360)
+      styleMask:NSWindowStyleMaskBorderless backing:NSBackingStoreBuffered defer:NO];
+  window.selectionTestKey = YES;
+  TestMarkdownCanvas *host = [[TestMarkdownCanvas alloc] initWithFrame:NSMakeRect(0, 0, 400, 360)];
+  window.contentView = host;
+  LEMarkdownSelectionBlock *origin = makeBlock(host, 4, @"alpha amber birch cedar elm fir granite juniper maple olive", 10);
+  LEMarkdownSelectionBlock *target = makeBlock(host, 5, @"target cedar fern", 180);
+  NSTextView *originText = origin.textViews.firstObject;
+  [window makeFirstResponder:originText];
+  __block NSArray *mounted = @[origin, target];
+  LEMarkdownTextSelection *controller = [[LEMarkdownTextSelection alloc] initWithHost:host];
+  controller.blocks = ^NSArray *(BOOL includeNonText) { return mounted; };
+  controller.testEventWindow = window;
+  __block NSRange nativeRangeAtPublish = NSMakeRange(0, 0);
+  __block NSDictionary *range = nil;
+  controller.onChange = ^(NSString *json, BOOL dragging) {
+    nativeRangeAtPublish = originText.selectedRange;
+    range = json.length ? [NSJSONSerialization JSONObjectWithData:[json dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil] : nil;
+  };
+
+  NSPoint start = pointAt(origin, 2), wrapped = pointAt(origin, 30), end = pointAt(target, 5);
+  assert(fabs(start.y - wrapped.y) > 5);
+  [controller handleEvent:mouse(window, NSEventTypeLeftMouseDown, start)];
+  originText.selectedRange = NSMakeRange(2, 28);
+  NSEvent *within = mouse(window, NSEventTypeLeftMouseDragged, wrapped);
+  assert([controller handleEvent:within] == within && !controller.hasSelection && !range);
+  assert(NSEqualRanges(originText.selectedRange, NSMakeRange(2, 28)));
+  assert(![controller handleEvent:mouse(window, NSEventTypeLeftMouseDragged, end)]);
+  assert(controller.hasSelection && range);
+  assert(nativeRangeAtPublish.length == 0);
+  assert([range[@"anchor"][@"blockId"] isEqual:origin.blockId]);
+  assert([range[@"anchor"][@"offset"] unsignedIntegerValue] == 2);
+  assert([range[@"focus"][@"blockId"] isEqual:target.blockId]);
+  assert([range[@"focus"][@"offset"] unsignedIntegerValue] == 5);
+  [controller handleEvent:mouse(window, NSEventTypeLeftMouseUp, end)];
+  assert(nativeRangeAtPublish.length == 0);
+
+  NSColor *(^paint)(NSUInteger) = ^NSColor *(NSUInteger offset) {
+    return [originText.layoutManager temporaryAttribute:NSBackgroundColorAttributeName atCharacterIndex:offset effectiveRange:NULL];
+  };
+  assert(!paint(0) && paint(2));
+  mounted = @[target];
+  [controller refresh];
+  assert(!paint(2));
+  origin.blockId = @"recycled"; origin.index = 70;
+  mounted = @[origin, target];
+  [controller refresh];
+  assert(!paint(2));
+  origin.blockId = @"b4"; origin.index = 4;
+  [controller refresh];
+  assert(!paint(0) && paint(2));
+  [controller invalidate];
+}
+
 int main() {
   @autoreleasepool {
     [NSApplication sharedApplication];
     testSelectAllPaint();
+    testMouseSelectionTakeover();
     testRichDrag();
     NSWindow *window = [[NSWindow alloc] initWithContentRect:NSMakeRect(100, 100, 400, 400) styleMask:NSWindowStyleMaskBorderless backing:NSBackingStoreBuffered defer:NO];
     TestMarkdownCanvas *host = [[TestMarkdownCanvas alloc] initWithFrame:NSMakeRect(0, 0, 400, 400)];

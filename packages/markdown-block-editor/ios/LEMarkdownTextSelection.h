@@ -21,6 +21,7 @@ NS_ASSUME_NONNULL_BEGIN
 /** Set the host window to use when synthesised test events carry no window (windowNumber=0). */
 @property (nonatomic, weak, nullable) NSWindow *testEventWindow;
 @property (nonatomic, readonly) BOOL hasSelection;
+@property (nonatomic, readonly) NSUInteger selectAllVersion;
 @property (nonatomic, copy) NSArray<LEMarkdownSelectionBlock *> *(^blocks)(BOOL includeNonText);
 @property (nonatomic, copy) void (^onChange)(NSString *json, BOOL dragging);
 @property (nonatomic, copy) void (^onReveal)(NSInteger index, BOOL upwards);
