@@ -1,4 +1,5 @@
 #import "LEMarkdownTextSelection.h"
+#import <QuartzCore/QuartzCore.h>
 
 @implementation LEMarkdownSelectionBlock
 @end
@@ -165,10 +166,13 @@ static NSRange rawFencedBody(NSString *markdown) {
   __weak NSView *_host;
   __weak NSScrollView *_scroll;
   NSMapTable<NSView *, NSValue *> *_highlightedRanges;
+  NSMapTable<NSView *, CALayer *> *_rowHighlights;
   BOOL _highlightEmphasized;
   NSDictionary *_anchor, *_focus;
   NSDictionary *_dragOriginStart, *_dragOriginEnd;
   BOOL _selecting, _dragging, _moved, _anchorResolved, _extendsByBlock;
+  BOOL _paintsSelectAll;
+  NSUInteger _lastSelectAllVersion;
   NSPoint _pointer, _anchorPoint;
   NSTimer *_timer;
   id _monitor, _resignObserver, _keyObserver, _scrollObserver;
@@ -178,6 +182,7 @@ static NSRange rawFencedBody(NSString *markdown) {
 - (instancetype)initWithHost:(NSView *)host {
   if ((self = [super init])) {
     _host = host;
+    _rowHighlights = [NSMapTable weakToStrongObjectsMapTable];
     _preferredWindowX = NAN;
     __weak LEMarkdownTextSelection *weakSelf = self;
     _monitor = [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskLeftMouseDown | NSEventMaskLeftMouseDragged | NSEventMaskLeftMouseUp | NSEventMaskKeyDown handler:^NSEvent *(NSEvent *event) {
@@ -208,7 +213,7 @@ static NSRange rawFencedBody(NSString *markdown) {
   if (_scrollObserver) { [NSNotificationCenter.defaultCenter removeObserver:_scrollObserver]; _scrollObserver = nil; }
   [self updateHighlightRanges:nil];
 }
-- (NSArray<LEMarkdownSelectionBlock *> *)currentBlocks { return self.blocks ? self.blocks() : @[]; }
+- (NSArray<LEMarkdownSelectionBlock *> *)currentBlocks { return self.blocks ? self.blocks(_paintsSelectAll) : @[]; }
 - (LEMarkdownSelectionBlock *)blockWithId:(NSString *)blockId {
   for (LEMarkdownSelectionBlock *block in [self currentBlocks]) if ([block.blockId isEqual:blockId]) return block;
   return nil;
@@ -243,10 +248,17 @@ static NSRange rawFencedBody(NSString *markdown) {
 - (void)setSelectionJSON:(NSString *)json {
   if (_dragging) return; // Delayed React echoes cannot rewind an active gesture.
   if (!json.length) {
-    _selecting = NO; _anchor = _focus = nil; _pendingDirection = 0; _preferredWindowX = NAN;
+    _paintsSelectAll = NO; _selecting = NO; _anchor = _focus = nil; _pendingDirection = 0; _preferredWindowX = NAN;
   } else {
     NSDictionary *value = [NSJSONSerialization JSONObjectWithData:[json dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
-    if ([value[@"anchor"] isKindOfClass:NSDictionary.class] && [value[@"focus"] isKindOfClass:NSDictionary.class]) {
+    if ([value[@"selectAllVersion"] isKindOfClass:NSNumber.class]) {
+      NSUInteger version = [value[@"selectAllVersion"] unsignedIntegerValue];
+      if (version <= _lastSelectAllVersion) return;
+      _lastSelectAllVersion = version;
+      // The structural selection field owns commands while native only paints.
+      _paintsSelectAll = YES; _selecting = NO; _anchor = _focus = nil; _pendingDirection = 0; _preferredWindowX = NAN;
+    } else if ([value[@"anchor"] isKindOfClass:NSDictionary.class] && [value[@"focus"] isKindOfClass:NSDictionary.class]) {
+      _paintsSelectAll = NO;
       _anchor = value[@"anchor"]; _focus = value[@"focus"]; _selecting = YES;
     }
   }
@@ -346,9 +358,10 @@ static NSRange rawFencedBody(NSString *markdown) {
     NSPoint rootPoint = root.superview ? [root.superview convertPoint:event.locationInWindow fromView:nil] : [root convertPoint:event.locationInWindow fromView:nil];
     NSView *target = [root hitTest:rootPoint];
     if (target != block.view && ![target isDescendantOf:block.view]) return event;
-    BOOL hadSelection = _selecting;
+    BOOL hadSelection = _selecting || _paintsSelectAll;
     [self setSelectionJSON:@""];
     if (hadSelection && self.onChange) self.onChange(@"", NO);
+    if (!block.textViews.count && ![block.type isEqual:@"codeBlock"]) return event;
     _anchor = endpoint(block, hitOffset(block, event.locationInWindow)); _focus = _anchor;
     _selecting = NO; _dragging = YES; _moved = NO; _pendingDirection = 0; _preferredWindowX = NAN;
     [self observeScroll:block.view.enclosingScrollView]; _pointer = event.locationInWindow;
@@ -371,6 +384,7 @@ static NSRange rawFencedBody(NSString *markdown) {
     BOOL selected = _selecting;
     [self stopDrag]; if (selected) { [self publish]; return nil; }
   } else if (event.type == NSEventTypeKeyDown) {
+    if (_paintsSelectAll) return event;
     NSResponder *responder = _host.window.firstResponder;
     if (![responder isKindOfClass:NSView.class] || ![(NSView *)responder isDescendantOf:_host]) return event;
     if ((event.modifierFlags & (NSEventModifierFlagShift | NSEventModifierFlagCommand | NSEventModifierFlagOption | NSEventModifierFlagControl)) == NSEventModifierFlagShift && (event.keyCode == 125 || event.keyCode == 126)) {
@@ -536,7 +550,32 @@ static NSRange rawFencedBody(NSString *markdown) {
 - (NSUInteger)testHitOffset:(LEMarkdownSelectionBlock *)block windowPoint:(NSPoint)point {
   return hitOffset(block, point);
 }
+- (void)updateRowHighlightForView:(NSView *)view color:(NSColor *)color {
+  CALayer *layer = [_rowHighlights objectForKey:view];
+  if (!color) {
+    [layer removeFromSuperlayer];
+    [_rowHighlights removeObjectForKey:view];
+    return;
+  }
+  if (!layer) {
+    layer = [CALayer layer];
+    layer.frame = view.bounds;
+    layer.autoresizingMask = kCALayerWidthSizable | kCALayerHeightSizable;
+    [view.layer addSublayer:layer];
+    [_rowHighlights setObject:layer forKey:view];
+  }
+  [view.effectiveAppearance performAsCurrentDrawingAppearance:^{
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    layer.backgroundColor = [color colorWithAlphaComponent:0.25].CGColor;
+    [CATransaction commit];
+  }];
+}
 - (void)applyHighlight:(NSRange)range toView:(NSView *)view previous:(NSRange)previous color:(NSColor *)color {
+  if (range.location == NSNotFound || previous.location == NSNotFound) {
+    [self updateRowHighlightForView:view color:range.location == NSNotFound ? color : nil];
+    return;
+  }
   NSTextView *textView = [view isKindOfClass:NSTextView.class] ? (NSTextView *)view : nil;
   id<LEDocumentSelectionDrawing> painter = (id)(textView ? textView.layoutManager : view);
   if ([painter respondsToSelector:@selector(setEnrmDocumentSelectionRange:)]) {
@@ -565,7 +604,14 @@ static NSRange rawFencedBody(NSString *markdown) {
   _highlightEmphasized = emphasized;
 }
 - (void)refreshAppearance {
-  for (NSView *view in _highlightedRanges) view.needsDisplay = YES;
+  NSColor *color = _host.window.isKeyWindow ? NSColor.selectedTextBackgroundColor : NSColor.unemphasizedSelectedTextBackgroundColor;
+  for (NSView *view in _highlightedRanges) {
+    if ([_highlightedRanges objectForKey:view].rangeValue.location == NSNotFound) {
+      [self updateRowHighlightForView:view color:color];
+    } else {
+      view.needsDisplay = YES;
+    }
+  }
 }
 - (void)refresh {
   if (_pendingDirection) {
@@ -574,17 +620,21 @@ static NSRange rawFencedBody(NSString *markdown) {
       [self moveVertically:_pendingDirection]; break;
     }
   }
-  if (!_selecting || !_anchor || !_focus) { [self updateHighlightRanges:nil]; return; }
+  if (!_paintsSelectAll && (!_selecting || !_anchor || !_focus)) { [self updateHighlightRanges:nil]; return; }
   NSInteger a = [_anchor[@"index"] integerValue], b = [_focus[@"index"] integerValue];
   BOOL forward = a < b || (a == b && [_anchor[@"offset"] integerValue] <= [_focus[@"offset"] integerValue]);
   NSDictionary *start = forward ? _anchor : _focus, *end = forward ? _focus : _anchor;
   NSMapTable<NSView *, NSValue *> *ranges = [NSMapTable weakToStrongObjectsMapTable];
   for (LEMarkdownSelectionBlock *block in [self currentBlocks]) {
-    if (block.index < MIN(a, b) || block.index > MAX(a, b)) continue;
+    if (!_paintsSelectAll && (block.index < MIN(a, b) || block.index > MAX(a, b))) continue;
     NSUInteger first = [block.blockId isEqual:start[@"blockId"]] ? [start[@"offset"] unsignedIntegerValue] : 0;
     BOOL endsHere = [block.blockId isEqual:end[@"blockId"]];
     NSUInteger last = endsHere && ![end[@"wholeBlockEnd"] boolValue]
         ? [end[@"offset"] unsignedIntegerValue] : wholeBlockLength(block);
+    if (_paintsSelectAll && last == 0) {
+      [ranges setObject:[NSValue valueWithRange:NSMakeRange(NSNotFound, 0)] forKey:block.view];
+      continue;
+    }
     if (!block.textViews.count && first == 0 && last > 0) {
       NSView *preview = codePreview(block.view);
       if ([preview respondsToSelector:@selector(setEnrmDocumentSelectionRange:)]) {

@@ -87,8 +87,9 @@ function ObservableMarkdownNativeEditorHost({ activeBlockId$, draftMarkdown$, do
     ? documentRenderState$.activeBlocksById.get(activeBlockId).block.markdown.get() ?? draftMarkdown$.get()
     : "");
   const textSelectionJson = useValue(() => {
-    const selection = documentRenderState$.blockSelection.get()?.textSelection;
-    return selection ? JSON.stringify(selection) : "";
+    const selection = documentRenderState$.blockSelection.get();
+    if (selection?.selectAllVersion) return JSON.stringify({ selectAllVersion: selection.selectAllVersion });
+    return selection?.textSelection ? JSON.stringify(selection.textSelection) : "";
   });
   return <MarkdownNativeEditorHost textSelectionJson={textSelectionJson} {...props} activeBlockId={activeBlockId ?? ""} activeBlockMarkdown={activeBlockMarkdown} />;
 }
@@ -382,7 +383,7 @@ const MarkdownBlockSelectionInput = memo(function MarkdownBlockSelectionInput({
   onKeyPress,
 }: MarkdownBlockSelectionInputProps) {
   const inputText = useValue(inputText$);
-  const handlesArrows = useValue(() => usesNativeEditorOverlay && selection$.get()?.isSelectAll === true);
+  const handlesArrows = useValue(() => usesNativeEditorOverlay && Boolean(selection$.get()?.selectAllVersion));
 
   return (
     <TextInput
@@ -610,6 +611,7 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
     const pendingVerticalNavigationSelectionRef = useRef<PendingVerticalNavigationSelection | null>(null);
     const activeRenderBlockIdRef = useRef<string | null>(null);
     const selectedRenderBlockIdsRef = useRef(new Set<string>());
+    const selectAllVersionRef = useRef(0);
     const commentAnchorBlockIdRef = useRef<string | null>(null);
     const overlayFrameRef = useRef<OverlayFrame | undefined>(undefined);
     const overlayFrameBlockIdRef = useRef<string | undefined>(undefined);
@@ -752,7 +754,7 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
     const publishSelectedBlockIds = useCallback(() => {
       const selection = documentRenderState$.blockSelection.peek();
       const selectedIds = new Set<string>();
-      if (selection && !selection.textSelection) {
+      if (selection && !selection.textSelection && !(usesNativeEditorOverlay && selection.selectAllVersion)) {
         const anchor = getBlockIndexById(selection.anchorBlockId);
         const focus = getBlockIndexById(selection.focusBlockId);
         if (anchor >= 0 && focus >= 0) {
@@ -2699,7 +2701,7 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
     const handleBlockSelectionKeyDown = useCallback(({ nativeEvent }: SelectionKeyEvent) => {
       const selection = documentRenderState$.blockSelection.peek();
       const { key, altKey, ctrlKey, metaKey, shiftKey } = nativeEvent;
-      if (!selection?.isSelectAll || altKey || ctrlKey || metaKey || shiftKey) return;
+      if (!selection?.selectAllVersion || altKey || ctrlKey || metaKey || shiftKey) return;
       const toStart = key === "ArrowLeft" || key === "ArrowUp";
       if (!toStart && key !== "ArrowRight" && key !== "ArrowDown") return;
       const blockId = toStart ? selection.anchorBlockId : selection.focusBlockId;
@@ -3229,7 +3231,9 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
         await commitActiveBlock({ updateReactState: true });
         const first = getBlockIdAtIndex(0);
         const last = getBlockIdAtIndex(getBlockCount() - 1);
-        if (first && last) setKeyboardBlockSelection({ anchorBlockId: first, focusBlockId: last, isSelectAll: true });
+        if (first && last) {
+          setKeyboardBlockSelection({ anchorBlockId: first, focusBlockId: last, selectAllVersion: ++selectAllVersionRef.current });
+        }
       }
       selectDocument().catch(reportAsyncError);
     }, [commitActiveBlock, getBlockCount, getBlockIdAtIndex, reportAsyncError, setKeyboardBlockSelection]);

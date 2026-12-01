@@ -2732,6 +2732,37 @@ describe("MarkdownDocument native row editor", () => {
 
 });
 
+it("projects Select All as paint, preserves structural replacement, and clears the projection", async () => {
+  const adapter = new NativeOverlayAdapter(snapshot([
+    block("a", 0, "alpha amber"), block("image", 1, "![Synthetic](file:///synthetic.png)"),
+    { ...block("code", 2, "```js\nconst sample = 1;\n```"), type: "codeBlock" }, block("b", 3, "bravo birch"),
+  ]));
+  const commands = React.createRef<MarkdownDocumentCommands>();
+  let renderer!: TestRenderer.ReactTestRenderer;
+  await act(async () => {
+    renderer = TestRenderer.create(<MarkdownDocument ref={commands} adapter={adapter} filename="test.md" savePolicy={{ autosave: false }} />);
+  });
+  try {
+    await act(async () => commands.current!.selectAll());
+    await flushPromises();
+    expect(JSON.parse(nativeHost(renderer).props.textSelectionJson)).toEqual({ selectAllVersion: 1 });
+    expect(renderer.root.findAll((node) => node.props.testID?.startsWith("markdown-block-selection-overlay-"))).toHaveLength(0);
+
+    await act(async () => nativeHost(renderer).props.onTextSelectionChange({ nativeEvent: { json: "", dragging: false } }));
+    expect(nativeHost(renderer).props.textSelectionJson).toBe("");
+    await act(async () => commands.current!.selectAll());
+    await flushPromises();
+    expect(JSON.parse(nativeHost(renderer).props.textSelectionJson)).toEqual({ selectAllVersion: 2 });
+
+    await act(async () => renderer.root.findByType(TextInput).props.onChangeText("quartz"));
+    await flushPromises();
+    expect(adapter.applyTransactions).toEqual([{ type: "replaceBlockRange", startBlockId: "a", endBlockId: "b", markdown: "quartz" }]);
+    expect(nativeHost(renderer).props.textSelectionJson).toBe("");
+  } finally {
+    await act(async () => renderer.unmount());
+  }
+});
+
 it("updates native selection offsets without rendering the document owner", async () => {
   const renderSpy = jest.spyOn(MarkdownDocumentView as unknown as { render: (...args: unknown[]) => unknown }, "render");
   const adapter = new NativeOverlayAdapter(snapshot([block("a", 0, "alpha"), block("b", 1, "bravo")]));

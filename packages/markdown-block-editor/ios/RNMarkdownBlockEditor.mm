@@ -509,7 +509,7 @@ static void collectSelectionTextViews(NSView *view, NSMutableArray<NSTextView *>
 - (void)installTextSelection {
   _textSelection = [[LEMarkdownTextSelection alloc] initWithHost:self];
   __weak RNMarkdownEditorHost *weakSelf = self;
-  _textSelection.blocks = ^NSArray<LEMarkdownSelectionBlock *> *{
+  _textSelection.blocks = ^NSArray<LEMarkdownSelectionBlock *> *(BOOL includeNonText) {
     RNMarkdownEditorHost *self = weakSelf;
     if (!self) return @[];
     NSMutableArray *blocks = [NSMutableArray new];
@@ -527,7 +527,7 @@ static void collectSelectionTextViews(NSView *view, NSMutableArray<NSTextView *>
       block.markdown = view.currentMarkdown; block.textViews = textViews;
       const auto metadata = margelo::nitro::legendapps::markdownparser::metadataForRegisteredBlockId(stringForNSString(view.blockId));
       block.type = [NSString stringWithUTF8String:metadata.type.c_str()];
-      if (!textViews.count && ![block.type isEqual:@"codeBlock"]) continue;
+      if (!includeNonText && !textViews.count && ![block.type isEqual:@"codeBlock"]) continue;
       if ([view.blockId isEqual:self->_activeBlockId]) block.input = view.editorInput;
       __weak LEMarkdownSelectionBlock *weakBlock = block;
       block.markdownForRange = ^NSString *(NSRange range) { return markdownFragment(weakBlock, range); };
