@@ -148,10 +148,13 @@ static void testRichDrag() {
     return [layout temporaryAttribute:NSBackgroundColorAttributeName atCharacterIndex:0 effectiveRange:NULL];
   };
   NSDictionary *released = selection;
+  NSUInteger releaseRevision = controller.revision;
+  assert([controller canFocusSelectionForRevision:releaseRevision]);
   assert([highlight() isEqual:NSColor.selectedTextBackgroundColor]);
   window.selectionTestKey = NO;
   [NSNotificationCenter.defaultCenter postNotificationName:NSWindowDidResignKeyNotification object:window];
   assert([highlight() isEqual:NSColor.unemphasizedSelectedTextBackgroundColor] && [selection isEqual:released]);
+  assert([controller canFocusSelectionForRevision:releaseRevision]);
   window.selectionTestKey = YES;
   [NSNotificationCenter.defaultCenter postNotificationName:NSWindowDidBecomeKeyNotification object:window];
   for (NSAppearanceName name in @[NSAppearanceNameAqua, NSAppearanceNameDarkAqua]) {
@@ -165,10 +168,127 @@ static void testRichDrag() {
   [controller invalidate];
 }
 
+
+static void testPaneSelectionHandoff() {
+  TestMarkdownWindow *window = [[TestMarkdownWindow alloc] initWithContentRect:NSMakeRect(0, 0, 600, 300)
+      styleMask:NSWindowStyleMaskBorderless backing:NSBackingStoreBuffered defer:NO];
+  window.selectionTestKey = YES;
+  TestMarkdownCanvas *root = [[TestMarkdownCanvas alloc] initWithFrame:window.contentView.bounds];
+  window.contentView = root;
+  TestMarkdownCanvas *left = [[TestMarkdownCanvas alloc] initWithFrame:NSMakeRect(0, 0, 300, 300)];
+  TestMarkdownCanvas *right = [[TestMarkdownCanvas alloc] initWithFrame:NSMakeRect(300, 0, 300, 300)];
+  [root addSubview:left];
+  [root addSubview:right];
+  LEMarkdownSelectionBlock *a = makeBlock(left, 0, @"left origin", 10);
+  LEMarkdownSelectionBlock *b = makeBlock(left, 1, @"left destination", 100);
+  LEMarkdownSelectionBlock *c = makeBlock(right, 0, @"right origin", 10);
+  LEMarkdownSelectionBlock *d = makeBlock(right, 1, @"right destination", 100);
+  LEMarkdownTextSelection *leftSelection = [[LEMarkdownTextSelection alloc] initWithHost:left];
+  LEMarkdownTextSelection *rightSelection = [[LEMarkdownTextSelection alloc] initWithHost:right];
+  leftSelection.testEventWindow = rightSelection.testEventWindow = window;
+  leftSelection.blocks = ^NSArray *{ return @[a, b]; };
+  rightSelection.blocks = ^NSArray *{ return @[c, d]; };
+  __block NSString *leftJSON = @"";
+  __block NSString *rightJSON = @"";
+  leftSelection.onChange = ^(NSString *json, BOOL dragging) { leftJSON = json; };
+  rightSelection.onChange = ^(NSString *json, BOOL dragging) { rightJSON = json; };
+  auto drag = ^(LEMarkdownTextSelection *controller, LEMarkdownSelectionBlock *from, LEMarkdownSelectionBlock *to) {
+    [controller handleEvent:mouse(window, NSEventTypeLeftMouseDown, pointAt(from, 2))];
+    [controller handleEvent:mouse(window, NSEventTypeLeftMouseDragged, pointAt(to, 4))];
+    [controller handleEvent:mouse(window, NSEventTypeLeftMouseUp, pointAt(to, 4))];
+  };
+
+  drag(leftSelection, a, b);
+  NSString *leftRange = leftJSON;
+  NSUInteger oldRevision = leftSelection.revision;
+  assert(leftSelection.hasSelection && leftRange.length > 0);
+  assert([leftSelection canFocusSelectionForRevision:oldRevision]);
+  NSTextView *destination = c.textViews.firstObject;
+  [window makeFirstResponder:destination];
+  NSPoint start = pointAt(c, 2), end = pointAt(c, 5);
+  NSEvent *down = mouse(window, NSEventTypeLeftMouseDown, start);
+  NSEvent *move = mouse(window, NSEventTypeLeftMouseDragged, end);
+  NSEvent *up = mouse(window, NSEventTypeLeftMouseUp, end);
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 150 * NSEC_PER_MSEC), dispatch_get_global_queue(QOS_CLASS_DEFAULT, 0), ^{
+    [NSApp postEvent:move atStart:NO];
+  });
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 300 * NSEC_PER_MSEC), dispatch_get_global_queue(QOS_CLASS_DEFAULT, 0), ^{
+    [NSApp postEvent:up atStart:NO];
+  });
+  assert([rightSelection handleEvent:down] == down);
+  [destination mouseDown:down];
+  assert(NSEqualRanges(destination.selectedRange, NSMakeRange(2, 3)));
+  assert(window.firstResponder == destination);
+  assert(!leftSelection.hasSelection && !leftJSON.length);
+  assert(![leftSelection canFocusSelectionForRevision:oldRevision]);
+  drag(leftSelection, a, b);
+  leftRange = leftJSON;
+  oldRevision = leftSelection.revision;
+  [rightSelection handleEvent:mouse(window, NSEventTypeLeftMouseDown, pointAt(c, 2))];
+  [rightSelection handleEvent:mouse(window, NSEventTypeLeftMouseUp, pointAt(c, 2))];
+  [NSNotificationCenter.defaultCenter postNotificationName:NSWindowDidResignKeyNotification object:window];
+  [NSNotificationCenter.defaultCenter postNotificationName:NSWindowDidBecomeKeyNotification object:window];
+  destination.selectedRange = NSMakeRange(1, 2);
+  assert(leftSelection.hasSelection && [leftJSON isEqual:leftRange]);
+  destination.selectedRange = NSMakeRange(2, 0);
+  NSEvent *shiftRight = [NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint
+      modifierFlags:NSEventModifierFlagShift timestamp:0 windowNumber:window.windowNumber
+      context:nil characters:@"\uf703" charactersIgnoringModifiers:@"\uf703" isARepeat:NO keyCode:124];
+  assert([rightSelection handleEvent:shiftRight] == shiftRight);
+  [destination keyDown:shiftRight];
+  assert(NSEqualRanges(destination.selectedRange, NSMakeRange(2, 1)));
+  assert(!leftSelection.hasSelection && !leftJSON.length);
+  NSUInteger peerClearRevision = leftSelection.revision;
+  [leftSelection applySelectionJSON:leftRange revision:oldRevision];
+  assert(!leftSelection.hasSelection);
+  assert(![leftSelection canFocusSelectionForRevision:oldRevision]);
+  assert(window.firstResponder == destination);
+  [destination insertText:@"X" replacementRange:destination.selectedRange];
+  assert([destination.string isEqual:@"riXht origin"]);
+
+  drag(leftSelection, b, a);
+  NSString *newLeftRange = leftJSON;
+  assert(leftSelection.hasSelection && ![newLeftRange isEqual:leftRange]);
+  NSUInteger newRevision = leftSelection.revision;
+  assert([leftSelection canFocusSelectionForRevision:newRevision]);
+  assert(![leftSelection canFocusSelectionForRevision:oldRevision]);
+  [leftSelection applySelectionJSON:leftRange revision:oldRevision];
+  NSDictionary *expected = [NSJSONSerialization JSONObjectWithData:[newLeftRange dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
+  BOOL restoredOldRange = ![[leftSelection valueForKey:@"anchor"] isEqual:expected[@"anchor"]];
+  [leftSelection applySelectionJSON:@"" revision:peerClearRevision];
+  assert(!restoredOldRange && leftSelection.hasSelection);
+  [leftSelection applySelectionJSON:@"" revision:newRevision];
+  assert(!leftSelection.hasSelection);
+  assert(![leftSelection canFocusSelectionForRevision:newRevision]);
+
+  destination.selectedRange = NSMakeRange(3, 2);
+  drag(leftSelection, a, b);
+  assert(leftSelection.hasSelection && leftJSON.length > 0);
+  assert(NSEqualRanges(destination.selectedRange, NSMakeRange(3, 0)));
+  drag(rightSelection, c, d);
+  assert(rightSelection.hasSelection && rightJSON.length > 0);
+  assert(!leftSelection.hasSelection && !leftJSON.length);
+
+  [window makeFirstResponder:destination];
+  [destination setMarkedText:@"仮名" selectedRange:NSMakeRange(0, 1) replacementRange:NSMakeRange(1, 0)];
+  assert(destination.hasMarkedText && destination.selectedRange.length == 1);
+  NSRange marked = destination.markedRange;
+  NSRange selected = destination.selectedRange;
+  drag(leftSelection, a, b);
+  assert(!rightSelection.hasSelection && !rightJSON.length);
+  assert(destination.hasMarkedText && NSEqualRanges(destination.markedRange, marked));
+  assert(NSEqualRanges(destination.selectedRange, selected) && window.firstResponder == destination);
+  [destination unmarkText];
+
+  [leftSelection invalidate];
+  [rightSelection invalidate];
+}
+
 int main() {
   @autoreleasepool {
     [NSApplication sharedApplication];
     testRichDrag();
+    testPaneSelectionHandoff();
     NSWindow *window = [[NSWindow alloc] initWithContentRect:NSMakeRect(100, 100, 400, 400) styleMask:NSWindowStyleMaskBorderless backing:NSBackingStoreBuffered defer:NO];
     TestMarkdownCanvas *host = [[TestMarkdownCanvas alloc] initWithFrame:NSMakeRect(0, 0, 400, 400)];
     window.contentView = host;

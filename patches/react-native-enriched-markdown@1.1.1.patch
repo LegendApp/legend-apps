@@ -36,7 +36,7 @@ index b7edde7..d63466b 100644
 diff --git a/ios/input/ENRMInputTextView.mm b/ios/input/ENRMInputTextView.mm
 --- a/ios/input/ENRMInputTextView.mm
 +++ b/ios/input/ENRMInputTextView.mm
-@@ -244,8 +244,18 @@
+@@ -244,8 +244,29 @@
        [(ENRMInputLayoutManager *)lm drawEmptyEditorDecorationsWithInset:insets];
      }
    }
@@ -46,7 +46,18 @@ diff --git a/ios/input/ENRMInputTextView.mm b/ios/input/ENRMInputTextView.mm
 +- (void)setSelectedRange:(NSRange)selection
 +{
 +  if (selection.location == NSNotFound) {
-+    // RN-macOS clears the highlight before blur. Keep that reset out of onChangeSelection.
++    // RN-macOS sends this sentinel before resigning first responder.
++    if (self.selectedRange.length || self.hasMarkedText) {
++      NSView *input = self.markdownTextInput;
++      SEL preserves = NSSelectorFromString(@"preservesSelectionOnBlurForEnrichedInput:");
++      for (NSView *owner = input.superview; owner != nil; owner = owner.superview) {
++        if ([owner respondsToSelector:preserves] &&
++            ((BOOL (*)(id, SEL, NSView *))objc_msgSend)(owner, preserves, input)) {
++          return;
++        }
++      }
++    }
++    // Keep the normal caret reset out of onChangeSelection.
 +    [self setSelectedTextRange:NSMakeRange(self.string.length, 0) notifyDelegate:NO];
 +  } else {
 +    [super setSelectedRange:selection];

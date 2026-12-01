@@ -161,6 +161,10 @@ static NSRange rawFencedBody(NSString *markdown) {
   return NSMakeRange(start, end - start);
 }
 
+// Controller revisions must also differ across recycled Fabric hosts.
+static NSUInteger selectionRevision;
+static NSString *const LEPaneSelectionDidBeginNotification = @"LEPaneSelectionDidBeginNotification";
+
 @implementation LEMarkdownTextSelection {
   __weak NSView *_host;
   __weak NSScrollView *_scroll;
@@ -172,20 +176,39 @@ static NSRange rawFencedBody(NSString *markdown) {
   NSPoint _pointer, _anchorPoint;
   NSTimer *_timer;
   id _monitor, _resignObserver, _keyObserver, _scrollObserver;
+  id _peerSelectionObserver, _nativeSelectionObserver;
+  __weak NSView *_nativeSelectionTarget;
+  NSEvent *_nativeSelectionEvent;
+  NSEvent *_pointerActivationEvent;
+  BOOL _publishedSelection;
   NSInteger _pendingDirection;
   CGFloat _preferredWindowX;
 }
 - (instancetype)initWithHost:(NSView *)host {
   if ((self = [super init])) {
     _host = host;
+    _revision = ++selectionRevision;
     _preferredWindowX = NAN;
     __weak LEMarkdownTextSelection *weakSelf = self;
     _monitor = [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskLeftMouseDown | NSEventMaskLeftMouseDragged | NSEventMaskLeftMouseUp | NSEventMaskKeyDown handler:^NSEvent *(NSEvent *event) {
       return [weakSelf handleEvent:event] ?: (weakSelf ? nil : event);
     }];
+    _peerSelectionObserver = [NSNotificationCenter.defaultCenter addObserverForName:LEPaneSelectionDidBeginNotification
+        object:nil queue:nil usingBlock:^(NSNotification *note) {
+      LEMarkdownTextSelection *self = weakSelf;
+      LEMarkdownTextSelection *source = note.object;
+      if (self && self != source && self->_host.window && self->_host.window == source->_host.window)
+        [self clearForPeerSelection];
+    }];
+    _nativeSelectionObserver = [NSNotificationCenter.defaultCenter addObserverForName:NSTextViewDidChangeSelectionNotification
+        object:nil queue:nil usingBlock:^(NSNotification *note) {
+      [weakSelf nativeSelectionDidChange:note.object];
+    }];
     _resignObserver = [NSNotificationCenter.defaultCenter addObserverForName:NSWindowDidResignKeyNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
       LEMarkdownTextSelection *self = weakSelf;
       if (self && note.object == self->_host.window) {
+        self->_pointerActivationEvent = nil;
+        self->_nativeSelectionTarget = nil; self->_nativeSelectionEvent = nil;
         BOOL wasDragging = self->_dragging;
         [self stopDrag];
         if (wasDragging && self->_selecting) [self publish];
@@ -203,10 +226,84 @@ static NSRange rawFencedBody(NSString *markdown) {
 - (void)invalidate {
   [self stopDrag];
   if (_monitor) { [NSEvent removeMonitor:_monitor]; _monitor = nil; }
+  if (_peerSelectionObserver) { [NSNotificationCenter.defaultCenter removeObserver:_peerSelectionObserver]; _peerSelectionObserver = nil; }
+  if (_nativeSelectionObserver) { [NSNotificationCenter.defaultCenter removeObserver:_nativeSelectionObserver]; _nativeSelectionObserver = nil; }
+  _pointerActivationEvent = nil;
+  _nativeSelectionTarget = nil; _nativeSelectionEvent = nil;
   if (_resignObserver) { [NSNotificationCenter.defaultCenter removeObserver:_resignObserver]; _resignObserver = nil; }
   if (_keyObserver) { [NSNotificationCenter.defaultCenter removeObserver:_keyObserver]; _keyObserver = nil; }
   if (_scrollObserver) { [NSNotificationCenter.defaultCenter removeObserver:_scrollObserver]; _scrollObserver = nil; }
   [self updateHighlightRanges:nil];
+}
+- (void)beginPaneSelection {
+  _pointerActivationEvent = nil;
+  [NSNotificationCenter.defaultCenter postNotificationName:LEPaneSelectionDidBeginNotification object:self];
+}
+- (void)clearForPeerSelection {
+  _pointerActivationEvent = nil;
+  _nativeSelectionTarget = nil; _nativeSelectionEvent = nil;
+  [self stopDrag];
+  if (_selecting) {
+    [self setSelectionJSON:@""];
+    [self emitSelectionJSON:@""];
+  } else {
+    _anchor = _focus = nil; _pendingDirection = 0; _preferredWindowX = NAN;
+  }
+  for (LEMarkdownSelectionBlock *block in [self currentBlocks]) {
+    for (NSTextView *view in block.textViews) {
+      NSRange range = view.selectedRange;
+      if (view.editable && range.length && !view.hasMarkedText) view.selectedRange = NSMakeRange(range.location, 0);
+    }
+  }
+}
+- (void)watchNativeSelectionIn:(NSView *)target event:(NSEvent *)event {
+  _nativeSelectionTarget = target;
+  _nativeSelectionEvent = event;
+  // AppKit also posts selection changes for programmatic range setters.
+  __weak LEMarkdownTextSelection *weakSelf = self;
+  dispatch_block_t expire = ^{
+    LEMarkdownTextSelection *self = weakSelf;
+    if (self && self->_nativeSelectionEvent == event) {
+      self->_nativeSelectionTarget = nil;
+      self->_nativeSelectionEvent = nil;
+    }
+  };
+  if (event.type == NSEventTypeLeftMouseDown) {
+    // The main queue can run inside NSTextView's tracking loop before it commits the range.
+    [NSRunLoop.mainRunLoop performInModes:@[NSDefaultRunLoopMode] block:expire];
+  } else {
+    dispatch_async(dispatch_get_main_queue(), expire);
+  }
+}
+- (void)nativeSelectionDidChange:(NSTextView *)view {
+  if (!_nativeSelectionTarget || view.window.firstResponder != view || !view.editable ||
+      !view.selectedRange.length || view.hasMarkedText || ![view isDescendantOf:_nativeSelectionTarget]) return;
+  NSEvent *event = _nativeSelectionEvent;
+  if (event.type == NSEventTypeLeftMouseDown && event.clickCount == 1 &&
+      !(event.modifierFlags & NSEventModifierFlagShift)) {
+    NSEvent *current = NSApp.currentEvent;
+    if (current.window != view.window ||
+        (current.type != NSEventTypeLeftMouseDragged &&
+         !(current.type == NSEventTypeLeftMouseUp && !NSEqualPoints(current.locationInWindow, event.locationInWindow)))) return;
+  }
+  _nativeSelectionTarget = nil; _nativeSelectionEvent = nil;
+  [self beginPaneSelection];
+}
+- (BOOL)prepareDeferredPointerActivation:(NSEvent *)event {
+  if (_pointerActivationEvent != event || _selecting) return NO;
+  _pointerActivationEvent = nil;
+  _nativeSelectionTarget = nil; _nativeSelectionEvent = nil;
+  return YES;
+}
+- (void)didApplyDeferredWordSelectionIn:(NSView *)input {
+  NSResponder *responder = input.window.firstResponder;
+  if (![responder isKindOfClass:NSTextView.class]) return;
+  NSTextView *view = (NSTextView *)responder;
+  NSRange range = view.selectedRange;
+  if ([view isDescendantOf:input] && view.editable && !view.hasMarkedText &&
+      range.length && range.location <= view.string.length && range.length <= view.string.length - range.location) {
+    [self beginPaneSelection];
+  }
 }
 - (NSArray<LEMarkdownSelectionBlock *> *)currentBlocks { return self.blocks ? self.blocks() : @[]; }
 - (LEMarkdownSelectionBlock *)blockWithId:(NSString *)blockId {
@@ -241,9 +338,9 @@ static NSRange rawFencedBody(NSString *markdown) {
   }];
 }
 - (void)setSelectionJSON:(NSString *)json {
-  if (_dragging) return; // Delayed React echoes cannot rewind an active gesture.
+  if (_dragging) return;
   if (!json.length) {
-    _selecting = NO; _anchor = _focus = nil; _pendingDirection = 0; _preferredWindowX = NAN;
+    _selecting = NO; _publishedSelection = NO; _anchor = _focus = nil; _pendingDirection = 0; _preferredWindowX = NAN;
   } else {
     NSDictionary *value = [NSJSONSerialization JSONObjectWithData:[json dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
     if ([value[@"anchor"] isKindOfClass:NSDictionary.class] && [value[@"focus"] isKindOfClass:NSDictionary.class]) {
@@ -251,6 +348,17 @@ static NSRange rawFencedBody(NSString *markdown) {
     }
   }
   [self refresh];
+}
+- (BOOL)canFocusSelectionForRevision:(double)revision {
+  return _selecting && !_dragging && revision == _revision;
+}
+- (void)applySelectionJSON:(NSString *)json revision:(double)revision {
+  // Only AppKit creates text ranges. React can clear the range it has observed.
+  if (!json.length && [self canFocusSelectionForRevision:revision]) [self setSelectionJSON:@""];
+}
+- (void)emitSelectionJSON:(NSString *)json {
+  _revision = ++selectionRevision;
+  if (self.onChange) self.onChange(json, _dragging);
 }
 - (NSDictionary *)currentEdge:(NSDictionary *)endpoint {
   NSNumber *atEnd = endpoint[@"wholeBlockEnd"];
@@ -273,9 +381,14 @@ static NSRange rawFencedBody(NSString *markdown) {
       same = fragment(block, NSMakeRange(MIN(a, b), MAX(a, b) - MIN(a, b)));
     }
   }
+  if (!_publishedSelection && (![_anchor[@"blockId"] isEqual:_focus[@"blockId"]] ||
+      ![_anchor[@"offset"] isEqual:_focus[@"offset"]])) {
+    _publishedSelection = YES;
+    [self beginPaneSelection];
+  }
   NSDictionary *value = @{ @"anchor": _anchor, @"focus": _focus, @"sameBlockMarkdown": same };
   NSData *data = [NSJSONSerialization dataWithJSONObject:value options:0 error:nil];
-  if (self.onChange) self.onChange([[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding], _dragging);
+  [self emitSelectionJSON:[[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding]];
   [self refresh];
 }
 - (void)collapseToEndpoint:(NSDictionary *)position {
@@ -298,7 +411,7 @@ static NSRange rawFencedBody(NSString *markdown) {
   }
   NSPoint point = codeSelection ? NSZeroPoint : pointForOffset(block, offset);
   [self setSelectionJSON:@""];
-  if (self.onChange) self.onChange(@"", NO);
+  [self emitSelectionJSON:@""];
   if (self.onCollapse) self.onCollapse(block.blockId, point, codeSelection);
 }
 - (NSValue *)codeSelectionForBlock:(NSString *)blockId atPoint:(NSPoint)point clickCount:(NSInteger)clickCount {
@@ -336,6 +449,8 @@ static NSRange rawFencedBody(NSString *markdown) {
   NSWindow *eventWindow = event.window ?: self.testEventWindow;
   if (!hostWindow || eventWindow != hostWindow) return event;
   if (event.type == NSEventTypeLeftMouseDown) {
+    _pointerActivationEvent = nil;
+    _nativeSelectionTarget = nil; _nativeSelectionEvent = nil;
     [self stopDrag];
     if (!NSPointInRect([_host convertPoint:event.locationInWindow fromView:nil], _host.bounds)) return event;
     LEMarkdownSelectionBlock *block = [self blockAtPoint:event.locationInWindow];
@@ -348,11 +463,13 @@ static NSRange rawFencedBody(NSString *markdown) {
     if (target != block.view && ![target isDescendantOf:block.view]) return event;
     BOOL hadSelection = _selecting;
     [self setSelectionJSON:@""];
-    if (hadSelection && self.onChange) self.onChange(@"", NO);
+    if (hadSelection) [self emitSelectionJSON:@""];
     _anchor = endpoint(block, hitOffset(block, event.locationInWindow)); _focus = _anchor;
     _selecting = NO; _dragging = YES; _moved = NO; _pendingDirection = 0; _preferredWindowX = NAN;
     [self observeScroll:block.view.enclosingScrollView]; _pointer = event.locationInWindow;
     _anchorPoint = [block.view convertPoint:event.locationInWindow fromView:nil];
+    _pointerActivationEvent = event;
+    [self watchNativeSelectionIn:block.view event:event];
     _anchorResolved = block.input != nil;
     _extendsByBlock = event.clickCount == 2;
     if (_extendsByBlock) {
@@ -373,6 +490,12 @@ static NSRange rawFencedBody(NSString *markdown) {
   } else if (event.type == NSEventTypeKeyDown) {
     NSResponder *responder = _host.window.firstResponder;
     if (![responder isKindOfClass:NSView.class] || ![(NSView *)responder isDescendantOf:_host]) return event;
+    if ([responder isKindOfClass:NSTextView.class] && !_selecting &&
+        ((event.modifierFlags & NSEventModifierFlagShift) ||
+         ((event.modifierFlags & NSEventModifierFlagCommand) &&
+          [event.charactersIgnoringModifiers.lowercaseString isEqual:@"a"]))) {
+      [self watchNativeSelectionIn:(NSView *)responder event:event];
+    }
     if ((event.modifierFlags & (NSEventModifierFlagShift | NSEventModifierFlagCommand | NSEventModifierFlagOption | NSEventModifierFlagControl)) == NSEventModifierFlagShift && (event.keyCode == 125 || event.keyCode == 126)) {
       if ([self moveVertically:event.keyCode == 126 ? -1 : 1]) return nil;
     } else if (!_selecting) {

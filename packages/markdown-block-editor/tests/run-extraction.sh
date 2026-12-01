@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 markdown_editor_dir="$(cd "$(dirname "$0")/.." && pwd)"
-markdown_dependency_dir="$markdown_editor_dir/../markdown-document/node_modules/react-native-enriched-markdown"
+markdown_dependency_dir="$(cd "$markdown_editor_dir/../markdown-document" && node -p 'require("path").dirname(require.resolve("react-native-enriched-markdown/package.json"))')"
 markdown_extraction_dir="$(mktemp -d "${TMPDIR:-/tmp}/legend-markdown-extraction.XXXXXX")"
 trap 'rm -rf "$markdown_extraction_dir"' EXIT
 # Compile the real extractor with lightweight declarations for unrelated rendering dependencies.

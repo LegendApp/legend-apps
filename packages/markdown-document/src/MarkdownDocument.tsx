@@ -77,7 +77,7 @@ import type {
 } from "./types";
 import { useLatestRef } from "./useLatestRef";
 
-function ObservableMarkdownNativeEditorHost({ activeBlockId$, draftMarkdown$, documentRenderState$, ...props }: Omit<Parameters<typeof MarkdownNativeEditorHost>[0], "activeBlockId" | "activeBlockMarkdown" | "textSelectionJson"> & {
+function ObservableMarkdownNativeEditorHost({ activeBlockId$, draftMarkdown$, documentRenderState$, ...props }: Omit<Parameters<typeof MarkdownNativeEditorHost>[0], "activeBlockId" | "activeBlockMarkdown" | "textSelectionJson" | "textSelectionRevision"> & {
   activeBlockId$: Observable<string | null>;
   draftMarkdown$: Observable<string>;
   documentRenderState$: Observable<MarkdownDocumentRenderState>;
@@ -90,7 +90,8 @@ function ObservableMarkdownNativeEditorHost({ activeBlockId$, draftMarkdown$, do
     const selection = documentRenderState$.blockSelection.get()?.textSelection;
     return selection ? JSON.stringify(selection) : "";
   });
-  return <MarkdownNativeEditorHost textSelectionJson={textSelectionJson} {...props} activeBlockId={activeBlockId ?? ""} activeBlockMarkdown={activeBlockMarkdown} />;
+  const textSelectionRevision = useValue(documentRenderState$.nativeTextSelectionRevision);
+  return <MarkdownNativeEditorHost textSelectionJson={textSelectionJson} textSelectionRevision={textSelectionRevision} {...props} activeBlockId={activeBlockId ?? ""} activeBlockMarkdown={activeBlockMarkdown} />;
 }
 
 const typingHistoryGroupTimeoutMs = 1000;
@@ -121,6 +122,7 @@ function createMarkdownDocumentRenderState(): MarkdownDocumentRenderState {
   return {
     activeBlocksById: new Map(),
     blockSelection: null,
+    nativeTextSelectionRevision: 0,
     rowStatesById: new Map(),
     selectedBlocksById: new Map(),
   };
@@ -293,7 +295,8 @@ type MarkdownNativeEditorHostProps = {
   containerRef: RefObject<View | null>;
   markdownLayoutConfigJson?: string;
   textSelectionJson: string;
-  onTextSelectionChange: (event: { nativeEvent: { json: string; dragging: boolean } }) => void;
+  textSelectionRevision: number;
+  onTextSelectionChange: (event: { nativeEvent: { json: string; dragging: boolean; revision: number } }) => void;
   onTextSelectionReveal: (event: { nativeEvent: { index: number; upwards: boolean } }) => void;
   onTextSelectionVerticalCollapse: (event: { nativeEvent: { blockId: string; upwards: boolean; preferredX: number } }) => void;
   onTextSelectionAction: (event: { nativeEvent: { action: string; text: string } }) => void;
@@ -315,6 +318,7 @@ const MarkdownNativeEditorHost = memo(function MarkdownNativeEditorHost({
   containerRef,
   markdownLayoutConfigJson,
   textSelectionJson,
+  textSelectionRevision,
   onTextSelectionChange,
   onTextSelectionReveal,
   onTextSelectionVerticalCollapse,
@@ -336,6 +340,7 @@ const MarkdownNativeEditorHost = memo(function MarkdownNativeEditorHost({
       activeBlockMarkdown={activeBlockMarkdown}
       markdownLayoutConfigJson={markdownLayoutConfigJson}
       textSelectionJson={textSelectionJson}
+      textSelectionRevision={textSelectionRevision}
       onTextSelectionChange={onTextSelectionChange}
       onTextSelectionReveal={onTextSelectionReveal}
       onTextSelectionVerticalCollapse={onTextSelectionVerticalCollapse}
@@ -373,6 +378,7 @@ const MarkdownBlockSelectionInput = memo(function MarkdownBlockSelectionInput({
       ref={inputRef}
       autoCorrect={false}
       multiline={false}
+      nativeID="markdown-block-selection-input"
       onChangeText={onChangeText}
       onKeyPress={onKeyPress}
       style={styles.blockSelectionInput}
@@ -754,8 +760,9 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
       });
       selectedRenderBlockIdsRef.current = selectedIds;
     }, [documentRenderState$, getBlockIdAtIndex, getBlockIndexById]);
-    const setNextBlockSelection = useCallback((selection: BlockSelectionState | null) => {
+    const setNextBlockSelection = useCallback((selection: BlockSelectionState | null, nativeRevision?: number) => {
       batch(() => {
+        if (nativeRevision !== undefined) documentRenderState$.nativeTextSelectionRevision.set(nativeRevision);
         documentRenderState$.blockSelection.set(selection);
         publishSelectedBlockIds();
       });
@@ -1741,8 +1748,11 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
       if (activeEditor$.blockId.peek() !== blurredBlockId) {
         return;
       }
-      commitActiveBlock({ updateReactState: true }).then(() => {
-        if (preserveEditingOnBlurRef.current || activeEditor$.blockId.peek() !== blurredBlockId || documentRenderState$.blockSelection.peek()?.textSelection) {
+      const selection = activeInputSelectionRef.current;
+      const retainNativeRange = usesNativeEditorOverlay && selection.start !== selection.end;
+      commitActiveBlock({ updateReactState: !retainNativeRange }).then(() => {
+        if (retainNativeRange || preserveEditingOnBlurRef.current || activeEditor$.blockId.peek() !== blurredBlockId ||
+            documentRenderState$.blockSelection.peek()?.textSelection) {
           return;
         }
         nativeEditingBlockIdRef.current = null;
@@ -2893,10 +2903,11 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
       }
 
       const timeout = setTimeout(() => {
-        blockSelectionInputRef.current?.focus();
+        const selection = documentRenderState$.blockSelection.peek();
+        if (selection && !selection.textSelection) blockSelectionInputRef.current?.focus();
       }, 0);
       return () => clearTimeout(timeout);
-    }, [hasBlockSelection, activeEditor$]);
+    }, [hasBlockSelection, activeEditor$, documentRenderState$]);
 
     const save = useCallback(() => backing.save(), [backing]);
     const saveAs = useCallback((filename: string, requireDifferentFile = false) => (
@@ -3734,10 +3745,11 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
       [applyNativeEditorFrame],
     );
 
-    function handleNativeTextSelectionChange(event: { nativeEvent: { json: string; dragging: boolean } }) {
-      const { json, dragging } = event.nativeEvent;
+    function handleNativeTextSelectionChange(event: Parameters<MarkdownNativeEditorHostProps["onTextSelectionChange"]>[0]) {
+      const { json, dragging, revision } = event.nativeEvent;
+      if (revision < documentRenderState$.nativeTextSelectionRevision.peek()) return;
       if (!json) {
-        setNextBlockSelection(null);
+        setNextBlockSelection(null, revision);
         return;
       }
       const textSelection = JSON.parse(json) as MarkdownTextSelection;
@@ -3747,9 +3759,9 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
         anchorBlockId: textSelection.anchor.blockId,
         focusBlockId: textSelection.focus.blockId,
         textSelection,
-      });
+      }, revision);
       clearTextSelectionAnchor();
-      if (!dragging) blockSelectionInputRef.current?.focus();
+      if (!dragging && containerRef.current) MarkdownEditorHostCommands.focusTextSelection(containerRef.current, revision);
     }
 
     function handleNativeTextSelectionReveal(event: { nativeEvent: { index: number; upwards: boolean } }) {

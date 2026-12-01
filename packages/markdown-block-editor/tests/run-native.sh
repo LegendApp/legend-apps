@@ -13,7 +13,23 @@ clang++ -std=c++20 -fobjc-arc -framework AppKit \
   "$markdown_editor_dir/tests/LEMarkdownAnchorOffset.test.mm" -o "$markdown_test_binary"
 "$markdown_test_binary"
 
-markdown_dependency_dir="$markdown_editor_dir/../markdown-document/node_modules/react-native-enriched-markdown"
+markdown_dependency_dir="$(cd "$markdown_editor_dir/../markdown-document" && node -p 'require("path").dirname(require.resolve("react-native-enriched-markdown/package.json"))')"
+react_native_macos_dir="$(cd "$markdown_editor_dir/../../shell" && node -p 'require("path").dirname(require.resolve("react-native-macos/package.json"))')"
+markdown_blur_dir="$(mktemp -d "${TMPDIR:-/tmp}/markdown-input-blur.XXXXXX")"
+trap 'rm -f "$markdown_test_binary"; rm -rf "$markdown_blur_dir"' EXIT
+# Exercise the installed responder methods against a real AppKit focus change
+# without linking the React Native component and its generated props.
+sed -n '/^- (BOOL)resignFirstResponder$/,/^}/p' \
+  "$react_native_macos_dir/Libraries/Text/TextInput/Multiline/RCTUITextView.mm" > "$markdown_blur_dir/ResponderLoss.inc"
+sed -n '/^- (void)setSelectedRange:(NSRange)selection$/,/^}/p' \
+  "$markdown_dependency_dir/ios/input/ENRMInputTextView.mm" > "$markdown_blur_dir/SelectedRange.inc"
+sed -n '/^- (BOOL)preservesSelectionOnBlurForEnrichedInput:(NSView \*)input$/,/^}/p' \
+  "$markdown_editor_dir/ios/RNMarkdownBlockEditor.mm" > "$markdown_blur_dir/SelectionRetentionOptIn.inc"
+clang++ -std=c++20 -fobjc-arc -framework AppKit -I"$markdown_blur_dir" \
+  "$markdown_editor_dir/tests/MarkdownInputBlur.test.mm" -o "$markdown_test_binary"
+"$markdown_test_binary"
+rm -rf "$markdown_blur_dir"
+
 markdown_parser_object="$(mktemp "${TMPDIR:-/tmp}/legend-markdown-parser.XXXXXX")"
 trap 'rm -f "$markdown_test_binary" "$markdown_parser_object"' EXIT
 clang -c "$markdown_dependency_dir/cpp/md4c/md4c.c" -o "$markdown_parser_object"

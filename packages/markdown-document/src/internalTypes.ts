@@ -117,6 +117,7 @@ export type MarkdownBlockRowRenderState = {
 export type MarkdownDocumentRenderState = {
   activeBlocksById: Map<string, ActiveBlockRenderState>;
   blockSelection: BlockSelectionState | null;
+  nativeTextSelectionRevision: number;
   rowStatesById: Map<string, MarkdownBlockRowRenderState>;
   selectedBlocksById: Map<string, boolean>;
 };

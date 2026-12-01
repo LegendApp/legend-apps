@@ -6,7 +6,7 @@ trap 'rm -rf "$markdown_lifecycle_dir"' EXIT
 node --input-type=module - "$markdown_editor_dir/ios/RNMarkdownBlockEditor.mm" "$markdown_lifecycle_dir/ActivationLifecycle.inc" <<'JS'
 import fs from 'node:fs';
 const source = fs.readFileSync(process.argv[2], 'utf8');
-const methods = ['editorHost', 'registerWithHostIfNeeded', 'unregisterFromHost', 'viewWillMoveToSuperview:', 'viewDidMoveToSuperview', 'viewDidMoveToWindow'];
+const methods = ['editorHost', 'registerWithHostIfNeeded', 'unregisterFromHost', 'viewWillMoveToSuperview:', 'viewDidMoveToSuperview', 'viewDidMoveToWindow', 'activateEditorWithEvent:'];
 const output = [];
 for (const name of methods) {
   const expression = new RegExp('^- \\([^\\n]+\\)' + name + '[^\\n]*\\n\\{', 'm');
@@ -24,5 +24,6 @@ for (const name of methods) {
 fs.writeFileSync(process.argv[3], output.join('\n'));
 JS
 clang++ -std=c++20 -fobjc-arc -framework AppKit -I"$markdown_lifecycle_dir" \
+  "$markdown_editor_dir/ios/LEMarkdownTextSelection.mm" \
   "$markdown_editor_dir/tests/MarkdownActivationLifecycle.test.mm" -o "$markdown_lifecycle_dir/test"
 "$markdown_lifecycle_dir/test"
