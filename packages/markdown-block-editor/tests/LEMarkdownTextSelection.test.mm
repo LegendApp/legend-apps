@@ -187,6 +187,10 @@ static void testSelectAllPaint() {
   [nonTextView addSubview:attachmentView];
   LEMarkdownSelectionBlock *nonText = [LEMarkdownSelectionBlock new];
   nonText.blockId = @"image"; nonText.type = @"paragraph"; nonText.index = 83; nonText.view = nonTextView; nonText.textViews = @[];
+  nonText.markdown = @"![Synthetic](./synthetic.png)";
+  nonText.markdownForRange = ^NSString *(NSRange range) {
+    return range.length ? @"![Synthetic](./synthetic.png)" : @"";
+  };
   [host addSubview:nonTextView];
   NSUInteger attachmentLayers = nonTextView.layer.sublayers.count;
   __block NSArray *mounted = @[middle, code, nonText];
@@ -208,6 +212,7 @@ static void testSelectAllPaint() {
   assert([highlight(middle) isEqual:NSColor.selectedTextBackgroundColor]);
   assert(NSEqualRanges(preview.enrmDocumentSelectionRange, NSMakeRange(0, preview.attributedCode.length)));
   assert(nonTextView.layer.sublayers.count == attachmentLayers + 1 && nonTextView.layer.sublayers.lastObject.backgroundColor);
+  assert(nonTextView.layer.sublayers.lastObject.zPosition > attachmentView.layer.zPosition);
   [window makeFirstResponder:middle.textViews.firstObject];
   NSEvent *shiftUp = [NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint
       modifierFlags:NSEventModifierFlagShift timestamp:0 windowNumber:window.windowNumber context:nil

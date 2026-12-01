@@ -583,6 +583,7 @@ static NSRange rawFencedBody(NSString *markdown) {
     layer = [CALayer layer];
     layer.frame = view.bounds;
     layer.autoresizingMask = kCALayerWidthSizable | kCALayerHeightSizable;
+    layer.zPosition = 1;
     [view.layer addSublayer:layer];
     [_rowHighlights setObject:layer forKey:view];
   }
