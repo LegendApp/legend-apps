@@ -449,6 +449,8 @@ static void collectSelectionTextViews(NSView *view, NSMutableArray<NSTextView *>
 - (void)setSelectionForMarkdownRange:(NSString *)blockId start:(double)start end:(double)end;
 
 - (void)applyPendingPasteSelection;
+- (BOOL)prepareDeferredPointerActivation:(NSEvent *)event forView:(RNMarkdownBlockActivationView *)view;
+- (void)didApplyDeferredWordSelectionIn:(NSView *)input;
 @end
 
 @implementation RNMarkdownEditorHost {
@@ -537,7 +539,7 @@ static void collectSelectionTextViews(NSView *view, NSMutableArray<NSTextView *>
   };
   _textSelection.onChange = ^(NSString *json, BOOL dragging) {
     RNMarkdownEditorHost *self = weakSelf;
-    if (self && self->_eventEmitter) std::static_pointer_cast<const MarkdownEditorHostEventEmitter>(self->_eventEmitter)->onTextSelectionChange({.json = stringForNSString(json), .dragging = (bool)dragging});
+    if (self && self->_eventEmitter) std::static_pointer_cast<const MarkdownEditorHostEventEmitter>(self->_eventEmitter)->onTextSelectionChange({.json = stringForNSString(json), .dragging = (bool)dragging, .revision = (double)self->_textSelection.revision});
   };
   _textSelection.onReveal = ^(NSInteger index, BOOL upwards) {
     RNMarkdownEditorHost *self = weakSelf;
@@ -612,6 +614,17 @@ static void collectSelectionTextViews(NSView *view, NSMutableArray<NSTextView *>
   NSArray<NSEvent *> *events = [_keyboardHandoff finishAtBlock:blockId];
   // Prepend in reverse so queued keys retain their order ahead of newer input.
   for (NSEvent *event in events.reverseObjectEnumerator) [NSApp postEvent:event atStart:YES];
+}
+
+- (void)focusTextSelection:(double)revision {
+  if (![_textSelection canFocusSelectionForRevision:revision]) return;
+  for (NSView *child in self.subviews) {
+    if ([child isKindOfClass:RCTViewComponentView.class] &&
+        [((RCTViewComponentView *)child).nativeId isEqualToString:@"markdown-block-selection-input"]) {
+      callFocus(child);
+      return;
+    }
+  }
 }
 
 - (void)writeSelectionClipboard:(NSString *)markdown {
@@ -1077,6 +1090,16 @@ static void collectSelectionTextViews(NSView *view, NSMutableArray<NSTextView *>
   [self emitBeginEditingForBlockView:view];
 }
 
+- (BOOL)prepareDeferredPointerActivation:(NSEvent *)event forView:(RNMarkdownBlockActivationView *)view
+{
+  return [self activeBlockView] == view && [_textSelection prepareDeferredPointerActivation:event];
+}
+
+- (void)didApplyDeferredWordSelectionIn:(NSView *)input
+{
+  [_textSelection didApplyDeferredWordSelectionIn:input];
+}
+
 - (BOOL)handleMarkdownPaste:(NSString *)markdown fromInput:(id)input
 {
   if (input != [self activeEditorInput] || _eventEmitter == nullptr || !markdownContainsLineBreak(markdown)) {
@@ -1108,8 +1131,10 @@ static void collectSelectionTextViews(NSView *view, NSMutableArray<NSTextView *>
 {
   const auto &oldViewProps = *std::static_pointer_cast<MarkdownEditorHostProps const>(_props);
   const auto &newViewProps = *std::static_pointer_cast<MarkdownEditorHostProps const>(props);
-  if (oldViewProps.textSelectionJson != newViewProps.textSelectionJson) {
-    [_textSelection setSelectionJSON:[NSString stringWithUTF8String:newViewProps.textSelectionJson.c_str()]];
+  if (oldViewProps.textSelectionJson != newViewProps.textSelectionJson ||
+      oldViewProps.textSelectionRevision != newViewProps.textSelectionRevision) {
+    [_textSelection applySelectionJSON:[NSString stringWithUTF8String:newViewProps.textSelectionJson.c_str()]
+        revision:newViewProps.textSelectionRevision];
   }
 
   NSString *nextLayoutConfigJson = [NSString stringWithUTF8String:newViewProps.markdownLayoutConfigJson.c_str()];
@@ -1211,8 +1236,7 @@ static void collectSelectionTextViews(NSView *view, NSMutableArray<NSTextView *>
   __weak RNMarkdownEditorHost *_registeredHost;
   BOOL _contentsHidden;
   RCTUIView<RCTComponentViewProtocol> *_editorInput;
-  NSValue *_pendingActivationWindowPoint;
-  NSInteger _pendingActivationClickCount;
+  NSEvent *_pendingActivationEvent;
 }
 
 - (instancetype)init
@@ -1280,6 +1304,11 @@ static void collectSelectionTextViews(NSView *view, NSMutableArray<NSTextView *>
   return _editorInput;
 }
 
+- (BOOL)preservesSelectionOnBlurForEnrichedInput:(NSView *)input
+{
+  return input == _editorInput;
+}
+
 - (void)configureEditorInput
 {
   if (_editorInput == nil) {
@@ -1293,42 +1322,41 @@ static void collectSelectionTextViews(NSView *view, NSMutableArray<NSTextView *>
 
 - (void)activateEditorWithEvent:(nullable NSEvent *)event
 {
-  if (event != nil) {
-    _pendingActivationWindowPoint = [NSValue valueWithPoint:event.locationInWindow];
-    _pendingActivationClickCount = event.clickCount;
-  }
   if (_editorInput == nil) {
+    if (event != nil) _pendingActivationEvent = event;
     return;
   }
+
+  RNMarkdownEditorHost *host = [self editorHost];
+  NSEvent *pointerEvent = event ?: _pendingActivationEvent;
+  BOOL deferredWord = event == nil && pointerEvent.clickCount > 1;
+  _pendingActivationEvent = nil;
+  NSValue *codeSelection = self.pendingCodeSelection;
+  self.pendingCodeSelection = nil;
+  if (deferredWord && ![host prepareDeferredPointerActivation:pointerEvent forView:self]) return;
 
   [self configureEditorInput];
   _editorInput.hidden = NO;
   callFocus(_editorInput);
-  [[self editorHost] applyPendingPasteSelection];
+  [host applyPendingPasteSelection];
 
-  NSValue *pendingWindowPoint = _pendingActivationWindowPoint;
-  NSInteger pendingClickCount = _pendingActivationClickCount;
-  _pendingActivationWindowPoint = nil;
-  _pendingActivationClickCount = 0;
-  if (pendingWindowPoint != nil) {
-    NSValue *codeSelection = self.pendingCodeSelection;
-    self.pendingCodeSelection = nil;
-    if (codeSelection != nil) {
-      SEL selector = NSSelectorFromString(@"setSelection:end:");
-      void (*send)(id, SEL, NSInteger, NSInteger) = (void (*)(id, SEL, NSInteger, NSInteger))[_editorInput methodForSelector:selector];
-      NSRange range = codeSelection.rangeValue;
-      send(_editorInput, selector, range.location, NSMaxRange(range));
-      return;
-    }
-    NSPoint selectionPoint = pendingWindowPoint.pointValue;
+  if (pointerEvent == nil) return;
+  if (codeSelection != nil) {
+    SEL selector = NSSelectorFromString(@"setSelection:end:");
+    void (*send)(id, SEL, NSInteger, NSInteger) = (void (*)(id, SEL, NSInteger, NSInteger))[_editorInput methodForSelector:selector];
+    NSRange range = codeSelection.rangeValue;
+    send(_editorInput, selector, range.location, NSMaxRange(range));
+  } else {
+    NSPoint selectionPoint = pointerEvent.locationInWindow;
     NSPoint localPoint = [self convertPoint:selectionPoint fromView:nil];
     NSRect contentBounds = self.contentBounds;
     if (NSHeight(contentBounds) > 0) {
       localPoint.y = MIN(MAX(localPoint.y, NSMinY(contentBounds)), NSMaxY(contentBounds));
       selectionPoint = [self convertPoint:localPoint toView:nil];
     }
-    callSetSelectionForWindowPoint(_editorInput, selectionPoint, pendingClickCount);
+    callSetSelectionForWindowPoint(_editorInput, selectionPoint, pointerEvent.clickCount);
   }
+  if (deferredWord) [host didApplyDeferredWordSelectionIn:_editorInput];
 }
 
 - (void)mountChildComponentView:(RCTUIView<RCTComponentViewProtocol> *)childComponentView
@@ -1441,6 +1469,8 @@ static void collectSelectionTextViews(NSView *view, NSMutableArray<NSTextView *>
   }
   _registeredBlockId = nil;
   _registeredHost = nil;
+  _pendingActivationEvent = nil;
+  self.pendingCodeSelection = nil;
 }
 
 - (void)viewWillMoveToSuperview:(nullable NSView *)newSuperview
@@ -1549,8 +1579,6 @@ static void collectSelectionTextViews(NSView *view, NSMutableArray<NSTextView *>
   _nextBlockId = @"";
   _previousBlockId = @"";
   _editorInput = nil;
-  _pendingActivationWindowPoint = nil;
-  self.pendingCodeSelection = nil;
 }
 
 + (ComponentDescriptorProvider)componentDescriptorProvider

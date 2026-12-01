@@ -24,6 +24,7 @@ const { __legendListTestHooks } = jest.requireMock("@legendapp/list/react-native
 const { __enrichedMarkdownTestHooks } = jest.requireMock("react-native-enriched-markdown") as {
   __enrichedMarkdownTestHooks: {
     inputInstances: () => Array<{
+      focus: jest.Mock;
       setSelection: jest.Mock;
       setSelectionForVerticalNavigation: jest.Mock;
       setValue: jest.Mock;
@@ -828,6 +829,45 @@ describe("native document text selection", () => {
     });
   });
 
+  it.each([true, false])("commits an ordinary blur and keeps the editor only for a range (%s)", async (hasRange) => {
+    const adapter = new NativeOverlayAdapter(snapshot([block("a", 0, "First words")]));
+    let renderer!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = TestRenderer.create(<MarkdownDocument adapter={adapter} filename="test.md"
+        savePolicy={{ autosave: false }} />);
+    });
+    await flushPromises();
+    await act(async () => nativeHost(renderer).props.onBeginEditing({ nativeEvent: {
+      blockId: "a", markdown: "First words", height: 25, rowHeight: 25, width: 640, x: 40, y: 80,
+    } }));
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+    const input = __enrichedMarkdownTestHooks.inputInstances().at(-1)!;
+    input.focus.mockClear();
+    input.setSelection.mockClear();
+    input.setValue.mockClear();
+
+    let finishCommit!: () => void;
+    adapter.pendingTransactionGate = new Promise<void>((resolve) => { finishCommit = resolve; });
+    await act(async () => {
+      editorInput(renderer).props.onChangeMarkdown("Edited words");
+      editorInput(renderer).props.onChangeSelection({ start: 1, end: hasRange ? 4 : 1 });
+      editorInput(renderer).props.onBlur();
+    });
+    expect(nativeHost(renderer).props.activeBlockId).toBe("a");
+    finishCommit();
+    await flushPromises();
+
+    expect(adapter.sourceMarkdown).toBe("Edited words");
+    expect(adapter.applyTransactions).toHaveLength(1);
+    expect(nativeHost(renderer).props.activeBlockId).toBe(hasRange ? "a" : "");
+    expect(__enrichedMarkdownTestHooks.inputInstances()).toEqual(hasRange
+      ? expect.arrayContaining([input]) : expect.not.arrayContaining([input]));
+    expect(input.focus).not.toHaveBeenCalled();
+    expect(input.setSelection).not.toHaveBeenCalled();
+    expect(input.setValue).not.toHaveBeenCalled();
+    await act(async () => renderer.unmount());
+  });
+
   it("retains the active editor while a formatting popover owns focus", async () => {
     const adapter = new NativeOverlayAdapter(snapshot([block("a", 0, "First"), block("b", 1, "Selected text")]));
     const commands = React.createRef<MarkdownDocumentCommands>();
@@ -846,6 +886,7 @@ describe("native document text selection", () => {
     await flushPromises();
     expect(nativeHost(renderer).props.activeBlockId).toBe("b");
     await act(async () => renderer.update(<MarkdownDocument adapter={adapter} filename="test.md" preserveEditingOnBlur={false} savePolicy={{ autosave: false }} />));
+    await act(async () => editorInput(renderer).props.onChangeSelection({ start: 13, end: 13 }));
     await act(async () => editorInput(renderer).props.onBlur());
     await flushPromises();
     expect(nativeHost(renderer).props.activeBlockId).toBe("");
@@ -903,7 +944,7 @@ describe("native document text selection", () => {
       beforeMarkdown: rows[index]!.slice(0, 2), afterMarkdown: rows[index]!.slice(2),
     });
     await act(async () => nativeHost(renderer).props.onTextSelectionChange({ nativeEvent: {
-      json: JSON.stringify({ anchor: endpoint(anchor), focus: endpoint(focus), sameBlockMarkdown: "" }), dragging: false,
+      json: JSON.stringify({ anchor: endpoint(anchor), focus: endpoint(focus), sameBlockMarkdown: "" }), dragging: false, revision: 1,
     } }));
     jest.useFakeTimers();
     try {
@@ -958,7 +999,7 @@ describe("native document text selection", () => {
         await activate("a", "First words");
         await act(async () => jest.runOnlyPendingTimers());
         await act(async () => leaf().props.onTextSelectionChange({ nativeEvent: {
-          dragging: false,
+          dragging: false, revision: 1,
           json: JSON.stringify({
             anchor: { blockId: "a", index: 1, offset: 2, beforeMarkdown: "Fi", afterMarkdown: "rst words" },
             focus: firstFence
@@ -1043,7 +1084,7 @@ describe("native document text selection", () => {
       focus: { blockId: "b", index: 1, offset: 6, beforeMarkdown: "remove", afterMarkdown: " suffix" },
       sameBlockMarkdown: "",
     };
-    await act(async () => nativeHost(renderer).props.onTextSelectionChange({ nativeEvent: { json: JSON.stringify(selection), dragging: false } }));
+    await act(async () => nativeHost(renderer).props.onTextSelectionChange({ nativeEvent: { json: JSON.stringify(selection), dragging: false, revision: 1 } }));
     await act(async () => commands.current![command]());
     await flushPromises();
     expect(adapter.sourceMarkdown).toBe(`Alpha ${delimiter}old${delimiter}\n\n${delimiter}remove${delimiter} suffix`);
@@ -1067,7 +1108,7 @@ describe("native document text selection", () => {
       focus: { blockId: "b", index: 1, offset: 6, beforeMarkdown: remove, afterMarkdown: " suffix" },
       sameBlockMarkdown: "",
     };
-    await act(async () => nativeHost(renderer).props.onTextSelectionChange({ nativeEvent: { json: JSON.stringify(selection), dragging: false } }));
+    await act(async () => nativeHost(renderer).props.onTextSelectionChange({ nativeEvent: { json: JSON.stringify(selection), dragging: false, revision: 1 } }));
     await act(async () => commands.current!.insertLink({ url: "https://example.com" }));
     await flushPromises();
     expect(adapter.sourceMarkdown).toBe("Alpha [old](https://example.com)\n\n[remove](https://example.com) suffix");
@@ -1091,7 +1132,7 @@ describe("native document text selection", () => {
       focus: { blockId: "b", index: 1, offset: 6, beforeMarkdown: "remove", afterMarkdown: " suffix" },
       sameBlockMarkdown: "",
     };
-    await act(async () => nativeHost(renderer).props.onTextSelectionChange({ nativeEvent: { json: JSON.stringify(selection), dragging: false } }));
+    await act(async () => nativeHost(renderer).props.onTextSelectionChange({ nativeEvent: { json: JSON.stringify(selection), dragging: false, revision: 1 } }));
     await act(async () => nativeHost(renderer).props.onTextSelectionAction({ nativeEvent: { action: "v", text: `First\n\n${last}` } }));
     await flushPromises();
     expect(adapter.sourceMarkdown).toBe(`Alpha First\n\n${last} suffix\n\nTail`);
@@ -1256,7 +1297,7 @@ describe("native document text selection", () => {
     } }));
     await flushPromises();
     const inputInstance = __enrichedMarkdownTestHooks.inputInstances().at(-1)!;
-    await act(async () => nativeHost(renderer).props.onTextSelectionChange({ nativeEvent: { json: JSON.stringify(selection), dragging: false } }));
+    await act(async () => nativeHost(renderer).props.onTextSelectionChange({ nativeEvent: { json: JSON.stringify(selection), dragging: false, revision: 1 } }));
     await act(async () => nativeHost(renderer).props.onTextSelectionAction({ nativeEvent: { action, text: "X" } }));
     await flushPromises();
     expect(adapter.sourceMarkdown).toBe(`Hello **wo**${action === "v" ? "X" : ""}*od* bye`);
@@ -1281,10 +1322,10 @@ describe("native document text selection", () => {
     await flushPromises();
     const selection = { anchor: { blockId: "a", index: 0, offset: 2, beforeMarkdown: "al", afterMarkdown: "pha" },
       focus: { blockId: "b", index: 1, offset: 2, beforeMarkdown: "br", afterMarkdown: "avo" }, sameBlockMarkdown: "" };
-    await act(async () => nativeHost(renderer).props.onTextSelectionChange({ nativeEvent: { json: JSON.stringify(selection), dragging: false } }));
+    await act(async () => nativeHost(renderer).props.onTextSelectionChange({ nativeEvent: { json: JSON.stringify(selection), dragging: false, revision: 1 } }));
     await act(async () => {
       nativeHost(renderer).props.onTextSelectionAction({ nativeEvent: { action: "delete", text: "" } });
-      nativeHost(renderer).props.onTextSelectionChange({ nativeEvent: { json: "", dragging: false } });
+      nativeHost(renderer).props.onTextSelectionChange({ nativeEvent: { json: "", dragging: false, revision: 9 } });
     });
     await flushPromises();
     expect(adapter.sourceMarkdown).toBe("alpha\n\nbravo");
@@ -2705,6 +2746,45 @@ describe("MarkdownDocument native row editor", () => {
 
 });
 
+it("leaves native selection release focus to the native owner", async () => {
+  const adapter = new NativeOverlayAdapter(snapshot([block("a", 0, "alpha"), block("b", 1, "bravo")]));
+  const directFocus = jest.fn();
+  jest.mocked(MarkdownEditorHostCommands.focusTextSelection).mockClear();
+  let renderer!: TestRenderer.ReactTestRenderer;
+  await act(async () => {
+    renderer = TestRenderer.create(<MarkdownDocument adapter={adapter} filename="test.md" savePolicy={{ autosave: false }} />, {
+      createNodeMock: () => ({ focus: directFocus }),
+    });
+  });
+  try {
+    await flushPromises();
+    const selection = {
+      anchor: { blockId: "a", index: 0, offset: 1, beforeMarkdown: "a", afterMarkdown: "lpha" },
+      focus: { blockId: "b", index: 1, offset: 2, beforeMarkdown: "br", afterMarkdown: "avo" },
+      sameBlockMarkdown: "",
+    };
+    const json = JSON.stringify(selection);
+    await act(async () => nativeHost(renderer).props.onTextSelectionChange({
+      nativeEvent: { json, dragging: false, revision: 3 },
+    }));
+    expect(nativeHost(renderer).props.textSelectionJson).toBe(json);
+    expect(nativeHost(renderer).props.textSelectionRevision).toBe(3);
+    expect(MarkdownEditorHostCommands.focusTextSelection).toHaveBeenCalledWith(expect.anything(), 3);
+    expect(directFocus).not.toHaveBeenCalled();
+    await act(async () => nativeHost(renderer).props.onTextSelectionChange({
+      nativeEvent: { json: "", dragging: false, revision: 4 },
+    }));
+    await act(async () => nativeHost(renderer).props.onTextSelectionChange({
+      nativeEvent: { json, dragging: false, revision: 3 },
+    }));
+    expect(nativeHost(renderer).props.textSelectionJson).toBe("");
+    expect(nativeHost(renderer).props.textSelectionRevision).toBe(4);
+    expect(MarkdownEditorHostCommands.focusTextSelection).toHaveBeenCalledTimes(1);
+  } finally {
+    await act(async () => renderer.unmount());
+  }
+});
+
 it("updates native selection offsets without rendering the document owner", async () => {
   const renderSpy = jest.spyOn(MarkdownDocumentView as unknown as { render: (...args: unknown[]) => unknown }, "render");
   const adapter = new NativeOverlayAdapter(snapshot([block("a", 0, "alpha"), block("b", 1, "bravo")]));
@@ -2724,7 +2804,7 @@ it("updates native selection offsets without rendering the document owner", asyn
         focus: { blockId: "b", index: 1, offset, beforeMarkdown: "bravo".slice(0, offset), afterMarkdown: "bravo".slice(offset) },
         sameBlockMarkdown: "",
       };
-      await act(async () => nativeHost(renderer).props.onTextSelectionChange({ nativeEvent: { json: JSON.stringify(selection), dragging: true } }));
+      await act(async () => nativeHost(renderer).props.onTextSelectionChange({ nativeEvent: { json: JSON.stringify(selection), dragging: true, revision: offset + 1 } }));
     };
     await send(0);
     expect(onCommandStateChange.mock.calls.at(-1)?.[0].canCommitAndBlur).toBe(false);
@@ -2735,7 +2815,7 @@ it("updates native selection offsets without rendering the document owner", asyn
     expect(JSON.parse(nativeHost(renderer).props.textSelectionJson).focus.offset).toBe(5);
     expect(renderSpy).not.toHaveBeenCalled();
     expect(onCommandStateChange).not.toHaveBeenCalled();
-    await act(async () => nativeHost(renderer).props.onTextSelectionChange({ nativeEvent: { json: "", dragging: false } }));
+    await act(async () => nativeHost(renderer).props.onTextSelectionChange({ nativeEvent: { json: "", dragging: false, revision: 9 } }));
     expect(nativeHost(renderer).props.textSelectionJson).toBe("");
     expect(onCommandStateChange.mock.calls.at(-1)?.[0].canCommitAndBlur).toBe(true);
     expect(renderSpy).toHaveBeenCalled();
