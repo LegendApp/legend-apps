@@ -321,8 +321,9 @@ describe("Code default editor", () => {
         await act(async () => pressable("Close one.ts").props.onPress());
         expect(editors()).toHaveLength(0);
         expect(openButton()).toBeDefined();
+        expect(closeWindow).not.toHaveBeenCalled();
     });
-    it("closes the active tab from File > Close, and the window once no other tab remains", async () => {
+    it("closes the active tab from File > Close, and the window only when there are no tabs", async () => {
         await act(async () => { renderer = create(<CodeViewerWindow />); });
         await act(async () => dispatchCodeViewerMenu("closeTab"));
         expect(closeWindow).toHaveBeenCalledTimes(1);
@@ -336,9 +337,12 @@ describe("Code default editor", () => {
         expect(tabTitles()).toEqual([["one.ts", true]]);
         expect(closeWindow).toHaveBeenCalledTimes(1);
         await act(async () => dispatchCodeViewerMenu("closeTab"));
+        expect(tabTitles()).toEqual([]);
+        expect(closeWindow).toHaveBeenCalledTimes(1);
+        await act(async () => dispatchCodeViewerMenu("closeTab"));
         expect(closeWindow).toHaveBeenLastCalledWith("code-viewer");
         expect(closeWindow).toHaveBeenCalledTimes(2);
-        expect(tabTitles()).toEqual([["one.ts", true]]);
+        expect(tabTitles()).toEqual([]);
     });
     it("decides File > Close from the current tabs before the window rerenders", async () => {
         await act(async () => { renderer = create(<CodeViewerWindow />); });
@@ -363,6 +367,9 @@ describe("Code default editor", () => {
         await press(false);
         expect(editors()).toHaveLength(1);
         await press(true);
+        expect(closeWindow).not.toHaveBeenCalled();
+        await press(false);
+        expect(tabTitles()).toEqual([]);
         expect(closeWindow).not.toHaveBeenCalled();
         await press(false);
         expect(closeWindow).toHaveBeenCalledWith("code-viewer-2");

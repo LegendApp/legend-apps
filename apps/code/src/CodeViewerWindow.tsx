@@ -125,7 +125,7 @@ export function CodeViewerWindow({ files, folders, launchArguments, preparedDocu
 
   const closeActiveTabOrWindow = useCallback(() => {
     const { active, paths } = workspace.getState().tabs;
-    if (paths.length < 2) closeWindow(windowId).catch(reportError);
+    if (paths.length === 0) closeWindow(windowId).catch(reportError);
     // An unrendered tab has no editor yet to release its prepared load.
     else if (active && tabDocuments[active]) closeFile(active);
   }, [closeFile, reportError, tabDocuments, windowId, workspace]);
