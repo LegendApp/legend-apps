@@ -225,9 +225,15 @@ const MarkdownBlockSelectionAnchorPublisher = memo(function MarkdownBlockSelecti
   return null;
 });
 
+type SelectionKeyEvent = {
+  nativeEvent: { key: string; altKey?: boolean; ctrlKey?: boolean; metaKey?: boolean; shiftKey?: boolean };
+};
+
 type MarkdownBlockSelectionInputProps = {
   inputRef: RefObject<TextInput | null>;
   inputText$: Observable<string>;
+  selection$: Observable<BlockSelectionState | null>;
+  onKeyDown: (event: SelectionKeyEvent) => void;
   onChangeText: (text: string) => void;
   onKeyPress: (event: { nativeEvent: { key: string } }) => void;
 };
@@ -359,17 +365,29 @@ const blockSelectionInputPlatformProps = Platform.OS === "macos"
   ? { enableFocusRing: false }
   : {};
 
+const selectAllArrowKeys = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].map((key) => ({
+  key,
+  altKey: false,
+  ctrlKey: false,
+  metaKey: false,
+  shiftKey: false,
+}));
+
 const MarkdownBlockSelectionInput = memo(function MarkdownBlockSelectionInput({
   inputRef,
   inputText$,
+  selection$,
+  onKeyDown,
   onChangeText,
   onKeyPress,
 }: MarkdownBlockSelectionInputProps) {
   const inputText = useValue(inputText$);
+  const handlesArrows = useValue(() => usesNativeEditorOverlay && selection$.get()?.isSelectAll === true);
 
   return (
     <TextInput
       {...blockSelectionInputPlatformProps}
+      {...(handlesArrows ? { keyDownEvents: selectAllArrowKeys, onKeyDown } : {})}
       ref={inputRef}
       autoCorrect={false}
       multiline={false}
@@ -2601,7 +2619,7 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
       [clearTextSelectionAnchor, commitActiveBlock, getBlockCount, getBlockIdAtIndex, loadBlockAtIndex, prepareBlockIndexForKeyboardFocus, reportAsyncError, scrollBlockIntoView, setActiveBlock, setNextBlockSelection],
     );
 
-    const setKeyboardBlockSelection = useCallback((anchorBlockId: string, focusBlockId: string) => {
+    const setKeyboardBlockSelection = useCallback((selection: BlockSelectionState) => {
       activeInputRef.current?.blur?.();
       nativeEditingBlockIdRef.current = null;
       clearOverlayFrame();
@@ -2612,7 +2630,7 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
       setActiveBlockId(null);
       setActiveActivationMode("programmatic");
       setActiveSelection(0);
-      setNextBlockSelection({ anchorBlockId, focusBlockId });
+      setNextBlockSelection(selection);
     }, [clearOverlayFrame, clearTextSelectionAnchor, setNextBlockSelection, activeEditor$, setActiveActivationMode, setActiveSelection, setActiveBlockId]);
 
     const extendBlockSelection = useCallback(
@@ -2645,7 +2663,7 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
             draftMarkdown$.peek() !== committedMarkdownRef.current
           );
           if (!shouldCommitBeforeSelecting) {
-            setKeyboardBlockSelection(activeBlockIdValue, targetBlockId);
+            setKeyboardBlockSelection({ anchorBlockId: activeBlockIdValue, focusBlockId: targetBlockId });
             return true;
           }
 
@@ -2657,7 +2675,7 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
               direction === "up" ? nextActiveBlockIndex - 1 : nextActiveBlockIndex + 1,
             );
             if (nextActiveBlockId && nextActiveBlockIndex >= 0 && nextFocusBlockId) {
-              setKeyboardBlockSelection(nextActiveBlockId, nextFocusBlockId);
+              setKeyboardBlockSelection({ anchorBlockId: nextActiveBlockId, focusBlockId: nextFocusBlockId });
             }
           }
 
@@ -2677,6 +2695,16 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
       }
       if (focusActiveInput()) command();
     }, [documentRenderState$, focusActiveInput, formatCurrentBlockRange]);
+
+    const handleBlockSelectionKeyDown = useCallback(({ nativeEvent }: SelectionKeyEvent) => {
+      const selection = documentRenderState$.blockSelection.peek();
+      const { key, altKey, ctrlKey, metaKey, shiftKey } = nativeEvent;
+      if (!selection?.isSelectAll || altKey || ctrlKey || metaKey || shiftKey) return;
+      const toStart = key === "ArrowLeft" || key === "ArrowUp";
+      if (!toStart && key !== "ArrowRight" && key !== "ArrowDown") return;
+      const blockId = toStart ? selection.anchorBlockId : selection.focusBlockId;
+      focusAdjacentBlock(toStart ? "up" : "down", { collapseFrom: { blockId, selection } });
+    }, [documentRenderState$, focusAdjacentBlock]);
 
     const handleBlockSelectionKeyPress = useCallback(
       (event: { nativeEvent: { key: string } }) => {
@@ -3201,7 +3229,7 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
         await commitActiveBlock({ updateReactState: true });
         const first = getBlockIdAtIndex(0);
         const last = getBlockIdAtIndex(getBlockCount() - 1);
-        if (first && last) setKeyboardBlockSelection(first, last);
+        if (first && last) setKeyboardBlockSelection({ anchorBlockId: first, focusBlockId: last, isSelectAll: true });
       }
       selectDocument().catch(reportAsyncError);
     }, [commitActiveBlock, getBlockCount, getBlockIdAtIndex, reportAsyncError, setKeyboardBlockSelection]);
@@ -3816,6 +3844,8 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
         <MarkdownBlockSelectionInput
           inputRef={blockSelectionInputRef}
           inputText$={blockSelectionInputText$}
+          selection$={documentRenderState$.blockSelection}
+          onKeyDown={handleBlockSelectionKeyDown}
           onChangeText={handleBlockSelectionInputChange}
           onKeyPress={handleBlockSelectionKeyPress}
         />

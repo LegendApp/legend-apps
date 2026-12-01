@@ -1,7 +1,7 @@
 import { MarkdownBlockRenderer, MarkdownEditorHost, MarkdownEditorHostCommands } from "@legend-apps/markdown-block-editor";
 import React from "react";
 import TestRenderer, { act } from "react-test-renderer";
-import { Image, Modal, Platform, Pressable, Text, View } from "react-native";
+import { Image, Modal, Platform, Pressable, Text, TextInput, View } from "react-native";
 import { EnrichedMarkdownText } from "react-native-enriched-markdown";
 import { MarkdownDocument, MarkdownDocumentView } from "../MarkdownDocument";
 import { MarkdownBlockRow, MarkdownRowEditorInput } from "../MarkdownBlockRow";
@@ -877,6 +877,33 @@ describe("native document text selection", () => {
     await act(async () => commands.current!.focus());
     expect(nativeHost(renderer).props.activeBlockId).toBe("b");
     expect(input.setSelection).toHaveBeenLastCalledWith(9, 13);
+    await act(async () => renderer.unmount());
+  });
+
+  it.each([
+    ["ArrowLeft", true], ["ArrowRight", false], ["ArrowUp", true], ["ArrowDown", false],
+  ] as const)("collapses Select All to the document edge on %s", async (key, toStart) => {
+    const rows = ["First words", "Second words"];
+    const adapter = new NativeOverlayAdapter(snapshot(rows.map((text, index) => block(`row-${index}`, index, text))));
+    const commands = React.createRef<MarkdownDocumentCommands>();
+    let renderer!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = TestRenderer.create(<MarkdownDocument ref={commands} adapter={adapter} filename="test.md" savePolicy={{ autosave: false }} />);
+    });
+    await flushPromises();
+    await act(async () => commands.current!.selectAll());
+    await flushPromises();
+    const selectionInput = renderer.root.findByType(TextInput);
+    expect(selectionInput.props.keyDownEvents).toContainEqual({ key, altKey: false, ctrlKey: false, metaKey: false, shiftKey: false });
+    const event = { nativeEvent: { key, shiftKey: false, metaKey: false, ctrlKey: false, altKey: false } };
+    await act(async () => selectionInput.props.onKeyDown({ nativeEvent: { ...event.nativeEvent, shiftKey: true } }));
+    expect(nativeHost(renderer).props.activeBlockId).toBe("");
+    await act(async () => selectionInput.props.onKeyDown(event));
+    await flushPromises();
+    expect(nativeHost(renderer).props.activeBlockId).toBe(toStart ? "row-0" : "row-1");
+    const offset = toStart ? 0 : rows[1]!.length;
+    expect(__enrichedMarkdownTestHooks.inputInstances().at(-1)!.setSelection).toHaveBeenLastCalledWith(offset, offset);
+    expect(adapter.applyTransactions).toEqual([]);
     await act(async () => renderer.unmount());
   });
 
