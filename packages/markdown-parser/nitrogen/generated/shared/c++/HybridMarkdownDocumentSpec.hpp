@@ -23,6 +23,8 @@ namespace margelo::nitro::legendapps::markdownparser { struct MarkdownDocumentTi
 namespace margelo::nitro::legendapps::markdownparser { struct MarkdownTransactionResult; }
 // Forward declaration of `MarkdownTransaction` to properly resolve imports.
 namespace margelo::nitro::legendapps::markdownparser { struct MarkdownTransaction; }
+// Forward declaration of `HybridMarkdownDocumentContentSpec` to properly resolve imports.
+namespace margelo::nitro::legendapps::markdownparser { class HybridMarkdownDocumentContentSpec; }
 
 #include <string>
 #include <vector>
@@ -31,6 +33,9 @@ namespace margelo::nitro::legendapps::markdownparser { struct MarkdownTransactio
 #include "MarkdownDocumentTiming.hpp"
 #include "MarkdownTransactionResult.hpp"
 #include "MarkdownTransaction.hpp"
+#include <memory>
+#include "HybridMarkdownDocumentContentSpec.hpp"
+#include <optional>
 #include <NitroModules/Promise.hpp>
 
 namespace margelo::nitro::legendapps::markdownparser {
@@ -74,6 +79,7 @@ namespace margelo::nitro::legendapps::markdownparser {
       virtual std::vector<MarkdownRenderBlock> getRenderBlocks(double start, double count) = 0;
       virtual MarkdownDocumentTiming getTiming() = 0;
       virtual MarkdownTransactionResult applyTransaction(const MarkdownTransaction& transaction) = 0;
+      virtual MarkdownTransactionResult replaceDocument(const std::string& startBlockId, const std::string& endBlockId, const std::optional<std::shared_ptr<HybridMarkdownDocumentContentSpec>>& content) = 0;
       virtual std::shared_ptr<Promise<std::string>> getFileStatus() = 0;
       virtual void overwrite() = 0;
       virtual void save() = 0;

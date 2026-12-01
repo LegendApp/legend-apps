@@ -74,6 +74,7 @@ import type {
   MarkdownSelectionAnchor,
   MarkdownDocumentSnapshot,
   MarkdownTransactionResult,
+  MarkdownReplaceDocumentResult,
 } from "./types";
 import { useLatestRef } from "./useLatestRef";
 
@@ -1817,14 +1818,15 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
         return null;
       }
 
+      const originalMarkdown = blocks.map((block) => block.markdown).join("\n\n");
       return {
         blocks,
         endBlockId,
         endIndex,
-        originalMarkdown: blocks.map((block) => block.markdown).join("\n\n"),
+        originalMarkdown,
         markdown: selection.textSelection
           ? selectedTextFragments(selection.textSelection, blocks)?.markdown ?? ""
-          : blocks.map((block) => block.markdown).join("\n\n"),
+          : originalMarkdown,
         startBlockId,
         startIndex,
       };
@@ -1858,7 +1860,12 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
 
         try {
           clearTypingHistoryGroup();
-          const result = await adapter.applyTransaction(documentState.snapshot.documentId, {
+          const selectsWholeDocument = !selection.textSelection &&
+            selectedBlocks.startIndex === 0 && selectedBlocks.endIndex === getBlockCount() - 1;
+          const clearResult = markdown === "" && selectsWholeDocument && adapter.replaceDocument
+            ? await adapter.replaceDocument(documentState.snapshot.documentId, selectedBlocks.startBlockId, selectedBlocks.endBlockId)
+            : undefined;
+          const result = clearResult ?? await adapter.applyTransaction(documentState.snapshot.documentId, {
             type: "replaceBlockRange",
             startBlockId: selectedBlocks.startBlockId,
             endBlockId: selectedBlocks.endBlockId,
@@ -1869,16 +1876,16 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
           const lastChangedBlockId = result.changedRange.blockIds[result.changedRange.blockIds.length - 1];
           if (!suppressHistoryRef.current) {
             let nextHistoryEntry: HistoryEntry | undefined;
-            if (firstChangedBlockId) {
-              if (lastChangedBlockId) {
-                nextHistoryEntry = {
-                  type: "replaceBlockRange" as const,
-                  startBlockId: firstChangedBlockId,
-                  endBlockId: lastChangedBlockId,
-                  replacementMarkdown: selectedBlocks.originalMarkdown,
-                  inverseMarkdown: markdown,
-                };
-              }
+            if (clearResult) {
+              nextHistoryEntry = { type: "replaceDocument", content: clearResult.removedDocument };
+            } else if (firstChangedBlockId && lastChangedBlockId) {
+              nextHistoryEntry = {
+                type: "replaceBlockRange",
+                startBlockId: firstChangedBlockId,
+                endBlockId: lastChangedBlockId,
+                replacementMarkdown: selectedBlocks.originalMarkdown,
+                inverseMarkdown: markdown,
+              };
             }
             if (!nextHistoryEntry) {
               if (nextBlock) {
@@ -1949,6 +1956,7 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
         commitActiveBlock,
         clearTypingHistoryGroup,
         documentState$,
+        getBlockCount,
         getBlockIdAtIndex,
         loadBlockAtIndex,
         loadSelectedBlockMarkdown,
@@ -2942,7 +2950,7 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
           for (const pending of [...undoStackRef.current, ...redoStackRef.current]) {
             if (pending.type === "updateBlockMarkdown" || pending.type === "splitBlock") {
               pending.blockId = remap(pending.blockId);
-            } else {
+            } else if (pending.type !== "replaceDocument") {
               pending.startBlockId = remap(pending.startBlockId);
               pending.endBlockId = remap(pending.endBlockId);
               if (pending.type === "moveBlockRange") {
@@ -3088,17 +3096,26 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
             } satisfies HistoryEntry);
           }
 
-          const startIndex = getBlockIndexById(entry.startBlockId);
-          const endIndex = getBlockIndexById(entry.endBlockId);
-          const replacedBlockIds = Array.from({ length: Math.abs(endIndex - startIndex) + 1 }, (_, offset) =>
-            blockDataSourceRef.current!.getKey(Math.min(startIndex, endIndex) + offset));
-          const result = await adapter.applyTransaction(documentState.snapshot.documentId, {
-            type: entry.type,
-            startBlockId: entry.startBlockId,
-            endBlockId: entry.endBlockId,
-            markdown: entry.replacementMarkdown,
-          });
-          remapRestoredBlockIds(result);
+          let result: MarkdownTransactionResult | MarkdownReplaceDocumentResult;
+          let replacedBlockIds: string[] | undefined;
+          if (entry.type === "replaceDocument") {
+            const first = getBlockIdAtIndex(0);
+            const last = getBlockIdAtIndex(getBlockCount() - 1);
+            if (!adapter.replaceDocument || !first || !last) return finishHistoryEntry(null);
+            result = await adapter.replaceDocument(documentState.snapshot.documentId, first, last, entry.content);
+          } else {
+            const startIndex = getBlockIndexById(entry.startBlockId);
+            const endIndex = getBlockIndexById(entry.endBlockId);
+            replacedBlockIds = Array.from({ length: Math.abs(endIndex - startIndex) + 1 }, (_, offset) =>
+              blockDataSourceRef.current!.getKey(Math.min(startIndex, endIndex) + offset));
+            result = await adapter.applyTransaction(documentState.snapshot.documentId, {
+              type: entry.type,
+              startBlockId: entry.startBlockId,
+              endBlockId: entry.endBlockId,
+              markdown: entry.replacementMarkdown,
+            });
+            remapRestoredBlockIds(result);
+          }
           applyTransactionResult(result);
           blockSelectionGestureRef.current = null;
           setNextBlockSelection(null);
@@ -3119,6 +3136,11 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
             activeInputRef.current?.setSelection(0, 0);
           }
           markDirty();
+          if (entry.type === "replaceDocument") {
+            return finishHistoryEntry("removedDocument" in result
+              ? { type: "replaceDocument", content: result.removedDocument }
+              : null);
+          }
           if (!firstChangedBlockId) {
             return finishHistoryEntry(null);
           }
@@ -3150,7 +3172,7 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
           return finishHistoryEntry(null);
         }
       },
-      [adapter, applyTransactionResult, backing, documentState$, getBlockIndexById, markDirty, onDirtyChangeRef, onErrorRef, activeEditor$, draftMarkdown$, documentRenderState$, setActiveActivationMode, setActiveSelection, setActiveBlockId, setDraftMarkdown],
+      [adapter, applyTransactionResult, backing, documentState$, getBlockCount, getBlockIdAtIndex, getBlockIndexById, markDirty, onDirtyChangeRef, onErrorRef, activeEditor$, draftMarkdown$, documentRenderState$, setActiveActivationMode, setActiveSelection, setActiveBlockId, setDraftMarkdown],
     );
 
     const releaseHistoryKeyboard = useCallback(() => {

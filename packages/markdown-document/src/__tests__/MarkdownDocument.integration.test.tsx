@@ -374,6 +374,18 @@ class MountedEditorAdapter implements MarkdownDocumentAdapter {
     return this.applyTransactionNow(transaction);
   }
 
+  replaceDocument(_documentId: string, startBlockId: string, endBlockId: string, content?: object) {
+    expect(this.blockIds[0]).toBe(startBlockId);
+    expect(this.blockIds.at(-1)).toBe(endBlockId);
+    const previous = { blocks: this.blockSnapshots };
+    const changedBlocks = (content as typeof previous | undefined)?.blocks ?? [markdownBlock(startBlockId, 0, "")];
+    const changedIds = new Set(changedBlocks.map((block) => block.id));
+    const retiredIds = this.blockIds.filter((id) => !changedIds.has(id));
+    const result = this.commitChangedRange(0, this.blocks.length, changedBlocks, retiredIds);
+    result.changedRange.retainsFirstChangedBlock = true;
+    return { ...result, removedDocument: previous };
+  }
+
   protected applyTransactionNow(transaction: MarkdownTransaction) {
     const index = this.blocks.findIndex((candidate) => candidate.id === transactionBlockId(transaction));
     if (index < 0) {
@@ -4085,14 +4097,34 @@ describe("MarkdownDocument mounted editing", () => {
     await act(async () => { expect(await commandsRef.current?.find("absent")).toBe(false); });
   });
 
-  it("selects every document block with Select All", async () => {
+  it("keeps an editable row after Select All/Delete and preserves earlier history", async () => {
     const adapter = new MountedEditorAdapter(snapshot([
-      block("d1:b0", 0, "First"), block("d1:b1", 1, "Second"), block("d1:b2", 2, "Third"),
+      block("d1:b0", 0, "First"), block("d1:b1", 1, ""), block("d1:b2", 2, "Tail"),
     ]));
-    const { commandsRef, renderer } = await renderDocument({ adapter });
+    const { commandsRef, onError, renderer } = await renderDocument({ adapter });
+    await pressRenderedMarkdown(renderer, "Tail");
+    await changeText(editorInput(renderer), "Edited Tail");
     await act(async () => { commandsRef.current?.selectAll(); });
     await flushPromises();
     expectBlockSelectionOverlays(renderer, ["d1:b0", "d1:b1", "d1:b2"]);
+
+    await act(async () => {
+      blockSelectionInput(renderer).props.onKeyPress({ nativeEvent: { key: "Backspace" } });
+    });
+    await flushPromises();
+    expect(adapter.blockIds).toEqual(["d1:b0"]);
+    expect(editorInput(renderer).props.defaultValue).toBe("");
+    await undo(commandsRef);
+    expect(adapter.sourceMarkdown).toBe("First\n\n\n\nEdited Tail");
+    expect(adapter.blockIds).toEqual(["d1:b0", "d1:b1", "d1:b2"]);
+    await undo(commandsRef);
+    expect(adapter.sourceMarkdown).toBe("First\n\n\n\nTail");
+    await redo(commandsRef);
+    expect(adapter.sourceMarkdown).toBe("First\n\n\n\nEdited Tail");
+    await redo(commandsRef);
+    expect(adapter.sourceMarkdown).toBe("");
+    expect(adapter.blockIds).toEqual(["d1:b0"]);
+    expect(onError).not.toHaveBeenCalled();
   });
 
   it("extends block selection downward from the end of the active block", async () => {

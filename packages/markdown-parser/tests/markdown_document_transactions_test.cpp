@@ -785,6 +785,118 @@ void testUpdateBlockToWhitespaceOnlyPreservesEditableBlock() {
   expectDocumentInvariants(loaded.document);
 }
 
+void testDeletingAllBlocksPreservesEditableBlockAndExactHistory() {
+  {
+    LoadedDocument loaded("First\n\nSecond");
+    const auto before = blocksFor(loaded.document);
+    const auto deleted = loaded.document->applyTransaction(replaceBlockRange(before.front().id, before.back().id, ""));
+    const auto after = blocksFor(loaded.document);
+    expectEqual(after.size(), 1, "empty range replacement leaves an editable block");
+    expectEqual(after[0].id, before.front().id, "editable block keeps the first selected id");
+    expectTransactionResultInvariants(before, after, deleted, "");
+  }
+  for (const bool precedingBlank : {false, true}) {
+    LoadedDocument loaded("Only");
+    std::string textId = loaded.document->getBlockKey(0);
+    if (precedingBlank) {
+      const auto split = loaded.document->applyTransaction(splitBlock(textId, "", "Only"));
+      textId = split.changedRange.blockIds.at(1);
+    }
+    loaded.document->applyTransaction(splitBlock(textId, "Only", ""));
+    const auto before = blocksFor(loaded.document);
+    const auto beforeIds = blockIdsFor(before);
+    const std::string prefix = precedingBlank ? "\n\n" : "";
+    const std::string blankSource = prefix + "\n\n";
+    const auto cleared = loaded.document->applyTransaction(replaceBlockRange(textId, textId, ""));
+    const auto empty = blocksFor(loaded.document);
+    expect(blockIdsFor(empty) == beforeIds, "narrow deletion keeps the edit target and unselected blanks");
+    expectEqual(empty[precedingBlank ? 1 : 0].markdown, "", "edit target is now blank");
+    expect(cleared.changedRange.blockIds == std::vector<std::string>{textId}, "Undo can target the edited row directly");
+    expectEqual(savedSourceFor(loaded.document), blankSource, "narrow deletion preserves separator bytes");
+    expectTransactionResultInvariants(before, empty, cleared, blankSource);
+
+    loaded.document->applyTransaction(replaceBlockRange(textId, textId, "Only"));
+    expectEqual(savedSourceFor(loaded.document), prefix + "Only\n\n", "ordinary range Undo restores exact bytes");
+    expect(blockIdsFor(blocksFor(loaded.document)) == beforeIds, "ordinary range Undo keeps row IDs");
+  }
+  const std::string source = "\r\nFirst\r\n\r\n\r\nSecond\r\n";
+  LoadedDocument loaded(source);
+  const auto initial = blocksFor(loaded.document);
+  const std::string firstId = initial.front().id;
+  const std::string lastId = initial.back().id;
+  loaded.document->applyTransaction(splitBlock(firstId, "First", ""));
+  const std::string beforeEdit = savedSourceFor(loaded.document);
+  const auto edited = loaded.document->applyTransaction(updateBlock(lastId, "Edited Second"));
+  const auto before = blocksFor(loaded.document);
+  const auto beforeClear = savedSourceFor(loaded.document);
+  expectEqual(before.size(), 3, "Return leaves a live blank row before the edited paragraph");
+  expectEqual(before[1].markdown, "", "middle row is an editable placeholder");
+
+  const auto deleted = loaded.document->replaceDocument(firstId, lastId, std::nullopt);
+  const auto empty = blocksFor(loaded.document);
+  expectEqual(empty.size(), 1, "cleared document has one editable block");
+  expectEqual(empty[0].id, firstId, "clearing keeps the first selected id");
+  expectEqual(empty[0].markdown, "", "editable block is blank");
+  expectEqual(empty[0].type, "paragraph", "editable block uses the normal paragraph row");
+  expectEqual(savedSourceFor(loaded.document), "", "clearing removes every source byte");
+  expect(deleted.revision > edited.revision, "clear advances the revision");
+  expect(deleted.removedDocument.has_value(), "clearing records the previous document");
+  expectEqual((*deleted.removedDocument)->getSourceSize(), beforeClear.size(), "undo state owns the complete source");
+  expectTransactionResultInvariants(before, empty, deleted, "");
+
+  LoadedDocument reopened("");
+  const std::string reopenedId = reopened.document->getBlockKey(0);
+  bool rejectedForeign = false;
+  try {
+    reopened.document->replaceDocument(reopenedId, reopenedId, deleted.removedDocument);
+  } catch (const std::runtime_error&) {
+    rejectedForeign = true;
+  }
+  expect(rejectedForeign, "reopening creates a different owner for Undo state");
+  expectEqual(savedSourceFor(reopened.document), "", "rejecting a foreign state preserves source");
+
+  const auto restored = loaded.document->replaceDocument(firstId, firstId, deleted.removedDocument);
+  const auto after = blocksFor(loaded.document);
+  expectEqual(after.size(), before.size(), "undo preserves the live block partition");
+  expectEqual(after[1].id, before[1].id, "undo restores the same editable blank row");
+  expectEqual(after[1].markdown, "", "restored blank row stays editable");
+  expectEqual(after.back().id, lastId, "undo restores the original following-row ID");
+  expectEqual(savedSourceFor(loaded.document), beforeClear, "undo restores exact source bytes");
+  expect(restored.revision > deleted.revision, "undo advances the revision");
+  expectTransactionResultInvariants(empty, after, restored, beforeClear);
+
+  bool rejectedConsumed = false;
+  try {
+    loaded.document->replaceDocument(firstId, lastId, deleted.removedDocument);
+  } catch (const std::runtime_error&) {
+    rejectedConsumed = true;
+  }
+  expect(rejectedConsumed, "an installed undo state cannot be reused");
+
+  loaded.document->applyTransaction(updateBlock(lastId, "Second"));
+  expectEqual(savedSourceFor(loaded.document), beforeEdit, "earlier Undo still targets the original paragraph");
+  loaded.document->applyTransaction(updateBlock(lastId, "Edited Second"));
+  const auto redone = loaded.document->replaceDocument(firstId, lastId, restored.removedDocument);
+  expectEqual(savedSourceFor(loaded.document), "", "redo clears all bytes again");
+  expect(redone.revision > restored.revision, "redo advances the revision");
+  loaded.document->replaceDocument(firstId, firstId, redone.removedDocument);
+  expectEqual(blocksFor(loaded.document)[1].id, before[1].id, "Undo after Redo still restores the original blank row");
+  expectEqual(savedSourceFor(loaded.document), beforeClear, "Undo after Redo preserves exact bytes");
+
+  loaded.document->applyTransaction(splitBlock(lastId, "Edited Second", "New"));
+  const auto newId = blocksFor(loaded.document).back().id;
+  expect(!containsBlockId(before, newId), "an unrelated edit allocates a new block ID");
+  expectDocumentInvariants(loaded.document);
+
+  std::weak_ptr<HybridMarkdownDocumentContentSpec> dropped;
+  {
+    const auto current = blocksFor(loaded.document);
+    const auto clear = loaded.document->replaceDocument(current.front().id, current.back().id, std::nullopt);
+    dropped = *clear.removedDocument;
+  }
+  expect(dropped.expired(), "discarding the Undo state releases the previous document graph");
+}
+
 void testReplaceBlockRangeUsesParserForCodeBlockBoundaries() {
   LoadedDocument loaded("Intro\n\nMiddle\n\nTail\n");
   const auto before = blocksFor(loaded.document);
@@ -1310,6 +1422,7 @@ int main() {
       {"update block uses parser for tables", testUpdateBlockUsesParserForTables},
       {"update block to empty preserves editable block", testUpdateBlockToEmptyPreservesEditableBlock},
       {"update block to whitespace only preserves editable block", testUpdateBlockToWhitespaceOnlyPreservesEditableBlock},
+      {"deleting all blocks preserves an editable block and exact history", testDeletingAllBlocksPreservesEditableBlockAndExactHistory},
       {"replace block range uses parser for code block boundaries", testReplaceBlockRangeUsesParserForCodeBlockBoundaries},
       {"replace block range uses parser for tables", testReplaceBlockRangeUsesParserForTables},
       {"replace block range with whitespace only preserves editable block", testReplaceBlockRangeWithWhitespaceOnlyPreservesEditableBlock},

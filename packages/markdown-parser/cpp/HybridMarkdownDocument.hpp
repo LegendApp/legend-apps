@@ -75,6 +75,10 @@ public:
   std::vector<MarkdownRenderBlock> getRenderBlocks(double start, double count) override;
   MarkdownDocumentTiming getTiming() override;
   MarkdownTransactionResult applyTransaction(const MarkdownTransaction& transaction) override;
+  MarkdownTransactionResult replaceDocument(
+      const std::string& startBlockId,
+      const std::string& endBlockId,
+      const std::optional<std::shared_ptr<HybridMarkdownDocumentContentSpec>>& content) override;
   std::shared_ptr<Promise<std::string>> getFileStatus() override;
   void overwrite() override;
   void save() override;

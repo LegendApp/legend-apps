@@ -29,6 +29,7 @@ export function createMarkdownDocument(markdown = "", options: MarkdownFileLoadO
 export type {
   MarkdownDocument,
   MarkdownDocumentTiming,
+  MarkdownDocumentContent,
   MarkdownBlockMetadata,
   MarkdownChangedRange,
   MarkdownFileLoadResult,

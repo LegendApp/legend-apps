@@ -82,6 +82,8 @@ export type MarkdownTransactionResult = {
   removedSeparator?: string;
 };
 
+export type MarkdownReplaceDocumentResult = MarkdownTransactionResult & { removedDocument: object };
+
 export type MarkdownDocumentAdapter = {
   load(filename: string): Promise<MarkdownDocumentSnapshot>;
   getBlock(documentId: string, blockId: string): Promise<MarkdownBlockSnapshot>;
@@ -105,6 +107,12 @@ export type MarkdownDocumentAdapter = {
     documentId: string,
     transaction: MarkdownTransaction,
   ) => MarkdownTransactionResult | Promise<MarkdownTransactionResult>;
+  replaceDocument?: (
+    documentId: string,
+    startBlockId: string,
+    endBlockId: string,
+    content?: object,
+  ) => MarkdownReplaceDocumentResult | Promise<MarkdownReplaceDocumentResult>;
   applyTransactionSync?: (documentId: string, transaction: MarkdownTransaction) => MarkdownTransactionResult;
 };
 

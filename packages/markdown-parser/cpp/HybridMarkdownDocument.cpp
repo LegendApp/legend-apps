@@ -11,6 +11,7 @@
 #include <filesystem>
 #include <iterator>
 #include <mutex>
+#include <numeric>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -292,6 +293,10 @@ public:
       throw std::runtime_error("Markdown block not found: " + blockId);
     }
     return indexOf(it->second);
+  }
+
+  void setTextRevision(size_t index, size_t textRevision) {
+    nodeAt(index)->block.textRevision = textRevision;
   }
 
   bool containsId(const std::string& blockId) const {
@@ -731,6 +736,33 @@ std::string detectLineEnding(const std::string& source) {
   return crlfCount > lfCount ? "\r\n" : "\n";
 }
 
+class HybridMarkdownDocumentContent final : public HybridMarkdownDocumentContentSpec {
+public:
+  HybridMarkdownDocumentContent(std::string documentId, std::unique_ptr<MarkdownBlockSequence> sequence)
+      : HybridObject(TAG),
+        documentId_(std::move(documentId)),
+        sourceSize_(sequence->sourceSize()),
+        memorySize_(sequence->externalMemorySize()),
+        sequence_(std::move(sequence)) {}
+
+  double getSourceSize() override {
+    return static_cast<double>(sourceSize_);
+  }
+
+protected:
+  size_t getExternalMemorySize() noexcept override {
+    return memorySize_;
+  }
+
+private:
+  friend class HybridMarkdownDocument;
+
+  const std::string documentId_;
+  const size_t sourceSize_;
+  const size_t memorySize_;
+  std::unique_ptr<MarkdownBlockSequence> sequence_;
+};
+
 HybridMarkdownDocument::HybridMarkdownDocument(
     std::string filePath,
     std::shared_ptr<const MarkdownSource> source,
@@ -877,6 +909,50 @@ MarkdownTransactionResult HybridMarkdownDocument::applyTransaction(const Markdow
     return moveBlockRange(transaction);
   }
   throw std::runtime_error("Unsupported markdown transaction: " + transaction.type);
+}
+
+MarkdownTransactionResult HybridMarkdownDocument::replaceDocument(
+    const std::string& startBlockId,
+    const std::string& endBlockId,
+    const std::optional<std::shared_ptr<HybridMarkdownDocumentContentSpec>>& content) {
+  std::lock_guard<std::mutex> lock(documentMutex_);
+  const size_t oldCount = blockSequence_->size();
+  if (blockSequence_->blockAt(0).id != startBlockId || blockSequence_->blockAt(oldCount - 1).id != endBlockId) {
+    throw std::runtime_error("replaceDocument requires the entire block range.");
+  }
+
+  auto* previous = content ? dynamic_cast<HybridMarkdownDocumentContent*>(content->get()) : nullptr;
+  if (content && (!previous || previous->documentId_ != documentId_ || !previous->sequence_)) {
+    throw std::runtime_error("Markdown undo state does not belong to this document or has already been used.");
+  }
+
+  std::unique_ptr<MarkdownBlockSequence> blankSequence;
+  if (!previous) {
+    MarkdownBlockRange blank;
+    blank.id = startBlockId;
+    blankSequence = std::make_unique<MarkdownBlockSequence>("", std::vector<MarkdownBlockRange>{std::move(blank)});
+  }
+  auto& next = previous ? previous->sequence_ : blankSequence;
+  const bool retainsFirstBlock = next->blockAt(0).id == startBlockId;
+  std::vector<size_t> changedIndices(next->size());
+  std::iota(changedIndices.begin(), changedIndices.end(), size_t{0});
+  std::vector<std::string> retiredIds;
+  for (size_t index = 0; index < oldCount; index += 1) {
+    const auto& id = blockSequence_->blockAt(index).id;
+    if (!next->containsId(id)) retiredIds.push_back(id);
+  }
+
+  // Keep the live row partition and source together for Undo, including rows
+  // created by Return that are represented only as separators on disk.
+  auto removed = std::make_shared<HybridMarkdownDocumentContent>(documentId_, std::move(blockSequence_));
+  blockSequence_ = std::move(next);
+  revision_ += 1;
+  if (retainsFirstBlock) blockSequence_->setTextRevision(0, revision_);
+  timing_.sourceBytes = static_cast<double>(blockSequence_->sourceSize());
+
+  auto result = makeTransactionResult(0, oldCount, changedIndices, std::move(retiredIds), retainsFirstBlock);
+  result.removedDocument = std::move(removed);
+  return result;
 }
 
 std::shared_ptr<Promise<std::string>> HybridMarkdownDocument::getFileStatus() {
@@ -1227,10 +1303,33 @@ MarkdownTransactionResult HybridMarkdownDocument::replaceBlockRangeIncrementally
       newWindowMarkdown.push_back(newWindowSource.substr(block.markdownStart, block.markdownEnd - block.markdownStart));
     }
 
-    if (
+    const bool keepEditTarget = !canExpandLeft && hasReplacement && newWindowBlocks.empty();
+    if (parseEndIndex + 1 == blockCount && hasNextBlock) {
+      size_t firstTrailingBlank = blockCount;
+      while (firstTrailingBlank > rangeEndIndex + 1 && blockSequence_->markdownAt(firstTrailingBlank - 1).empty()) {
+        firstTrailingBlank -= 1;
+      }
+      // Keep untouched editable rows at EOF that the parser sees as separators.
+      const size_t windowStart = blockSequence_->sourceStartAt(parseStartIndex);
+      for (size_t index = firstTrailingBlank; index < blockCount; index += 1) {
+        const size_t oldStart = blockSequence_->sourceStartAt(index) - windowStart;
+        const size_t shiftedStart = sourceStart + replacementSource.size() + std::max(oldStart, sourceEnd) - sourceEnd;
+        if (!newWindowBlocks.empty() && newWindowBlocks.back().markdownEnd > shiftedStart) continue;
+        MarkdownBlockRange blank;
+        blank.markdownStart = shiftedStart;
+        blank.markdownEnd = shiftedStart;
+        blank.contentStart = shiftedStart;
+        blank.contentEnd = shiftedStart;
+        newWindowBlocks.push_back(blank);
+        newWindowMarkdown.emplace_back();
+      }
+    }
+
+    const bool wouldRemoveAllRows = parseStartIndex == 0 && parseEndIndex + 1 == blockCount && newWindowBlocks.empty();
+    if (wouldRemoveAllRows || keepEditTarget || (
         hasReplacement &&
         isWhitespaceOnly(*replacementMarkdown) &&
-        (preservesEmptyReplacementBlock || !replacementMarkdown->empty())) {
+        (preservesEmptyReplacementBlock || !replacementMarkdown->empty()))) {
       MarkdownBlockRange emptyBlock;
       emptyBlock.markdownStart = sourceStart;
       emptyBlock.markdownEnd = sourceStart;
@@ -1515,6 +1614,7 @@ MarkdownTransactionResult HybridMarkdownDocument::makeTransactionResult(
           retainsFirstChangedBlock),
       std::move(changedBlocks),
       std::move(retiredBlockIds),
+      std::nullopt,
       std::nullopt);
 }
 

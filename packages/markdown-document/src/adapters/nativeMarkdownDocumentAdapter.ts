@@ -4,6 +4,7 @@ import {
   resolveMarkdownFilePath,
   type MarkdownFileLoadResult,
   type MarkdownDocument as NativeMarkdownDocument,
+  type MarkdownDocumentContent,
   type MarkdownBlockMetadata as NativeMarkdownBlockMetadata,
   type MarkdownRenderBlock,
   type MarkdownTransactionResult as NativeMarkdownTransactionResult,
@@ -134,6 +135,12 @@ type NativeMarkdownDocumentAdapter = MarkdownDocumentAdapter & {
 };
 
 export const nativeMarkdownDocumentAdapter: NativeMarkdownDocumentAdapter = {
+  replaceDocument(documentId, startBlockId, endBlockId, content) {
+    const result = getSession(documentId).nativeDocument.replaceDocument(startBlockId, endBlockId, content as MarkdownDocumentContent | undefined);
+    if (!result.removedDocument) throw new Error("The native document replacement returned no Undo state.");
+    return { ...toTransactionResult(result), removedDocument: result.removedDocument };
+  },
+
   async loadDocument(filename: string, result: MarkdownFileLoadResult): Promise<MarkdownDocumentSnapshot> {
     const documentId = nextDocumentId();
     const timing = result.document.getTiming();

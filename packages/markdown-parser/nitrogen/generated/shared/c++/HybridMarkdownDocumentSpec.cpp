@@ -25,6 +25,7 @@ namespace margelo::nitro::legendapps::markdownparser {
       prototype.registerHybridMethod("getRenderBlocks", &HybridMarkdownDocumentSpec::getRenderBlocks);
       prototype.registerHybridMethod("getTiming", &HybridMarkdownDocumentSpec::getTiming);
       prototype.registerHybridMethod("applyTransaction", &HybridMarkdownDocumentSpec::applyTransaction);
+      prototype.registerHybridMethod("replaceDocument", &HybridMarkdownDocumentSpec::replaceDocument);
       prototype.registerHybridMethod("getFileStatus", &HybridMarkdownDocumentSpec::getFileStatus);
       prototype.registerHybridMethod("overwrite", &HybridMarkdownDocumentSpec::overwrite);
       prototype.registerHybridMethod("save", &HybridMarkdownDocumentSpec::save);

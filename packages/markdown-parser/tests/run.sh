@@ -26,6 +26,7 @@ clang++ \
   "$ROOT_DIR/packages/markdown-parser/cpp/HybridMarkdownDocument.cpp" \
   "$ROOT_DIR/packages/markdown-parser/cpp/HybridMarkdownParser.cpp" \
   "$ROOT_DIR/packages/markdown-parser/nitrogen/generated/shared/c++/HybridMarkdownDocumentSpec.cpp" \
+  "$ROOT_DIR/packages/markdown-parser/nitrogen/generated/shared/c++/HybridMarkdownDocumentContentSpec.cpp" \
   "$ROOT_DIR/packages/markdown-parser/nitrogen/generated/shared/c++/HybridMarkdownParserSpec.cpp" \
   -o "$BUILD_DIR/markdown_document_transactions_test"
 

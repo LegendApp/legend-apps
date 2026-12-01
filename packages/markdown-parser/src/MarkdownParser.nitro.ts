@@ -59,11 +59,16 @@ export interface MarkdownTransactionResult {
   changedBlocks: MarkdownRenderBlock[];
   retiredBlockIds: string[];
   removedSeparator?: string;
+  removedDocument?: MarkdownDocumentContent;
 }
 
 export interface MarkdownFileLoadResult {
   document: MarkdownDocument;
   initialBlocks: MarkdownBlockMetadata[];
+}
+
+export interface MarkdownDocumentContent extends HybridObject<{ ios: "c++" }> {
+  readonly sourceSize: number;
 }
 
 export interface MarkdownDocument
@@ -81,6 +86,7 @@ export interface MarkdownDocument
   getRenderBlocks(start: number, count: number): MarkdownRenderBlock[];
   getTiming(): MarkdownDocumentTiming;
   applyTransaction(transaction: MarkdownTransaction): MarkdownTransactionResult;
+  replaceDocument(startBlockId: string, endBlockId: string, content?: MarkdownDocumentContent): MarkdownTransactionResult;
   getFileStatus(): Promise<string>;
   overwrite(): void;
   save(): void;

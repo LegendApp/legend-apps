@@ -63,6 +63,7 @@ export type MoveBlockRangeHistoryEntry = {
 export type HistoryEntry = (
   | UpdateBlockHistoryEntry
   | ReplaceBlockRangeHistoryEntry
+  | { type: "replaceDocument"; content: object }
   | SplitBlockHistoryEntry
   | MoveBlockRangeHistoryEntry
 ) & { savedBefore?: boolean; savedAfter?: boolean };
