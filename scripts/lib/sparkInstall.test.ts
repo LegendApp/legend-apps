@@ -685,7 +685,7 @@ export async function runSharedDebugMetro(options) { runCommand("expo", options.
 
 test("diff pods macos dispatches to shared-host prebuild with zero app builds", t => {
   const f = appFixture(t);
-  for (const file of ["run-app.ts", "lib/apps.ts", "lib/sharedDebugHost.ts"]) {
+  for (const file of ["run-app.ts", "lib/apps.ts", "lib/sharedDebugHost.ts", "lib/enrichedMarkdownRaTeX.ts"]) {
     f.write(`scripts/${file}`, fs.readFileSync(path.resolve("scripts", file), "utf8"));
   }
   f.write("scripts/lib/sparkSubpaths.ts", "export const expandSparkSubpath = name => [name];");
