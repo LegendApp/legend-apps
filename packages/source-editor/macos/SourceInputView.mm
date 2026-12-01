@@ -18,6 +18,14 @@ static std::u16string utf16(NSString *text) {
 static NSString *string(const std::u16string &text) {
   return [[NSString alloc] initWithCharacters:reinterpret_cast<const unichar *>(text.data()) length:text.size()];
 }
+static BOOL hasDirtyFileEditor(NSView *view, LESourceInputView *excluding) {
+  if (view != excluding && [view isKindOfClass:LESourceInputView.class]) {
+    LESourceInputView *input = (LESourceInputView *)view;
+    if (input.fileSession && input.dirty) return YES;
+  }
+  for (NSView *child in view.subviews) if (hasDirtyFileEditor(child, excluding)) return YES;
+  return NO;
+}
 
 @interface LESourceInputView ()
 - (void)publishSelection;
@@ -104,6 +112,11 @@ static NSString *string(const std::u16string &text) {
 - (BOOL)isFlipped { return YES; }
 - (BOOL)acceptsFirstResponder { return YES; }
 - (BOOL)resignFirstResponder { [self endSelectionDrag]; return [super resignFirstResponder]; }
+- (void)viewWillMoveToWindow:(NSWindow *)newWindow {
+  NSWindow *window = self.window;
+  if (window && newWindow != window && self.fileSession) window.documentEdited = hasDirtyFileEditor(window.contentView, self);
+  [super viewWillMoveToWindow:newWindow];
+}
 - (void)viewDidMoveToWindow { [super viewDidMoveToWindow]; [self endSelectionDrag]; }
 - (void)dealloc {
   [_searchPanel close];

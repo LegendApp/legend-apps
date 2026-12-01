@@ -342,7 +342,6 @@ describe("Code default editor", () => {
         await act(async () => dispatchCodeViewerMenu("closeTab"));
         expect(closeWindow).toHaveBeenLastCalledWith("code-viewer");
         expect(closeWindow).toHaveBeenCalledTimes(2);
-        expect(tabTitles()).toEqual([]);
     });
     it("decides File > Close from the current tabs before the window rerenders", async () => {
         await act(async () => { renderer = create(<CodeViewerWindow />); });

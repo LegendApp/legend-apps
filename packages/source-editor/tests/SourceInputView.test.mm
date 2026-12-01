@@ -61,6 +61,31 @@ int main() {
   @autoreleasepool {
     [NSApplication sharedApplication];
     {
+      NSString *path = [NSTemporaryDirectory() stringByAppendingPathComponent:NSUUID.UUID.UUIDString];
+      [@"saved" writeToFile:path atomically:YES encoding:NSUTF8StringEncoding error:nil];
+      NSWindow *window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 200, 100)
+        styleMask:NSWindowStyleMaskTitled backing:NSBackingStoreBuffered defer:NO];
+      NSView *container = [[NSView alloc] initWithFrame:window.contentView.bounds];
+      window.contentView = container;
+      LESourceFileSession *session = [[LESourceFileSession alloc] initWithPath:path signature:[LESourceFileSession signatureAtPath:path] hasBOM:NO];
+      LESourceInputView *input = [[LESourceInputView alloc] initWithFrame:container.bounds];
+      LESourceInputView *other = [[LESourceInputView alloc] initWithFrame:container.bounds];
+      input.undoManager.groupsByEvent = other.undoManager.groupsByEvent = NO;
+      input.fileSession = other.fileSession = session;
+      [container addSubview:input];
+      [container addSubview:other];
+      [input replaceSelectionWithText:@"edited"];
+      assert(window.documentEdited);
+      [other replaceSelectionWithText:@"edited"];
+      assert(window.documentEdited);
+      [input removeFromSuperview];
+      assert(window.documentEdited);
+      [other removeFromSuperview];
+      assert(!window.documentEdited);
+      window.contentView = nil;
+      [NSFileManager.defaultManager removeItemAtPath:path error:nil];
+    }
+    {
       LESourceInputView *input = [[LESourceInputView alloc] initWithFrame:NSZeroRect];
       input.undoManager.groupsByEvent = NO;
       [input loadSource:@"first\r\n  hello 👩🏽‍💻 world"];
