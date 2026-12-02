@@ -625,8 +625,17 @@ static NSString *const LEPaneSelectionDidBeginNotification = @"LEPaneSelectionDi
   BOOL takesOver = !_selecting;
   _selecting = YES;
   if (takesOver) {
-    LEMarkdownSelectionBlock *origin = [self blockWithId:_anchor[@"blockId"]];
-    if (origin) [self clearNativeSelectionInBlocks:@[origin]];
+    NSString *originId = _anchor[@"blockId"];
+    __weak LEMarkdownTextSelection *weakSelf = self;
+    dispatch_block_t clearOriginSelection = ^{
+      LEMarkdownTextSelection *self = weakSelf;
+      if (!self || !self->_selecting || ![self->_anchor[@"blockId"] isEqual:originId]) return;
+      LEMarkdownSelectionBlock *origin = [self blockWithId:originId];
+      if (origin) [self clearNativeSelectionInBlocks:@[origin]];
+    };
+    clearOriginSelection();
+    // AppKit can commit another range before its mouse tracking loop returns.
+    [NSRunLoop.mainRunLoop performInModes:@[NSDefaultRunLoopMode] block:clearOriginSelection];
   }
   if (![_focus isEqual:focus] || ![_anchor isEqual:previousAnchor]) { _focus = focus; [self publish]; }
 }

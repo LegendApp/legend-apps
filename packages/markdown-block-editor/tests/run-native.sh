@@ -10,6 +10,11 @@ clang++ -std=c++20 -fobjc-arc -framework AppKit -framework QuartzCore \
 
 clang++ -std=c++20 -fobjc-arc -framework AppKit -framework QuartzCore \
   "$markdown_editor_dir/ios/LEMarkdownTextSelection.mm" \
+  "$markdown_editor_dir/tests/MarkdownSelectionTracking.test.mm" -o "$markdown_test_binary"
+"$markdown_test_binary"
+
+clang++ -std=c++20 -fobjc-arc -framework AppKit -framework QuartzCore \
+  "$markdown_editor_dir/ios/LEMarkdownTextSelection.mm" \
   "$markdown_editor_dir/tests/LEMarkdownAnchorOffset.test.mm" -o "$markdown_test_binary"
 "$markdown_test_binary"
 

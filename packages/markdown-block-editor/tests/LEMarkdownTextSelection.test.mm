@@ -39,7 +39,7 @@ static LEMarkdownSelectionBlock *makeBlock(NSView *host, NSInteger index, NSStri
   block.blockId = [NSString stringWithFormat:@"b%ld", index]; block.index = index;
   block.view = view; block.textViews = @[view]; block.markdown = text; block.type = @"paragraph";
   // Geometry tests use literal text; production supplies rich-text serialization.
-  block.markdownForRange = ^NSString *(NSRange range) { return [text substringWithRange:range]; };
+  block.markdownForRange = ^NSString *(NSRange range) { return [view.string substringWithRange:range]; };
   return block;
 }
 static NSPoint pointAt(LEMarkdownSelectionBlock *block, NSUInteger offset) {
