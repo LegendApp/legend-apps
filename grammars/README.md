@@ -18,17 +18,15 @@ SQL, GraphQL, Protobuf, Prisma, HCL/Terraform, Make, CMake, INI, Nix, WGSL,
 GLSL, PHP, Dart, PowerShell, Zig, Scala, Elixir, Erlang, R, Julia, Perl, LaTeX,
 Vue, Svelte, Astro, regular expressions, Fish, unified diffs, and gitignore.
 
-No grammars are bundled in apps. All 57 parsers load on demand through the shared
-manager/installer in `packages/syntax-parser`; cached packs work offline.
+By default, all 57 parsers load on demand through the shared manager and
+installer in `packages/syntax-parser`. Cached packs work offline.
 Code, the Slides source editor and code blocks, and Diff use Tree-sitter.
 Missing/unavailable packs render plain text with download progress and retry in
-source views. Until the first signed grammar release is published, fresh installs
-have no syntax highlighting. Theme colors remain compatible with VS Code themes,
-without the TextMate or Oniguruma runtimes.
+source views. Theme colors remain compatible with VS Code themes.
 
-The ten vendored parser sources are test fixtures only, enabled exclusively with
-`LEGEND_SYNTAX_TEST_GRAMMARS` in standalone tests. Production builds compile
-only the Tree-sitter runtime and use an empty initial registry.
+Standalone tests and [opted-in macOS Code Debug builds](../apps/code/README.md#grammar-highlighting-in-macos-development)
+compile the ten pinned parser sources. Production builds compile the
+Tree-sitter runtime and start with an empty grammar registry.
 
 Unsupported languages are not silently identified as a different grammar.
 Objective-C++ is not yet covered. Query acceptance does not imply language-server
@@ -113,9 +111,9 @@ the latest app release. It never uploads private keys or signs with a committed
 identity. A license file accompanies every grammar.
 
 After a published release passes smoke tests, promote its version in
-`channel.json` through a separate reviewed commit/push. Its current null version
-means **no grammar release is available**. No release has been published by this
-setup. Releases should be immutable; publish a new version for repairs.
+`channel.json` through a separate reviewed commit/push. The current channel
+selects release `1`. A null version means no grammar release is available.
+Publish repairs under a new release version.
 
 ## Runtime behavior
 

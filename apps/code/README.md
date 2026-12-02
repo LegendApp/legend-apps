@@ -45,26 +45,44 @@ Run `bun run test:code --runInBand` and `bun run test:source-editor`. Changes to
 - `src/App.tsx` owns document-app startup, menus, recents, and window orchestration.
 - `src/CodeViewerWindow.tsx` owns file loading, watching, incremental highlighting, and virtualized rendering.
 - `src/codeSettings.ts` and `src/SettingsWindow.tsx` define persisted appearance settings.
-## Tree-sitter replacement (in progress)
+## Grammar highlighting in macOS development
 
-Exercise the native backend during migration using:
+Code uses Tree-sitter for highlighting. The normal Debug app is signed ad hoc,
+so it cannot pass the signing-team check for downloaded grammar libraries.
+To compile the vendored grammars into a separate Code Debug build, opt in when
+running Code:
 
 ```sh
-bun run code run macos -- --syntax-backend=tree-sitter /absolute/path/example.tsx
+LEGEND_CODE_DEV_GRAMMARS=1 bun run code run macos
 ```
 
-The shared `SourceDocumentEditor` also accepts `syntaxBackend="tree-sitter"`.
-Compiled coverage currently includes JavaScript/JSX, TypeScript/TSX, JSON/JSONC/JSONL,
-CSS, Python, YAML, Markdown and MDX. Markdown/MDX include inline formatting, document
-frontmatter, fenced languages from the compiled registry, and JSX/JavaScript in MDX.
-Slides' HTML-style notes comments are retained via a documented grammar extension.
-Remaining languages still use TextMate while the
-migration is built; the approved target is to remove it and the backend selector
-entirely. Code keeps background highlighting enabled; Diff will retain on-demand
-highlighting on the same Tree-sitter engine.
+The first run prepares CocoaPods and builds in
+`shell/.legend/spark/code-dev-grammars`. Once its native inputs are prepared,
+use `--offline` to reuse them. Set the same variable for `build macos --dev`,
+`start macos`, and `open macos` when building, serving, and opening separately.
+A Metro reload cannot add parsers to an existing binary.
 
-Native grammar changes require `bun run code pods macos` and a debug rebuild.
-A Metro reload cannot add the new parsers to an existing app binary.
+Before switching between Code builds, quit the running Code app with Command-Q
+and wait for its process to exit. The builds share a bundle identifier, and an
+existing instance can receive the new launch. Stop the old Metro server or
+choose a different port when changing Debug workspaces. After launching, get
+the new Code PID from Activity Monitor and check its executable path:
+
+```sh
+app="$(LEGEND_CODE_DEV_GRAMMARS=1 bun run code open macos --print)"
+exe="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist")"
+test "$(/bin/ps -ww -p "$pid" -o comm=)" = "$app/Contents/MacOS/$exe"
+```
+
+Set `pid` to the new PID before running the check. Exit status zero confirms the
+path. For default Debug, unset `LEGEND_CODE_DEV_GRAMMARS`. For Release, use
+`open macos --mode Release --print`.
+
+The vendored set covers JavaScript/JSX, TypeScript/TSX, JSON, CSS, Python, YAML,
+Markdown block and inline syntax, and MDX. Markdown can highlight fences whose
+parsers are available, including JavaScript. Other languages use the standard
+signed download path. Release builds always use the download path.
+See the [grammar catalog and installer notes](../../grammars/README.md).
 
 Tree-sitter owns a separate serial-worker document mirror. Prefix colors arrive
 before the full parse; full parses use cooperative slices without blocking the

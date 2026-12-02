@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { assertSupportedPlatform, loadAppManifest, resolveDevServerPort } from "./lib/apps";
 import { parseAppCommand } from "./lib/apps";
-import { sparkWorkspace } from "./lib/sparkWorkspaces";
+import { codeDevGrammarWorkspace, sparkWorkspace } from "./lib/sparkWorkspaces";
 import { splitLaunchArgs, type OptionSpecs } from "./lib/launchArgs";
 import { runCommand } from "./lib/run";
 import { matchingMetro } from "./lib/sparkDevServer";
@@ -64,14 +64,19 @@ async function openOne(appId: string, platform: Platform, args: string[]) {
 
   const mode = readMode(runnerArgs);
   const buildMode = mode === "Release" ? "release" : "dev";
+  const devGrammarProject = codeDevGrammarWorkspace(appId, buildMode);
   let sharedApp: string | undefined;
-  if (mode === "Debug") {
+  let metroProject = devGrammarProject;
+  if (mode === "Debug" && !devGrammarProject) {
     const { findSharedDebugHost, materializeDebugApp, sharedDebugAppWorkspace } = await import("./lib/sharedDebugHost");
     const project = sharedDebugAppWorkspace(appId);
     const host = fs.existsSync(path.join(project, "package.json")) ? findSharedDebugHost() : undefined;
-    if (host) sharedApp = materializeDebugApp(manifest, host);
+    if (host) {
+      sharedApp = materializeDebugApp(manifest, host);
+      metroProject = project;
+    }
   }
-  const record = path.join(sparkWorkspace(appId, buildMode), `.spark/${buildMode}-build.json`);
+  const record = path.join(devGrammarProject ?? sparkWorkspace(appId, buildMode), `.spark/${buildMode}-build.json`);
   if (!sharedApp && !fs.existsSync(record)) throw new Error(`Build the Spark app first: bun run ${appId} build macos${mode === "Debug" ? " --dev" : ""}`);
   const built = sharedApp ? { app: sharedApp } : JSON.parse(fs.readFileSync(record, "utf8"));
   const appPath = built.app as string;
@@ -83,9 +88,8 @@ async function openOne(appId: string, platform: Platform, args: string[]) {
   if (shouldPrintOnly(runnerArgs)) { console.log(appPath); return; }
   const port = resolveDevServerPort(appId, runnerArgs);
   const protocol = runnerArgs.includes("--https") ? "https" : "http";
-  if (sharedApp) {
-    const { sharedDebugAppWorkspace } = await import("./lib/sharedDebugHost");
-    if (!await matchingMetro(sharedDebugAppWorkspace(appId), port, protocol === "https")) {
+  if (metroProject) {
+    if (!await matchingMetro(metroProject, port, protocol === "https")) {
       throw new Error(`Start Metro first: bun run ${appId} start macos --port ${port}`);
     }
   }

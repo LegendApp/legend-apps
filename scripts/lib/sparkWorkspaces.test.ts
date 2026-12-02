@@ -9,7 +9,7 @@ import sparkCapabilities from "./sparkDesktopCapabilities.json";
 import { test } from "node:test";
 import { appIds, loadAppManifest, loadAppPackageMetadata, rootDir } from "./apps";
 import { expandSparkSubpath } from "./sparkSubpaths";
-import { prepareSparkWorkspace, sparkConfig, sparkMetroBlockList, sparkWorkspace } from "./sparkWorkspaces";
+import { codeDevGrammarWorkspace, prepareSparkWorkspace, sparkConfig, sparkMetroBlockList, sparkWorkspace } from "./sparkWorkspaces";
 import { preservePreviousSparkInstall, sharedSparkWorkspace, sparkSdkPackages } from "./sparkSdk";
 import { getActiveNativePackages, getExcludedNativePackages } from "./nativeModules";
 import { getMacOSSparkleFeedUrl, getMacOSSparklePublicEdKey } from "./release";
@@ -22,6 +22,31 @@ const sdkRoot = fs.realpathSync(path.resolve("node_modules/@legendapp/spark"));
 const releaseFile = path.join(sdkRoot, "vendor/node_modules/@legendapp/spark-cli/dist/release.json");
 const { toExpo } = require("@legendapp/spark/config");
 const { identity } = require(path.join(sdkRoot, "vendor/node_modules/@legendapp/spark-desktop-config/identity.cjs"));
+
+test("pinned grammars only enter the opted-in Code Debug workspace", async () => {
+  const previous = process.env.LEGEND_CODE_DEV_GRAMMARS;
+  try {
+    const code = await loadAppManifest("code");
+    delete process.env.LEGEND_CODE_DEV_GRAMMARS;
+    assert.equal(codeDevGrammarWorkspace("code", "dev"), undefined);
+    const baseline = sparkConfig(code);
+    process.env.LEGEND_CODE_DEV_GRAMMARS = "1";
+    const project = codeDevGrammarWorkspace("code", "dev");
+    assert.equal(project, sparkWorkspace("code-dev-grammars"));
+    const plugins = sparkConfig(code, "dev", project).expo.plugins ?? [];
+    assert.ok(plugins.some(plugin => Array.isArray(plugin) && plugin[0].endsWith("withDevGrammars.cjs")));
+    assert.deepEqual(sparkConfig(code), baseline);
+    assert.equal(codeDevGrammarWorkspace("code", "release"), undefined);
+    assert.doesNotMatch(JSON.stringify(sparkConfig(code, "release", project)), /withDevGrammars/);
+    for (const app of ["diff", "git", "slides"]) {
+      assert.equal(codeDevGrammarWorkspace(app, "dev"), undefined);
+      assert.doesNotMatch(JSON.stringify(sparkConfig(await loadAppManifest(app), "dev", project)), /withDevGrammars/);
+    }
+  } finally {
+    if (previous === undefined) delete process.env.LEGEND_CODE_DEV_GRAMMARS;
+    else process.env.LEGEND_CODE_DEV_GRAMMARS = previous;
+  }
+});
 
 for (const [app, items] of Object.entries({ code: codeMenuConfig, diff: diffMenuConfig, markdown: markdownMenuConfig })) {
   test(`${app} menus bind native commands without depending on display labels`, async () => {

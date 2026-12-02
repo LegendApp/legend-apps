@@ -12,8 +12,8 @@ normal builds need no network or Tree-sitter CLI. Refresh explicitly with
 these exact commits and reports its temporary download directory.
 
 Compile only `runtime/src/lib.c` (the amalgamation), not its included `.c` files
-individually, plus each registered language's `src/parser.c` and optional scanner.
-The podspec and standalone test builder both use the manifest. All our native
+individually. The standalone test builder and opt-in Code Debug plugin select
+each fixture's `src/parser.c` and optional scanner from the catalog. All our native
 sources must compile with `Symbols.h` force-included: it prefixes runtime and
 grammar exports to coexist with enriched-markdown's independent Tree-sitter copy.
 The C++ wrapper includes the same header before calling the runtime.
