@@ -72,6 +72,7 @@ export type BlockSelectionState = {
   anchorBlockId: string;
   focusBlockId: string;
   textSelection?: import("./textSelection").MarkdownTextSelection;
+  selectAllVersion?: number;
 };
 
 export type SelectionDragOutsideEvent = {

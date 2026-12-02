@@ -1,7 +1,7 @@
 import { MarkdownBlockRenderer, MarkdownEditorHost, MarkdownEditorHostCommands } from "@legend-apps/markdown-block-editor";
 import React from "react";
 import TestRenderer, { act } from "react-test-renderer";
-import { Image, Modal, Platform, Pressable, Text, View } from "react-native";
+import { Image, Modal, Platform, Pressable, Text, TextInput, View } from "react-native";
 import { EnrichedMarkdownText } from "react-native-enriched-markdown";
 import { MarkdownDocument, MarkdownDocumentView } from "../MarkdownDocument";
 import { MarkdownBlockRow, MarkdownRowEditorInput } from "../MarkdownBlockRow";
@@ -918,6 +918,33 @@ describe("native document text selection", () => {
     await act(async () => commands.current!.focus());
     expect(nativeHost(renderer).props.activeBlockId).toBe("b");
     expect(input.setSelection).toHaveBeenLastCalledWith(9, 13);
+    await act(async () => renderer.unmount());
+  });
+
+  it.each([
+    ["ArrowLeft", true], ["ArrowRight", false], ["ArrowUp", true], ["ArrowDown", false],
+  ] as const)("collapses Select All to the document edge on %s", async (key, toStart) => {
+    const rows = ["First words", "Second words"];
+    const adapter = new NativeOverlayAdapter(snapshot(rows.map((text, index) => block(`row-${index}`, index, text))));
+    const commands = React.createRef<MarkdownDocumentCommands>();
+    let renderer!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = TestRenderer.create(<MarkdownDocument ref={commands} adapter={adapter} filename="test.md" savePolicy={{ autosave: false }} />);
+    });
+    await flushPromises();
+    await act(async () => commands.current!.selectAll());
+    await flushPromises();
+    const selectionInput = renderer.root.findByType(TextInput);
+    expect(selectionInput.props.keyDownEvents).toContainEqual({ key, altKey: false, ctrlKey: false, metaKey: false, shiftKey: false });
+    const event = { nativeEvent: { key, shiftKey: false, metaKey: false, ctrlKey: false, altKey: false } };
+    await act(async () => selectionInput.props.onKeyDown({ nativeEvent: { ...event.nativeEvent, shiftKey: true } }));
+    expect(nativeHost(renderer).props.activeBlockId).toBe("");
+    await act(async () => selectionInput.props.onKeyDown(event));
+    await flushPromises();
+    expect(nativeHost(renderer).props.activeBlockId).toBe(toStart ? "row-0" : "row-1");
+    const offset = toStart ? 0 : rows[1]!.length;
+    expect(__enrichedMarkdownTestHooks.inputInstances().at(-1)!.setSelection).toHaveBeenLastCalledWith(offset, offset);
+    expect(adapter.applyTransactions).toEqual([]);
     await act(async () => renderer.unmount());
   });
 
@@ -2785,6 +2812,88 @@ it("leaves native selection release focus to the native owner", async () => {
   }
 });
 
+it("focuses the command input when Select All replaces a released native drag", async () => {
+  const adapter = new NativeOverlayAdapter(snapshot([block("a", 0, "alpha"), block("b", 1, "bravo")]));
+  const commands = React.createRef<MarkdownDocumentCommands>();
+  const focus = jest.fn();
+  jest.mocked(MarkdownEditorHostCommands.focusTextSelection).mockClear();
+  let renderer!: TestRenderer.ReactTestRenderer;
+  await act(async () => {
+    renderer = TestRenderer.create(<MarkdownDocument adapter={adapter} filename="test.md" ref={commands} savePolicy={{ autosave: false }} />, {
+      createNodeMock: ({ props }) => (props as { nativeID?: string }).nativeID === "markdown-block-selection-input" ? { focus } : {},
+    });
+  });
+  try {
+    await flushPromises();
+    await act(async () => nativeHost(renderer).props.onBeginEditing({
+      nativeEvent: { blockId: "a", markdown: "alpha", height: 25, rowHeight: 25, width: 640, x: 0, y: 0 },
+    }));
+    expect(nativeHost(renderer).props.activeBlockId).toBe("a");
+    const json = JSON.stringify({
+      anchor: { blockId: "a", index: 0, offset: 0, beforeMarkdown: "", afterMarkdown: "alpha" },
+      focus: { blockId: "b", index: 1, offset: 5, beforeMarkdown: "bravo", afterMarkdown: "", wholeBlockEnd: true },
+      sameBlockMarkdown: "",
+    });
+    await act(async () => nativeHost(renderer).props.onTextSelectionChange({
+      nativeEvent: { json, dragging: false, revision: 3, clearedSelectAllVersion: 0 },
+    }));
+    expect(nativeHost(renderer).props.textSelectionJson).toBe(json);
+    expect(MarkdownEditorHostCommands.focusTextSelection).toHaveBeenCalledWith(expect.anything(), 3);
+    expect(focus).not.toHaveBeenCalled();
+
+    jest.useFakeTimers();
+    await act(async () => commands.current!.selectAll());
+    await flushPromises();
+    await act(async () => jest.runOnlyPendingTimers());
+    expect(nativeHost(renderer).props.activeBlockId).toBe("");
+    expect(nativeHost(renderer).props.textSelectionJson).toBe("");
+    expect(nativeHost(renderer).props.textSelectionRevision).toBe(3);
+    expect(nativeHost(renderer).props.selectAllPaintVersion).toBe(1);
+    expect(focus).toHaveBeenCalledTimes(1);
+    expect(MarkdownEditorHostCommands.focusTextSelection).toHaveBeenCalledTimes(1);
+  } finally {
+    jest.useRealTimers();
+    await act(async () => renderer.unmount());
+  }
+});
+
+it("projects Select All as paint, preserves structural replacement, and clears the projection", async () => {
+  const adapter = new NativeOverlayAdapter(snapshot([
+    block("a", 0, "alpha amber"), block("image", 1, "![Synthetic](file:///synthetic.png)"),
+    { ...block("code", 2, "```js\nconst sample = 1;\n```"), type: "codeBlock" }, block("b", 3, "bravo birch"),
+  ]));
+  const commands = React.createRef<MarkdownDocumentCommands>();
+  let renderer!: TestRenderer.ReactTestRenderer;
+  await act(async () => {
+    renderer = TestRenderer.create(<MarkdownDocument ref={commands} adapter={adapter} filename="test.md" savePolicy={{ autosave: false }} />);
+  });
+  try {
+    await act(async () => commands.current!.selectAll());
+    await flushPromises();
+    expect(nativeHost(renderer).props.selectAllPaintVersion).toBe(1);
+    expect(renderer.root.findAll((node) => node.props.testID?.startsWith("markdown-block-selection-overlay-"))).toHaveLength(0);
+
+    await act(async () => nativeHost(renderer).props.onTextSelectionChange({
+      nativeEvent: { json: "", dragging: false, revision: 1, clearedSelectAllVersion: 1 },
+    }));
+    expect(nativeHost(renderer).props.selectAllPaintVersion).toBe(0);
+    await act(async () => commands.current!.selectAll());
+    await flushPromises();
+    expect(nativeHost(renderer).props.selectAllPaintVersion).toBe(2);
+    await act(async () => nativeHost(renderer).props.onTextSelectionChange({
+      nativeEvent: { json: "", dragging: false, revision: 2, clearedSelectAllVersion: 1 },
+    }));
+    expect(nativeHost(renderer).props.selectAllPaintVersion).toBe(2);
+
+    await act(async () => renderer.root.findByType(TextInput).props.onChangeText("quartz"));
+    await flushPromises();
+    expect(adapter.applyTransactions).toEqual([{ type: "replaceBlockRange", startBlockId: "a", endBlockId: "b", markdown: "quartz" }]);
+    expect(nativeHost(renderer).props.selectAllPaintVersion).toBe(0);
+  } finally {
+    await act(async () => renderer.unmount());
+  }
+});
+
 it("updates native selection offsets without rendering the document owner", async () => {
   const renderSpy = jest.spyOn(MarkdownDocumentView as unknown as { render: (...args: unknown[]) => unknown }, "render");
   const adapter = new NativeOverlayAdapter(snapshot([block("a", 0, "alpha"), block("b", 1, "bravo")]));
@@ -2945,4 +3054,49 @@ describe("native editor handoff readiness", () => {
     await act(async () => renderer.unmount());
     jest.useRealTimers();
   });
+});
+
+it("copies literal Select All Markdown through the exact host and rejects stale requests", async () => {
+  const rows = ["quartz amber", "~~~js\n\tconst signal = 1;\n~~~", "![Synthetic](./sample.png)", "olive fern"];
+  const adapter = new NativeOverlayAdapter(snapshot(rows.map((markdown, index) => block("row-" + index, index, markdown))), { metadataOnlySyncBlocks: true });
+  const load = jest.spyOn(adapter, "getBlocks");
+  const write = jest.mocked(MarkdownEditorHostCommands.writeSelectAllClipboard);
+  write.mockClear();
+  const commands = React.createRef<MarkdownDocumentCommands>();
+  let renderer!: TestRenderer.ReactTestRenderer;
+  await act(async () => {
+    renderer = TestRenderer.create(<MarkdownDocument ref={commands} adapter={adapter} filename="test.md" savePolicy={{ autosave: false }} />, {
+      createNodeMock: (element) => element.props.onTextSelectionAction ? { owner: "primary-host" } : { focus: jest.fn() },
+    });
+  });
+  try {
+    await act(async () => commands.current!.selectAll());
+    await flushPromises();
+    load.mockClear();
+    const copy = (version: string) => nativeHost(renderer).props.onTextSelectionAction({ nativeEvent: { action: "copySelectAll", text: version } });
+    await act(async () => { copy("2"); });
+    expect(load).not.toHaveBeenCalled();
+    await act(async () => { copy("1"); });
+    await flushPromises();
+    expect(load).toHaveBeenCalledWith("test-document", 0, 4);
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(write).toHaveBeenCalledWith({ owner: "primary-host" }, 1, rows.join("\n\n"));
+
+    let release!: () => void;
+    load.mockImplementationOnce(async (...args) => {
+      await new Promise<void>((resolve) => { release = resolve; });
+      return rows.slice(args[1], args[1] + args[2]).map((markdown, offset) => block("row-" + (args[1] + offset), args[1] + offset, markdown));
+    });
+    await act(async () => { copy("1"); });
+    expect(release).toBeDefined();
+    await act(async () => nativeHost(renderer).props.onTextSelectionChange({
+      nativeEvent: { json: "", dragging: false, revision: 1, clearedSelectAllVersion: 1 },
+    }));
+    await act(async () => { release(); });
+    await flushPromises();
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(adapter.applyTransactions).toEqual([]);
+  } finally {
+    await act(async () => renderer.unmount());
+  }
 });

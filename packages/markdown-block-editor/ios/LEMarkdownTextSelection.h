@@ -22,13 +22,15 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, weak, nullable) NSWindow *testEventWindow;
 @property (nonatomic, readonly) BOOL hasSelection;
 @property (nonatomic, readonly) NSUInteger revision;
-@property (nonatomic, copy) NSArray<LEMarkdownSelectionBlock *> *(^blocks)(void);
-@property (nonatomic, copy) void (^onChange)(NSString *json, BOOL dragging);
+@property (nonatomic, readonly) NSUInteger selectAllVersion;
+@property (nonatomic, copy) NSArray<LEMarkdownSelectionBlock *> *(^blocks)(BOOL includeNonText);
+@property (nonatomic, copy) void (^onChange)(NSString *json, BOOL dragging, NSUInteger clearedSelectAllVersion);
 @property (nonatomic, copy) void (^onReveal)(NSInteger index, BOOL upwards);
 @property (nonatomic, copy) void (^onAction)(NSString *action);
 @property (nonatomic, copy) void (^onVerticalCollapse)(NSString *blockId, BOOL upwards, CGFloat preferredX);
 @property (nonatomic, copy) void (^onCollapse)(NSString *blockId, NSPoint windowPoint, NSValue *_Nullable codeSelection);
 - (void)setSelectionJSON:(NSString *)json;
+- (void)applySelectAllVersion:(NSUInteger)version replacingVersion:(NSUInteger)previousVersion;
 - (void)applySelectionJSON:(NSString *)json revision:(double)revision;
 - (BOOL)canFocusSelectionForRevision:(double)revision;
 - (BOOL)prepareDeferredPointerActivation:(NSEvent *)event;

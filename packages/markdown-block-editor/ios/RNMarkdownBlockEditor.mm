@@ -451,7 +451,96 @@ static void collectSelectionTextViews(NSView *view, NSMutableArray<NSTextView *>
 - (void)applyPendingPasteSelection;
 - (BOOL)prepareDeferredPointerActivation:(NSEvent *)event forView:(RNMarkdownBlockActivationView *)view;
 - (void)didApplyDeferredWordSelectionIn:(NSView *)input;
+- (NSUInteger)focusedSelectAllVersion;
+- (void)copySelectAllWithVersion:(NSUInteger)version;
 @end
+
+static BOOL selectionInputOwnsEditor(NSView *view, NSResponder *editor, BOOL inSelectionInput) {
+  if ([view isKindOfClass:RNMarkdownEditorHost.class]) return NO;
+  if ([view isKindOfClass:RCTViewComponentView.class] &&
+      [((RCTViewComponentView *)view).nativeId isEqual:@"markdown-block-selection-input"]) {
+    inSelectionInput = YES;
+  }
+  if (inSelectionInput && [view isKindOfClass:NSTextField.class]) {
+    return ((NSTextField *)view).currentEditor == editor;
+  }
+  for (NSView *child in view.subviews) {
+    if (selectionInputOwnsEditor(child, editor, inSelectionInput)) return YES;
+  }
+  return NO;
+}
+
+static RNMarkdownEditorHost *focusedSelectAllHost(NSView *view) {
+  if ([view isKindOfClass:RNMarkdownEditorHost.class]) {
+    RNMarkdownEditorHost *host = (RNMarkdownEditorHost *)view;
+    if ([host focusedSelectAllVersion]) return host;
+  }
+  for (NSView *child in view.subviews) {
+    RNMarkdownEditorHost *host = focusedSelectAllHost(child);
+    if (host) return host;
+  }
+  return nil;
+}
+
+#if DEBUG
+static NSString *selectAllCopyTestFile(void) {
+  NSDictionary *environment = NSProcessInfo.processInfo.environment;
+  return [environment[@"IS_TESTING"] isEqual:@"1"] ? environment[@"LEGEND_MARKDOWN_TEST_COPY_FILE"] : nil;
+}
+#endif
+
+@interface LEMarkdownCopyMenuTarget : NSObject <NSMenuItemValidation>
+- (void)copySelection:(NSMenuItem *)item;
+@end
+
+@implementation LEMarkdownCopyMenuTarget
+- (NSMenuItem *)nativeCopyItem:(NSMenuItem *)item {
+  NSMenuItem *copyItem = [item copy];
+  copyItem.action = @selector(copy:);
+  copyItem.target = nil;
+  return copyItem;
+}
+
+- (void)copySelection:(NSMenuItem *)item {
+  RNMarkdownEditorHost *host = focusedSelectAllHost(NSApp.keyWindow.contentView);
+  NSUInteger version = [host focusedSelectAllVersion];
+  if (version) {
+    [host copySelectAllWithVersion:version];
+    return;
+  }
+#if DEBUG
+  if (selectAllCopyTestFile()) return;
+#endif
+  [NSApp sendAction:@selector(copy:) to:nil from:[self nativeCopyItem:item]];
+}
+
+- (BOOL)validateMenuItem:(NSMenuItem *)item {
+  if (focusedSelectAllHost(NSApp.keyWindow.contentView)) return YES;
+  NSMenuItem *copyItem = [self nativeCopyItem:item];
+  id target = [NSApp targetForAction:copyItem.action to:nil from:copyItem];
+  if ([target respondsToSelector:@selector(validateMenuItem:)]) {
+    return [target validateMenuItem:copyItem];
+  }
+  if ([target respondsToSelector:@selector(validateUserInterfaceItem:)]) {
+    return [target validateUserInterfaceItem:copyItem];
+  }
+  return target != nil;
+}
+@end
+
+static void installSelectAllCopyTarget(void) {
+  static LEMarkdownCopyMenuTarget *target = [LEMarkdownCopyMenuTarget new];
+  for (NSMenuItem *menu in NSApp.mainMenu.itemArray) {
+    for (NSMenuItem *item in menu.submenu.itemArray) {
+      if (item.action == @selector(copy:) && !item.target && [item.keyEquivalent isEqual:@"c"] &&
+          item.keyEquivalentModifierMask == NSEventModifierFlagCommand) {
+        item.action = @selector(copySelection:);
+        item.target = target;
+        return;
+      }
+    }
+  }
+}
 
 @implementation RNMarkdownEditorHost {
   NSMapTable<NSString *, RNMarkdownBlockActivationView *> *_activationViews;
@@ -511,7 +600,7 @@ static void collectSelectionTextViews(NSView *view, NSMutableArray<NSTextView *>
 - (void)installTextSelection {
   _textSelection = [[LEMarkdownTextSelection alloc] initWithHost:self];
   __weak RNMarkdownEditorHost *weakSelf = self;
-  _textSelection.blocks = ^NSArray<LEMarkdownSelectionBlock *> *{
+  _textSelection.blocks = ^NSArray<LEMarkdownSelectionBlock *> *(BOOL includeNonText) {
     RNMarkdownEditorHost *self = weakSelf;
     if (!self) return @[];
     NSMutableArray *blocks = [NSMutableArray new];
@@ -529,7 +618,7 @@ static void collectSelectionTextViews(NSView *view, NSMutableArray<NSTextView *>
       block.markdown = view.currentMarkdown; block.textViews = textViews;
       const auto metadata = margelo::nitro::legendapps::markdownparser::metadataForRegisteredBlockId(stringForNSString(view.blockId));
       block.type = [NSString stringWithUTF8String:metadata.type.c_str()];
-      if (!textViews.count && ![block.type isEqual:@"codeBlock"]) continue;
+      if (!includeNonText && !textViews.count && ![block.type isEqual:@"codeBlock"]) continue;
       if ([view.blockId isEqual:self->_activeBlockId]) block.input = view.editorInput;
       __weak LEMarkdownSelectionBlock *weakBlock = block;
       block.markdownForRange = ^NSString *(NSRange range) { return markdownFragment(weakBlock, range); };
@@ -537,9 +626,9 @@ static void collectSelectionTextViews(NSView *view, NSMutableArray<NSTextView *>
     }
     return blocks;
   };
-  _textSelection.onChange = ^(NSString *json, BOOL dragging) {
+  _textSelection.onChange = ^(NSString *json, BOOL dragging, NSUInteger clearedSelectAllVersion) {
     RNMarkdownEditorHost *self = weakSelf;
-    if (self && self->_eventEmitter) std::static_pointer_cast<const MarkdownEditorHostEventEmitter>(self->_eventEmitter)->onTextSelectionChange({.json = stringForNSString(json), .dragging = (bool)dragging, .revision = (double)self->_textSelection.revision});
+    if (self && self->_eventEmitter) std::static_pointer_cast<const MarkdownEditorHostEventEmitter>(self->_eventEmitter)->onTextSelectionChange({.json = stringForNSString(json), .dragging = (bool)dragging, .revision = (double)self->_textSelection.revision, .clearedSelectAllVersion = (double)clearedSelectAllVersion});
   };
   _textSelection.onReveal = ^(NSInteger index, BOOL upwards) {
     RNMarkdownEditorHost *self = weakSelf;
@@ -630,6 +719,35 @@ static void collectSelectionTextViews(NSView *view, NSMutableArray<NSTextView *>
 - (void)writeSelectionClipboard:(NSString *)markdown {
   [NSPasteboard.generalPasteboard clearContents];
   [NSPasteboard.generalPasteboard setString:markdown forType:NSPasteboardTypeString];
+}
+
+- (NSUInteger)focusedSelectAllVersion {
+  NSUInteger version = _textSelection.selectAllVersion;
+  NSWindow *window = self.window;
+  if (!version || window != NSApp.keyWindow || !window.firstResponder) return 0;
+  for (NSView *child in self.subviews) {
+    if (selectionInputOwnsEditor(child, window.firstResponder, NO)) return version;
+  }
+  return 0;
+}
+
+- (void)copySelectAllWithVersion:(NSUInteger)version {
+  if (!_eventEmitter) return;
+  std::static_pointer_cast<const MarkdownEditorHostEventEmitter>(_eventEmitter)->onTextSelectionAction({
+    .action = "copySelectAll", .text = std::to_string(version),
+  });
+}
+
+- (void)writeSelectAllClipboard:(double)version markdown:(NSString *)markdown {
+  if (!version || version != [self focusedSelectAllVersion]) return;
+#if DEBUG
+  NSString *testFile = selectAllCopyTestFile();
+  if (testFile) {
+    [markdown writeToFile:testFile atomically:YES encoding:NSUTF8StringEncoding error:NULL];
+    return;
+  }
+#endif
+  [self writeSelectionClipboard:markdown];
 }
 - (void)synchronizeActiveBlock:(NSString *)blockId before:(NSString *)before after:(NSString *)after
 {
@@ -1135,6 +1253,10 @@ static void collectSelectionTextViews(NSView *view, NSMutableArray<NSTextView *>
       oldViewProps.textSelectionRevision != newViewProps.textSelectionRevision) {
     [_textSelection applySelectionJSON:[NSString stringWithUTF8String:newViewProps.textSelectionJson.c_str()]
         revision:newViewProps.textSelectionRevision];
+  }
+  if (oldViewProps.selectAllPaintVersion != newViewProps.selectAllPaintVersion) {
+    [_textSelection applySelectAllVersion:newViewProps.selectAllPaintVersion replacingVersion:oldViewProps.selectAllPaintVersion];
+    if (_textSelection.selectAllVersion) installSelectAllCopyTarget();
   }
 
   NSString *nextLayoutConfigJson = [NSString stringWithUTF8String:newViewProps.markdownLayoutConfigJson.c_str()];
