@@ -18,13 +18,13 @@ SQL, GraphQL, Protobuf, Prisma, HCL/Terraform, Make, CMake, INI, Nix, WGSL,
 GLSL, PHP, Dart, PowerShell, Zig, Scala, Elixir, Erlang, R, Julia, Perl, LaTeX,
 Vue, Svelte, Astro, regular expressions, Fish, unified diffs, and gitignore.
 
-By default, all 57 parsers load on demand through the shared manager and
-installer in `packages/syntax-parser`. Cached packs work offline.
+Parsers outside the app's bundled set load on demand through the shared manager
+and installer in `packages/syntax-parser`. Cached packs work offline.
 Code, the Slides source editor and code blocks, and Diff use Tree-sitter.
 Missing/unavailable packs render plain text with download progress and retry in
 source views. Theme colors remain compatible with VS Code themes.
 
-Standalone tests and [opted-in macOS Code Debug builds](../apps/code/README.md#grammar-highlighting-in-macos-development)
+Standalone tests and [macOS Code Debug builds](../apps/code/README.md#grammar-highlighting-in-macos-development)
 compile the ten pinned parser sources. Production builds compile the
 Tree-sitter runtime and start with an empty grammar registry.
 

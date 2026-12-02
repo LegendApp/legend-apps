@@ -23,28 +23,18 @@ const releaseFile = path.join(sdkRoot, "vendor/node_modules/@legendapp/spark-cli
 const { toExpo } = require("@legendapp/spark/config");
 const { identity } = require(path.join(sdkRoot, "vendor/node_modules/@legendapp/spark-desktop-config/identity.cjs"));
 
-test("pinned grammars only enter the opted-in Code Debug workspace", async () => {
-  const previous = process.env.LEGEND_CODE_DEV_GRAMMARS;
-  try {
-    const code = await loadAppManifest("code");
-    delete process.env.LEGEND_CODE_DEV_GRAMMARS;
-    assert.equal(codeDevGrammarWorkspace("code", "dev"), undefined);
-    const baseline = sparkConfig(code);
-    process.env.LEGEND_CODE_DEV_GRAMMARS = "1";
-    const project = codeDevGrammarWorkspace("code", "dev");
-    assert.equal(project, sparkWorkspace("code-dev-grammars"));
-    const plugins = sparkConfig(code, "dev", project).expo.plugins ?? [];
-    assert.ok(plugins.some(plugin => Array.isArray(plugin) && plugin[0].endsWith("withDevGrammars.cjs")));
-    assert.deepEqual(sparkConfig(code), baseline);
-    assert.equal(codeDevGrammarWorkspace("code", "release"), undefined);
-    assert.doesNotMatch(JSON.stringify(sparkConfig(code, "release", project)), /withDevGrammars/);
-    for (const app of ["diff", "git", "slides"]) {
-      assert.equal(codeDevGrammarWorkspace(app, "dev"), undefined);
-      assert.doesNotMatch(JSON.stringify(sparkConfig(await loadAppManifest(app), "dev", project)), /withDevGrammars/);
-    }
-  } finally {
-    if (previous === undefined) delete process.env.LEGEND_CODE_DEV_GRAMMARS;
-    else process.env.LEGEND_CODE_DEV_GRAMMARS = previous;
+test("pinned grammars only enter the default Code Debug workspace", async () => {
+  const code = await loadAppManifest("code");
+  const project = codeDevGrammarWorkspace("code", "dev");
+  assert.equal(project, sparkWorkspace("code-dev-grammars"));
+  const plugins = sparkConfig(code, "dev", project).expo.plugins ?? [];
+  assert.ok(plugins.some(plugin => Array.isArray(plugin) && plugin[0].endsWith("withDevGrammars.cjs")));
+  assert.doesNotMatch(JSON.stringify(sparkConfig(code)), /withDevGrammars/);
+  assert.equal(codeDevGrammarWorkspace("code", "release"), undefined);
+  assert.doesNotMatch(JSON.stringify(sparkConfig(code, "release", project)), /withDevGrammars/);
+  for (const app of ["diff", "git", "slides"]) {
+    assert.equal(codeDevGrammarWorkspace(app, "dev"), undefined);
+    assert.doesNotMatch(JSON.stringify(sparkConfig(await loadAppManifest(app), "dev", project)), /withDevGrammars/);
   }
 });
 

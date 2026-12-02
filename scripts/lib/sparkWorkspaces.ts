@@ -14,7 +14,7 @@ import { preservePreviousSparkInstall, sharedSparkWorkspace, sparkSdkPackages, s
 export const sparkWorkspace = (appId: string, mode: "dev" | "release" = "dev") => path.join(sharedSparkWorkspace, mode === "release" ? `${appId}-release` : appId);
 
 export function codeDevGrammarWorkspace(appId: string, mode: "dev" | "release") {
-  if (appId === "code" && mode === "dev" && process.env.LEGEND_CODE_DEV_GRAMMARS === "1") {
+  if (appId === "code" && mode === "dev") {
     return sparkWorkspace("code-dev-grammars");
   }
 }

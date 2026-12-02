@@ -47,20 +47,14 @@ Run `bun run test:code --runInBand` and `bun run test:source-editor`. Changes to
 - `src/codeSettings.ts` and `src/SettingsWindow.tsx` define persisted appearance settings.
 ## Grammar highlighting in macOS development
 
-Code uses Tree-sitter for highlighting. The normal Debug app is signed ad hoc,
-so it cannot pass the signing-team check for downloaded grammar libraries.
-To compile the vendored grammars into a separate Code Debug build, opt in when
-running Code:
+On macOS, `run`, `build --dev`, `start`, and `open` use the Code Debug
+workspace at `shell/.legend/spark/code-dev-grammars`. The Debug build includes
+vendored Tree-sitter grammars because ad hoc signing cannot satisfy the
+signing-team check for downloaded grammar libraries.
 
-```sh
-LEGEND_CODE_DEV_GRAMMARS=1 bun run code run macos
-```
-
-The first run prepares CocoaPods and builds in
-`shell/.legend/spark/code-dev-grammars`. Once its native inputs are prepared,
-use `--offline` to reuse them. Set the same variable for `build macos --dev`,
-`start macos`, and `open macos` when building, serving, and opening separately.
-A Metro reload cannot add parsers to an existing binary.
+Run `bun run code run macos` to prepare CocoaPods, build, and launch Code.
+Use `--offline` once the native inputs are prepared. A Metro reload cannot add
+parsers to an existing binary.
 
 Before switching between Code builds, quit the running Code app with Command-Q
 and wait for its process to exit. The builds share a bundle identifier, and an
@@ -69,14 +63,14 @@ choose a different port when changing Debug workspaces. After launching, get
 the new Code PID from Activity Monitor and check its executable path:
 
 ```sh
-app="$(LEGEND_CODE_DEV_GRAMMARS=1 bun run code open macos --print)"
+app="$(bun run code open macos --print)"
 exe="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist")"
 test "$(/bin/ps -ww -p "$pid" -o comm=)" = "$app/Contents/MacOS/$exe"
 ```
 
 Set `pid` to the new PID before running the check. Exit status zero confirms the
-path. For default Debug, unset `LEGEND_CODE_DEV_GRAMMARS`. For Release, use
-`open macos --mode Release --print`.
+path. To print the Release app path, use
+`bun run code open macos --mode Release --print`.
 
 The vendored set covers JavaScript/JSX, TypeScript/TSX, JSON, CSS, Python, YAML,
 Markdown block and inline syntax, and MDX. Markdown can highlight fences whose

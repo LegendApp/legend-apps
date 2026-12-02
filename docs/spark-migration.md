@@ -1,9 +1,10 @@
 # Spark host migration
 
 The macOS commands use the published Spark SDK pinned in the root workspace
-catalog and installed in root `node_modules`. Debug uses one native host at
+catalog and installed in root `node_modules`. Most Debug apps use one native host at
 `shell/.legend/spark/debug-host` and app consumers under `<app>-shared-debug`.
-Each app's `.spark/shared-debug.json` records its cloned bundle path. Release
+Each shared-host app's `.spark/shared-debug.json` records its cloned bundle path.
+[Code Debug](../apps/code/README.md#grammar-highlighting-in-macos-development) uses a dedicated `code-dev-grammars` workspace. Release
 uses `<app>-release` with per-app native pruning. Generated consumers have no
 dependency installs. Local `packages/*` are live workspace links.
 
