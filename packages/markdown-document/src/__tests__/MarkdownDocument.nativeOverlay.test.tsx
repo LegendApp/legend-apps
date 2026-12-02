@@ -2812,6 +2812,51 @@ it("leaves native selection release focus to the native owner", async () => {
   }
 });
 
+it("focuses the command input when Select All replaces a released native drag", async () => {
+  const adapter = new NativeOverlayAdapter(snapshot([block("a", 0, "alpha"), block("b", 1, "bravo")]));
+  const commands = React.createRef<MarkdownDocumentCommands>();
+  const focus = jest.fn();
+  jest.mocked(MarkdownEditorHostCommands.focusTextSelection).mockClear();
+  let renderer!: TestRenderer.ReactTestRenderer;
+  await act(async () => {
+    renderer = TestRenderer.create(<MarkdownDocument adapter={adapter} filename="test.md" ref={commands} savePolicy={{ autosave: false }} />, {
+      createNodeMock: ({ props }) => (props as { nativeID?: string }).nativeID === "markdown-block-selection-input" ? { focus } : {},
+    });
+  });
+  try {
+    await flushPromises();
+    await act(async () => nativeHost(renderer).props.onBeginEditing({
+      nativeEvent: { blockId: "a", markdown: "alpha", height: 25, rowHeight: 25, width: 640, x: 0, y: 0 },
+    }));
+    expect(nativeHost(renderer).props.activeBlockId).toBe("a");
+    const json = JSON.stringify({
+      anchor: { blockId: "a", index: 0, offset: 0, beforeMarkdown: "", afterMarkdown: "alpha" },
+      focus: { blockId: "b", index: 1, offset: 5, beforeMarkdown: "bravo", afterMarkdown: "", wholeBlockEnd: true },
+      sameBlockMarkdown: "",
+    });
+    await act(async () => nativeHost(renderer).props.onTextSelectionChange({
+      nativeEvent: { json, dragging: false, revision: 3, clearedSelectAllVersion: 0 },
+    }));
+    expect(nativeHost(renderer).props.textSelectionJson).toBe(json);
+    expect(MarkdownEditorHostCommands.focusTextSelection).toHaveBeenCalledWith(expect.anything(), 3);
+    expect(focus).not.toHaveBeenCalled();
+
+    jest.useFakeTimers();
+    await act(async () => commands.current!.selectAll());
+    await flushPromises();
+    await act(async () => jest.runOnlyPendingTimers());
+    expect(nativeHost(renderer).props.activeBlockId).toBe("");
+    expect(nativeHost(renderer).props.textSelectionJson).toBe("");
+    expect(nativeHost(renderer).props.textSelectionRevision).toBe(3);
+    expect(nativeHost(renderer).props.selectAllPaintVersion).toBe(1);
+    expect(focus).toHaveBeenCalledTimes(1);
+    expect(MarkdownEditorHostCommands.focusTextSelection).toHaveBeenCalledTimes(1);
+  } finally {
+    jest.useRealTimers();
+    await act(async () => renderer.unmount());
+  }
+});
+
 it("projects Select All as paint, preserves structural replacement, and clears the projection", async () => {
   const adapter = new NativeOverlayAdapter(snapshot([
     block("a", 0, "alpha amber"), block("image", 1, "![Synthetic](file:///synthetic.png)"),
