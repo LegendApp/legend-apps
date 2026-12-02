@@ -332,7 +332,11 @@ static void testSelectAllPaint() {
   };
   [host addSubview:nonTextView];
   NSUInteger attachmentLayers = nonTextView.layer.sublayers.count;
-  __block NSArray *mounted = @[middle, code, nonText];
+  LEMarkdownSelectionBlock *blank = makeBlock(host, 84, @"", 210);
+  LEMarkdownSelectionBlock *whitespace = makeBlock(host, 85, @"   ", 270);
+  blank.view.wantsLayer = YES;
+  whitespace.view.wantsLayer = YES;
+  __block NSArray *mounted = @[middle, code, nonText, blank, whitespace];
   NSMutableArray<NSString *> *events = [NSMutableArray new];
   LEMarkdownTextSelection *controller = [[LEMarkdownTextSelection alloc] initWithHost:host];
   controller.testEventWindow = window;
@@ -352,6 +356,11 @@ static void testSelectAllPaint() {
   assert(NSEqualRanges(preview.enrmDocumentSelectionRange, NSMakeRange(0, preview.attributedCode.length)));
   assert(nonTextView.layer.sublayers.count == attachmentLayers + 1 && nonTextView.layer.sublayers.lastObject.backgroundColor);
   assert(nonTextView.layer.sublayers.lastObject.zPosition > attachmentView.layer.zPosition);
+  for (LEMarkdownSelectionBlock *empty in @[blank, whitespace]) {
+    CALayer *marker = empty.view.layer.sublayers.lastObject;
+    assert(marker.backgroundColor && CGRectGetWidth(marker.frame) == 6);
+    assert(CGRectGetMinX(marker.frame) == CGRectGetMinX(empty.view.bounds));
+  }
   [window makeFirstResponder:middle.textViews.firstObject];
   NSEvent *shiftUp = [NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint
       modifierFlags:NSEventModifierFlagShift timestamp:0 windowNumber:window.windowNumber context:nil

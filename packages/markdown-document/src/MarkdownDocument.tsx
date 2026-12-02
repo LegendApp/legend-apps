@@ -2935,12 +2935,12 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
       onErrorRef, onFileRenamedRef, onLoadErrorRef, onLoadedRef, publishTextSelectionAnchor, reportAsyncError, setActiveActivationMode,
       setActiveBlock, setActiveBlockId, setActiveSelection, setDraftMarkdown, setNextBlockSelection, synchronizePeerBlock]);
 
-    const hasKeyboardBlockSelection = useValue(() => {
+    const keyboardBlockSelectionVersion = useValue(() => {
       const selection = documentRenderState$.blockSelection.get();
-      return !!selection && !selection.textSelection;
+      return selection && !selection.textSelection ? selection.selectAllVersion ?? 0 : null;
     });
     useEffect(() => {
-      if (!hasKeyboardBlockSelection) {
+      if (keyboardBlockSelectionVersion === null) {
         return;
       }
       if (activeEditor$.blockId.peek()) {
@@ -2952,7 +2952,7 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
         if (selection && !selection.textSelection) blockSelectionInputRef.current?.focus();
       }, 0);
       return () => clearTimeout(timeout);
-    }, [hasKeyboardBlockSelection, activeEditor$, documentRenderState$]);
+    }, [keyboardBlockSelectionVersion, activeEditor$, documentRenderState$]);
 
     const save = useCallback(() => backing.save(), [backing]);
     const saveAs = useCallback((filename: string, requireDifferentFile = false) => (

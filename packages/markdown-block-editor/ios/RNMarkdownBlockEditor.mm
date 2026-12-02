@@ -1107,7 +1107,9 @@ static void installSelectAllCopyTarget(void) {
 
 - (void)showActiveBlockContents
 {
-  [self setBlockView:[self activeBlockView] contentsHidden:NO];
+  RNMarkdownBlockActivationView *view = [self activeBlockView];
+  [self setBlockView:view contentsHidden:NO];
+  if (view && _textSelection.selectAllVersion) [_textSelection refresh];
 }
 
 - (nullable NSView *)editorSuperviewForBlockView:(RNMarkdownBlockActivationView *)view

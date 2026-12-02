@@ -2857,6 +2857,47 @@ it("focuses the command input when Select All replaces a released native drag", 
   }
 });
 
+it("requests focus on repeated Select All before accepting replacement input", async () => {
+  const adapter = new NativeOverlayAdapter(snapshot([block("a", 0, "alpha"), block("b", 1, "bravo")]));
+  const commands = React.createRef<MarkdownDocumentCommands>();
+  const focus = jest.fn();
+  let renderer!: TestRenderer.ReactTestRenderer;
+  await act(async () => {
+    renderer = TestRenderer.create(<MarkdownDocument adapter={adapter} filename="test.md" ref={commands} savePolicy={{ autosave: false }} />, {
+      createNodeMock: ({ props }) => (props as { nativeID?: string }).nativeID === "markdown-block-selection-input" ? { focus } : {},
+    });
+  });
+  try {
+    await flushPromises();
+    await act(async () => nativeHost(renderer).props.onBeginEditing({
+      nativeEvent: { blockId: "a", markdown: "alpha", height: 25, rowHeight: 25, width: 640, x: 0, y: 0 },
+    }));
+    jest.useFakeTimers();
+    await act(async () => commands.current!.selectAll());
+    await flushPromises();
+    await act(async () => jest.runOnlyPendingTimers());
+    expect(focus).toHaveBeenCalledTimes(1);
+    expect(nativeHost(renderer).props.selectAllPaintVersion).toBe(1);
+
+    focus.mockClear();
+    await act(async () => commands.current!.selectAll());
+    await flushPromises();
+    await act(async () => jest.runOnlyPendingTimers());
+    expect(nativeHost(renderer).props.selectAllPaintVersion).toBe(2);
+    expect(focus).toHaveBeenCalledTimes(1);
+
+    jest.useRealTimers();
+    await act(async () => renderer.root.findByType(TextInput).props.onChangeText("quartz"));
+    await flushPromises();
+    expect(adapter.sourceMarkdown).toBe("quartz");
+    expect(nativeHost(renderer).props.activeBlockId).toBe("a");
+    expect(nativeHost(renderer).props.selectAllPaintVersion).toBe(0);
+  } finally {
+    jest.useRealTimers();
+    await act(async () => renderer.unmount());
+  }
+});
+
 it("projects Select All as paint, preserves structural replacement, and clears the projection", async () => {
   const adapter = new NativeOverlayAdapter(snapshot([
     block("a", 0, "alpha amber"), block("image", 1, "![Synthetic](file:///synthetic.png)"),

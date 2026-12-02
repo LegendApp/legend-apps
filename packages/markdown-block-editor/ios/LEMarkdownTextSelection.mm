@@ -717,7 +717,7 @@ static NSString *const LEPaneSelectionDidBeginNotification = @"LEPaneSelectionDi
 - (NSUInteger)testHitOffset:(LEMarkdownSelectionBlock *)block windowPoint:(NSPoint)point {
   return hitOffset(block, point);
 }
-- (void)updateRowHighlightForView:(NSView *)view color:(NSColor *)color {
+- (void)updateRowHighlightForView:(NSView *)view color:(NSColor *)color blank:(BOOL)blank {
   CALayer *layer = [_rowHighlights objectForKey:view];
   if (!color) {
     [layer removeFromSuperlayer];
@@ -726,22 +726,24 @@ static NSString *const LEPaneSelectionDidBeginNotification = @"LEPaneSelectionDi
   }
   if (!layer) {
     layer = [CALayer layer];
-    layer.frame = view.bounds;
-    layer.autoresizingMask = kCALayerWidthSizable | kCALayerHeightSizable;
     layer.zPosition = 1;
     [view.layer addSublayer:layer];
     [_rowHighlights setObject:layer forKey:view];
   }
+  CGRect frame = view.bounds;
+  if (blank) frame.size.width = MIN(frame.size.width, 6);
   [view.effectiveAppearance performAsCurrentDrawingAppearance:^{
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
+    layer.frame = frame;
+    layer.autoresizingMask = blank ? kCALayerHeightSizable : kCALayerWidthSizable | kCALayerHeightSizable;
     layer.backgroundColor = [color colorWithAlphaComponent:0.25].CGColor;
     [CATransaction commit];
   }];
 }
 - (void)applyHighlight:(NSRange)range toView:(NSView *)view previous:(NSRange)previous color:(NSColor *)color {
   if (range.location == NSNotFound || previous.location == NSNotFound) {
-    [self updateRowHighlightForView:view color:range.location == NSNotFound ? color : nil];
+    [self updateRowHighlightForView:view color:range.location == NSNotFound ? color : nil blank:range.length != 0];
     return;
   }
   NSTextView *textView = [view isKindOfClass:NSTextView.class] ? (NSTextView *)view : nil;
@@ -774,8 +776,9 @@ static NSString *const LEPaneSelectionDidBeginNotification = @"LEPaneSelectionDi
 - (void)refreshAppearance {
   NSColor *color = _host.window.isKeyWindow ? NSColor.selectedTextBackgroundColor : NSColor.unemphasizedSelectedTextBackgroundColor;
   for (NSView *view in _highlightedRanges) {
-    if ([_highlightedRanges objectForKey:view].rangeValue.location == NSNotFound) {
-      [self updateRowHighlightForView:view color:color];
+    NSRange range = [_highlightedRanges objectForKey:view].rangeValue;
+    if (range.location == NSNotFound) {
+      [self updateRowHighlightForView:view color:color blank:range.length != 0];
     } else {
       view.needsDisplay = YES;
     }
@@ -800,7 +803,9 @@ static NSString *const LEPaneSelectionDidBeginNotification = @"LEPaneSelectionDi
     NSUInteger last = endsHere && ![end[@"wholeBlockEnd"] boolValue]
         ? [end[@"offset"] unsignedIntegerValue] : wholeBlockLength(block);
     if (_paintsSelectAll && (last == 0 || (block.textViews.count && !hasTextToHighlight(block)))) {
-      [ranges setObject:[NSValue valueWithRange:NSMakeRange(NSNotFound, 0)] forKey:block.view];
+      BOOL blank = block.markdown && [block.markdown stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet].length == 0;
+      // For row paint, the sentinel's length distinguishes a blank marker from non-text coverage.
+      [ranges setObject:[NSValue valueWithRange:NSMakeRange(NSNotFound, blank ? 1 : 0)] forKey:block.view];
       continue;
     }
     if (!block.textViews.count && first == 0 && last > 0) {
