@@ -83,10 +83,15 @@ static void testDeferredActivation(Activation activation) {
   block.blockId = row.blockId;
   block.markdown = @"right words";
   block.type = @"paragraph";
-  block.textViews = @[];
+  NSTextView *preview = [[NSTextView alloc] initWithFrame:row.bounds];
+  preview.editable = NO;
+  preview.string = block.markdown;
+  [row addSubview:preview];
+  block.textViews = @[preview];
+  block.markdownForRange = ^NSString *(NSRange range) { return [preview.string substringWithRange:range]; };
   host.selection = [[LEMarkdownTextSelection alloc] initWithHost:host];
   host.selection.testEventWindow = window;
-  host.selection.blocks = ^{ return @[block]; };
+  host.selection.blocks = ^NSArray *(BOOL includeNonText) { return @[block]; };
 
   NSView *peer = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 180, 400)];
   [root addSubview:peer];
@@ -97,7 +102,7 @@ static void testDeferredActivation(Activation activation) {
   peerBlock.view = peerText;
   peerBlock.textViews = @[peerText];
   LEMarkdownTextSelection *peerSelection = [[LEMarkdownTextSelection alloc] initWithHost:peer];
-  peerSelection.blocks = ^{ return @[peerBlock]; };
+  peerSelection.blocks = ^NSArray *(BOOL includeNonText) { return @[peerBlock]; };
   peerText.selectedRange = NSMakeRange(0, 4);
   [window makeFirstResponder:peerText];
 

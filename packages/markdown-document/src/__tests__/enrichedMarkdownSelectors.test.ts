@@ -18,8 +18,7 @@ const input = withoutComments(readFileSync(
 ));
 const selectors = new Set([
   ...Array.from(host.matchAll(/NSSelectorFromString\(@"([^"]+)"\)/g), (match) => match[1]),
-  ...Array.from(host.matchAll(/(?:respondsToSelector:\s*|return\s+)@selector\(([^)]+)\)/g), (match) => match[1])
-    .filter((selector) => selector !== "doubleValue"), // NSNumber, not the input view.
+  ...Array.from(host.matchAll(/(?:\[(?:block\.input|editorInput) respondsToSelector:\s*|return\s+)@selector\(([^)]+)\)/g), (match) => match[1]),
 ]);
 const implementations = input.match(/@implementation EnrichedMarkdownTextInput\b[\s\S]*?@end/g)?.join("\n") ?? "";
 const methods = Array.from(implementations.matchAll(/^-\s*\([^)]+\)\s*([^;{]+)\{/gm), (match) => {
