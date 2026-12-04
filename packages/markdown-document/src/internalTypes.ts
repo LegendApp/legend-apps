@@ -1,4 +1,4 @@
-import type { MarkdownBlockSnapshot, MarkdownDocumentSnapshot, MarkdownSelectionAnchor } from "./types";
+import type { MarkdownBlockSnapshot, MarkdownDocumentSnapshot, MarkdownMoveSeparator, MarkdownSelectionAnchor } from "./types";
 
 export type DocumentState =
   | {
@@ -58,6 +58,7 @@ export type MoveBlockRangeHistoryEntry = {
   placement: "before" | "after";
   inverseTargetBlockId: string;
   inversePlacement: "before" | "after";
+  moveSeparators?: MarkdownMoveSeparator[];
 };
 
 export type HistoryEntry = (

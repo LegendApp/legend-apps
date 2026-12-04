@@ -4574,14 +4574,20 @@ describe("MarkdownDocument mounted editing", () => {
     const { commandsRef, onError, renderer } = await renderDocument({ adapter, autoFocusFirstBlock: false });
 
     await dragSelectionOutside(renderer, "First", "down");
+    const originalSeparators = [{ beforeBlockIndex: 1, markdown: "\r\n" }];
+    const paddedSeparators = [{ beforeBlockIndex: 1, markdown: "\r\n\r\n" }];
+    adapter.mutateNextTransactionResult = (result) => ({ ...result, moveSeparators: originalSeparators });
     await moveActiveBlockDown(commandsRef);
     expect(adapter.blockIds).toEqual(["d1:b2", "d1:b0", "d1:b1", "d1:b3"]);
 
+    adapter.mutateNextTransactionResult = (result) => ({ ...result, moveSeparators: paddedSeparators });
     await undo(commandsRef);
+    expect(adapter.applyTransactions.at(-1)).toMatchObject({ moveSeparators: originalSeparators });
     expect(adapter.blockIds).toEqual(["d1:b0", "d1:b1", "d1:b2", "d1:b3"]);
     expect(() => blockSelectionInput(renderer)).not.toThrow();
 
     await redo(commandsRef);
+    expect(adapter.applyTransactions.at(-1)).toMatchObject({ moveSeparators: paddedSeparators });
     expect(adapter.blockIds).toEqual(["d1:b2", "d1:b0", "d1:b1", "d1:b3"]);
     expect(() => blockSelectionInput(renderer)).not.toThrow();
     expectUniqueBlockIds(adapter);

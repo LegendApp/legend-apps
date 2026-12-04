@@ -37,12 +37,18 @@ export interface MarkdownBlockMetadata {
   textRevision: number;
 }
 
+export interface MarkdownMoveSeparator {
+  beforeBlockIndex: number;
+  markdown: string;
+}
+
 export interface MarkdownTransaction {
   type: string;
   blockId: string;
   markdown?: string;
   beforeMarkdown?: string;
   afterMarkdown?: string;
+  moveSeparators?: MarkdownMoveSeparator[];
 }
 
 export interface MarkdownChangedRange {
@@ -60,6 +66,7 @@ export interface MarkdownTransactionResult {
   retiredBlockIds: string[];
   removedSeparator?: string;
   removedDocument?: MarkdownDocumentContent;
+  moveSeparators?: MarkdownMoveSeparator[];
 }
 
 export interface MarkdownFileLoadResult {

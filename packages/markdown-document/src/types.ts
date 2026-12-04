@@ -34,6 +34,11 @@ export type MarkdownDocumentSnapshot = {
   };
 };
 
+export type MarkdownMoveSeparator = {
+  beforeBlockIndex: number;
+  markdown: string;
+};
+
 export type MarkdownTransaction =
   | {
       // replaceBlockText refuses, without writing, a reparse that changes the block's id or type or any other row.
@@ -66,6 +71,7 @@ export type MarkdownTransaction =
       endBlockId: string;
       targetBlockId: string;
       placement: "before" | "after";
+      moveSeparators?: MarkdownMoveSeparator[];
     };
 
 export type MarkdownTransactionResult = {
@@ -80,6 +86,7 @@ export type MarkdownTransactionResult = {
   changedBlocks: MarkdownBlockSnapshot[];
   retiredBlockIds: string[];
   removedSeparator?: string;
+  moveSeparators?: MarkdownMoveSeparator[];
 };
 
 export type MarkdownReplaceDocumentResult = MarkdownTransactionResult & { removedDocument: object };

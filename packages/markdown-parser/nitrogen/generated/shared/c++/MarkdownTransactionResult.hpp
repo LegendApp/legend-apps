@@ -34,6 +34,8 @@ namespace margelo::nitro::legendapps::markdownparser { struct MarkdownChangedRan
 namespace margelo::nitro::legendapps::markdownparser { struct MarkdownRenderBlock; }
 // Forward declaration of `HybridMarkdownDocumentContentSpec` to properly resolve imports.
 namespace margelo::nitro::legendapps::markdownparser { class HybridMarkdownDocumentContentSpec; }
+// Forward declaration of `MarkdownMoveSeparator` to properly resolve imports.
+namespace margelo::nitro::legendapps::markdownparser { struct MarkdownMoveSeparator; }
 
 #include "MarkdownChangedRange.hpp"
 #include "MarkdownRenderBlock.hpp"
@@ -42,6 +44,7 @@ namespace margelo::nitro::legendapps::markdownparser { class HybridMarkdownDocum
 #include <optional>
 #include <memory>
 #include "HybridMarkdownDocumentContentSpec.hpp"
+#include "MarkdownMoveSeparator.hpp"
 
 namespace margelo::nitro::legendapps::markdownparser {
 
@@ -57,10 +60,11 @@ namespace margelo::nitro::legendapps::markdownparser {
     std::vector<std::string> retiredBlockIds     SWIFT_PRIVATE;
     std::optional<std::string> removedSeparator     SWIFT_PRIVATE;
     std::optional<std::shared_ptr<HybridMarkdownDocumentContentSpec>> removedDocument     SWIFT_PRIVATE;
+    std::optional<std::vector<MarkdownMoveSeparator>> moveSeparators     SWIFT_PRIVATE;
 
   public:
     MarkdownTransactionResult() = default;
-    explicit MarkdownTransactionResult(double revision, double sourceLength, MarkdownChangedRange changedRange, std::vector<MarkdownRenderBlock> changedBlocks, std::vector<std::string> retiredBlockIds, std::optional<std::string> removedSeparator, std::optional<std::shared_ptr<HybridMarkdownDocumentContentSpec>> removedDocument): revision(revision), sourceLength(sourceLength), changedRange(changedRange), changedBlocks(changedBlocks), retiredBlockIds(retiredBlockIds), removedSeparator(removedSeparator), removedDocument(removedDocument) {}
+    explicit MarkdownTransactionResult(double revision, double sourceLength, MarkdownChangedRange changedRange, std::vector<MarkdownRenderBlock> changedBlocks, std::vector<std::string> retiredBlockIds, std::optional<std::string> removedSeparator, std::optional<std::shared_ptr<HybridMarkdownDocumentContentSpec>> removedDocument, std::optional<std::vector<MarkdownMoveSeparator>> moveSeparators): revision(revision), sourceLength(sourceLength), changedRange(changedRange), changedBlocks(changedBlocks), retiredBlockIds(retiredBlockIds), removedSeparator(removedSeparator), removedDocument(removedDocument), moveSeparators(moveSeparators) {}
 
   public:
     friend bool operator==(const MarkdownTransactionResult& lhs, const MarkdownTransactionResult& rhs) = default;
@@ -82,7 +86,8 @@ namespace margelo::nitro {
         JSIConverter<std::vector<margelo::nitro::legendapps::markdownparser::MarkdownRenderBlock>>::fromJSI(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "changedBlocks"))),
         JSIConverter<std::vector<std::string>>::fromJSI(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "retiredBlockIds"))),
         JSIConverter<std::optional<std::string>>::fromJSI(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "removedSeparator"))),
-        JSIConverter<std::optional<std::shared_ptr<margelo::nitro::legendapps::markdownparser::HybridMarkdownDocumentContentSpec>>>::fromJSI(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "removedDocument")))
+        JSIConverter<std::optional<std::shared_ptr<margelo::nitro::legendapps::markdownparser::HybridMarkdownDocumentContentSpec>>>::fromJSI(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "removedDocument"))),
+        JSIConverter<std::optional<std::vector<margelo::nitro::legendapps::markdownparser::MarkdownMoveSeparator>>>::fromJSI(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "moveSeparators")))
       );
     }
     static inline jsi::Value toJSI(jsi::Runtime& runtime, const margelo::nitro::legendapps::markdownparser::MarkdownTransactionResult& arg) {
@@ -94,6 +99,7 @@ namespace margelo::nitro {
       obj.setProperty(runtime, PropNameIDCache::get(runtime, "retiredBlockIds"), JSIConverter<std::vector<std::string>>::toJSI(runtime, arg.retiredBlockIds));
       obj.setProperty(runtime, PropNameIDCache::get(runtime, "removedSeparator"), JSIConverter<std::optional<std::string>>::toJSI(runtime, arg.removedSeparator));
       obj.setProperty(runtime, PropNameIDCache::get(runtime, "removedDocument"), JSIConverter<std::optional<std::shared_ptr<margelo::nitro::legendapps::markdownparser::HybridMarkdownDocumentContentSpec>>>::toJSI(runtime, arg.removedDocument));
+      obj.setProperty(runtime, PropNameIDCache::get(runtime, "moveSeparators"), JSIConverter<std::optional<std::vector<margelo::nitro::legendapps::markdownparser::MarkdownMoveSeparator>>>::toJSI(runtime, arg.moveSeparators));
       return obj;
     }
     static inline bool canConvert(jsi::Runtime& runtime, const jsi::Value& value) {
@@ -111,6 +117,7 @@ namespace margelo::nitro {
       if (!JSIConverter<std::vector<std::string>>::canConvert(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "retiredBlockIds")))) return false;
       if (!JSIConverter<std::optional<std::string>>::canConvert(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "removedSeparator")))) return false;
       if (!JSIConverter<std::optional<std::shared_ptr<margelo::nitro::legendapps::markdownparser::HybridMarkdownDocumentContentSpec>>>::canConvert(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "removedDocument")))) return false;
+      if (!JSIConverter<std::optional<std::vector<margelo::nitro::legendapps::markdownparser::MarkdownMoveSeparator>>>::canConvert(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "moveSeparators")))) return false;
       return true;
     }
   };

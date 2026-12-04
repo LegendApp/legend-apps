@@ -28,10 +28,13 @@
 #error NitroModules cannot be found! Are you sure you installed NitroModules properly?
 #endif
 
-
+// Forward declaration of `MarkdownMoveSeparator` to properly resolve imports.
+namespace margelo::nitro::legendapps::markdownparser { struct MarkdownMoveSeparator; }
 
 #include <string>
 #include <optional>
+#include "MarkdownMoveSeparator.hpp"
+#include <vector>
 
 namespace margelo::nitro::legendapps::markdownparser {
 
@@ -45,10 +48,11 @@ namespace margelo::nitro::legendapps::markdownparser {
     std::optional<std::string> markdown     SWIFT_PRIVATE;
     std::optional<std::string> beforeMarkdown     SWIFT_PRIVATE;
     std::optional<std::string> afterMarkdown     SWIFT_PRIVATE;
+    std::optional<std::vector<MarkdownMoveSeparator>> moveSeparators     SWIFT_PRIVATE;
 
   public:
     MarkdownTransaction() = default;
-    explicit MarkdownTransaction(std::string type, std::string blockId, std::optional<std::string> markdown, std::optional<std::string> beforeMarkdown, std::optional<std::string> afterMarkdown): type(type), blockId(blockId), markdown(markdown), beforeMarkdown(beforeMarkdown), afterMarkdown(afterMarkdown) {}
+    explicit MarkdownTransaction(std::string type, std::string blockId, std::optional<std::string> markdown, std::optional<std::string> beforeMarkdown, std::optional<std::string> afterMarkdown, std::optional<std::vector<MarkdownMoveSeparator>> moveSeparators): type(type), blockId(blockId), markdown(markdown), beforeMarkdown(beforeMarkdown), afterMarkdown(afterMarkdown), moveSeparators(moveSeparators) {}
 
   public:
     friend bool operator==(const MarkdownTransaction& lhs, const MarkdownTransaction& rhs) = default;
@@ -68,7 +72,8 @@ namespace margelo::nitro {
         JSIConverter<std::string>::fromJSI(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "blockId"))),
         JSIConverter<std::optional<std::string>>::fromJSI(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "markdown"))),
         JSIConverter<std::optional<std::string>>::fromJSI(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "beforeMarkdown"))),
-        JSIConverter<std::optional<std::string>>::fromJSI(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "afterMarkdown")))
+        JSIConverter<std::optional<std::string>>::fromJSI(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "afterMarkdown"))),
+        JSIConverter<std::optional<std::vector<margelo::nitro::legendapps::markdownparser::MarkdownMoveSeparator>>>::fromJSI(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "moveSeparators")))
       );
     }
     static inline jsi::Value toJSI(jsi::Runtime& runtime, const margelo::nitro::legendapps::markdownparser::MarkdownTransaction& arg) {
@@ -78,6 +83,7 @@ namespace margelo::nitro {
       obj.setProperty(runtime, PropNameIDCache::get(runtime, "markdown"), JSIConverter<std::optional<std::string>>::toJSI(runtime, arg.markdown));
       obj.setProperty(runtime, PropNameIDCache::get(runtime, "beforeMarkdown"), JSIConverter<std::optional<std::string>>::toJSI(runtime, arg.beforeMarkdown));
       obj.setProperty(runtime, PropNameIDCache::get(runtime, "afterMarkdown"), JSIConverter<std::optional<std::string>>::toJSI(runtime, arg.afterMarkdown));
+      obj.setProperty(runtime, PropNameIDCache::get(runtime, "moveSeparators"), JSIConverter<std::optional<std::vector<margelo::nitro::legendapps::markdownparser::MarkdownMoveSeparator>>>::toJSI(runtime, arg.moveSeparators));
       return obj;
     }
     static inline bool canConvert(jsi::Runtime& runtime, const jsi::Value& value) {
@@ -93,6 +99,7 @@ namespace margelo::nitro {
       if (!JSIConverter<std::optional<std::string>>::canConvert(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "markdown")))) return false;
       if (!JSIConverter<std::optional<std::string>>::canConvert(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "beforeMarkdown")))) return false;
       if (!JSIConverter<std::optional<std::string>>::canConvert(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "afterMarkdown")))) return false;
+      if (!JSIConverter<std::optional<std::vector<margelo::nitro::legendapps::markdownparser::MarkdownMoveSeparator>>>::canConvert(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "moveSeparators")))) return false;
       return true;
     }
   };

@@ -88,6 +88,7 @@ function toTransactionResult(result: NativeMarkdownTransactionResult): MarkdownT
     changedBlocks: result.changedBlocks.map(toBlockSnapshot),
     retiredBlockIds: result.retiredBlockIds,
     removedSeparator: result.removedSeparator,
+    moveSeparators: result.moveSeparators,
   };
 }
 
@@ -116,6 +117,7 @@ function applyTransactionSync(documentId: string, transaction: MarkdownTransacti
           beforeMarkdown: transaction.endBlockId,
           markdown: transaction.targetBlockId,
           afterMarkdown: transaction.placement,
+          moveSeparators: transaction.moveSeparators,
         }
       : transaction.type === "splitBlock"
       ? {

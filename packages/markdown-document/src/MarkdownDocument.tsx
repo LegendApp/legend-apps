@@ -2436,6 +2436,7 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
               placement: inversePlacement,
               inverseTargetBlockId: targetBlockId,
               inversePlacement: placement,
+              moveSeparators: result.moveSeparators,
             });
             redoStackRef.current = [];
             publishCommandState();
@@ -3127,6 +3128,7 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
               endBlockId: entry.endBlockId,
               targetBlockId: entry.targetBlockId,
               placement: entry.placement,
+              moveSeparators: entry.moveSeparators,
             });
             applyTransactionResult(result, {
               type: "move", from, count,
@@ -3159,6 +3161,7 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
               placement: entry.inversePlacement,
               inverseTargetBlockId: entry.targetBlockId,
               inversePlacement: entry.placement,
+              moveSeparators: result.moveSeparators,
             } satisfies HistoryEntry);
           }
 

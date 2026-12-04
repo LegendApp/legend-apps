@@ -206,7 +206,7 @@ void expectTransactionResultInvariants(
 }
 
 MarkdownTransaction updateBlock(std::string blockId, std::string markdown) {
-  return MarkdownTransaction("updateBlockMarkdown", std::move(blockId), std::move(markdown), std::nullopt, std::nullopt);
+  return MarkdownTransaction("updateBlockMarkdown", std::move(blockId), std::move(markdown), std::nullopt, std::nullopt, std::nullopt);
 }
 
 MarkdownTransaction splitBlock(std::string blockId, std::string beforeMarkdown, std::string afterMarkdown) {
@@ -215,7 +215,8 @@ MarkdownTransaction splitBlock(std::string blockId, std::string beforeMarkdown, 
       std::move(blockId),
       std::nullopt,
       std::move(beforeMarkdown),
-      std::move(afterMarkdown));
+      std::move(afterMarkdown),
+      std::nullopt);
 }
 
 MarkdownTransaction replaceBlockRange(std::string startBlockId, std::string endBlockId, std::optional<std::string> markdown) {
@@ -224,6 +225,7 @@ MarkdownTransaction replaceBlockRange(std::string startBlockId, std::string endB
       std::move(startBlockId),
       std::move(markdown),
       std::move(endBlockId),
+      std::nullopt,
       std::nullopt);
 }
 
@@ -231,13 +233,15 @@ MarkdownTransaction moveBlockRange(
     std::string startBlockId,
     std::string endBlockId,
     std::string targetBlockId,
-    std::string placement) {
+    std::string placement,
+    std::optional<std::vector<MarkdownMoveSeparator>> moveSeparators = std::nullopt) {
   return MarkdownTransaction(
       "moveBlockRange",
       std::move(startBlockId),
       std::move(targetBlockId),
       std::move(endBlockId),
-      std::move(placement));
+      std::move(placement),
+      std::move(moveSeparators));
 }
 
 void testLoadsBaselineBlocks() {
@@ -275,7 +279,7 @@ void testMixedLineEndingEditPreservesUntouchedBytes() {
     const std::string source = "alpha first" + separator + "untouched\r\n";
     LoadedDocument loaded(source);
     const auto blocks = blocksFor(loaded.document);
-    loaded.document->applyTransaction(MarkdownTransaction("updateBlockMarkdown", blocks[0].id, "ALPHA first", std::nullopt, std::nullopt));
+    loaded.document->applyTransaction(updateBlock(blocks[0].id, "ALPHA first"));
     expectEqual(savedSourceFor(loaded.document), "ALPHA first" + separator + "untouched\r\n", "mixed ending edit bytes");
   }
 }
@@ -286,7 +290,7 @@ void testTypingIntoBlankSourcePreservesWhitespace() {
     const auto blocks = blocksFor(loaded.document);
     expectEqual(blocks[0].markdown, "", "blank source has an empty editor target");
     expectEqual(savedSourceFor(loaded.document), source, "no-edit blank save bytes");
-    loaded.document->applyTransaction(MarkdownTransaction("updateBlockMarkdown", blocks[0].id, "BLANK EDIT", std::nullopt, std::nullopt));
+    loaded.document->applyTransaction(updateBlock(blocks[0].id, "BLANK EDIT"));
     expectEqual(savedSourceFor(loaded.document), "BLANK EDIT" + source, "typing prefixes blank source exactly");
     expectEqual(blocksFor(loaded.document)[0].markdown, "BLANK EDIT", "untouched whitespace stays outside the editor");
     loaded.document->applyTransaction(updateBlock(blocks[0].id, "BLANK EDIT@"));
@@ -550,7 +554,7 @@ void testJoinEmptyBlocksPreservesNeighbors() {
     loaded.document->applyTransaction(updateBlock(id, "World"));
     const auto before = blocksFor(loaded.document);
     const auto result = loaded.document->applyTransaction(
-        MarkdownTransaction("joinEmptyBlocks", before[2].id, std::nullopt, before[3].id, std::nullopt));
+        MarkdownTransaction("joinEmptyBlocks", before[2].id, std::nullopt, before[3].id, std::nullopt, std::nullopt));
     const auto after = blocksFor(loaded.document);
 
     expectEqual(after.size(), static_cast<size_t>(5), "joining two empty rows removes one row");
@@ -584,12 +588,12 @@ void testJoinEmptyBlocksRestoresExactSeparator() {
 
   for (size_t index = 0; index < 2; index += 1) {
     const auto joined = loaded.document->applyTransaction(
-        MarkdownTransaction("joinEmptyBlocks", left, std::nullopt, right, std::nullopt));
+        MarkdownTransaction("joinEmptyBlocks", left, std::nullopt, right, std::nullopt, std::nullopt));
     expect(joined.removedSeparator.has_value(), "join returns removed source bytes");
     expectEqual(*joined.removedSeparator, leftSeparator, "join returns the exact separator");
     expectEqual(savedSourceFor(loaded.document), rightSeparator + "C\n", "join preserves the trailing separator");
     const auto split = loaded.document->applyTransaction(
-        MarkdownTransaction("splitBlock", left, joined.removedSeparator, "", ""));
+        MarkdownTransaction("splitBlock", left, joined.removedSeparator, "", "", std::nullopt));
     right = split.changedRange.blockIds[1];
     expectEqual(savedSourceFor(loaded.document), original, "restoring two rows restores all source bytes");
     expectDocumentInvariants(loaded.document);
@@ -602,9 +606,9 @@ void testSplitSeparatorOverrideOnlyAcceptsBlankWhitespace() {
   const auto blank = first.changedRange.blockIds[1];
   const auto original = savedSourceFor(loaded.document);
   const MarkdownTransaction invalid[] = {
-      MarkdownTransaction("splitBlock", blank, "X", "", ""),
-      MarkdownTransaction("splitBlock", blank, "\n", "A", ""),
-      MarkdownTransaction("splitBlock", blank, "\n", "", "B"),
+      MarkdownTransaction("splitBlock", blank, "X", "", "", std::nullopt),
+      MarkdownTransaction("splitBlock", blank, "\n", "A", "", std::nullopt),
+      MarkdownTransaction("splitBlock", blank, "\n", "", "B", std::nullopt),
   };
   for (const auto& transaction : invalid) {
     bool refused = false;
@@ -617,7 +621,7 @@ void testSplitSeparatorOverrideOnlyAcceptsBlankWhitespace() {
     expectEqual(savedSourceFor(loaded.document), original, "refused split keeps the source");
   }
 
-  const auto result = loaded.document->applyTransaction(MarkdownTransaction("splitBlock", blank, "", "", ""));
+  const auto result = loaded.document->applyTransaction(MarkdownTransaction("splitBlock", blank, "", "", "", std::nullopt));
   expectEqual(result.changedRange.blockIds.size(), static_cast<size_t>(2), "an explicitly empty separator restores both rows");
   expectEqual(savedSourceFor(loaded.document), original, "an explicitly empty separator leaves source bytes unchanged");
   expectDocumentInvariants(loaded.document);
@@ -630,7 +634,7 @@ void testJoinEmptyBlocksPreservesEof() {
     const auto second = loaded.document->applyTransaction(splitBlock(first.changedRange.blockIds[1], "", ""));
     const auto result = loaded.document->applyTransaction(
         MarkdownTransaction("joinEmptyBlocks", second.changedRange.blockIds[0], std::nullopt,
-            second.changedRange.blockIds[1], std::nullopt));
+            second.changedRange.blockIds[1], std::nullopt, std::nullopt));
     expectEqual(loaded.document->getBlockCount(), static_cast<size_t>(2), "only the trailing empty row is removed");
     expectEqual(result.changedRange.blockIds[0], second.changedRange.blockIds[0], "the retained row can be focused");
     expectEqual(savedSourceFor(loaded.document), "Hello" + lineEnding + lineEnding + lineEnding,
@@ -647,7 +651,7 @@ void testReplaceBlockTextRefusesNeighborChanges() {
     const auto before = blocksFor(loaded.document);
     bool refused = false;
     try {
-      loaded.document->applyTransaction(MarkdownTransaction("replaceBlockText", targetId, markdown, std::nullopt, std::nullopt));
+      loaded.document->applyTransaction(MarkdownTransaction("replaceBlockText", targetId, markdown, std::nullopt, std::nullopt, std::nullopt));
     } catch (const std::runtime_error& error) {
       refused = std::string(error.what()) == "This fix could change the document structure.";
     }
@@ -665,13 +669,13 @@ void testReplaceBlockTextRefusesNeighborChanges() {
   expectRefused("Please log in\n\nto continue.");
   expectRefused("\nPlease log in to continue.");
   const auto replaced = loaded.document->applyTransaction(
-      MarkdownTransaction("replaceBlockText", targetId, "Please sign in to continue.", std::nullopt, std::nullopt));
+      MarkdownTransaction("replaceBlockText", targetId, "Please sign in to continue.", std::nullopt, std::nullopt, std::nullopt));
   expectEqual(replaced.changedRange.deleteCount, 1, "text replacement changes one block");
   expectEqual(loaded.document->getRenderBlockById(targetId).markdown, "Please sign in to continue.", "text replacement applies");
 
   const auto emptyId = loaded.document->applyTransaction(splitBlock(targetId, "Please sign in to continue.", "")).changedRange.blockIds[1];
   const auto adjacentEdit = loaded.document->applyTransaction(
-      MarkdownTransaction("replaceBlockText", targetId, "Please log in to continue.", std::nullopt, std::nullopt));
+      MarkdownTransaction("replaceBlockText", targetId, "Please log in to continue.", std::nullopt, std::nullopt, std::nullopt));
   expectEqual(adjacentEdit.changedRange.deleteCount, 1, "text replacement leaves the neighboring blank row in place");
   expectEqual(loaded.document->getIndexForBlockId(emptyId), 1, "the row Return created stays addressable");
   expectDocumentInvariants(loaded.document);
@@ -1062,6 +1066,7 @@ void testMoveBlockRangePreservesSeparatorBytes() {
   const auto after = blocksFor(loaded.document);
   const auto expected = "\r\n\nBeta\r\n\r\nAlpha\n\n\nGamma\r\n\r\n";
   expectEqual(savedSourceFor(loaded.document), expected, "moving rows retains leading, trailing and mixed separators");
+  expect(!moved.moveSeparators, "unchanged gaps do not need Undo state");
   expectEqual(after[2].id, before[2].id, "moving rows preserves the untouched block identity");
   expectTransactionResultInvariants(before, after, moved, expected);
 
@@ -1074,7 +1079,8 @@ void testMoveBlockRangePreservesSeparatorBytes() {
 }
 
 void testMoveBlockRangeSeparatesNewParagraphNeighbors() {
-  LoadedDocument loaded("Prev\r\n# Heading\n\nAlpha\n\nBeta\n# Untouched\nTail\n");
+  const std::string original = "Prev\r\n# Heading\n\nAlpha\n\nBeta\n# Untouched\nTail\n";
+  LoadedDocument loaded(original);
   const auto before = blocksFor(loaded.document);
   const auto heading = before[1].id;
   const auto beta = before[3].id;
@@ -1086,6 +1092,50 @@ void testMoveBlockRangeSeparatesNewParagraphNeighbors() {
   expectEqual(after[2].id, beta, "moving the heading keeps Beta editable");
   expectEqual(after[3].id, heading, "moving the heading keeps its identity");
   expectTransactionResultInvariants(before, after, moved, expected);
+  expectDocumentInvariants(loaded.document);
+
+  expect(moved.moveSeparators == std::vector{MarkdownMoveSeparator(1, "\r\n")}, "the move captures only the padded separator");
+  const auto undone = loaded.document->applyTransaction(moveBlockRange(heading, heading, before[0].id, "after", moved.moveSeparators));
+  const auto restored = blocksFor(loaded.document);
+  expectEqual(savedSourceFor(loaded.document), original, "undo restores the exact original separator");
+  expect(blockIdsFor(restored) == blockIdsFor(before), "undo restores block order and IDs");
+  expectTransactionResultInvariants(after, restored, undone, original);
+
+  const auto redone = loaded.document->applyTransaction(moveBlockRange(heading, heading, beta, "after", undone.moveSeparators));
+  const auto reordered = blocksFor(loaded.document);
+  expectEqual(savedSourceFor(loaded.document), expected, "redo restores the exact padded separator");
+  expect(blockIdsFor(reordered) == blockIdsFor(after), "redo restores moved block order and IDs");
+  expectTransactionResultInvariants(restored, reordered, redone, expected);
+  expect(redone.moveSeparators == moved.moveSeparators, "undo after redo will restore the same separator");
+  expectDocumentInvariants(loaded.document);
+}
+
+void testMoveBlockRangeRoundTripsWithEditableEmptyRow() {
+  LoadedDocument loaded("Prev\r\n# Heading\n\nAlpha\n\nCleared\n\n# Untouched\n");
+  const auto blank = loaded.document->getBlockKey(3);
+  loaded.document->applyTransaction(updateBlock(blank, ""));
+  const auto before = blocksFor(loaded.document);
+  const auto heading = before[1].id;
+  const auto original = "Prev\r\n# Heading\n\nAlpha\n\n\n\n# Untouched\n";
+  const auto expected = "Prev\r\n\r\nAlpha\n\n\n\n# Heading\n\n# Untouched\n";
+  expectEqual(savedSourceFor(loaded.document), original, "clearing a row keeps its neighboring separators");
+  const auto moved = loaded.document->applyTransaction(moveBlockRange(heading, heading, blank, "after"));
+  const auto after = blocksFor(loaded.document);
+  expectEqual(savedSourceFor(loaded.document), expected, "move pads only the new paragraph pair");
+  expectEqual(after[2].id, blank, "moving a heading past an empty row keeps the empty row");
+  expectEqual(after[2].markdown, "", "the empty row keeps its editable zero-length markdown");
+  expectTransactionResultInvariants(before, after, moved, expected);
+  expectDocumentInvariants(loaded.document);
+
+  const auto undone = loaded.document->applyTransaction(moveBlockRange(heading, heading, before[0].id, "after", moved.moveSeparators));
+  const auto restored = blocksFor(loaded.document);
+  expectEqual(savedSourceFor(loaded.document), original, "undo restores mixed separators and the empty row");
+  expect(blockIdsFor(restored) == blockIdsFor(before), "undo restores row identities including the empty row");
+  expectTransactionResultInvariants(after, restored, undone, original);
+
+  loaded.document->applyTransaction(moveBlockRange(heading, heading, blank, "after", undone.moveSeparators));
+  expectEqual(savedSourceFor(loaded.document), expected, "redo restores the moved bytes with the empty row");
+  expect(blockIdsFor(blocksFor(loaded.document)) == blockIdsFor(after), "redo preserves the moved row identities including the empty row");
   expectDocumentInvariants(loaded.document);
 }
 
@@ -1525,6 +1575,7 @@ int main() {
       {"move block range moves single block up", testMoveBlockRangeMovesSingleBlockUp},
       {"move block range preserves separator bytes", testMoveBlockRangePreservesSeparatorBytes},
       {"move block range separates new paragraph neighbors", testMoveBlockRangeSeparatesNewParagraphNeighbors},
+      {"move block range round-trips with an editable empty row", testMoveBlockRangeRoundTripsWithEditableEmptyRow},
       {"move block range moves single block down", testMoveBlockRangeMovesSingleBlockDown},
       {"move block range moves multiple blocks across target", testMoveBlockRangeMovesMultipleBlocksAcrossTarget},
       {"move block range preserves mixed block types", testMoveBlockRangePreservesMixedBlockTypes},

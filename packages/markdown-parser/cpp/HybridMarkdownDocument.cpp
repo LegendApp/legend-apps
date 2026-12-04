@@ -1526,26 +1526,31 @@ MarkdownTransactionResult HybridMarkdownDocument::moveBlockRange(const MarkdownT
 
   const size_t changedStartIndex = std::min(rangeStartIndex, targetIndex);
   const size_t changedEndIndex = std::max(rangeEndIndex, targetIndex);
+  auto sourceSeparator = [&](size_t index) {
+    const size_t gapStart = oldBlocks[index - 1].markdownEnd;
+    return std::string_view(sourceText.data() + gapStart, oldBlocks[index].markdownStart - gapStart);
+  };
+  std::unordered_map<size_t, std::string> separatorOverrides;
+  if (transaction.moveSeparators) {
+    for (const auto& separator : *transaction.moveSeparators) {
+      if (!(separator.beforeBlockIndex >= 1 && separator.beforeBlockIndex < oldBlocks.size())) {
+        throw std::runtime_error("moveBlockRange separator must be between blocks.");
+      }
+      const auto index = static_cast<size_t>(separator.beforeBlockIndex);
+      if (index != separator.beforeBlockIndex || !separatorOverrides.try_emplace(index, separator.markdown).second) {
+        throw std::runtime_error("moveBlockRange requires unique separator indices.");
+      }
+    }
+  }
+
   std::string nextSource;
   std::vector<size_t> reorderedSourceStarts(reorderedMarkdown.size());
-  auto parseMove = [&](const std::vector<bool>& paddedGaps) {
+  auto parseMove = [&]() {
     nextSource.assign(sourceText, 0, oldBlocks.front().markdownStart);
     for (size_t index = 0; index < reorderedMarkdown.size(); index += 1) {
       if (index > 0) {
-        const size_t gapStart = oldBlocks[index - 1].markdownEnd;
-        const std::string_view gap(sourceText.data() + gapStart, oldBlocks[index].markdownStart - gapStart);
-        if (!paddedGaps.empty() && paddedGaps[index]) {
-          const auto firstBreak = gap.find_first_of("\r\n");
-          const auto ending = firstBreak == std::string_view::npos
-              ? std::string_view(lineEnding_)
-              : gap.substr(firstBreak, gap.substr(firstBreak, 2) == "\r\n" ? 2 : 1);
-          if (firstBreak == std::string_view::npos) nextSource += ending;
-          nextSource += gap;
-          if (firstBreak == std::string_view::npos ||
-              gap.find_first_of("\r\n", firstBreak + ending.size()) == std::string_view::npos) nextSource += ending;
-        } else {
-          nextSource += gap;
-        }
+        const auto replacement = separatorOverrides.find(index);
+        nextSource += replacement == separatorOverrides.end() ? sourceSeparator(index) : std::string_view(replacement->second);
       }
       reorderedSourceStarts[index] = nextSource.size();
       nextSource += reorderedMarkdown[index];
@@ -1568,22 +1573,40 @@ MarkdownTransactionResult HybridMarkdownDocument::moveBlockRange(const MarkdownT
     return parsedIndex == parsed.size();
   };
 
-  auto newBlocks = parseMove({});
-  if (!matchesMove(newBlocks)) {
+  auto newBlocks = parseMove();
+  bool matches = matchesMove(newBlocks);
+  if (!transaction.moveSeparators && !matches) {
     // A parsed block crossing a new neighbor's start has swallowed that separator.
-    std::vector<bool> paddedGaps(reorderedMarkdown.size());
     size_t parsedIndex = 0;
     for (size_t index = std::max<size_t>(1, changedStartIndex);
         index < reorderedMarkdown.size() && index <= changedEndIndex + 1; index += 1) {
       if (reorderedMarkdown[index].empty()) continue;
       const size_t start = reorderedSourceStarts[index];
       while (parsedIndex < newBlocks.size() && newBlocks[parsedIndex].markdownEnd <= start) parsedIndex += 1;
-      paddedGaps[index] = parsedIndex < newBlocks.size() && newBlocks[parsedIndex].markdownStart < start;
+      if (parsedIndex == newBlocks.size() || newBlocks[parsedIndex].markdownStart >= start) continue;
+
+      const auto gap = sourceSeparator(index);
+      const auto firstBreak = gap.find_first_of("\r\n");
+      if (firstBreak == std::string_view::npos) {
+        separatorOverrides.emplace(index, lineEnding_ + std::string(gap) + lineEnding_);
+      } else {
+        const auto ending = gap.substr(firstBreak, gap.substr(firstBreak, 2) == "\r\n" ? 2 : 1);
+        if (gap.find_first_of("\r\n", firstBreak + ending.size()) == std::string_view::npos) {
+          separatorOverrides.emplace(index, std::string(gap).append(ending));
+        }
+      }
     }
-    newBlocks = parseMove(paddedGaps);
-    if (!matchesMove(newBlocks)) {
-      throw std::runtime_error("moveBlockRange could not preserve markdown block boundaries.");
-    }
+    newBlocks = parseMove();
+    matches = matchesMove(newBlocks);
+  }
+  if (!matches) {
+    throw std::runtime_error("moveBlockRange could not preserve markdown block boundaries.");
+  }
+
+  std::vector<MarkdownMoveSeparator> replacedSeparators;
+  for (const auto& [index, replacement] : separatorOverrides) {
+    const auto original = sourceSeparator(index);
+    if (original != replacement) replacedSeparators.emplace_back(static_cast<double>(index), std::string(original));
   }
 
   for (size_t index = 0; index < reorderedBlocks.size(); index += 1) {
@@ -1608,7 +1631,9 @@ MarkdownTransactionResult HybridMarkdownDocument::moveBlockRange(const MarkdownT
   for (size_t index = changedStartIndex; index <= changedEndIndex; index += 1) {
     changedBlockIndices.push_back(index);
   }
-  return makeTransactionResult(changedStartIndex, changedBlockIndices.size(), changedBlockIndices);
+  auto result = makeTransactionResult(changedStartIndex, changedBlockIndices.size(), changedBlockIndices);
+  if (!replacedSeparators.empty()) result.moveSeparators = std::move(replacedSeparators);
+  return result;
 }
 
 MarkdownTransactionResult HybridMarkdownDocument::makeTransactionResult(
@@ -1638,6 +1663,7 @@ MarkdownTransactionResult HybridMarkdownDocument::makeTransactionResult(
           retainsFirstChangedBlock),
       std::move(changedBlocks),
       std::move(retiredBlockIds),
+      std::nullopt,
       std::nullopt,
       std::nullopt);
 }
