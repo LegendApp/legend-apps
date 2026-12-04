@@ -1017,7 +1017,12 @@ static void installSelectAllCopyTarget(void) {
                                                                  handler:^NSEvent *_Nullable(NSEvent *event) {
     RNMarkdownEditorHost *strongSelf = weakSelf;
     if (strongSelf != nil && event.window == strongSelf.window && [strongSelf->_keyboardHandoff enqueue:event]) return nil;
-    if (strongSelf == nil || strongSelf->_textSelection.hasSelection || ![strongSelf activeEditorContainsFirstResponder]) {
+    if (strongSelf == nil || ![strongSelf activeEditorContainsFirstResponder]) return event;
+    if (strongSelf->_textSelection.hasSelection) {
+      // AppKit can still have the drag's origin as first responder when the first key arrives.
+      if ((event.window ?: NSApp.keyWindow) == strongSelf.window) {
+        [strongSelf focusTextSelection:strongSelf->_textSelection.revision];
+      }
       return event;
     }
 
