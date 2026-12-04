@@ -38,12 +38,21 @@ function AppExitHarness({ handleError }: { handleError: (error: unknown) => void
 
 describe("useMarkdownAppExit", () => {
   beforeEach(() => {
+    jest.useFakeTimers();
     stageWindows.mockClear();
     jest.mocked(clearMarkdownQuitChanges).mockClear();
     jest.mocked(getAppContext).mockClear();
     jest.mocked(listWindows).mockResolvedValue([]);
     mockAddAppExitListener.mockReset();
     mockAddAppExitListener.mockResolvedValue({ remove: jest.fn(async () => {}) });
+  });
+
+  afterEach(async () => {
+    try {
+      await jest.runOnlyPendingTimersAsync();
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it("vetoes a shown editor until its React quit guard has registered", async () => {

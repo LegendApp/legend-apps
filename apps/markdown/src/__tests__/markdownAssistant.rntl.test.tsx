@@ -372,7 +372,7 @@ it("runs send, After, Discard, then send and Apply through the panel", async () 
   expect(view.container.queryAll(node => node.type === "NativeButton" && node.props.title === "Send")).toHaveLength(1);
 
   await changeComposer(view.getByLabelText("Ask Assistant"), "Make this nicer for long-form writing");
-  await fireEvent(view.getByLabelText("Ask Assistant"), "submitEditing");
+  await fireEvent(view.getByLabelText("Ask Assistant"), "sparkTextInputSubmit");
   await view.findByText("Here are 4 settings changes. Switch to After to see them in the editor.");
   expect(view.queryByText(notice)).toBeNull();
   expect(view.getByLabelText("Font: Theme to Serif").props.accessible).toBe(true);
@@ -411,7 +411,7 @@ it("returns focus to the composer after send, Discard and Apply", async () => {
   expect(focused()).toBe(true);
 
   await changeComposer(composer(), "again");
-  await fireEvent(composer(), "submitEditing");
+  await fireEvent(composer(), "sparkTextInputSubmit");
   await fireEvent(composer(), "inputBlur");
   await fireEvent(await waitFor(() => nativeButton(view, "Apply 4 changes")), "buttonPress");
   expect(focused()).toBe(true);
@@ -424,7 +424,7 @@ it("keeps the draft on a blank or pending Return, then sends the draft once afte
   const assistant = createMarkdownAssistant({ run });
   const view = await render(<MarkdownAssistantPanel assistant={assistant} colors={colors} onClose={jest.fn()} />);
   const composer = () => view.getByLabelText("Ask Assistant");
-  const pressReturn = () => fireEvent(composer(), "submitEditing");
+  const pressReturn = () => fireEvent(composer(), "sparkTextInputSubmit");
   mockFocus.mockClear();
   await fireEvent(composer(), "inputFocus");
 
@@ -434,8 +434,8 @@ it("keeps the draft on a blank or pending Return, then sends the draft once afte
   const input = composer();
   await act(async () => {
     input.props.onTextChange({ nativeEvent: { text: "first", eventCount: 1 } });
-    input.props.onSubmitEditing();
-    input.props.onSubmitEditing();
+    input.props.onSparkTextInputSubmit();
+    input.props.onSparkTextInputSubmit();
   });
   expect(run.mock.calls[0]![0]).toContain("first");
   await changeComposer(composer(), "next");
@@ -467,10 +467,10 @@ it("keeps each card's buttons on its own proposal and reports composer focus", a
   await fireEvent(composer, "inputFocus");
   expect(assistant.state$.composerFocused.peek()).toBe(true);
   await changeComposer(composer, "long-form");
-  await fireEvent(composer, "submitEditing");
+  await fireEvent(composer, "sparkTextInputSubmit");
   const olderApply = await waitFor(() => nativeButton(view, "Apply 4 changes"));
   await changeComposer(composer, "bigger");
-  await fireEvent(composer, "submitEditing");
+  await fireEvent(composer, "sparkTextInputSubmit");
   await waitFor(() => nativeButton(view, "Apply 1 change"));
   await fireEvent(olderApply, "buttonPress");
   expect(readAssistantSettings()).toEqual(defaults);

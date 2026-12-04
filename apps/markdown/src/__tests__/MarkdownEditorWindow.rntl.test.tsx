@@ -828,26 +828,21 @@ describe("MarkdownEditorWindow e2e launch routing", () => {
       while (node && node.type !== "Animated.View") node = node.parent;
       return node!;
     };
+    const paneAnimatedStyle = (view: Awaited<ReturnType<typeof render>>, paneId: string) =>
+      StyleSheet.flatten(paneRect(view, paneId).props.style) as Record<string, { value: number }>;
     const paneStyle = (view: Awaited<ReturnType<typeof render>>, paneId: string) => {
-      const node = paneRect(view, paneId);
-      const style = StyleSheet.flatten(node!.props.style) as Record<string, { value: number }>;
+      const style = paneAnimatedStyle(view, paneId);
       return { height: style.height.value, left: style.left.value, top: style.top.value, width: style.width.value };
     };
-    // Walk up to the pane content View, which carries an explicit width.
     const paneContentWidth = (view: Awaited<ReturnType<typeof render>>, paneId: string) => {
-      let node: ReturnType<typeof view.getByTestId> | null = view.getByTestId(`markdown-pane-${paneId}`);
-      while (node) {
-        const style = StyleSheet.flatten(node.props.style) as Record<string, unknown> | null;
-        if (typeof style?.width === "number") return style.width as number;
-        node = node.parent;
-      }
-      return undefined;
+      const content = paneRect(view, paneId).children[0] as TestInstance;
+      return StyleSheet.flatten(content.props.style).width;
     };
 
     const holdGlides = () => {
       const animation = { start: jest.fn(), stop: jest.fn(), reset: jest.fn() };
-      jest.spyOn(Animated, "timing").mockReturnValue(animation);
       jest.spyOn(Animated, "parallel").mockReturnValue(animation);
+      return jest.spyOn(Animated, "timing").mockReturnValue(animation);
     };
 
     afterEach(() => {
@@ -1089,7 +1084,7 @@ describe("MarkdownEditorWindow e2e launch routing", () => {
       await act(async () => divider.props.onPanResponderMove({}, { dx: 2000, dy: 0 }));
       expect(paneStyle(view, "p1").width).toBe(220);
       await act(async () => divider.props.onPanResponderRelease());
-      holdGlides();
+      const timing = holdGlides();
       for (let click = 0; click < 2; click++) {
         await act(async () => {
           divider.props.onPanResponderGrant();
@@ -1098,7 +1093,10 @@ describe("MarkdownEditorWindow e2e launch routing", () => {
       }
       expect(paneStyle(view, "p1").width).toBe(220);
       expect(paneContentWidth(view, "p0")).toBe(594);
-      expect(paneContentWidth(view, "p1")).toBe(594);
+      expect(paneContentWidth(view, "p1")).toBeUndefined();
+      for (const paneId of ["p0", "p1"]) {
+        expect(timing).toHaveBeenCalledWith(paneAnimatedStyle(view, paneId).width, expect.objectContaining({ toValue: 594 }));
+      }
       await view.unmount();
     });
 
@@ -1107,13 +1105,14 @@ describe("MarkdownEditorWindow e2e launch routing", () => {
       await measure(view);
       if (initiallyOpen) await act(async () => menus().onToggleAssistant());
 
-      holdGlides();
+      const timing = holdGlides();
       await act(async () => menus().onToggleAssistant());
 
       const dockStyle = StyleSheet.flatten(view.getByTestId("markdown-assistant-dock").props.style);
       expect(dockStyle.width.value).toBe(initiallyOpen ? 320 : 0);
       expect(paneStyle(view, "p0").width).toBe(initiallyOpen ? 874 : 1194);
-      expect(paneContentWidth(view, "p0")).toBe(initiallyOpen ? 1194 : 874);
+      expect(paneContentWidth(view, "p0")).toBe(initiallyOpen ? undefined : 874);
+      expect(timing).toHaveBeenCalledWith(paneAnimatedStyle(view, "p0").width, expect.objectContaining({ toValue: initiallyOpen ? 1194 : 874 }));
       await view.unmount();
     });
 
@@ -1126,9 +1125,9 @@ describe("MarkdownEditorWindow e2e launch routing", () => {
       });
 
       await resize("provisional");
-      expect(paneContentWidth(view, "p0")).toBe(1194);
+      expect(paneStyle(view, "p0").width).toBe(1194);
       await resize("ready");
-      expect(paneContentWidth(view, "p0")).toBe(788);
+      expect(paneStyle(view, "p0").width).toBe(788);
       expect(paneStyle(view, "p0").height).toBe(694);
       await view.unmount();
     });
