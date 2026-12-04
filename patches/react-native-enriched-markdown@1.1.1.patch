@@ -179,7 +179,7 @@ diff --git a/ios/segments/ENRMCodeBlockContainerView.m b/ios/segments/ENRMCodeBl
  #if TARGET_OS_OSX
    if (self.attributedCode.length > 0) {
 -    [self.lineLayout drawInRect:CGRectIntersection(rect, self.visibleRect) atPoint:self.textOrigin];
-+    NSRect visible = NSIntersectionRect(rect, self.visibleRect);
++    // AppKit may update retained backing beyond the ancestor viewport.
 +    NSColor *foreground = nil;
 +    if (_enrmDocumentSelectionRange.length) {
 +      BOOL emphasized = self.window.isKeyWindow;
@@ -189,10 +189,10 @@ diff --git a/ios/segments/ENRMCodeBlockContainerView.m b/ios/segments/ENRMCodeBl
 +          ? NSColor.selectedTextBackgroundColor : NSColor.unemphasizedSelectedTextBackgroundColor;
 +      [NSGraphicsContext saveGraphicsState];
 +      [color setFill];
-+      NSRectFill(NSIntersectionRect(visible, code));
++      NSRectFill(NSIntersectionRect(rect, code));
 +      [NSGraphicsContext restoreGraphicsState];
 +    }
-+    [self.lineLayout drawInRect:visible atPoint:self.textOrigin foregroundColor:foreground];
++    [self.lineLayout drawInRect:rect atPoint:self.textOrigin foregroundColor:foreground];
    }
    return;
  #endif
