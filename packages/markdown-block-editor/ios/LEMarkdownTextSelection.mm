@@ -528,8 +528,9 @@ static NSString *const LEPaneSelectionDidBeginNotification = @"LEPaneSelectionDi
     _moved = YES; _pointer = event.locationInWindow; [self updateDrag];
     if (_selecting) return nil;
   } else if (event.type == NSEventTypeLeftMouseUp && _dragging) {
-    BOOL selected = _selecting;
-    [self stopDrag]; if (selected) { [self publish]; return nil; }
+    // AppKit needs the release to exit mouse tracking and resume dispatching keys.
+    [self stopDrag];
+    if (_selecting) [self publish];
   } else if (event.type == NSEventTypeKeyDown) {
     if (_paintsSelectAll) return event;
     NSResponder *responder = _host.window.firstResponder;

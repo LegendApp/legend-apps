@@ -64,8 +64,10 @@ static void testAppKitTrackingTakeover(BOOL superseded) {
   controller.testEventWindow = window;
   controller.blocks = ^NSArray *(BOOL includeNonText) { return @[origin, destination]; };
   __block NSDictionary *selection = nil;
+  __block BOOL selectionIsDragging = NO;
   controller.onChange = ^(NSString *json, BOOL dragging, NSUInteger clearedSelectAllVersion) {
     selection = json.length ? [NSJSONSerialization JSONObjectWithData:[json dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil] : nil;
+    selectionIsDragging = dragging;
   };
 
   NSEvent *down = event(window, NSEventTypeLeftMouseDown, start, 2);
@@ -79,11 +81,14 @@ static void testAppKitTrackingTakeover(BOOL superseded) {
     assert(originText.selectedRange.length > 0 && !controller.hasSelection);
     assert(![controller handleEvent:event(window, NSEventTypeLeftMouseDragged, outside, 2)]);
     assert(controller.hasSelection && originText.selectedRange.length == 0);
+    assert(selectionIsDragging);
     [NSApp postEvent:event(window, NSEventTypeLeftMouseDragged, outside, 2) atStart:NO];
   });
   duringTracking(0.28, ^{
-    assert(![controller handleEvent:event(window, NSEventTypeLeftMouseUp, outside, 2)]);
-    [NSApp postEvent:event(window, NSEventTypeLeftMouseUp, outside, 2) atStart:NO];
+    NSEvent *release = event(window, NSEventTypeLeftMouseUp, outside, 2);
+    assert([controller handleEvent:release] == release);
+    assert(!selectionIsDragging);
+    [NSApp postEvent:release atStart:NO];
   });
   [originText mouseDown:down];
   assert([selection[@"anchor"][@"blockId"] isEqual:origin.blockId]);
