@@ -161,8 +161,9 @@ class NativeOverlayAdapter implements MarkdownDocumentAdapter {
         type: nextHeadingLevel > 0 ? "heading" : "paragraph",
       } satisfies MarkdownBlockSnapshot;
       const deleteCount = endIndex - startIndex + 1;
-      const retiredBlockIds = this.blocks.slice(startIndex + 1, endIndex + 1).map((candidate) => candidate.id);
-      const changedBlocks = this.options.splitParagraphUpdates
+      const removesRange = transaction.type === "replaceBlockRange" && markdown === "" && deleteCount < this.blocks.length;
+      const retiredBlockIds = this.blocks.slice(startIndex + (removesRange ? 0 : 1), endIndex + 1).map((candidate) => candidate.id);
+      const changedBlocks = removesRange ? [] : this.options.splitParagraphUpdates
         ? markdown.split("\n\n").map((text, offset) => ({
           ...nextBlock, markdown: text, index: startIndex + offset,
           id: offset === 0 ? nextBlock.id : this.nextBlockId(),
@@ -1338,6 +1339,98 @@ describe("native document text selection", () => {
     expect(adapter.sourceMarkdown).toBe(original);
     expect(onError).not.toHaveBeenCalled();
     await act(async () => renderer.unmount());
+  });
+
+  it("undoes earlier typing in a row restored by undoing drag replacement", async () => {
+    const adapter = new NativeOverlayAdapter(snapshot([
+      block("a", 0, "alpha"), block("b", 1, "bravo"), block("c", 2, "charlie"),
+    ]), { splitParagraphUpdates: true });
+    const commands = React.createRef<MarkdownDocumentCommands>();
+    const onError = jest.fn();
+    let renderer!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = TestRenderer.create(<MarkdownDocument ref={commands} adapter={adapter} filename="test.md" onError={onError} savePolicy={{ autosave: false }} />);
+    });
+    try {
+      await act(async () => nativeHost(renderer).props.onBeginEditing({
+        nativeEvent: { blockId: "b", markdown: "bravo", height: 25, rowHeight: 25, width: 640, x: 0, y: 0 },
+      }));
+      await changeText(activationView(renderer, "b").findByProps({ testID: "markdown-editor-input" }), "bravoX");
+      await act(async () => { await commands.current!.save(); });
+      expect(adapter.sourceMarkdown).toBe("alpha\n\nbravoX\n\ncharlie");
+
+      const selection = {
+        anchor: { blockId: "a", index: 0, offset: 0, beforeMarkdown: "", afterMarkdown: "alpha" },
+        focus: { blockId: "b", index: 1, offset: 6, beforeMarkdown: "bravoX", afterMarkdown: "" },
+        sameBlockMarkdown: "",
+      };
+      await act(async () => nativeHost(renderer).props.onTextSelectionChange({
+        nativeEvent: { json: JSON.stringify(selection), dragging: false, revision: 1 },
+      }));
+      await act(async () => renderer.root.findAllByType(TextInput).find((input) => input.props.nativeID === "markdown-block-selection-input")!.props.onChangeText("new"));
+      await flushPromises();
+      expect(adapter.sourceMarkdown).toBe("new\n\ncharlie");
+
+      await act(async () => commands.current!.undo());
+      expect(adapter.sourceMarkdown).toBe("alpha\n\nbravoX\n\ncharlie");
+      expect(adapter.blockIds[1]).not.toBe("b");
+      await act(async () => commands.current!.undo());
+      expect(onError).not.toHaveBeenCalled();
+      expect(adapter.sourceMarkdown).toBe("alpha\n\nbravo\n\ncharlie");
+
+      await act(async () => commands.current!.redo());
+      expect(adapter.sourceMarkdown).toBe("alpha\n\nbravoX\n\ncharlie");
+      await act(async () => commands.current!.redo());
+      expect(adapter.sourceMarkdown).toBe("new\n\ncharlie");
+    } finally {
+      await act(async () => renderer.unmount());
+    }
+  });
+
+  it.each([
+    ["a", "b", "c", 0, "charlie"],
+    ["b", "c", "a", 5, "alpha"],
+    ["a", "b", "c", 6, "```js\none\n```"],
+    ["b", "c", "a", 9, "```js\none\n```"],
+  ])("places the caret after deleting %s to %s in surviving row %s at offset %i", async (startId, endId, survivorId, caret, remaining) => {
+    const blocks = ["alpha", "bravo", "charlie"].map((text, index) => {
+      const id = ["a", "b", "c"][index]!;
+      const row = block(id, index, id === survivorId ? remaining : text);
+      return id === survivorId && remaining.startsWith("```") ? { ...row, type: "codeBlock" as const } : row;
+    });
+    const adapter = new NativeOverlayAdapter(snapshot(blocks));
+    const commands = React.createRef<MarkdownDocumentCommands>();
+    let renderer!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = TestRenderer.create(<MarkdownDocument ref={commands} adapter={adapter} filename="test.md" savePolicy={{ autosave: false }} />);
+    });
+    try {
+      const first = blocks.find((item) => item.id === startId)!;
+      const last = blocks.find((item) => item.id === endId)!;
+      await act(async () => nativeHost(renderer).props.onBeginEditing({
+        nativeEvent: { blockId: first.id, markdown: first.markdown, height: 25, rowHeight: 25, width: 640, x: 0, y: 0 },
+      }));
+      const selection = {
+        anchor: { blockId: first.id, index: first.index, offset: 0, beforeMarkdown: "", afterMarkdown: first.markdown },
+        focus: { blockId: last.id, index: last.index, offset: last.markdown.length, beforeMarkdown: last.markdown, afterMarkdown: "" },
+        sameBlockMarkdown: "",
+      };
+      await act(async () => nativeHost(renderer).props.onTextSelectionChange({
+        nativeEvent: { json: JSON.stringify(selection), dragging: false, revision: 1 },
+      }));
+      await act(async () => nativeHost(renderer).props.onTextSelectionAction({ nativeEvent: { action: "delete", text: "" } }));
+      await flushPromises();
+      expect(adapter.sourceMarkdown).toBe(remaining);
+      expect(nativeHost(renderer).props.activeBlockId).toBe(survivorId);
+      const input = activationView(renderer, survivorId).findByProps({ testID: "markdown-editor-input" });
+      expect(__enrichedMarkdownTestHooks.inputInstances().at(-1)?.setSelection).toHaveBeenCalledWith(caret, caret);
+      const typed = remaining.slice(0, caret) + "X" + remaining.slice(caret);
+      await changeText(input, typed);
+      await act(async () => { await commands.current!.save(); });
+      expect(adapter.sourceMarkdown).toBe(typed);
+    } finally {
+      await act(async () => renderer.unmount());
+    }
   });
 
   it("does not apply an asynchronous selection edit after a new click clears the range", async () => {
@@ -3107,7 +3200,8 @@ it("copies literal Select All Markdown through the exact host and rejects stale 
   let renderer!: TestRenderer.ReactTestRenderer;
   await act(async () => {
     renderer = TestRenderer.create(<MarkdownDocument ref={commands} adapter={adapter} filename="test.md" savePolicy={{ autosave: false }} />, {
-      createNodeMock: (element) => element.props.onTextSelectionAction ? { owner: "primary-host" } : { focus: jest.fn() },
+      createNodeMock: ({ props }) => (props as { onTextSelectionAction?: unknown }).onTextSelectionAction
+        ? { owner: "primary-host" } : { focus: jest.fn() },
     });
   });
   try {

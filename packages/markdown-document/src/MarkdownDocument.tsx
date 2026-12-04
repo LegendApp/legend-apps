@@ -8,7 +8,7 @@ import {
 import { batch, type Observable } from "@legendapp/state";
 import { useObservable, useObserveEffect, useValue } from "@legendapp/state/react";
 import { MarkdownEditorHost, MarkdownEditorHostCommands, MarkdownImageViewer, type MarkdownViewerImage } from "@legend-apps/markdown-block-editor";
-import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode, type RefObject } from "react";
 import {
   type EnrichedMarkdownTextInputInstance,
 } from "react-native-enriched-markdown";
@@ -305,7 +305,7 @@ type MarkdownNativeEditorHostProps = {
   textSelectionJson: string;
   textSelectionRevision: number;
   selectAllPaintVersion: number;
-  onTextSelectionChange: (event: { nativeEvent: { json: string; dragging: boolean; revision: number } }) => void;
+  onTextSelectionChange: NonNullable<ComponentProps<typeof MarkdownEditorHost>["onTextSelectionChange"]>;
   onTextSelectionReveal: (event: { nativeEvent: { index: number; upwards: boolean } }) => void;
   onTextSelectionVerticalCollapse: (event: { nativeEvent: { blockId: string; upwards: boolean; preferredX: number } }) => void;
   onTextSelectionAction: (event: { nativeEvent: { action: string; text: string } }) => void;
@@ -1908,6 +1908,10 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
                 endBlockId: lastChangedBlockId,
                 replacementMarkdown: selectedBlocks.originalMarkdown,
                 inverseMarkdown: markdown,
+                restoredBlockIds: result.changedRange.startBlockIndex === selectedBlocks.startIndex &&
+                    result.changedRange.deleteCount === selectedBlocks.blocks.length
+                  ? selectedBlocks.blocks.map((block) => block.id)
+                  : undefined,
               };
             }
             if (!nextHistoryEntry) {
@@ -1938,8 +1942,31 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
           }
           const previousActiveBlockId = activeEditor$.blockId.peek();
           applyTransactionResult(result);
+          markDirty();
           blockSelectionGestureRef.current = null;
           setNextBlockSelection(null);
+
+          if (result.changedBlocks.length === 0) {
+            const nextIndex = result.changedRange.startBlockIndex;
+            const hasFollowingBlock = nextIndex < getBlockCount();
+            const neighborIndex = hasFollowingBlock ? nextIndex : nextIndex - 1;
+            const activeBlockId = activeEditor$.blockId.peek();
+            const neighbor = await loadBlockAtIndex(getBlockIdAtIndex(neighborIndex), neighborIndex);
+            if (!neighbor || loadVersionRef.current !== selectionDocumentVersion ||
+                documentRenderState$.blockSelection.peek() || activeEditor$.blockId.peek() !== activeBlockId) return;
+            const offset = hasFollowingBlock ? 0 : neighbor.type === "codeBlock"
+              ? fencedCodeBlockBodyEnd(neighbor.markdown) : neighbor.markdown.length;
+            setActiveBlock(neighbor, offset);
+            if (activeBlockId === neighbor.id) {
+              const input = activeInputRef.current;
+              const caret = activeInputSelectionRef.current.start;
+              input?.focus();
+              input?.setSelection(caret, caret);
+            }
+            await prepareBlockIndexForKeyboardFocus(neighborIndex, hasFollowingBlock ? "down" : "up");
+            return;
+          }
+
           const pasteCaret = getPasteCaret(result.changedBlocks, selectedBlocks.blocks[0]!.sourceStartByte, partial?.insertionPrefix ?? markdown);
           const nextActiveBlock = pasteCaret?.block ?? result.changedBlocks[0];
           if (nextActiveBlock) {
@@ -1966,7 +1993,6 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
               await prepareBlockIndexForKeyboardFocus(nextActiveBlock.index, "down");
             }
           }
-          markDirty();
         } catch (error) {
           const nextError = error instanceof Error ? error : new Error(String(error));
           onErrorRef.current?.(nextError);
@@ -1987,7 +2013,7 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
         onErrorRef,
         publishCommandState,
       pushHistoryEntry,
-        validateTransactionResult, activeEditor$, draftMarkdown$, setActiveActivationMode, setActiveSelection, setActiveBlockId, setDraftMarkdown],
+        validateTransactionResult, setActiveBlock, activeEditor$, draftMarkdown$, setActiveActivationMode, setActiveSelection, setActiveBlockId, setDraftMarkdown],
     );
 
     const replaceActiveBlockMarkdown = useCallback(
@@ -2980,9 +3006,11 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
           suppressHistoryRef.current = false;
           return nextEntry;
         };
-        const remapRestoredBlockIds = (result: MarkdownTransactionResult) => {
-          if (!("restoredBlockIds" in entry) || !entry.restoredBlockIds) return;
-          const ids = new Map(entry.restoredBlockIds.map((id, index) => [id, result.changedRange.blockIds[index] ?? id]));
+        const remapRestoredBlockIds = (result: MarkdownTransactionResult, startIndex: number) => {
+          if (!("restoredBlockIds" in entry) || !entry.restoredBlockIds ||
+              result.changedRange.startBlockIndex !== startIndex ||
+              entry.restoredBlockIds.length !== result.changedRange.blockIds.length) return;
+          const ids = new Map(entry.restoredBlockIds.map((id, index) => [id, result.changedRange.blockIds[index]!]));
           const remap = (id: string) => ids.get(id) ?? id;
           for (const pending of [...undoStackRef.current, ...redoStackRef.current]) {
             if (pending.type === "updateBlockMarkdown" || pending.type === "splitBlock") {
@@ -3037,6 +3065,7 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
           }
 
           if (entry.type === "splitBlock") {
+            const startIndex = getBlockIndexById(entry.blockId);
             const result = await adapter.applyTransaction(documentState.snapshot.documentId, {
               type: "splitBlock",
               blockId: entry.blockId,
@@ -3044,7 +3073,7 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
               afterMarkdown: entry.afterMarkdown,
               separator: entry.separator,
             });
-            remapRestoredBlockIds(result);
+            remapRestoredBlockIds(result, startIndex);
             applyTransactionResult(result);
             blockSelectionGestureRef.current = null;
             setNextBlockSelection(null);
@@ -3151,7 +3180,7 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
               endBlockId: entry.endBlockId,
               markdown: entry.replacementMarkdown,
             });
-            remapRestoredBlockIds(result);
+            remapRestoredBlockIds(result, Math.min(startIndex, endIndex));
           }
           applyTransactionResult(result);
           blockSelectionGestureRef.current = null;

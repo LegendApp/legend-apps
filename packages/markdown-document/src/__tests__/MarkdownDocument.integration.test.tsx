@@ -3873,7 +3873,7 @@ describe("MarkdownDocument mounted editing", () => {
     const { renderer, onError } = await renderDocument({ adapter, autoFocusFirstBlock: false });
     await pressRenderedMarkdown(renderer, texts[index]!);
     await runPendingTimers();
-    await changeSelection(editorInput(renderer), "start" in options ? options.start : 8);
+    await changeSelection(editorInput(renderer), options.start ?? 8);
     const input = __enrichedMarkdownTestHooks.inputInstances().at(-1)!;
     input.setSelection.mockClear();
 
@@ -5616,7 +5616,6 @@ describe("MarkdownDocument mounted editing", () => {
       blockSelectionInput(renderer).props.onKeyPress({ nativeEvent: { key: "Backspace" } });
     });
     await flushPromises();
-    await pressRenderedMarkdown(renderer, "Third");
     await changeText(editorInput(renderer), "Third edited");
     await runPendingTimers();
 
