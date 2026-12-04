@@ -1297,32 +1297,29 @@ MarkdownTransactionResult HybridMarkdownDocument::replaceBlockRangeIncrementally
         }
       }
     }
+    // A blank row created by Return is editable even though the parser
+    // treats its source as a separator. Keep it unless a parsed block spans it.
+    const bool keepEditTarget = !canExpandLeft && hasReplacement && newWindowBlocks.empty();
+    const size_t windowStart = blockSequence_->sourceStartAt(parseStartIndex);
+    for (size_t index = rangeEndIndex + 1; index <= parseEndIndex; index += 1) {
+      if (!blockSequence_->markdownAt(index).empty()) continue;
+      const size_t oldStart = blockSequence_->sourceStartAt(index) - windowStart;
+      const size_t shiftedStart = sourceStart + replacementSource.size() + std::max(oldStart, sourceEnd) - sourceEnd;
+      const auto position = std::lower_bound(newWindowBlocks.begin(), newWindowBlocks.end(), shiftedStart,
+          [](const MarkdownBlockRange& block, size_t offset) { return block.markdownStart < offset; });
+      if (position != newWindowBlocks.begin() && std::prev(position)->markdownEnd > shiftedStart) continue;
+      newWindowBlocks.insert(position, MarkdownBlockRange{
+          .markdownStart = shiftedStart,
+          .markdownEnd = shiftedStart,
+          .contentStart = shiftedStart,
+          .contentEnd = shiftedStart,
+      });
+    }
+
     newWindowMarkdown.clear();
     newWindowMarkdown.reserve(newWindowBlocks.size());
     for (const auto& block : newWindowBlocks) {
       newWindowMarkdown.push_back(newWindowSource.substr(block.markdownStart, block.markdownEnd - block.markdownStart));
-    }
-
-    const bool keepEditTarget = !canExpandLeft && hasReplacement && newWindowBlocks.empty();
-    if (parseEndIndex + 1 == blockCount && hasNextBlock) {
-      size_t firstTrailingBlank = blockCount;
-      while (firstTrailingBlank > rangeEndIndex + 1 && blockSequence_->markdownAt(firstTrailingBlank - 1).empty()) {
-        firstTrailingBlank -= 1;
-      }
-      // Keep untouched editable rows at EOF that the parser sees as separators.
-      const size_t windowStart = blockSequence_->sourceStartAt(parseStartIndex);
-      for (size_t index = firstTrailingBlank; index < blockCount; index += 1) {
-        const size_t oldStart = blockSequence_->sourceStartAt(index) - windowStart;
-        const size_t shiftedStart = sourceStart + replacementSource.size() + std::max(oldStart, sourceEnd) - sourceEnd;
-        if (!newWindowBlocks.empty() && newWindowBlocks.back().markdownEnd > shiftedStart) continue;
-        MarkdownBlockRange blank;
-        blank.markdownStart = shiftedStart;
-        blank.markdownEnd = shiftedStart;
-        blank.contentStart = shiftedStart;
-        blank.contentEnd = shiftedStart;
-        newWindowBlocks.push_back(blank);
-        newWindowMarkdown.emplace_back();
-      }
     }
 
     const bool wouldRemoveAllRows = parseStartIndex == 0 && parseEndIndex + 1 == blockCount && newWindowBlocks.empty();
@@ -1343,6 +1340,7 @@ MarkdownTransactionResult HybridMarkdownDocument::replaceBlockRangeIncrementally
     }
 
     size_t stableSuffixCount = 0;
+    size_t stableParsedSuffixCount = 0;
     while (
         stableSuffixCount < oldWindowBlocks.size() &&
         stableSuffixCount < newWindowBlocks.size()) {
@@ -1354,12 +1352,11 @@ MarkdownTransactionResult HybridMarkdownDocument::replaceBlockRangeIncrementally
           oldWindowBlocks[oldIndex].type != newWindowBlocks[newIndex].type) {
         break;
       }
+      if (!newWindowMarkdown[newIndex].empty()) stableParsedSuffixCount += 1;
       stableSuffixCount += 1;
     }
 
-    const size_t availableSuffixCount = parseEndIndex - rangeEndIndex;
-    const size_t requiredStableSuffixCount = std::min<size_t>(2, availableSuffixCount);
-    if (parseEndIndex + 1 == blockCount || stableSuffixCount >= requiredStableSuffixCount) {
+    if (parseEndIndex + 1 == blockCount || stableParsedSuffixCount >= 2) {
       break;
     }
 

@@ -484,6 +484,39 @@ void testTypingAfterMultipleEnterPreservesEmptyBlocks() {
   expectDocumentInvariants(loaded.document);
 }
 
+void testTypingInFirstOfTwoBlankRowsPreservesFollowingRow() {
+  for (const std::string lineEnding : {"\n", "\r\n"}) {
+    const auto separator = lineEnding + lineEnding;
+    LoadedDocument loaded("Hello" + separator + "Tail" + lineEnding);
+    const auto firstBlank = loaded.document->applyTransaction(
+        splitBlock(loaded.document->getBlockKey(0), "Hello", "")).changedRange.blockIds[1];
+    const auto secondBlank = loaded.document->applyTransaction(splitBlock(firstBlank, "", "")).changedRange.blockIds[1];
+    const auto before = blocksFor(loaded.document);
+
+    const auto result = loaded.document->applyTransaction(updateBlock(firstBlank, "World"));
+    const auto after = blocksFor(loaded.document);
+    const auto expected = "Hello" + separator + "World" + separator + separator + "Tail" + lineEnding;
+    expectEqual(savedSourceFor(loaded.document), expected, "typing preserves the exact separator bytes");
+    expect(blockIdsFor(after) == blockIdsFor(before), "typing in the first blank keeps all row identities");
+    expectEqual(loaded.document->getRenderBlockById(secondBlank).markdown, "", "the second blank stays editable");
+    expectTransactionResultInvariants(before, after, result, expected);
+  }
+}
+
+void testOpeningFenceReparsesPastBlankRows() {
+  LoadedDocument loaded("Hello\n\nTail\n");
+  const auto first = loaded.document->getBlockKey(0);
+  const auto blank = loaded.document->applyTransaction(splitBlock(first, "Hello", "")).changedRange.blockIds[1];
+  loaded.document->applyTransaction(splitBlock(blank, "", ""));
+
+  loaded.document->applyTransaction(updateBlock(first, "```"));
+  const auto after = blocksFor(loaded.document);
+  expectEqual(after.size(), 1, "opening a fence consumes blank rows and following text");
+  expectEqual(after.front().type, "codeBlock", "the reparse reaches the fence body");
+  expectEqual(after.front().markdown, "```\n\n\n\n\n\nTail", "the code block contains the original separators and tail");
+  expectDocumentInvariants(loaded.document);
+}
+
 void testJoinEmptyBlocksPreservesNeighbors() {
   for (const std::string lineEnding : {"\n", "\r\n"}) {
     const std::string separator = lineEnding + lineEnding;
@@ -615,9 +648,10 @@ void testReplaceBlockTextRefusesNeighborChanges() {
   expectEqual(replaced.changedRange.deleteCount, 1, "text replacement changes one block");
   expectEqual(loaded.document->getRenderBlockById(targetId).markdown, "Please sign in to continue.", "text replacement applies");
 
-  // Return leaves an empty row that reparsing the target would drop.
   const auto emptyId = loaded.document->applyTransaction(splitBlock(targetId, "Please sign in to continue.", "")).changedRange.blockIds[1];
-  expectRefused("Please log in to continue.");
+  const auto adjacentEdit = loaded.document->applyTransaction(
+      MarkdownTransaction("replaceBlockText", targetId, "Please log in to continue.", std::nullopt, std::nullopt));
+  expectEqual(adjacentEdit.changedRange.deleteCount, 1, "text replacement leaves the neighboring blank row in place");
   expectEqual(loaded.document->getIndexForBlockId(emptyId), 1, "the row Return created stays addressable");
   expectDocumentInvariants(loaded.document);
 }
@@ -1411,6 +1445,8 @@ int main() {
       {"split block creates second block", testSplitBlockCreatesSecondBlock},
       {"typing after split preserves previous paragraph", testTypingAfterSplitPreservesPreviousParagraph},
       {"typing after multiple Enter preserves empty blocks", testTypingAfterMultipleEnterPreservesEmptyBlocks},
+      {"typing in the first blank preserves the next row", testTypingInFirstOfTwoBlankRowsPreservesFollowingRow},
+      {"opening a fence reparses past blank rows", testOpeningFenceReparsesPastBlankRows},
       {"joining two empty rows preserves neighbors", testJoinEmptyBlocksPreservesNeighbors},
       {"joining two empty rows preserves EOF", testJoinEmptyBlocksPreservesEof},
       {"joining two empty rows round-trips exact separator bytes", testJoinEmptyBlocksRestoresExactSeparator},
