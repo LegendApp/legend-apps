@@ -15,6 +15,7 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <system_error>
 #include <unordered_map>
 #include <unistd.h>
@@ -1297,29 +1298,25 @@ MarkdownTransactionResult HybridMarkdownDocument::replaceBlockRangeIncrementally
         }
       }
     }
-    // A blank row created by Return is editable even though the parser
-    // treats its source as a separator. Keep it unless a parsed block spans it.
+    // Editable blank rows share separator bytes with the Markdown source.
+    // A parsed block that spans a blank owns those bytes instead.
+    auto restoreBlank = [&newWindowBlocks](size_t sourceOffset) {
+      const auto position = std::lower_bound(newWindowBlocks.begin(), newWindowBlocks.end(), sourceOffset,
+          [](const MarkdownBlockRange& block, size_t offset) { return block.markdownStart < offset; });
+      if (position != newWindowBlocks.begin() && std::prev(position)->markdownEnd > sourceOffset) return;
+      newWindowBlocks.insert(position, MarkdownBlockRange{
+          .markdownStart = sourceOffset,
+          .markdownEnd = sourceOffset,
+          .contentStart = sourceOffset,
+          .contentEnd = sourceOffset,
+      });
+    };
     const bool keepEditTarget = !canExpandLeft && hasReplacement && newWindowBlocks.empty();
     const size_t windowStart = blockSequence_->sourceStartAt(parseStartIndex);
     for (size_t index = rangeEndIndex + 1; index <= parseEndIndex; index += 1) {
       if (!blockSequence_->markdownAt(index).empty()) continue;
       const size_t oldStart = blockSequence_->sourceStartAt(index) - windowStart;
-      const size_t shiftedStart = sourceStart + replacementSource.size() + std::max(oldStart, sourceEnd) - sourceEnd;
-      const auto position = std::lower_bound(newWindowBlocks.begin(), newWindowBlocks.end(), shiftedStart,
-          [](const MarkdownBlockRange& block, size_t offset) { return block.markdownStart < offset; });
-      if (position != newWindowBlocks.begin() && std::prev(position)->markdownEnd > shiftedStart) continue;
-      newWindowBlocks.insert(position, MarkdownBlockRange{
-          .markdownStart = shiftedStart,
-          .markdownEnd = shiftedStart,
-          .contentStart = shiftedStart,
-          .contentEnd = shiftedStart,
-      });
-    }
-
-    newWindowMarkdown.clear();
-    newWindowMarkdown.reserve(newWindowBlocks.size());
-    for (const auto& block : newWindowBlocks) {
-      newWindowMarkdown.push_back(newWindowSource.substr(block.markdownStart, block.markdownEnd - block.markdownStart));
+      restoreBlank(sourceStart + replacementSource.size() + std::max(oldStart, sourceEnd) - sourceEnd);
     }
 
     const bool wouldRemoveAllRows = parseStartIndex == 0 && parseEndIndex + 1 == blockCount && newWindowBlocks.empty();
@@ -1327,16 +1324,13 @@ MarkdownTransactionResult HybridMarkdownDocument::replaceBlockRangeIncrementally
         hasReplacement &&
         isWhitespaceOnly(*replacementMarkdown) &&
         (preservesEmptyReplacementBlock || !replacementMarkdown->empty()))) {
-      MarkdownBlockRange emptyBlock;
-      emptyBlock.markdownStart = sourceStart;
-      emptyBlock.markdownEnd = sourceStart;
-      emptyBlock.contentStart = sourceStart;
-      emptyBlock.contentEnd = sourceStart;
-      updateBlockSyntax(emptyBlock, "");
-      const size_t targetOffset = rangeStartIndex - parseStartIndex;
-      const size_t insertIndex = std::min(targetOffset, newWindowBlocks.size());
-      newWindowBlocks.insert(newWindowBlocks.begin() + static_cast<long long>(insertIndex), emptyBlock);
-      newWindowMarkdown.insert(newWindowMarkdown.begin() + static_cast<long long>(insertIndex), "");
+      restoreBlank(sourceStart);
+    }
+
+    newWindowMarkdown.clear();
+    newWindowMarkdown.reserve(newWindowBlocks.size());
+    for (const auto& block : newWindowBlocks) {
+      newWindowMarkdown.push_back(newWindowSource.substr(block.markdownStart, block.markdownEnd - block.markdownStart));
     }
 
     size_t stableSuffixCount = 0;
@@ -1530,42 +1524,77 @@ MarkdownTransactionResult HybridMarkdownDocument::moveBlockRange(const MarkdownT
       movedMarkdown.begin(),
       movedMarkdown.end());
 
+  const size_t changedStartIndex = std::min(rangeStartIndex, targetIndex);
+  const size_t changedEndIndex = std::max(rangeEndIndex, targetIndex);
   std::string nextSource;
-  std::vector<size_t> reorderedSourceStarts;
-  reorderedSourceStarts.reserve(reorderedMarkdown.size());
-  for (size_t index = 0; index < reorderedMarkdown.size(); index += 1) {
-    if (index > 0) {
-      nextSource += lineEnding_;
-      nextSource += lineEnding_;
+  std::vector<size_t> reorderedSourceStarts(reorderedMarkdown.size());
+  auto parseMove = [&](const std::vector<bool>& paddedGaps) {
+    nextSource.assign(sourceText, 0, oldBlocks.front().markdownStart);
+    for (size_t index = 0; index < reorderedMarkdown.size(); index += 1) {
+      if (index > 0) {
+        const size_t gapStart = oldBlocks[index - 1].markdownEnd;
+        const std::string_view gap(sourceText.data() + gapStart, oldBlocks[index].markdownStart - gapStart);
+        if (!paddedGaps.empty() && paddedGaps[index]) {
+          const auto firstBreak = gap.find_first_of("\r\n");
+          const auto ending = firstBreak == std::string_view::npos
+              ? std::string_view(lineEnding_)
+              : gap.substr(firstBreak, gap.substr(firstBreak, 2) == "\r\n" ? 2 : 1);
+          if (firstBreak == std::string_view::npos) nextSource += ending;
+          nextSource += gap;
+          if (firstBreak == std::string_view::npos ||
+              gap.find_first_of("\r\n", firstBreak + ending.size()) == std::string_view::npos) nextSource += ending;
+        } else {
+          nextSource += gap;
+        }
+      }
+      reorderedSourceStarts[index] = nextSource.size();
+      nextSource += reorderedMarkdown[index];
     }
-    reorderedSourceStarts.push_back(nextSource.size());
-    nextSource += reorderedMarkdown[index];
-  }
-  const bool hadTrailingLineEnding =
-      sourceText.size() >= lineEnding_.size() &&
-      sourceText.compare(sourceText.size() - lineEnding_.size(), lineEnding_.size(), lineEnding_) == 0;
-  if (hadTrailingLineEnding) {
-    nextSource += lineEnding_;
+    nextSource.append(sourceText, oldBlocks.back().markdownEnd, std::string::npos);
+
+    return parseMarkdownBlocks(nextSource);
+  };
+  auto matchesMove = [&](const std::vector<MarkdownBlockRange>& parsed) {
+    size_t parsedIndex = 0;
+    for (size_t index = 0; index < reorderedMarkdown.size(); index += 1) {
+      if (reorderedMarkdown[index].empty()) continue;
+      if (parsedIndex == parsed.size() ||
+          parsed[parsedIndex].markdownStart != reorderedSourceStarts[index] ||
+          parsed[parsedIndex].markdownEnd - parsed[parsedIndex].markdownStart != reorderedMarkdown[index].size()) {
+        return false;
+      }
+      parsedIndex += 1;
+    }
+    return parsedIndex == parsed.size();
+  };
+
+  auto newBlocks = parseMove({});
+  if (!matchesMove(newBlocks)) {
+    // A parsed block crossing a new neighbor's start has swallowed that separator.
+    std::vector<bool> paddedGaps(reorderedMarkdown.size());
+    size_t parsedIndex = 0;
+    for (size_t index = std::max<size_t>(1, changedStartIndex);
+        index < reorderedMarkdown.size() && index <= changedEndIndex + 1; index += 1) {
+      if (reorderedMarkdown[index].empty()) continue;
+      const size_t start = reorderedSourceStarts[index];
+      while (parsedIndex < newBlocks.size() && newBlocks[parsedIndex].markdownEnd <= start) parsedIndex += 1;
+      paddedGaps[index] = parsedIndex < newBlocks.size() && newBlocks[parsedIndex].markdownStart < start;
+    }
+    newBlocks = parseMove(paddedGaps);
+    if (!matchesMove(newBlocks)) {
+      throw std::runtime_error("moveBlockRange could not preserve markdown block boundaries.");
+    }
   }
 
-  std::vector<MarkdownBlockRange> newBlocks = parseMarkdownBlocks(nextSource);
-  // Empty editable rows have no Markdown syntax, so the scanner omits them.
-  // Restore those rows at their new offsets before checking the move result.
-  for (size_t index = 0; index < reorderedMarkdown.size(); index += 1) {
+  for (size_t index = 0; index < reorderedBlocks.size(); index += 1) {
     if (reorderedMarkdown[index].empty()) {
       auto emptyBlock = reorderedBlocks[index];
       emptyBlock.markdownStart = reorderedSourceStarts[index];
       emptyBlock.markdownEnd = emptyBlock.markdownStart;
       emptyBlock.contentStart = emptyBlock.markdownStart;
       emptyBlock.contentEnd = emptyBlock.markdownStart;
-      newBlocks.insert(newBlocks.begin() + std::min(index, newBlocks.size()), emptyBlock);
+      newBlocks.insert(newBlocks.begin() + index, emptyBlock);
     }
-  }
-  if (newBlocks.size() != reorderedBlocks.size()) {
-    throw std::runtime_error("moveBlockRange could not preserve markdown block boundaries.");
-  }
-
-  for (size_t index = 0; index < newBlocks.size(); index += 1) {
     newBlocks[index].id = reorderedBlocks[index].id;
     newBlocks[index].textRevision = reorderedBlocks[index].textRevision;
   }
@@ -1574,8 +1603,6 @@ MarkdownTransactionResult HybridMarkdownDocument::moveBlockRange(const MarkdownT
   revision_ += 1;
   timing_.sourceBytes = static_cast<double>(blockSequence_->sourceSize());
 
-  const size_t changedStartIndex = std::min(rangeStartIndex, targetIndex);
-  const size_t changedEndIndex = std::max(rangeEndIndex, targetIndex);
   std::vector<size_t> changedBlockIndices;
   changedBlockIndices.reserve(changedEndIndex - changedStartIndex + 1);
   for (size_t index = changedStartIndex; index <= changedEndIndex; index += 1) {

@@ -517,6 +517,27 @@ void testOpeningFenceReparsesPastBlankRows() {
   expectDocumentInvariants(loaded.document);
 }
 
+void testWhitespaceInBlankAfterUnclosedFenceIsSavedOnce() {
+  for (const std::string lineEnding : {"\n", "\r\n"}) {
+    LoadedDocument loaded("Intro" + lineEnding);
+    const auto first = loaded.document->getBlockKey(0);
+    const auto blank = loaded.document->applyTransaction(splitBlock(first, "Intro", "")).changedRange.blockIds[1];
+    const auto fence = "```js" + lineEnding + "code";
+    loaded.document->applyTransaction(updateBlock(first, fence));
+    const auto before = blocksFor(loaded.document);
+    expectEqual(before.size(), 2, "untouched trailing blank is initially editable");
+
+    const auto result = loaded.document->applyTransaction(updateBlock(blank, " "));
+    const auto expected = fence + lineEnding + lineEnding + " " + lineEnding;
+    const auto after = blocksFor(loaded.document);
+    expectEqual(savedSourceFor(loaded.document), expected, "typing inside an unclosed fence saves whitespace once");
+    expectEqual(after.size(), 1, "the expanded fence owns the typed whitespace");
+    expectEqual(after[0].markdown, fence + lineEnding + lineEnding + " ", "fence source includes the typed whitespace");
+    expectTransactionResultInvariants(before, after, result, expected);
+    expectDocumentInvariants(loaded.document);
+  }
+}
+
 void testJoinEmptyBlocksPreservesNeighbors() {
   for (const std::string lineEnding : {"\n", "\r\n"}) {
     const std::string separator = lineEnding + lineEnding;
@@ -1031,6 +1052,43 @@ void testMoveBlockRangeMovesSingleBlockUp() {
   expectDocumentInvariants(loaded.document);
 }
 
+void testMoveBlockRangePreservesSeparatorBytes() {
+  const std::string original = "\r\n\nAlpha\r\n\r\nBeta\n\n\nGamma\r\n\r\n";
+  LoadedDocument loaded(original);
+  const auto before = blocksFor(loaded.document);
+  const auto alpha = before[0].id;
+  const auto beta = before[1].id;
+  const auto moved = loaded.document->applyTransaction(moveBlockRange(beta, beta, alpha, "before"));
+  const auto after = blocksFor(loaded.document);
+  const auto expected = "\r\n\nBeta\r\n\r\nAlpha\n\n\nGamma\r\n\r\n";
+  expectEqual(savedSourceFor(loaded.document), expected, "moving rows retains leading, trailing and mixed separators");
+  expectEqual(after[2].id, before[2].id, "moving rows preserves the untouched block identity");
+  expectTransactionResultInvariants(before, after, moved, expected);
+
+  const auto undone = loaded.document->applyTransaction(moveBlockRange(beta, beta, alpha, "after"));
+  const auto restored = blocksFor(loaded.document);
+  expectEqual(savedSourceFor(loaded.document), original, "moving back restores original bytes");
+  expect(blockIdsFor(restored) == blockIdsFor(before), "moving back restores original row identities");
+  expectTransactionResultInvariants(after, restored, undone, original);
+  expectDocumentInvariants(loaded.document);
+}
+
+void testMoveBlockRangeSeparatesNewParagraphNeighbors() {
+  LoadedDocument loaded("Prev\r\n# Heading\n\nAlpha\n\nBeta\n# Untouched\nTail\n");
+  const auto before = blocksFor(loaded.document);
+  const auto heading = before[1].id;
+  const auto beta = before[3].id;
+  const auto moved = loaded.document->applyTransaction(moveBlockRange(heading, heading, beta, "after"));
+  const auto after = blocksFor(loaded.document);
+  const auto expected = "Prev\r\n\r\nAlpha\n\nBeta\n\n# Heading\n# Untouched\nTail\n";
+  expectEqual(savedSourceFor(loaded.document), expected, "the new paragraph pair needs a blank line and the untouched heading does not");
+  expectEqual(after[1].id, before[2].id, "moving the heading keeps Alpha editable");
+  expectEqual(after[2].id, beta, "moving the heading keeps Beta editable");
+  expectEqual(after[3].id, heading, "moving the heading keeps its identity");
+  expectTransactionResultInvariants(before, after, moved, expected);
+  expectDocumentInvariants(loaded.document);
+}
+
 void testMoveBlockRangeMovesSingleBlockDown() {
   LoadedDocument loaded("First\n\nSecond\n\nThird\n");
   const auto before = blocksFor(loaded.document);
@@ -1447,6 +1505,7 @@ int main() {
       {"typing after multiple Enter preserves empty blocks", testTypingAfterMultipleEnterPreservesEmptyBlocks},
       {"typing in the first blank preserves the next row", testTypingInFirstOfTwoBlankRowsPreservesFollowingRow},
       {"opening a fence reparses past blank rows", testOpeningFenceReparsesPastBlankRows},
+      {"whitespace in blank after unclosed fence is saved once", testWhitespaceInBlankAfterUnclosedFenceIsSavedOnce},
       {"joining two empty rows preserves neighbors", testJoinEmptyBlocksPreservesNeighbors},
       {"joining two empty rows preserves EOF", testJoinEmptyBlocksPreservesEof},
       {"joining two empty rows round-trips exact separator bytes", testJoinEmptyBlocksRestoresExactSeparator},
@@ -1464,6 +1523,8 @@ int main() {
       {"replace block range with whitespace only preserves editable block", testReplaceBlockRangeWithWhitespaceOnlyPreservesEditableBlock},
       {"delete to EOF with empty predecessor trims its separator", testDeleteToEofWithEmptyPredecessorTrimsItsSeparator},
       {"move block range moves single block up", testMoveBlockRangeMovesSingleBlockUp},
+      {"move block range preserves separator bytes", testMoveBlockRangePreservesSeparatorBytes},
+      {"move block range separates new paragraph neighbors", testMoveBlockRangeSeparatesNewParagraphNeighbors},
       {"move block range moves single block down", testMoveBlockRangeMovesSingleBlockDown},
       {"move block range moves multiple blocks across target", testMoveBlockRangeMovesMultipleBlocksAcrossTarget},
       {"move block range preserves mixed block types", testMoveBlockRangePreservesMixedBlockTypes},
