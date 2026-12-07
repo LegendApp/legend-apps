@@ -3,6 +3,9 @@ global.IS_REACT_ACT_ENVIRONMENT = true;
 global.requestAnimationFrame = (callback) => setTimeout(callback, 0);
 global.cancelAnimationFrame = clearTimeout;
 
+jest.mock("@legendapp/spark/ui", () => ({
+  Button: ({ children, ...props }) => require("react").createElement("NativeButton", { accessibilityLabel: children, ...props }),
+}));
 jest.mock("@legendapp/spark/ui/sidebar", () => {
   const React = require("react");
   return {

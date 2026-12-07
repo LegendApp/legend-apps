@@ -34,6 +34,13 @@ jest.mock("@legendapp/spark/files", () => ({
 jest.mock("@legendapp/spark/context-menu", () => ({ showContextMenu: jest.fn() }));
 const mockWatchers: ((path: string) => void)[] = [];
 jest.mock("@legendapp/spark/ui/symbol", () => ({ SFSymbol: () => null }));
+jest.mock("@legendapp/spark/ui", () => {
+  const React = require("react");
+  return {
+    Button: ({ children, ...props }: { children: string }) =>
+      React.createElement("NativeButton", { accessibilityLabel: children, ...props }),
+  };
+});
 jest.mock("@legendapp/spark/ui/sidebar", () => {
   const React = require("react");
   return {
@@ -71,10 +78,12 @@ function Harness({ props, sidebarOpenSetting = true, sidebarColors = colors }: {
 
 describe("WorkspaceSidebar", () => {
   let renderer: ReactTestRenderer;
-  // Folder rows and buttons are pressable; file rows are native sidebar rows, selectable when the app opens them.
+  // File rows and folder disclosures use separate native actions.
   const labels = () => renderer.root.findAll(node => typeof node.type === "string" && typeof node.props.accessibilityLabel === "string")
     .map(node => [node.props.accessibilityLabel, !node.props.accessibilityState?.disabled]);
   const press = (label: string) => act(async () => {
+    const disclosure = renderer.root.findAll(node => node.type === ("NativeButton" as never) && node.props.accessibilityLabel === label)[0];
+    if (disclosure) return disclosure.props.onPress();
     const item = renderer.root.findAll(node => node.type === ("SidebarItem" as never) && node.props.id.endsWith(`/${label}`))[0];
     if (item && !renderer.root.findAll(node => node.type === ("Pressable" as never) && node.props.accessibilityLabel === label).length) {
       return renderer.root.findByType("Sidebar" as never).props.onSelectionChange({ id: item.props.id });
@@ -131,6 +140,21 @@ describe("WorkspaceSidebar", () => {
     await press("repo");
     expect(labels().map(([label]) => label)).toEqual(["repo"]);
     expect(list).not.toHaveBeenCalledWith("/repo/node_modules");
+  });
+
+  it("toggles the folder from its native disclosure and opens its child", async () => {
+    mockTree["/repo/src/a.md"] = "";
+    await act(async () => { renderer = create(<Harness props={{ folders: ["/repo"] }} />); });
+    const disclosure = () => renderer.root.find(node => node.type === ("NativeButton" as never) && node.props.accessibilityLabel === "src");
+    expect(disclosure().props).toMatchObject({ variant: "disclosure", expanded: false });
+    expect(list).not.toHaveBeenCalledWith("/repo/src");
+    await act(async () => disclosure().props.onPress());
+    expect(disclosure().props.expanded).toBe(true);
+    await press("a.md");
+    expect(workspace.state.tabs.active).toBe("/repo/src/a.md");
+    await act(async () => disclosure().props.onPress());
+    expect(disclosure().props.expanded).toBe(false);
+    expect(names()).not.toContain("a.md");
   });
 
   it("hides unsupported files in mixed and nested folders, and shows them when renamed to a supported type", async () => {

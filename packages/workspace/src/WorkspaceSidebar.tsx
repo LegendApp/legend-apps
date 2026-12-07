@@ -1,5 +1,6 @@
 import { showContextMenu, type MenuItem } from "@legendapp/spark/context-menu";
 import { revealInFileManager, watch } from "@legendapp/spark/files";
+import { Button } from "@legendapp/spark/ui";
 import { Sidebar, SidebarItem, type SidebarListStyle } from "@legendapp/spark/ui/sidebar";
 import { SFSymbol } from "@legendapp/spark/ui/symbol";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -256,9 +257,11 @@ function SectionHeader({ colors, inset, onMenu, onPress, row }: {
 function TreeRow({ colors, inset, onToggle, openable, row }: { colors: WorkspaceColors; inset: boolean; onToggle: () => void; openable: boolean; row: WorkspaceTreeRow }) {
   const content = (
     <>
-      <View style={[styles.disclosure, inset && styles.insetDisclosure]}>
-        {row.isDirectory ? <SFSymbol color={colors.muted} name={row.expanded ? "chevron.down" : "chevron.right"} size={10} /> : null}
-      </View>
+      {row.isDirectory ? (
+        <Button variant="disclosure" expanded={row.expanded} size="small" onPress={onToggle} style={[styles.disclosure, inset && styles.insetDisclosure]}>
+          {row.name}
+        </Button>
+      ) : <View style={[styles.disclosure, inset && styles.insetDisclosure]} />}
       <View style={styles.icon}>
         <SFSymbol
           color={row.isDirectory ? colors.primary ?? colors.muted : withAlpha(colors.muted, openable ? 1 : 0.6)}
@@ -270,9 +273,9 @@ function TreeRow({ colors, inset, onToggle, openable, row }: { colors: Workspace
     </>
   );
   // Roots of a folder section sit at depth 1; loose files sit at depth 0 beside them.
-  const style = [styles.row, { paddingLeft: Math.max(0, row.depth - 1) * indentation }];
+  const style = [styles.row, inset && styles.insetRow, { paddingLeft: Math.max(0, row.depth - 1) * indentation }];
   return row.isDirectory
-    ? <Pressable accessibilityLabel={row.name} accessibilityRole="button" accessibilityState={{ expanded: row.expanded }} onPress={onToggle} style={style}>{content}</Pressable>
+    ? <View style={style}>{content}</View>
     : <View accessibilityLabel={row.name} accessibilityState={{ disabled: !openable }} accessible style={style}>{content}</View>;
 }
 
@@ -305,7 +308,10 @@ const styles = StyleSheet.create({
     width: 16,
   },
   insetDisclosure: {
-    width: 8,
+    width: 16,
+  },
+  insetRow: {
+    marginLeft: -6,
   },
   insetSection: {
     marginLeft: -9,
