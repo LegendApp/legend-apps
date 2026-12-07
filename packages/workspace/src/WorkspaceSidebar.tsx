@@ -258,8 +258,15 @@ function TreeRow({ colors, inset, onToggle, openable, row }: { colors: Workspace
   const content = (
     <>
       {row.isDirectory ? (
-        <Button variant="disclosure" expanded={row.expanded} size="small" onPress={onToggle} style={[styles.disclosure, inset && styles.insetDisclosure]}>
-          {row.name}
+        <Button
+          accessibilityLabel={`${row.expanded ? "Collapse" : "Expand"} ${row.name}`}
+          onPress={onToggle}
+          size="small"
+          style={[styles.disclosure, inset && styles.insetDisclosure]}
+          symbol={row.expanded ? "chevron.down" : "chevron.right"}
+          variant="borderless"
+        >
+          {" "}
         </Button>
       ) : <View style={[styles.disclosure, inset && styles.insetDisclosure]} />}
       <View style={styles.icon}>

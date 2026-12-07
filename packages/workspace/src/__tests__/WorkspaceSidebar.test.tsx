@@ -80,9 +80,14 @@ describe("WorkspaceSidebar", () => {
   let renderer: ReactTestRenderer;
   // File rows and folder disclosures use separate native actions.
   const labels = () => renderer.root.findAll(node => typeof node.type === "string" && typeof node.props.accessibilityLabel === "string")
-    .map(node => [node.props.accessibilityLabel, !node.props.accessibilityState?.disabled]);
+    .map(node => [
+      node.type === ("NativeButton" as never) ? node.props.accessibilityLabel.replace(/^(Expand|Collapse) /, "") : node.props.accessibilityLabel,
+      !node.props.accessibilityState?.disabled,
+    ]);
+  const disclosures = (label: string) => renderer.root.findAll(node => node.type === ("NativeButton" as never) &&
+    [`Expand ${label}`, `Collapse ${label}`].includes(node.props.accessibilityLabel));
   const press = (label: string) => act(async () => {
-    const disclosure = renderer.root.findAll(node => node.type === ("NativeButton" as never) && node.props.accessibilityLabel === label)[0];
+    const disclosure = disclosures(label)[0];
     if (disclosure) return disclosure.props.onPress();
     const item = renderer.root.findAll(node => node.type === ("SidebarItem" as never) && node.props.id.endsWith(`/${label}`))[0];
     if (item && !renderer.root.findAll(node => node.type === ("Pressable" as never) && node.props.accessibilityLabel === label).length) {
@@ -145,15 +150,15 @@ describe("WorkspaceSidebar", () => {
   it("toggles the folder from its native disclosure and opens its child", async () => {
     mockTree["/repo/src/a.md"] = "";
     await act(async () => { renderer = create(<Harness props={{ folders: ["/repo"] }} />); });
-    const disclosure = () => renderer.root.find(node => node.type === ("NativeButton" as never) && node.props.accessibilityLabel === "src");
-    expect(disclosure().props).toMatchObject({ variant: "disclosure", expanded: false });
+    const disclosure = () => disclosures("src")[0]!;
+    expect(disclosure().props).toMatchObject({ variant: "borderless", symbol: "chevron.right", accessibilityLabel: "Expand src" });
     expect(list).not.toHaveBeenCalledWith("/repo/src");
     await act(async () => disclosure().props.onPress());
-    expect(disclosure().props.expanded).toBe(true);
+    expect(disclosure().props).toMatchObject({ symbol: "chevron.down", accessibilityLabel: "Collapse src" });
     await press("a.md");
     expect(workspace.state.tabs.active).toBe("/repo/src/a.md");
     await act(async () => disclosure().props.onPress());
-    expect(disclosure().props.expanded).toBe(false);
+    expect(disclosure().props).toMatchObject({ symbol: "chevron.right", accessibilityLabel: "Expand src" });
     expect(names()).not.toContain("a.md");
   });
 
