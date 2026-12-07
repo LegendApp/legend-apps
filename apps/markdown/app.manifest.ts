@@ -36,6 +36,7 @@ const manifest = {
       "@legendapp/spark/windows",
       "react-native-enriched-markdown",
       "react-native-worklets",
+      "react-native-webview",
     ],
     ios: [],
     android: [],
