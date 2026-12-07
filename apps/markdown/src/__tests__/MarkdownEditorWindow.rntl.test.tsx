@@ -1,6 +1,6 @@
 import { act, fireEvent, render, within } from "@testing-library/react-native";
 import { openFileDialog, saveFileDialog, showMessage } from "@legendapp/spark/dialogs";
-import { getDirectory, watch, writeChunks } from "@legendapp/spark/files";
+import { getDirectory, list, readText, stat, watch, writeChunks } from "@legendapp/spark/files";
 import { resolveCommand, runCommand } from "@legendapp/spark/processes";
 import { useRoutedHotkeys } from "@legendapp/spark/shortcuts/commands";
 import { beforeWindowClose } from "@legendapp/spark/windows";
@@ -117,6 +117,8 @@ jest.mock("@legendapp/spark/processes", () => ({
 jest.mock("@legendapp/spark/files", () => ({
   getDirectory: jest.fn(async () => "/app-data"),
   list: jest.fn(async () => []),
+  readText: jest.fn(),
+  stat: jest.fn(),
   watch: jest.fn(async () => ({ remove: jest.fn(async () => {}) })),
   writeChunks: jest.fn(async () => 0),
 }));
@@ -277,6 +279,7 @@ jest.mock("../markdownSettings", () => ({
   setMarkdownSidebarOpenSetting: jest.fn(),
   useMarkdownAppearanceSettings: () => mockAppearance,
   useMarkdownAutosaveSetting: () => mockAutosave,
+  useMarkdownBacklinksOpenSetting: () => false,
   useMarkdownChromeTheme: () => mockChromeTheme,
   useMarkdownDisplayThemeSetting: () => mockDisplayTheme,
   useMarkdownFormattingToolbarModeSetting: () => "selection",
@@ -1057,6 +1060,41 @@ describe("MarkdownEditorWindow e2e launch routing", () => {
     expect(documentProps().preserveEditingOnBlur).toBe(false);
     expect(view.getByTestId("markdown-document-input-surface").props.pointerEvents).toBe("auto");
     await view.unmount();
+  });
+
+  it("opens a wikilink in a tab and waits for its document before revealing the heading", async () => {
+    const source = "/notes/Start.md";
+    const target = "/notes/Target.md";
+    const listFiles = jest.mocked(list).mockResolvedValueOnce([
+      { path: source, name: "Start.md" }, { path: target, name: "Target.md" },
+    ]);
+    jest.mocked(stat).mockResolvedValue({ type: "file", modifiedAt: 0, size: 0 });
+    jest.mocked(readText).mockImplementation(async path =>
+      path === target ? "# Section\n" : "[[Target#Section]]\n");
+    mockSessionState$.watchedFilename.set(null);
+    const find = mockSession.documentCommandsRef.current.find;
+    find.mockClear();
+    const view = await render(<MarkdownEditorWindow files={[source]} />);
+    try {
+      const link = () => mockMarkdownDocument.mock.calls.at(-1)![0];
+      expect(link().md4cFlags).toEqual({ wikilinks: true });
+      await act(async () => {
+        expect(link().onLinkPress?.("legend-wikilink:Target#Section")).toBe(true);
+      });
+      expect(listFiles).toHaveBeenCalledWith("/notes");
+      expect(mockSession.openSelectedFile).toHaveBeenCalledWith(target);
+      expect(find).not.toHaveBeenCalled();
+      await act(async () => { mockSessionState$.watchedFilename.set(target); });
+      expect(find).toHaveBeenCalledWith("Section", false, true, "heading");
+      expect(link().onLinkPress?.("https://example.com")).toBe(false);
+      expect(link().onLinkPress?.("manual.pdf")).toBe(false);
+    } finally {
+      await view.unmount();
+      mockSessionState$.watchedFilename.set(null);
+      jest.mocked(list).mockResolvedValue([]);
+      jest.mocked(stat).mockReset();
+      jest.mocked(readText).mockReset();
+    }
   });
 
   it.each([

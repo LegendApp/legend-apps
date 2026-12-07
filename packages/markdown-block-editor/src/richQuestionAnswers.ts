@@ -14,7 +14,7 @@ export function writeQuestionAnswer(markdown: string, id: string, answer: Questi
   const fence = matches[0]!;
   const question = parseQuestion(fence.body);
   validateQuestionAnswer(question, answer);
-  const document = parseDocument(fence.body);
+  const document = parseDocument(fence.body, { keepSourceTokens: true });
   if (!isMap(document.contents)) throw new Error("Question must be an object");
   const newline = fence.body.includes("\r\n") ? "\r\n" : "\n";
   const edits: Array<{ start: number; end: number; text: string }> = [];
@@ -53,14 +53,21 @@ export function writeQuestionAnswer(markdown: string, id: string, answer: Questi
   if (additions.length) {
     if (flow) {
       const end = document.contents.range![1] - 1;
-      edits.push({ start: end, end, text: `${document.contents.items.length ? ", " : ""}${additions.join(", ")}` });
+      const token = document.contents.srcToken;
+      const trailing = token?.type === "flow-collection" ? token.items.at(-1) : undefined;
+      const trailingComma = trailing && !trailing.key && trailing.start.some(token => token.type === "comma");
+      const separator = trailingComma ? " " : document.contents.items.length ? ", " : "";
+      edits.push({ start: end, end, text: separator + additions.join(", ") });
     } else {
-      const end = fence.body.length;
+      const mapEnd = document.contents.range![1];
+      const documentEnd = /^\.\.\.(?=[ \t\r\n]|$)/m.exec(fence.body.slice(mapEnd));
+      const end = documentEnd ? mapEnd + documentEnd.index : fence.body.length;
       const addedFields = additions.reduce((text, field) => text + (text && !text.endsWith(newline) ? newline : "") + field, "");
-      edits.push({ start: end, end, text: `${fence.body.endsWith(newline) ? "" : newline}${addedFields}${addedFields.endsWith(newline) ? "" : newline}` });
+      edits.push({ start: end, end, text: `${fence.body.slice(0, end).endsWith(newline) ? "" : newline}${addedFields}${addedFields.endsWith(newline) ? "" : newline}` });
     }
   }
   let body = fence.body;
   for (const edit of edits.sort((a, b) => b.start - a.start)) body = body.slice(0, edit.start) + edit.text + body.slice(edit.end);
+  parseQuestion(body);
   return markdown.slice(0, fence.start) + body + markdown.slice(fence.end);
 }

@@ -53,7 +53,7 @@ function editor(view: object, document = {}) {
       if (group && !group.approvedDocuments.has(document)) group.approvedDocuments.set(document, isUnchanged);
       return path;
     });
-  return { commands: () => commands as unknown as MarkdownDocumentCommands, prepare, renameFile, isUnchanged };
+  return { commands: () => commands as unknown as MarkdownDocumentCommands, isDirty: () => false, prepare, renameFile, isUnchanged };
 }
 
 beforeEach(() => {

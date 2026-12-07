@@ -26,6 +26,15 @@ describe("question answer write-back", () => {
     expect(result).toContain("answer: |4-\n    First\n    Second\nextra: keep me\n");
     expect(parseQuestion(questionFences(result)[0]!.body).answer).toBe("First\nSecond");
   });
+  test("adds fields to a flow map with a trailing comma", () => {
+    const result = writeQuestionAnswer(wrap("{id: why, prompt: Why?, type: text,}\n"), "why", "Because", timestamp);
+    expect(parseQuestion(questionFences(result)[0]!.body).answer).toBe("Because");
+  });
+  test("adds fields before an explicit YAML document end", () => {
+    const result = writeQuestionAnswer(wrap("id: why\nprompt: Why?\ntype: text\n...\n"), "why", "Because", timestamp);
+    expect(result).toContain(`answeredAt: "${timestamp}"\n...\n`);
+    expect(parseQuestion(questionFences(result)[0]!.body).answer).toBe("Because");
+  });
   test("preserves JSON formatting and unknown fields", () => {
     const markdown = wrap('{ "id": "why", "prompt":"Why?", "type":"text", "custom": 42, "answer": "Old" }\n');
     const result = writeQuestionAnswer(markdown, "why", "New\nAnswer", timestamp);
