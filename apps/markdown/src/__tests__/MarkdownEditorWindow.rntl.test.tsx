@@ -1868,7 +1868,8 @@ describe("MarkdownEditorWindow e2e launch routing", () => {
       const startupPending = () => (view.root!.children[0] as TestInstance).props.startupPending;
       const documentProps = (filename: string) => mockMarkdownDocument.mock.calls.filter(([props]) => props.filename === filename).at(-1)![0];
       expect(startupPending()).toBe(true);
-      await act(async () => documentProps("/docs/a.md").onLoaded?.({ filename: "/docs/a.md", sourceSize: 10 } as never));
+      // A symlinked file loads under its resolved path.
+      await act(async () => documentProps("/docs/a.md").onLoaded?.({ filename: "/private/docs/a.md", sourceSize: 10 } as never));
       expect(startupPending()).toBe(true);
       await act(async () => documentProps("/docs/c.md").onLoadError?.(new Error("missing")));
       expect(startupPending()).toBe(false);

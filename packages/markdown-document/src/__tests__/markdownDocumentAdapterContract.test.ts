@@ -14,7 +14,10 @@ import type {
   MarkdownTransactionResult,
 } from "../types";
 
-jest.mock("@legend-apps/markdown-parser", () => ({ resolveMarkdownFilePath: (path: string) => path }));
+jest.mock("@legend-apps/markdown-parser", () => ({
+  loadMarkdownFile: jest.fn(),
+  resolveMarkdownFilePath: (path: string) => path.replace(/^\/link\//, "/real/"),
+}));
 
 class Deferred<T> {
   promise: Promise<T>;
@@ -314,5 +317,24 @@ it("gives a native rename collision a short error suitable for the filename fiel
     expect(renameFile).toHaveBeenCalledWith("/docs/Existing.md", "/docs/Original.md", undefined);
   } finally {
     await nativeMarkdownDocumentAdapter.close(documentId);
+  }
+});
+
+it("opens a preload of a symlinked path under the path it resolves to, reading the file once", async () => {
+  jest.useFakeTimers();
+  const { nativeMarkdownDocumentAdapter } = jest.requireActual<typeof import("../adapters/nativeMarkdownDocumentAdapter")>(
+    "../adapters/nativeMarkdownDocumentAdapter",
+  );
+  const { loadMarkdownFile } = jest.requireMock<{ loadMarkdownFile: jest.Mock }>("@legend-apps/markdown-parser");
+  loadMarkdownFile.mockResolvedValue({ document: { getTiming: () => undefined, sourceSize: 0, blockCount: 0 }, initialBlocks: [] });
+  try {
+    nativeMarkdownDocumentAdapter.preload("/link/a.md");
+    await Promise.resolve();
+    const snapshot = nativeMarkdownDocumentAdapter.takeLoaded!("/real/a.md");
+    expect(snapshot?.filename).toBe("/real/a.md");
+    expect(loadMarkdownFile).toHaveBeenCalledTimes(1);
+    await nativeMarkdownDocumentAdapter.close(snapshot!.documentId);
+  } finally {
+    jest.useRealTimers();
   }
 });

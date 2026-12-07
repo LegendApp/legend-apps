@@ -172,7 +172,9 @@ export const nativeMarkdownDocumentAdapter: NativeMarkdownDocumentAdapter = {
     return openLoadedDocument(filename, await (preload?.promise ?? loadMarkdownFile(filename, { initialBlockCount })));
   },
 
-  preload(filename: string) {
+  preload(path: string) {
+    // Shared documents look a preload up by the resolved path.
+    const filename = resolveMarkdownFilePath(path);
     if (preloads.has(filename)) return;
     const preload: Preload = { promise: loadMarkdownFile(filename, { initialBlockCount }) };
     preloads.set(filename, preload);

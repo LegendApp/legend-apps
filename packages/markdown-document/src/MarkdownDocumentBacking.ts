@@ -178,8 +178,9 @@ export class MarkdownDocumentBacking {
       if (generation !== this.loadVersionRef.current) return;
       publish({ status: "error", error: error instanceof Error ? error : new Error(String(error)) });
     };
+    const indexed = !!this.adapter.getBlockIdAtIndexSync && !!this.adapter.getBlockIndexForIdSync;
     // A finished preload opens in this pass, so the first render shows the document instead of a loading state.
-    const preloaded = this.adapter.takeLoaded?.(this.filename);
+    const preloaded = indexed ? this.adapter.takeLoaded?.(this.filename) : undefined;
     if (preloaded) {
       try {
         open(preloaded);
@@ -191,7 +192,6 @@ export class MarkdownDocumentBacking {
     }
     return this.adapter.load(this.filename).then(async snapshot => {
       try {
-        const indexed = !!this.adapter.getBlockIdAtIndexSync && !!this.adapter.getBlockIndexForIdSync;
         const ids = !indexed && this.adapter.getBlockIds
           ? await this.adapter.getBlockIds(snapshot.documentId, 0, snapshot.blockCount)
           : undefined;

@@ -1775,9 +1775,10 @@ const MarkdownDocumentSurface = memo(function MarkdownDocumentSurface({
           settleStartup(filename);
           session.handleDocumentLoadError(error);
         }}
-        onLoaded={({ filename, sourceSize }) => {
+        onLoaded={({ filename: loadedFilename, sourceSize }) => {
+          // The loaded name is the resolved path, which differs from the pane's for a symlinked file.
           settleStartup(filename);
-          session.handleDocumentLoaded(filename);
+          session.handleDocumentLoaded(loadedFilename);
           if (sourceSize === 0 && focused) session.documentCommandsRef.current?.focusFirstBlock();
         }}
         onFileRenamed={session.handleDocumentRenamed}

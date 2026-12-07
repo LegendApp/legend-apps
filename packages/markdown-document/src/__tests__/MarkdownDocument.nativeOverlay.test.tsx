@@ -418,7 +418,12 @@ describe("shared Markdown files", () => {
   it("opens a preloaded file in its first render without loading it again", async () => {
     const adapter = new NativeOverlayAdapter(snapshot([block("first", 0, "Original"), block("second", 1, "Next")]));
     const preloaded = await adapter.load();
-    Object.assign(adapter, { takeLoaded: jest.fn(() => preloaded) });
+    // Only an adapter with the synchronous block index opens a preload.
+    Object.assign(adapter, {
+      takeLoaded: jest.fn(() => preloaded),
+      getBlockIdAtIndexSync: (_documentId: string, index: number) => adapter.blockIds[index],
+      getBlockIndexForIdSync: (_documentId: string, id: string) => adapter.blockIds.indexOf(id),
+    });
     const load = jest.spyOn(adapter, "load");
     const onLoaded = jest.fn();
     let renderer!: TestRenderer.ReactTestRenderer;
