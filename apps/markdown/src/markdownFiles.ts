@@ -12,10 +12,21 @@ export function shouldLaunchNewMarkdownDocument(launchArguments: string[] | unde
 }
 
 export function getLaunchMarkdownFile(launchArguments: string[] | undefined) {
-  return getLaunchDocumentPath({
+  const path = getLaunchDocumentPath({
     isDocumentPath: isMarkdownPath,
     launchArguments,
   });
+  // AppKit also replays a launch argument as an open request with a standardized path. Match it so both open one tab.
+  return path?.startsWith("/") ? normalizePath(path) : path;
+}
+
+export function normalizePath(path: string) {
+  const parts: string[] = [];
+  for (const part of path.split("/")) {
+    if (part === "..") parts.pop();
+    else if (part && part !== ".") parts.push(part);
+  }
+  return `/${parts.join("/")}`;
 }
 
 export function getDirectory(path: string) {

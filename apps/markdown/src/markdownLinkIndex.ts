@@ -1,4 +1,4 @@
-import { getDirectory, getFilename, isMarkdownPath } from "./markdownFiles";
+import { getDirectory, getFilename, isMarkdownPath, normalizePath } from "./markdownFiles";
 
 /** A `[[wikilink]]`, `![[embed]]` or Markdown link to a relative note path, as written in a source file. */
 export type MarkdownNoteLink = {
@@ -133,15 +133,6 @@ function stripMarkdownExtension(path: string) {
 /** The note title Obsidian shows: the filename without its Markdown extension. */
 export function getNoteTitle(path: string) {
   return stripMarkdownExtension(getFilename(path));
-}
-
-function normalizePath(path: string) {
-  const parts: string[] = [];
-  for (const part of path.split("/")) {
-    if (part === "..") parts.pop();
-    else if (part && part !== ".") parts.push(part);
-  }
-  return `/${parts.join("/")}`;
 }
 
 function getLineContext(text: string, start: number, end: number) {

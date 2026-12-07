@@ -129,7 +129,8 @@ describe("App markdown shell actions", () => {
             emit({ type: "file", id: "initial", path: "/tmp/recent.md" });
             return { remove: jest.fn() };
         });
-        const launchArguments = ["/tmp/recent.md"];
+        // A command-line path need not be standardized like the replayed one.
+        const launchArguments = ["/tmp/folder/../recent.md"];
         await render(<App launchArguments={launchArguments} />);
         await waitFor(() => expect(finishWindowRestoration).toHaveBeenCalled());
         expect(mockOpenMarkdownEditorWindow.mock.calls).toEqual([[{ launchArguments, files: ["/tmp/recent.md"] }]]);
