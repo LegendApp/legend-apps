@@ -758,7 +758,6 @@ export function MarkdownEditorWindow({ files, folders, launchArguments, session,
           <WorkspaceSidebar
             activePath={currentFile}
             colors={workspaceColors}
-            contextHighlightEnabled={false}
             fileMenu={fileMenu}
             files={workspace.state.files}
             folderMenu={{ newFileName: newMarkdownFileName, onNewFileError: reportNewFileError, onRemoveFolder: workspace.removeFolder, windowId }}
@@ -768,6 +767,7 @@ export function MarkdownEditorWindow({ files, folders, launchArguments, session,
             onAddFolder={addFolder}
             onError={reportError}
             onOpenFile={openInFocusedPane}
+            outlineContextMenuTarget
             onToggleSidebar={workspace.toggleSidebar}
             ref={sidebar}
             titleBarHeight={titleBarHeight}

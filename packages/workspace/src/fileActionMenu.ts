@@ -15,9 +15,9 @@ export type FileActionMenu = {
   onError: (error: unknown) => void;
 };
 
-export async function showFileActionMenu(menu: FileActionMenu, path: string, position: { x: number; y: number }) {
+export async function showFileActionMenu(menu: FileActionMenu, path: string, position: { x: number; y: number }, present = showContextMenu) {
   const actOnFile = await menu.onOpen(path);
-  const selected = await showContextMenu({ items: actions, position, windowId: menu.windowId });
+  const selected = await present({ items: actions, position, windowId: menu.windowId });
   if (selected.canceled) return;
   const action = actions.find(({ id }) => id === selected.itemId);
   if (action) await actOnFile(action.id);
