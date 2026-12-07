@@ -2,7 +2,7 @@ import type { LegendListDataSourceRenderItemProps } from "@legendapp/list/react-
 import type { Observable } from "@legendapp/state";
 import { useObservable, useValue } from "@legendapp/state/react";
 import { MarkdownBlockActivationView, MarkdownBlockRenderer, parseRichBlock } from "@legend-apps/markdown-block-editor";
-import { memo, useEffect, useRef, type ReactNode, type RefObject } from "react";
+import { memo, useEffect, useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
 import {
   EnrichedMarkdownText,
   EnrichedMarkdownTextInput,
@@ -275,12 +275,12 @@ export const MarkdownBlockRow = memo(function MarkdownBlockRow({
   md4cFlags,
   renderCommentBubble,
   selectionOverlayStyle,
-  synchronousFirstRender,
+  onInitialMount,
   item: blockId,
   index: itemIndex,
 }: Omit<LegendListDataSourceRenderItemProps<string>, "item"> & {
   item: string;
-  synchronousFirstRender?: boolean;
+  onInitialMount?: () => void;
   activeInputRef: RefObject<EnrichedMarkdownTextInputInstance | null>;
   getBlockIdAtIndex: (index: number) => string | undefined;
   getBlockMetadata: (blockId: string, index: number) => MarkdownBlockMetadata | undefined;
@@ -310,6 +310,9 @@ export const MarkdownBlockRow = memo(function MarkdownBlockRow({
   const isBlockSelected = useValue(documentRenderState$.selectedBlocksById.get(blockId)) === true;
   const rowState = useValue(documentRenderState$.rowStatesById.get(blockId));
   const block = getBlockMetadata(blockId, itemIndex);
+  useLayoutEffect(() => {
+    if (block) onInitialMount?.();
+  }, [block, onInitialMount]);
   const index = block?.index ?? itemIndex;
   const previousBlockId = getBlockIdAtIndex(index - 1);
   const nextBlockId = getBlockIdAtIndex(index + 1);
@@ -395,7 +398,7 @@ export const MarkdownBlockRow = memo(function MarkdownBlockRow({
       onSelectionDragOutside={(event) => onSelectionDragOutsideRef.current(block.id, normalizeSelectionDragOutsideEvent(event))}
       renderRevision={renderRevision}
       sourceMarkdown={markdown}
-      synchronousFirstRender={synchronousFirstRender}
+      synchronousFirstRender={onInitialMount !== undefined}
       onQuestionAnswer={onQuestionAnswer}
       getQuestionError={getQuestionError}
       selected={isBlockSelected}

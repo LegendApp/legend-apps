@@ -92,7 +92,7 @@ index 5981086..4f1282e 100644
      NSString *markdownString = ENRMMarkdownForProps(newViewProps);
 -    [self renderMarkdownContent:markdownString];
 +    if (newViewProps.synchronousFirstRender && !_streamingAnimation && !_renderCoordinator.blockAsyncRender &&
-+        _cachedMarkdown == nil && markdownString.length > 0) {
++        _cachedMarkdown == nil && markdownString.length > 0 && markdownString.length <= 4096) {
 +      NSArray *segments = [self parseAndRenderSegments:markdownString];
 +      if (segments) {
 +        [_renderCoordinator invalidate];
