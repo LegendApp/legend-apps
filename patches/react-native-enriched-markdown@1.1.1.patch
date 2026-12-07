@@ -44,7 +44,7 @@ index 10f1afb..3bd5545 100644
 
  class MD4CParser {
 diff --git a/ios/EnrichedMarkdown.mm b/ios/EnrichedMarkdown.mm
-index 5981086..638c97c 100644
+index 5981086..4f1282e 100644
 --- a/ios/EnrichedMarkdown.mm
 +++ b/ios/EnrichedMarkdown.mm
 @@ -204,6 +204,7 @@ + (ENRMMd4cFlags *)flagsFromProps:(const EnrichedMarkdownMd4cFlagsStruct &)props
@@ -54,7 +54,7 @@ index 5981086..638c97c 100644
 +  flags.wikilinks = props.wikilinks;
    return flags;
  }
-
+ 
 @@ -880,6 +881,21 @@ - (void)applyRenderedSegments:(NSArray *)renderedSegments
               renderedMarkdown:(NSString *)renderedMarkdown
        endsInsideOpenCodeFence:(BOOL)endsInsideOpenCodeFence
@@ -86,6 +86,26 @@ index 5981086..638c97c 100644
        createView:^RCTUIView *(ENRMRenderedSegment *segment) {
          return [self->_segmentViewRegistry createViewForSegment:segment];
        }
+@@ -1320,7 +1336,18 @@ - (void)updateProps:(Props::Shared const &)props oldProps:(Props::Shared const &
+     _pendingStyleFingerprint =
+         computeStyleFingerprint(newViewProps.markdownStyle) ^ std::hash<bool>{}(newViewProps.allowTrailingMargin);
+     NSString *markdownString = ENRMMarkdownForProps(newViewProps);
+-    [self renderMarkdownContent:markdownString];
++    if (newViewProps.synchronousFirstRender && !_streamingAnimation && !_renderCoordinator.blockAsyncRender &&
++        _cachedMarkdown == nil && markdownString.length > 0) {
++      NSArray *segments = [self parseAndRenderSegments:markdownString];
++      if (segments) {
++        [_renderCoordinator invalidate];
++        _cachedMarkdown = [markdownString copy];
++        _renderedStyleFingerprint = _pendingStyleFingerprint;
++        [self applyRenderedSegments:segments renderedMarkdown:markdownString endsInsideOpenCodeFence:NO];
++      }
++    } else {
++      [self renderMarkdownContent:markdownString];
++    }
+     _dirtyFlags &= ~ENRMDirtyRender;
+   }
+ 
 diff --git a/ios/EnrichedMarkdownText.mm b/ios/EnrichedMarkdownText.mm
 index 7b89665..19c10b4 100644
 --- a/ios/EnrichedMarkdownText.mm
@@ -99,7 +119,7 @@ index 7b89665..19c10b4 100644
  }
 
 diff --git a/ios/generated/ReactCodegen/EnrichedMarkdownTextSpec/Props.h b/ios/generated/ReactCodegen/EnrichedMarkdownTextSpec/Props.h
-index 129e6be..3c68d88 100644
+index 129e6be..aeec716 100644
 --- a/ios/generated/ReactCodegen/EnrichedMarkdownTextSpec/Props.h
 +++ b/ios/generated/ReactCodegen/EnrichedMarkdownTextSpec/Props.h
 @@ -2575,6 +2575,7 @@ struct EnrichedMarkdownMd4cFlagsStruct {
@@ -107,8 +127,8 @@ index 129e6be..3c68d88 100644
    bool preserveBlankLines{false};
    bool admonitions{false};
 +  bool wikilinks{false};
-
-
+ 
+ 
  #ifdef RN_SERIALIZABLE_STATE
 @@ -2590,6 +2591,7 @@ struct EnrichedMarkdownMd4cFlagsStruct {
      result["hardSoftBreaks"] = hardSoftBreaks;
@@ -127,17 +147,25 @@ index 129e6be..3c68d88 100644
 +    fromRawValue(context, tmp_wikilinks->second, result.wikilinks);
 +  }
  }
-
+ 
  static inline std::string toString(const EnrichedMarkdownMd4cFlagsStruct &value) {
-@@ -7030,6 +7036,7 @@ struct EnrichedMarkdownTextMd4cFlagsStruct {
+@@ -3125,6 +3131,7 @@ class EnrichedMarkdownProps final : public ViewProps {
+   std::string markdown{};
+   std::string nativeMarkdownBlockId{};
+   Float nativeMarkdownRevision{0.0};
++  bool synchronousFirstRender{false};
+   EnrichedMarkdownMarkdownStyleStruct markdownStyle{};
+   bool enableImagePress{false};
+   bool enableTaskListItemToggle{true};
+@@ -7030,6 +7037,7 @@ struct EnrichedMarkdownTextMd4cFlagsStruct {
    bool hardSoftBreaks{false};
    bool preserveBlankLines{false};
    bool admonitions{false};
 +  bool wikilinks{false};
-
-
+ 
+ 
  #ifdef RN_SERIALIZABLE_STATE
-@@ -7045,6 +7052,7 @@ struct EnrichedMarkdownTextMd4cFlagsStruct {
+@@ -7045,6 +7053,7 @@ struct EnrichedMarkdownTextMd4cFlagsStruct {
      result["hardSoftBreaks"] = hardSoftBreaks;
      result["preserveBlankLines"] = preserveBlankLines;
      result["admonitions"] = admonitions;
@@ -145,7 +173,7 @@ index 129e6be..3c68d88 100644
      return result;
    }
  #endif
-@@ -7085,6 +7093,10 @@ static inline void fromRawValue(const PropsParserContext& context, const RawValu
+@@ -7085,6 +7094,10 @@ static inline void fromRawValue(const PropsParserContext& context, const RawValu
    if (tmp_admonitions != map.end()) {
      fromRawValue(context, tmp_admonitions->second, result.admonitions);
    }
@@ -154,7 +182,7 @@ index 129e6be..3c68d88 100644
 +    fromRawValue(context, tmp_wikilinks->second, result.wikilinks);
 +  }
  }
-
+ 
  static inline std::string toString(const EnrichedMarkdownTextMd4cFlagsStruct &value) {
 diff --git a/ios/input/ENRMInputTextView.mm b/ios/input/ENRMInputTextView.mm
 index 941a15f..9dd097e 100644
@@ -414,7 +442,7 @@ index fbacc17..d3c385a 100644
  {
    // 1. UIKit standard background drawing
 diff --git a/lib/module/EnrichedMarkdownNativeComponent.ts b/lib/module/EnrichedMarkdownNativeComponent.ts
-index 23ff3bc..bbc5990 100644
+index 23ff3bc..84a36d8 100644
 --- a/lib/module/EnrichedMarkdownNativeComponent.ts
 +++ b/lib/module/EnrichedMarkdownNativeComponent.ts
 @@ -406,6 +406,11 @@ export interface Md4cFlagsInternal {
@@ -427,8 +455,16 @@ index 23ff3bc..bbc5990 100644
 +   */
 +  wikilinks: boolean;
  }
-
+ 
  interface StreamingConfigInternal {
+@@ -420,6 +425,7 @@ export interface NativeProps extends ViewProps {
+   markdown?: string;
+   nativeMarkdownBlockId?: string;
+   nativeMarkdownRevision?: CodegenTypes.Float;
++  synchronousFirstRender?: CodegenTypes.WithDefault<boolean, false>;
+   /**
+    * Internal style configuration for markdown elements.
+    * Always provided with complete defaults via normalizeMarkdownStyle.
 diff --git a/lib/module/EnrichedMarkdownTextNativeComponent.ts b/lib/module/EnrichedMarkdownTextNativeComponent.ts
 index 97163b0..8ddb071 100644
 --- a/lib/module/EnrichedMarkdownTextNativeComponent.ts
@@ -446,10 +482,18 @@ index 97163b0..8ddb071 100644
 
  interface StreamingConfigInternal {
 diff --git a/lib/module/native/EnrichedMarkdownText.js b/lib/module/native/EnrichedMarkdownText.js
-index 0b35b76..ad53106 100644
+index 0b35b76..097da76 100644
 --- a/lib/module/native/EnrichedMarkdownText.js
 +++ b/lib/module/native/EnrichedMarkdownText.js
-@@ -123,7 +123,8 @@ export const EnrichedMarkdownText = ({
+@@ -100,6 +100,7 @@ export const EnrichedMarkdownText = ({
+   writingDirection = 'first-strong',
+   nativeMarkdownBlockId,
+   nativeMarkdownRevision,
++  synchronousFirstRender,
+   onSelectionDragOutside,
+   numberOfLines,
+   ellipsizeMode,
+@@ -123,7 +124,8 @@ export const EnrichedMarkdownText = ({
      preserveBlankLines: md4cFlags.preserveBlankLines ?? false,
      // Admonitions are a GitHub-flavor feature; force them off in commonmark so
      // `> [!NOTE]` renders as a plain blockquote.
@@ -459,8 +503,19 @@ index 0b35b76..ad53106 100644
    }), [md4cFlags, flavor]);
    const contextMenuCallbacksRef = useRef(new Map());
    useEffect(() => {
+@@ -306,9 +308,7 @@ export const EnrichedMarkdownText = ({
+     ...rest
+   };
+   if (flavor === 'github') {
+-    return /*#__PURE__*/_jsx(EnrichedMarkdownNativeComponent, {
+-      ...sharedProps
+-    });
++    return /*#__PURE__*/_jsx(EnrichedMarkdownNativeComponent, { ...sharedProps, synchronousFirstRender });
+   }
+   return /*#__PURE__*/_jsx(EnrichedMarkdownTextNativeComponent, {
+     ...sharedProps
 diff --git a/lib/typescript/src/EnrichedMarkdownNativeComponent.d.ts b/lib/typescript/src/EnrichedMarkdownNativeComponent.d.ts
-index 4d6e399..e00874b 100644
+index 4d6e399..4f1b6d0 100644
 --- a/lib/typescript/src/EnrichedMarkdownNativeComponent.d.ts
 +++ b/lib/typescript/src/EnrichedMarkdownNativeComponent.d.ts
 @@ -352,6 +352,11 @@ export interface Md4cFlagsInternal {
@@ -475,6 +530,14 @@ index 4d6e399..e00874b 100644
  }
  interface StreamingConfigInternal {
      tableMode: string;
+@@ -364,6 +369,7 @@ export interface NativeProps extends ViewProps {
+     markdown?: string;
+     nativeMarkdownBlockId?: string;
+     nativeMarkdownRevision?: CodegenTypes.Float;
++    synchronousFirstRender?: CodegenTypes.WithDefault<boolean, false>;
+     /**
+      * Internal style configuration for markdown elements.
+      * Always provided with complete defaults via normalizeMarkdownStyle.
 diff --git a/lib/typescript/src/EnrichedMarkdownTextNativeComponent.d.ts b/lib/typescript/src/EnrichedMarkdownTextNativeComponent.d.ts
 index a7218b4..d49c303 100644
 --- a/lib/typescript/src/EnrichedMarkdownTextNativeComponent.d.ts
@@ -510,7 +573,7 @@ index 614074b..8087864 100644
  //# sourceMappingURL=MarkdownStyle.d.ts.map
 \ No newline at end of file
 diff --git a/src/EnrichedMarkdownNativeComponent.ts b/src/EnrichedMarkdownNativeComponent.ts
-index 23ff3bc..bbc5990 100644
+index 23ff3bc..84a36d8 100644
 --- a/src/EnrichedMarkdownNativeComponent.ts
 +++ b/src/EnrichedMarkdownNativeComponent.ts
 @@ -406,6 +406,11 @@ export interface Md4cFlagsInternal {
@@ -523,8 +586,16 @@ index 23ff3bc..bbc5990 100644
 +   */
 +  wikilinks: boolean;
  }
-
+ 
  interface StreamingConfigInternal {
+@@ -420,6 +425,7 @@ export interface NativeProps extends ViewProps {
+   markdown?: string;
+   nativeMarkdownBlockId?: string;
+   nativeMarkdownRevision?: CodegenTypes.Float;
++  synchronousFirstRender?: CodegenTypes.WithDefault<boolean, false>;
+   /**
+    * Internal style configuration for markdown elements.
+    * Always provided with complete defaults via normalizeMarkdownStyle.
 diff --git a/src/EnrichedMarkdownTextNativeComponent.ts b/src/EnrichedMarkdownTextNativeComponent.ts
 index 97163b0..8ddb071 100644
 --- a/src/EnrichedMarkdownTextNativeComponent.ts
@@ -542,10 +613,18 @@ index 97163b0..8ddb071 100644
 
  interface StreamingConfigInternal {
 diff --git a/src/native/EnrichedMarkdownText.tsx b/src/native/EnrichedMarkdownText.tsx
-index 85642d0..e6c1e45 100644
+index 85642d0..a37ec2e 100644
 --- a/src/native/EnrichedMarkdownText.tsx
 +++ b/src/native/EnrichedMarkdownText.tsx
-@@ -180,6 +180,7 @@ export const EnrichedMarkdownText = ({
+@@ -153,6 +153,7 @@ export const EnrichedMarkdownText = ({
+   writingDirection = 'first-strong',
+   nativeMarkdownBlockId,
+   nativeMarkdownRevision,
++  synchronousFirstRender,
+   onSelectionDragOutside,
+   numberOfLines,
+   ellipsizeMode,
+@@ -180,6 +181,7 @@ export const EnrichedMarkdownText = ({
        // `> [!NOTE]` renders as a plain blockquote.
        admonitions:
          flavor === 'github' ? (md4cFlags.admonitions ?? true) : false,
@@ -553,6 +632,15 @@ index 85642d0..e6c1e45 100644
      }),
      [md4cFlags, flavor]
    );
+@@ -399,7 +401,7 @@ export const EnrichedMarkdownText = ({
+   };
+ 
+   if (flavor === 'github') {
+-    return <EnrichedMarkdownNativeComponent {...sharedProps} />;
++    return <EnrichedMarkdownNativeComponent {...sharedProps} synchronousFirstRender={synchronousFirstRender} />;
+   }
+ 
+   return <EnrichedMarkdownTextNativeComponent {...sharedProps} />;
 diff --git a/src/types/MarkdownStyle.ts b/src/types/MarkdownStyle.ts
 index 11ec780..8e2ddd2 100644
 --- a/src/types/MarkdownStyle.ts
@@ -568,3 +656,39 @@ index 11ec780..8e2ddd2 100644
 +   */
 +  wikilinks?: boolean;
  }
+diff --git a/src/types/MarkdownTextProps.ts b/src/types/MarkdownTextProps.ts
+index ece2309..b8a4e80 100644
+--- a/src/types/MarkdownTextProps.ts
++++ b/src/types/MarkdownTextProps.ts
+@@ -133,6 +133,7 @@ export interface EnrichedMarkdownTextProps extends Omit<ViewProps, 'style'> {
+    * @platform ios
+    */
+   nativeMarkdownRevision?: number;
++  synchronousFirstRender?: boolean;
+   /**
+    * Style configuration for markdown elements.
+    * @platform ios, android, web
+diff --git a/lib/typescript/src/types/MarkdownTextProps.d.ts b/lib/typescript/src/types/MarkdownTextProps.d.ts
+index fbd92f5..9854a2e 100644
+--- a/lib/typescript/src/types/MarkdownTextProps.d.ts
++++ b/lib/typescript/src/types/MarkdownTextProps.d.ts
+@@ -127,6 +127,7 @@ export interface EnrichedMarkdownTextProps extends Omit<ViewProps, 'style'> {
+      * @platform ios
+      */
+     nativeMarkdownRevision?: number;
++    synchronousFirstRender?: boolean;
+     /**
+      * Style configuration for markdown elements.
+      * @platform ios, android, web
+diff --git a/ios/generated/ReactCodegen/EnrichedMarkdownTextSpec/Props.cpp b/ios/generated/ReactCodegen/EnrichedMarkdownTextSpec/Props.cpp
+index 7cbb72a..34452a0 100644
+--- a/ios/generated/ReactCodegen/EnrichedMarkdownTextSpec/Props.cpp
++++ b/ios/generated/ReactCodegen/EnrichedMarkdownTextSpec/Props.cpp
+@@ -22,6 +22,7 @@ EnrichedMarkdownProps::EnrichedMarkdownProps(
+     markdown(convertRawProp(context, rawProps, "markdown", sourceProps.markdown, {})),
+     nativeMarkdownBlockId(convertRawProp(context, rawProps, "nativeMarkdownBlockId", sourceProps.nativeMarkdownBlockId, {})),
+     nativeMarkdownRevision(convertRawProp(context, rawProps, "nativeMarkdownRevision", sourceProps.nativeMarkdownRevision, {0.0})),
++    synchronousFirstRender(convertRawProp(context, rawProps, "synchronousFirstRender", sourceProps.synchronousFirstRender, {false})),
+     markdownStyle(convertRawProp(context, rawProps, "markdownStyle", sourceProps.markdownStyle, {})),
+     enableImagePress(convertRawProp(context, rawProps, "enableImagePress", sourceProps.enableImagePress, {false})),
+     enableTaskListItemToggle(convertRawProp(context, rawProps, "enableTaskListItemToggle", sourceProps.enableTaskListItemToggle, {true})),

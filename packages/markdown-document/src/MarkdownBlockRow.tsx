@@ -275,10 +275,12 @@ export const MarkdownBlockRow = memo(function MarkdownBlockRow({
   md4cFlags,
   renderCommentBubble,
   selectionOverlayStyle,
+  synchronousFirstRender,
   item: blockId,
   index: itemIndex,
 }: Omit<LegendListDataSourceRenderItemProps<string>, "item"> & {
   item: string;
+  synchronousFirstRender?: boolean;
   activeInputRef: RefObject<EnrichedMarkdownTextInputInstance | null>;
   getBlockIdAtIndex: (index: number) => string | undefined;
   getBlockMetadata: (blockId: string, index: number) => MarkdownBlockMetadata | undefined;
@@ -393,6 +395,7 @@ export const MarkdownBlockRow = memo(function MarkdownBlockRow({
       onSelectionDragOutside={(event) => onSelectionDragOutsideRef.current(block.id, normalizeSelectionDragOutsideEvent(event))}
       renderRevision={renderRevision}
       sourceMarkdown={markdown}
+      synchronousFirstRender={synchronousFirstRender}
       onQuestionAnswer={onQuestionAnswer}
       getQuestionError={getQuestionError}
       selected={isBlockSelected}

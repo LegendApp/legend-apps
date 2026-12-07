@@ -621,6 +621,8 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
     const hydrateFrameRef = useRef<number | undefined>(undefined);
     const containerRef = useRef<View>(null);
     const listRef = useRef<LegendListRef | null>(null);
+    const hasScrolled = useRef(false);
+    const initialRows = Math.ceil((estimatedListSize?.height ?? 0) / 16);
     const activeInputRef = useRef<EnrichedMarkdownTextInputInstance | null>(null);
     const [viewerImage, setViewerImage] = useState<MarkdownViewerImage | null>(null);
     const commitQueueRef = useRef(Promise.resolve());
@@ -4142,6 +4144,7 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
         <MarkdownBlockRow
           {...props}
           item={props.item}
+          synchronousFirstRender={!hasScrolled.current && props.index < initialRows}
           activeInputRef={activeInputRef}
           documentRenderState$={documentRenderState$}
           getBlockIdAtIndex={getBlockIdAtIndex}
@@ -4177,6 +4180,7 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
         documentRenderState$,
         getBlockIdAtIndex,
         getBlockAtIndexForRender,
+        initialRows,
         handleEditorBlurRef,
         handleChangeMarkdownRef,
         handleChangeSelectionRef,
@@ -4438,6 +4442,7 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
           ListFooterComponent={selectionToolbarFooter}
           ListFooterComponentStyle={styles.selectionToolbarFooter}
           onLoad={handleListLoad}
+          onScroll={event => { if (event.nativeEvent.contentOffset.y > 0) hasScrolled.current = true; }}
           recycleItems
           renderItem={renderMarkdownBlockRow}
           showImmediately={!!estimatedListSize && estimatedListSize.width > 0 && estimatedListSize.height > 0}
