@@ -204,6 +204,24 @@ describe("Heading Check", () => {
 });
 
 describe("House Style through the plugin API", () => {
+  it("keeps legacy commands development-only without removing installed manifests", () => {
+    const manifest = parseMarkdownPluginManifest(example("markdown-plugin.json"));
+    installMarkdownPlugin(manifest);
+    const globals = globalThis as typeof globalThis & { __DEV__: boolean };
+    const original = globals.__DEV__;
+    try {
+      expect(getMarkdownPluginCommands().map(({ id }) => id)).toEqual(expect.arrayContaining([headingCommand, houseCommand]));
+      globals.__DEV__ = false;
+      expect(getMarkdownPluginCommands()).toEqual([]);
+      expect(getMarkdownPluginCommand(headingCommand)).toBeUndefined();
+      expect(getMarkdownPluginCommand(houseCommand)).toBeUndefined();
+      expect(getMarkdownInstalledPlugins()).toContainEqual({ enabled: true, manifest });
+    } finally {
+      globals.__DEV__ = original;
+      setMarkdownPluginEnabled(houseId, false);
+    }
+  });
+
   it("keeps preset rule settings, toolbar order, guarded apply and disable", async () => {
     const manifest = parseMarkdownPluginManifest(example("markdown-plugin.json"));
     installMarkdownPlugin(manifest);
