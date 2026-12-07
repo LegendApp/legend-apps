@@ -22,39 +22,6 @@ export function createFileByRowStart(files: readonly DiffFileSummary[]) {
   return map;
 }
 
-export function createVisibleDiffRowIndexes(
-  files: readonly DiffFileSummary[],
-  collapsedFileIndexes: ReadonlySet<number>,
-  fallbackItemIndexes: readonly (number | undefined)[],
-) {
-  const indexes: number[] = [];
-
-  if (files.length > 0) {
-    for (const file of files) {
-      const rowStart = Math.max(0, Math.floor(file.rowStart));
-      const rowCount = Math.max(0, Math.floor(file.rowCount));
-
-      if (rowCount > 0) {
-        indexes.push(rowStart);
-
-        if (!collapsedFileIndexes.has(file.index)) {
-          const rowEnd = rowStart + rowCount;
-          for (let rowIndex = rowStart + 1; rowIndex < rowEnd; rowIndex += 1) {
-            indexes.push(rowIndex);
-          }
-        }
-      }
-    }
-  } else {
-    for (let listIndex = 0; listIndex < fallbackItemIndexes.length; listIndex += 1) {
-      const rowIndex = fallbackItemIndexes[listIndex];
-      indexes.push(rowIndex ?? listIndex);
-    }
-  }
-
-  return indexes;
-}
-
 export function createIdentityDiffRowIndexes(length: number) {
   const count = Math.max(0, Math.floor(length));
   const target = new Array<number | undefined>(count);

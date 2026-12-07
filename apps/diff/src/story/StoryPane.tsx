@@ -2,7 +2,7 @@ import { DiffHorizontalScroller, loadUnifiedDiff, type DiffDocument, type DiffSi
 import { LegendList, type LegendListRef } from "@legendapp/list/react-native";
 import { useObservable, useValue } from "@legendapp/state/react";
 import type { Observable } from "@legendapp/state";
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { showContextMenu } from "@legendapp/spark/context-menu";
 import { SFSymbol } from "@legendapp/spark/ui/symbol";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
@@ -17,7 +17,7 @@ import { DiffButton, DiffCheckbox, DiffNotice } from "../window/DiffControls";
 import { diffSymbolColors, diffSystemColor } from "../window/diffSystemColors";
 import { buildStoryInput, type StoryHunk, type StoryInput } from "./storyHunks";
 import { storyToMarkdown } from "./storyMarkdown";
-import { buildStoryRows, nextStorySection, type StoryRow } from "./storyRows";
+import { nextStorySection, StoryRowsDataSource, type StoryListRow } from "./storyRows";
 import { getStoryReviewStore } from "./storyReview";
 import { StoryDescription } from "./StoryDescription";
 import { useStoryAppearance } from "./storyAppearance";
@@ -27,12 +27,9 @@ import type { useDiffStory } from "./useDiffStory";
 import { parseStoryOptionsAction, storyOptionsMenu, storyProgressLabel, storyViewState } from "./storyView";
 
 export type StoryPaneRef = { navigate: (direction: -1 | 1) => boolean; scrollToSection: (index: number) => void };
-type PaneRow = StoryRow | { type: "header"; key: string };
 type Snapshot = { document: DiffDocument; input: StoryInput; projection: DiffSideBySideProjection };
-const headerRow: PaneRow = { type: "header", key: "header" };
 function noop() {}
-function keyExtractor(row: PaneRow) { return row.key; }
-function getItemType(row: PaneRow) { return row.type; }
+function getItemType(row: StoryListRow) { return row.type; }
 
 
 export const StoryPane = forwardRef<StoryPaneRef, {
@@ -46,7 +43,7 @@ export const StoryPane = forwardRef<StoryPaneRef, {
   const story = useValue(controller.story$);
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [snapshotError, setSnapshotError] = useState<string | null>(null);
-  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
+  const [rowsSource] = useState(() => new StoryRowsDataSource());
   const [showDetails, setShowDetails] = useState(false);
   const [showRaw, setShowRaw] = useState(false);
   const [copyStatus, setCopyStatus] = useState<string | null>(null);
@@ -58,7 +55,7 @@ export const StoryPane = forwardRef<StoryPaneRef, {
   const input = story.input;
   const result = story.result;
   useEffect(() => {
-    setSnapshot(null); setSnapshotError(null); setExpanded(new Set()); currentSection.current = -1;
+    setSnapshot(null); setSnapshotError(null); rowsSource.resetExpanded(); currentSection.current = -1;
     if (!input) return;
     let cancelled = false;
     let owned: Snapshot | undefined;
@@ -72,11 +69,12 @@ export const StoryPane = forwardRef<StoryPaneRef, {
       } catch (reason) { loaded.document.releaseNativeResources(); setSnapshotError(String(reason)); }
     }).catch((reason: unknown) => { if (!cancelled) setSnapshotError(String(reason)); });
     return () => { cancelled = true; owned?.projection.releaseNativeResources(); owned?.document.releaseNativeResources(); };
-  }, [input]);
-  const model = useMemo(() => result && snapshot ? buildStoryRows(result.story, snapshot.input, {
-    expanded, projection: viewMode === "unified" ? undefined : snapshot.projection,
-  }) : null, [result, snapshot, expanded, viewMode]);
-  const rows = useMemo<PaneRow[]>(() => [headerRow, ...(model?.rows ?? [])], [model]);
+  }, [input, rowsSource]);
+  useLayoutEffect(() => {
+    rowsSource.replace(result && snapshot ? {
+      story: result.story, input: snapshot.input, projection: viewMode === "unified" ? undefined : snapshot.projection,
+    } : null);
+  }, [result, rowsSource, snapshot, viewMode]);
   const reviewStore = getStoryReviewStore();
   const reviewKey = result ? `${result.diffHash}-${result.createdAt}` : "";
   useEffect(() => { if (result) reviewStore.load(reviewKey); }, [reviewStore, result, reviewKey]);
@@ -98,16 +96,17 @@ export const StoryPane = forwardRef<StoryPaneRef, {
     return () => clearInterval(timer);
   }, [snapshot, config?.syntaxHighlightingEnabled, syntaxTokenizationState$]);
   const navigate = useCallback((direction: -1 | 1) => {
-    if (!model) return false;
-    const next = nextStorySection(model.sections, currentSection.current, direction);
+    const sections = rowsSource.getSectionListIndexes();
+    const next = nextStorySection(sections, currentSection.current, direction);
     if (next < 0) return false;
     currentSection.current = next;
-    void listRef.current?.scrollToIndex({ index: model.sections[next] + 1, animated: true, viewOffset: 52 });
+    void listRef.current?.scrollToIndex({ index: sections[next], animated: true, viewOffset: 52 });
     return true;
-  }, [model]);
+  }, [rowsSource]);
   useImperativeHandle(ref, () => ({ navigate, scrollToSection(index) {
-    if (model && index >= 0 && index < model.sections.length) { currentSection.current = index; void listRef.current?.scrollToIndex({ index: model.sections[index] + 1, animated: true, viewOffset: 52 }); }
-  } }), [navigate, model]);
+    const sections = rowsSource.getSectionListIndexes();
+    if (index >= 0 && index < sections.length) { currentSection.current = index; void listRef.current?.scrollToIndex({ index: sections[index], animated: true, viewOffset: 52 }); }
+  } }), [navigate, rowsSource]);
   const copy = useCallback(() => {
     if (!result || !input) return;
     void runCommand({ target: { type: "command", name: "pbcopy" }, input: storyToMarkdown(result.story, input) }).then(response => {
@@ -141,7 +140,8 @@ export const StoryPane = forwardRef<StoryPaneRef, {
     {notice ? <DiffNotice symbol="hand.raised.fill" symbolColor={diffSymbolColors.blue}><Text style={{ color: foregroundColor }}>{storyPrivacyNotice(notice.tool)}</Text><View className="flex-row gap-2"><DiffButton title="Enable and generate" onPress={() => controller.consent(true)} /><DiffButton title="Keep disabled" onPress={() => controller.consent(false)} /></View></DiffNotice> : null}
   </>;
   const view = storyViewState({ hasResult: !!result, running, preparing, failed: !!failure, consent: !!notice, trust: !!controller.trustNotice?.skill, disabled: controller.generationDisabled });
-  const renderItem = useCallback(({ item }: { item: PaneRow }) => {
+  const renderItem = useCallback(({ item }: { item: StoryListRow | undefined }) => {
+    if (!item) return null;
     if (item.type === "line" && config) {
       return item.item
         ? <DiffSideBySideRow adaptiveRender="normal" collapsedFileIndexes$={collapsedFileIndexes$} index={item.sourceIndex} listIndex={item.listIndex} itemMetadata={item.item} nativeConfigId={config.configId} nativeRowHeight={rowHeight} onToggleFileCollapsed={noop} rowRender$={rowRender$} row={undefined} />
@@ -160,7 +160,7 @@ export const StoryPane = forwardRef<StoryPaneRef, {
       </View>
       {result ? <><View className="flex-row items-center"><SFSymbol name={showDetails ? "chevron.down" : "chevron.right"} size={10} color={mutedColor} /><DiffButton title={showDetails ? "Hide Details" : "Show Details"} label="Details" variant="borderless" onPress={() => setShowDetails(value => !value)} /></View>
         {showDetails ? <View className="gap-2"><Text style={{ color: mutedColor }}>{result.skillName} · {result.tool} / {result.model}</Text><Text selectable style={{ color: mutedColor, fontSize: 11 }}>{result.diffHash}</Text></View> : null}
-        <Text style={{ color: mutedColor }}>{model?.coverage.covered ?? result.coveredHunkIds.length}/{model?.coverage.total ?? input?.hunks.length} hunks covered · {reviewedCount}/{result.story.sections.length} sections reviewed</Text><View accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: result.story.sections.length, now: reviewedCount }} className="h-1 overflow-hidden rounded" style={{ backgroundColor: mutedColor }}><View className="h-1" style={{ backgroundColor: accent, width: `${result.story.sections.length ? reviewedCount / result.story.sections.length * 100 : 0}%` }} /></View></> : null}
+        <Text style={{ color: mutedColor }}>{rowsSource.coverage?.covered ?? result.coveredHunkIds.length}/{rowsSource.coverage?.total ?? input?.hunks.length} hunks covered · {reviewedCount}/{result.story.sections.length} sections reviewed</Text><View accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: result.story.sections.length, now: reviewedCount }} className="h-1 overflow-hidden rounded" style={{ backgroundColor: mutedColor }}><View className="h-1" style={{ backgroundColor: accent, width: `${result.story.sections.length ? reviewedCount / result.story.sections.length * 100 : 0}%` }} /></View></> : null}
       {result && !snapshot && !snapshotError ? <Text style={{ color: mutedColor }}>Loading native hunks…</Text> : null}
       {failure ? <Text selectable style={{ color: foregroundColor }}>{failure}</Text> : null}
       {rawOutput}
@@ -176,13 +176,13 @@ export const StoryPane = forwardRef<StoryPaneRef, {
     </>;
     else if (item.type === "hunk") content = <>
       <Pressable accessibilityRole="button" accessibilityLabel={`Open ${item.hunk.file} hunk in Files`} onPress={() => onJumpToHunk(item.hunk, stale)}><Text style={{ color: accent, fontFamily: "Menlo", fontSize: 12 }}>{item.hunk.file} · {item.partial ? `${item.ref.side} ${item.ref.startLine}–${item.ref.endLine}` : `−${item.hunk.oldStart},${item.hunk.oldLines} +${item.hunk.newStart},${item.hunk.newLines}`} ↗</Text></Pressable>
-      {item.partial ? <DiffButton variant="borderless" title={item.expanded ? "Collapse context" : "Show hunk context"} onPress={() => setExpanded(current => { const next = new Set(current); if (next.has(item.contextKey)) next.delete(item.contextKey); else next.add(item.contextKey); return next; })} /> : null}
+      {item.partial ? <DiffButton variant="borderless" title={item.expanded ? "Collapse context" : "Show hunk context"} onPress={() => rowsSource.toggleExpanded(item.contextKey)} /> : null}
     </>;
     else if (item.type === "list") content = <><Text accessibilityRole="header" style={{ color: foregroundColor, fontWeight: "600" }}>{item.title}</Text>{item.items.map((text, index) => <Text selectable key={index} style={{ color: foregroundColor, fontSize: 13, lineHeight: 19 }}>• {text}</Text>)}</>;
     else if (item.type === "uncovered") content = <><Text accessibilityRole="header" style={{ color: foregroundColor, fontSize: 18, fontWeight: "600" }}>Not covered by the story</Text>{item.full ? <Text style={{ color: mutedColor }}>Full coverage</Text> : null}</>;
     else if (item.type === "file") content = <><Text style={{ color: foregroundColor, fontWeight: "600" }}>{item.path}</Text>{item.note ? <Text style={{ color: mutedColor }}>{item.note}</Text> : null}</>;
     return <View className="gap-2 px-5 py-3" style={item.type === "section" || item.type === "uncovered" ? { borderTopWidth: StyleSheet.hairlineWidth, borderColor: diffSystemColor("separatorColor"), marginTop: 8 } : undefined}>{content}</View>;
-  }, [accent, appearance.titleSize, collapsedFileIndexes$, config, controller, copy, copyStatus, failure, foregroundColor, input, model, mutedColor, notices, onJumpToHunk, optionsButton, preparing, previewBanner, rawOutput, result, reviewKey, reviewStore, reviewed, reviewedCount, rowHeight, rowRender$, running, showDetails, showRaw, snapshot, snapshotError, stale, story]);
+  }, [accent, appearance.titleSize, collapsedFileIndexes$, config, controller, copy, copyStatus, failure, foregroundColor, input, mutedColor, notices, onJumpToHunk, optionsButton, preparing, previewBanner, rawOutput, result, reviewKey, reviewStore, reviewed, reviewedCount, rowHeight, rowRender$, rowsSource, running, showDetails, showRaw, snapshot, snapshotError, stale, story]);
   if (view !== "story") {
     const toolName = controller.tool === "claude" ? "Claude" : "Codex";
     return <View className="flex-1 items-center justify-center gap-4 px-10" style={{ backgroundColor }}>
@@ -207,13 +207,13 @@ export const StoryPane = forwardRef<StoryPaneRef, {
   }
   return <View className="flex-1" style={{ backgroundColor }}>
     {config ? <DiffNativeRowConfigView searchEnabled={false} nativeRowConfig={config} splitPaneMetrics$={splitPaneMetrics$} syntaxTokenizationState$={syntaxTokenizationState$} /> : null}
-    <LegendList ref={listRef} data={rows} extraData={renderItem} renderItem={renderItem} keyExtractor={keyExtractor} getItemType={getItemType} getFixedItemSize={item => item.type === "line" ? rowHeight : undefined} estimatedItemSize={rowHeight} recycleItems contentContainerStyle={{ paddingTop: 52, paddingBottom: 20 }} style={{ flex: 1 }} onViewableItemsChanged={({ viewableItems }) => {
-      if (!model || !snapshot) return;
+    <LegendList ref={listRef} dataSource={rowsSource} extraData={renderItem} renderItem={renderItem} getItemType={getItemType} getFixedItemSize={item => item.type === "line" ? rowHeight : undefined} estimatedItemSize={rowHeight} recycleItems contentContainerStyle={{ paddingTop: 52, paddingBottom: 20 }} style={{ flex: 1 }} onViewableItemsChanged={({ viewableItems }) => {
+      if (!snapshot) return;
       const firstIndex = viewableItems[0]?.index ?? 0;
       currentSection.current = -1;
-      model.sections.forEach((index, section) => { if (index + 1 <= firstIndex) currentSection.current = section; });
+      rowsSource.getSectionListIndexes().forEach((index, section) => { if (index <= firstIndex) currentSection.current = section; });
       if (config?.syntaxHighlightingEnabled) {
-        const files = new Set(viewableItems.flatMap(({ item }) => item.type === "line" ? [item.item?.fileIndex ?? snapshot.input.hunks.find(hunk => item.sourceIndex >= hunk.rowStart && item.sourceIndex < hunk.rowStart + hunk.rowCount)?.fileIndex] : []));
+        const files = new Set(viewableItems.flatMap(({ item }) => item?.type === "line" ? [item.item?.fileIndex ?? snapshot.input.hunks.find(hunk => item.sourceIndex >= hunk.rowStart && item.sourceIndex < hunk.rowStart + hunk.rowCount)?.fileIndex] : []));
         const visibleFiles = snapshot.input.files.filter(file => files.has(file.file.index)).map(file => file.file);
         if (visibleFiles.length) requestDiffTokenizedFiles(snapshot.document, visibleFiles, "scroll");
       }

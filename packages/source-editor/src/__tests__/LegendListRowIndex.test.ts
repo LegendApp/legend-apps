@@ -1,12 +1,12 @@
 import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import { runInNewContext } from "node:vm";
 
 // Exercise the shipped container's memoization without mounting a ScrollView.
 // Retained source rows deliberately keep their object identity after a splice.
 test.each(["react-native.js", "react-native.mjs", "react-native.web.js", "react-native.web.mjs", "react.js", "react.mjs"])(
   "%s refreshes retained rows on index changes and data revisions", (bundle) => {
-    const source = readFileSync(resolve(__dirname, "../../../legend-list-sparse-layout", bundle), "utf8");
+    const source = readFileSync(resolve(dirname(require.resolve("@legendapp/list/react-native")), bundle), "utf8");
     const start = source.indexOf("var Container = typedMemo(");
     const end = source.indexOf("// src/components/ContainerSlot", start);
     expect(start).toBeGreaterThan(0);

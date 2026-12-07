@@ -1,5 +1,6 @@
 import type { DataSourceMutationBatch, DataSourceOperation, LegendListDataSource } from "@legendapp/list/react-native";
 import type { DiffFileSummary } from "@legend-apps/diff-parser";
+import { createFileBodyOperations, createTailOperations } from "./diffInlineMergeModel";
 
 type MutationListener = (batch: DataSourceMutationBatch) => void;
 
@@ -13,30 +14,13 @@ export type DiffSideBySideProjectionDataSource = LegendListDataSource<number | u
 
 type FileLayout = {
   baseCount: number;
+  collapsed: boolean;
   baseStart: number;
   fileIndex: number;
   mergeItemIndexes: readonly number[] | null;
   outputCount: number;
   outputStart: number;
 };
-
-function commonPrefixCount(left: readonly number[], right: readonly number[]) {
-  const count = Math.min(left.length, right.length);
-  let index = 0;
-  while (index < count && left[index] === right[index]) {
-    index += 1;
-  }
-  return index;
-}
-
-function commonSuffixCount(left: readonly number[], right: readonly number[], prefixCount: number) {
-  const maximum = Math.min(left.length, right.length) - prefixCount;
-  let count = 0;
-  while (count < maximum && left[left.length - count - 1] === right[right.length - count - 1]) {
-    count += 1;
-  }
-  return count;
-}
 
 export class DiffSideBySideInlineMergeDataSource implements LegendListDataSource<number | undefined> {
   private readonly listeners = new Set<MutationListener>();
@@ -55,13 +39,13 @@ export class DiffSideBySideInlineMergeDataSource implements LegendListDataSource
     this.layouts = this.createLayouts();
     this.documentGeneration = base.getDocumentGeneration();
     this.unsubscribeBase = base.subscribe((batch) => {
-      const previousLayouts = this.layouts;
-      this.layouts = this.createLayouts();
       const nextDocumentGeneration = base.getDocumentGeneration();
       if (nextDocumentGeneration !== this.documentGeneration) {
+        const previousLayouts = this.layouts;
+        this.layouts = this.createLayouts();
         this.publishDocumentRefresh(previousLayouts, this.layouts, batch);
       } else {
-        this.publishLayoutChanges(previousLayouts, this.layouts);
+        this.forwardBaseSplice(batch);
       }
       this.documentGeneration = nextDocumentGeneration;
     });
@@ -73,21 +57,11 @@ export class DiffSideBySideInlineMergeDataSource implements LegendListDataSource
   }
 
   getItem(index: number) {
-    const layout = this.findLayout(index);
-    if (!layout) {
-      return undefined;
-    }
-    const localIndex = index - layout.outputStart;
-    return layout.mergeItemIndexes && localIndex > 0
-      ? layout.mergeItemIndexes[localIndex - 1]
-      : this.base.getItem(layout.baseStart + localIndex);
+    return this.getItemIn(this.layouts, index);
   }
 
   getKey(index: number) {
-    const item = this.getItem(index);
-    return item !== undefined
-      ? item < 0 ? `merge:${item}` : `side-by-side:${item}`
-      : `side-by-side:missing:${index}`;
+    return this.getKeyIn(this.layouts, index);
   }
 
   getRevision() {
@@ -109,11 +83,23 @@ export class DiffSideBySideInlineMergeDataSource implements LegendListDataSource
     files: readonly DiffFileSummary[],
     mergeItemIndexesByFileIndex: ReadonlyMap<number, readonly number[]>,
   ) {
-    const previousLayouts = this.layouts;
-    this.files = files;
     this.mergeItemIndexesByFileIndex = new Map(mergeItemIndexesByFileIndex);
-    this.layouts = this.createLayouts();
-    this.publishLayoutChanges(previousLayouts, this.layouts);
+    if (files !== this.files) {
+      const previousLayouts = this.layouts;
+      this.files = files;
+      this.layouts = this.createLayouts();
+      this.publishFromFirstChangedLayout(previousLayouts, this.layouts);
+    } else {
+      this.applyMergeChanges();
+    }
+  }
+
+  getListIndexByFileIndex() {
+    const indexes = new Map<number, number>();
+    for (const layout of this.layouts) {
+      indexes.set(layout.fileIndex, layout.outputStart);
+    }
+    return indexes;
   }
 
   getBaseRange(start: number, count: number) {
@@ -168,6 +154,7 @@ export class DiffSideBySideInlineMergeDataSource implements LegendListDataSource
       const outputCount = mergeItemIndexes ? 1 + mergeItemIndexes.length : baseCount;
       layouts.push({
         baseCount,
+        collapsed: location.collapsed,
         baseStart: location.listIndex,
         fileIndex: file.index,
         mergeItemIndexes,
@@ -179,12 +166,30 @@ export class DiffSideBySideInlineMergeDataSource implements LegendListDataSource
     return layouts;
   }
 
-  private findLayout(index: number) {
+  private getItemIn(layouts: readonly FileLayout[], index: number) {
+    const layout = this.findLayout(layouts, index);
+    if (!layout) {
+      return undefined;
+    }
+    const localIndex = index - layout.outputStart;
+    return layout.mergeItemIndexes && localIndex > 0
+      ? layout.mergeItemIndexes[localIndex - 1]
+      : this.base.getItem(layout.baseStart + localIndex);
+  }
+
+  private getKeyIn(layouts: readonly FileLayout[], index: number) {
+    const item = this.getItemIn(layouts, index);
+    return item !== undefined
+      ? item < 0 ? `merge:${item}` : `side-by-side:${item}`
+      : `side-by-side:missing:${index}`;
+  }
+
+  private findLayout(layouts: readonly FileLayout[], index: number) {
     let low = 0;
-    let high = this.layouts.length;
+    let high = layouts.length;
     while (low < high) {
       const middle = low + Math.floor((high - low) / 2);
-      const layout = this.layouts[middle];
+      const layout = layouts[middle];
       if (index < layout.outputStart) {
         high = middle;
       } else if (index >= layout.outputStart + layout.outputCount) {
@@ -196,55 +201,108 @@ export class DiffSideBySideInlineMergeDataSource implements LegendListDataSource
     return undefined;
   }
 
-  private publishLayoutChanges(previous: readonly FileLayout[], next: readonly FileLayout[]) {
-    const operations: DataSourceOperation[] = [];
-    const sharedFileCount = Math.min(previous.length, next.length);
-    let suffixOrdinal = previous.length !== next.length ? sharedFileCount : -1;
-    for (let ordinal = 0; ordinal < sharedFileCount; ordinal += 1) {
-      const previousLayout = previous[ordinal];
-      const nextLayout = next[ordinal];
-      if (previousLayout.fileIndex !== nextLayout.fileIndex) {
-        suffixOrdinal = ordinal;
-        break;
-      }
-      const previousMergeItems = previousLayout.mergeItemIndexes;
-      const nextMergeItems = nextLayout.mergeItemIndexes;
-      let prefixCount = 0;
-      let suffixCount = 0;
-      if (previousMergeItems && nextMergeItems) {
-        const mergePrefix = commonPrefixCount(previousMergeItems, nextMergeItems);
-        const mergeSuffix = commonSuffixCount(previousMergeItems, nextMergeItems, mergePrefix);
-        prefixCount = 1 + mergePrefix;
-        suffixCount = mergeSuffix;
-      } else if (!previousMergeItems && !nextMergeItems) {
-        prefixCount = Math.min(previousLayout.outputCount, nextLayout.outputCount);
+  // A collapse toggle in the base projection is one splice inside one file: forward it with that
+  // file's output offset, or swap that file's merge body, and shift the files after it.
+  private forwardBaseSplice(batch: DataSourceMutationBatch) {
+    const operation = batch.operations.length === 1 ? batch.operations[0] : undefined;
+    let ordinal = this.layouts.length - 1;
+    while (operation?.type === "splice" && ordinal > 0 && this.layouts[ordinal].baseStart >= operation.index) {
+      ordinal -= 1;
+    }
+    const layout = this.layouts[ordinal];
+    if (
+      operation?.type === "splice"
+      && layout
+      && operation.index > layout.baseStart
+      && operation.index + operation.deleteCount <= layout.baseStart + layout.baseCount
+    ) {
+      const previousLength = this.getLength();
+      const operations: DataSourceOperation[] = [];
+      const baseDelta = operation.insertCount - operation.deleteCount;
+      const next = this.createFileLayout(layout, layout.baseCount + baseDelta, this.base.getFileLocation(layout.fileIndex).collapsed);
+      if (!layout.mergeItemIndexes && !next.mergeItemIndexes) {
+        operations.push({ ...operation, index: operation.index + layout.outputStart - layout.baseStart });
       } else {
-        prefixCount = Math.min(1, previousLayout.outputCount, nextLayout.outputCount);
+        this.pushBodySplice(operations, layout, next);
       }
-      const deleteCount = previousLayout.outputCount - prefixCount - suffixCount;
-      const insertCount = nextLayout.outputCount - prefixCount - suffixCount;
-      if (deleteCount > 0 || insertCount > 0) {
-        operations.push({
-          type: "splice",
-          index: nextLayout.outputStart + prefixCount,
-          deleteCount,
-          insertCount,
-        });
+      this.replaceLayout(ordinal, next, baseDelta);
+      this.publishOperations(previousLength, operations);
+    } else {
+      const previousLayouts = this.layouts;
+      this.layouts = this.createLayouts();
+      this.publishFromFirstChangedLayout(previousLayouts, this.layouts, false);
+    }
+  }
+
+  private applyMergeChanges() {
+    const previousLength = this.getLength();
+    const operations: DataSourceOperation[] = [];
+    for (let ordinal = 0; ordinal < this.layouts.length; ordinal += 1) {
+      const layout = this.layouts[ordinal];
+      const next = this.createFileLayout(layout, layout.baseCount, layout.collapsed);
+      if (next.mergeItemIndexes !== layout.mergeItemIndexes) {
+        this.pushBodySplice(operations, layout, next);
+        this.replaceLayout(ordinal, next, 0);
       }
     }
+    this.publishOperations(previousLength, operations);
+  }
 
-    if (suffixOrdinal >= 0) {
-      const previousStart = previous[suffixOrdinal]?.outputStart ?? this.lengthOf(previous);
-      const nextStart = next[suffixOrdinal]?.outputStart ?? this.lengthOf(next);
-      operations.push({
-        type: "splice",
-        index: nextStart,
-        deleteCount: this.lengthOf(previous) - previousStart,
-        insertCount: this.lengthOf(next) - nextStart,
-      });
+  private createFileLayout(layout: FileLayout, baseCount: number, collapsed: boolean): FileLayout {
+    const mergeItemIndexes = !collapsed ? this.mergeItemIndexesByFileIndex.get(layout.fileIndex) ?? null : null;
+    return {
+      ...layout,
+      baseCount,
+      collapsed,
+      mergeItemIndexes,
+      outputCount: mergeItemIndexes ? 1 + mergeItemIndexes.length : baseCount,
+    };
+  }
+
+  private pushBodySplice(operations: DataSourceOperation[], previous: FileLayout, next: FileLayout) {
+    operations.push(...createFileBodyOperations(
+      previous.outputStart,
+      { bodyCount: previous.outputCount - 1, mergeItemIndexes: previous.mergeItemIndexes },
+      { bodyCount: next.outputCount - 1, mergeItemIndexes: next.mergeItemIndexes },
+    ));
+  }
+
+  private replaceLayout(ordinal: number, next: FileLayout, baseDelta: number) {
+    const outputDelta = next.outputCount - this.layouts[ordinal].outputCount;
+    this.layouts[ordinal] = next;
+    for (let later = ordinal + 1; later < this.layouts.length; later += 1) {
+      const layout = this.layouts[later];
+      layout.baseStart += baseDelta;
+      layout.outputStart += outputDelta;
     }
+  }
 
-    this.publish(previous, next, operations);
+  // File summaries stream in at the tail; files before the first changed layout keep their rows. The
+  // previous layouts' keys are readable only while the base still holds the rows they were built from.
+  private publishFromFirstChangedLayout(previous: readonly FileLayout[], next: readonly FileLayout[], readsPrevious = true) {
+    let ordinal = 0;
+    while (
+      ordinal < previous.length
+      && ordinal < next.length
+      && previous[ordinal].fileIndex === next[ordinal].fileIndex
+      && previous[ordinal].outputCount === next[ordinal].outputCount
+      && (previous[ordinal].mergeItemIndexes === null) === (next[ordinal].mergeItemIndexes === null)
+    ) {
+      ordinal += 1;
+    }
+    // Retained merge rows that were rebuilt keep their keys, so their cached sizes need invalidating.
+    const operations: DataSourceOperation[] = [];
+    for (let retained = 0; retained < ordinal; retained += 1) {
+      this.pushBodySplice(operations, previous[retained], next[retained]);
+    }
+    const tail = createTailOperations(
+      next[ordinal]?.outputStart ?? this.lengthOf(next),
+      this.lengthOf(previous),
+      this.lengthOf(next),
+      (index) => this.getKeyIn(next, index),
+      readsPrevious ? (index) => this.getKeyIn(previous, index) : undefined,
+    );
+    this.publish(previous, next, tail[0]?.type === "reset" ? tail : [...operations, ...tail]);
   }
 
   private publishDocumentRefresh(
@@ -266,12 +324,8 @@ export class DiffSideBySideInlineMergeDataSource implements LegendListDataSource
       this.outputBoundaryForBaseIndex(previous, baseStart),
       this.outputBoundaryForBaseIndex(next, baseStart),
     );
-    this.publish(previous, next, [{
-      type: "splice",
-      index: outputStart,
-      deleteCount: this.lengthOf(previous) - outputStart,
-      insertCount: this.lengthOf(next) - outputStart,
-    }]);
+    // The refreshed base can no longer read the previous rows' keys.
+    this.publish(previous, next, createTailOperations(outputStart, this.lengthOf(previous), this.lengthOf(next), (index) => this.getKeyIn(next, index)));
   }
 
   private outputBoundaryForBaseIndex(layouts: readonly FileLayout[], baseIndex: number) {
@@ -293,19 +347,22 @@ export class DiffSideBySideInlineMergeDataSource implements LegendListDataSource
     next: readonly FileLayout[],
     operations: DataSourceOperation[],
   ) {
-    if (operations.length === 0) {
-      return;
+    this.publishOperations(this.lengthOf(previous), operations, this.lengthOf(next));
+  }
+
+  private publishOperations(previousLength: number, operations: DataSourceOperation[], length = this.getLength()) {
+    if (operations.length > 0) {
+      const previousRevision = this.revision;
+      this.revision += 1;
+      const batch: DataSourceMutationBatch = {
+        previousRevision,
+        revision: this.revision,
+        previousLength,
+        length,
+        operations,
+      };
+      this.listeners.forEach((listener) => listener(batch));
     }
-    const previousRevision = this.revision;
-    this.revision += 1;
-    const batch: DataSourceMutationBatch = {
-      previousRevision,
-      revision: this.revision,
-      previousLength: this.lengthOf(previous),
-      length: this.lengthOf(next),
-      operations,
-    };
-    this.listeners.forEach((listener) => listener(batch));
   }
 
   private lengthOf(layouts: readonly FileLayout[]) {

@@ -1,6 +1,6 @@
 import { getOpenFolder } from '../plugin-system/FileSources';
 import type { DisplayPlugin } from '../plugin-system/PluginTypes';
-import { state$ } from '../systems/State';
+import { deletePhoto, state$ } from '../systems/State';
 import React from 'react';
 import { Alert, Text, View } from 'react-native';
 
@@ -24,13 +24,12 @@ const deleteCurrentPhoto = () => {
     return;
   }
 
-  // Get the photo details
-  const photoName = photosList[index];
+  const photo = photosList[index];
 
   // Show confirmation dialog
   Alert.alert(
     'Delete Photo',
-    `Are you sure you want to delete "${photoName}"?`,
+    `Are you sure you want to delete "${photo.name}"?`,
     [
       {
         text: 'Cancel',
@@ -40,23 +39,9 @@ const deleteCurrentPhoto = () => {
         text: 'Delete',
         style: 'destructive',
         onPress: () => {
-          // Remove the photo from the list
-          const newPhotos = [...photosList];
-          newPhotos.splice(index, 1);
-          state$.photos.set(newPhotos);
-
-          // If we deleted the last photo in the list, select the new last photo
-          if (index >= newPhotos.length && newPhotos.length > 0) {
-            state$.selectedPhotoIndex.set(newPhotos.length - 1);
-          }
-
-          // If we deleted the only photo, clear selection
-          if (newPhotos.length === 0) {
-            state$.selectedPhotoIndex.set(-1);
-          }
-
           // Note: In a real implementation, you would also delete the file from disk
           // But that's outside the scope of this example
+          deletePhoto(photo.id);
         },
       },
     ],

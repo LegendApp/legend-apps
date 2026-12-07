@@ -1,4 +1,5 @@
-import { LegendList } from "@legendapp/list/react-native";
+import { useSnapshotDataSource } from "@legend-apps/runtime-utils/src/SnapshotDataSource";
+import { LegendList, type LegendListDataSourceRenderItemProps } from "@legendapp/list/react-native";
 import type { Observable } from "@legendapp/state";
 import { useValue } from "@legendapp/state/react";
 import { forwardRef, useCallback, useEffect, useMemo, useRef } from "react";
@@ -52,6 +53,7 @@ export const JumpSearchMenuDropdown = forwardRef<DropdownMenuRootRef, JumpSearch
             artists: library.artists,
             query: searchQuery,
         });
+        const searchResultsSource = useSnapshotDataSource(searchResults, getSearchResultKey);
 
         const handleSearchResultAction = useCallback(
             (result: SearchResult, action: QueueAction) => {
@@ -131,8 +133,6 @@ export const JumpSearchMenuDropdown = forwardRef<DropdownMenuRootRef, JumpSearch
             [modifierStateRef],
         );
 
-        const keyExtractor = useCallback((result: SearchResult) => `${result.type}-${result.item.id}`, []);
-
         const getFixedItemSize = useCallback((item: SearchResult) => (item.type === "track" ? 32 : 52), []);
 
         const getItemType = useCallback((item: SearchResult) => item.type, []);
@@ -147,8 +147,9 @@ export const JumpSearchMenuDropdown = forwardRef<DropdownMenuRootRef, JumpSearch
         );
 
         const renderItem = useCallback(
-            ({ item: result, index }: { item: SearchResult; index: number }) => {
-                return <SearchResultRow key={`${result.type}-${result.item.id}`} result={result} index={index} highlightedIndex$={highlightedIndex$}
+            ({ item: result, index }: LegendListDataSourceRenderItemProps<SearchResult>) => {
+                if (!result) return null;
+                return <SearchResultRow key={getSearchResultKey(result)} result={result} index={index} highlightedIndex$={highlightedIndex$}
                     onSelect={handleItemSelect} getActionFromEvent={getActionFromEvent} />;
             },
             [getActionFromEvent, handleItemSelect, highlightedIndex$],
@@ -189,8 +190,7 @@ export const JumpSearchMenuDropdown = forwardRef<DropdownMenuRootRef, JumpSearch
                                 {searchResults.length > 0 ? (
                                     <View style={{ maxHeight: 256 }}>
                                         <LegendList
-                                            data={searchResults}
-                                            keyExtractor={keyExtractor}
+                                            dataSource={searchResultsSource}
                                             style={{ maxHeight: 256 }}
                                             getFixedItemSize={getFixedItemSize}
                                             getItemType={getItemType}
@@ -208,6 +208,10 @@ export const JumpSearchMenuDropdown = forwardRef<DropdownMenuRootRef, JumpSearch
         );
     },
 );
+
+function getSearchResultKey(result: SearchResult) {
+    return `${result.type}-${result.item.id}`;
+}
 
 function SearchResultRow({ result, index, highlightedIndex$, onSelect, getActionFromEvent }: {
     result: SearchResult;

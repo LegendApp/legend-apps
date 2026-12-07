@@ -16,7 +16,7 @@ import { SettingsContext, usePanelOptions, useThemeTokens } from "../settings/pa
 import { presetSettings } from "../settings/presets";
 import { createGitSettingsStore, type SettingsIO } from "../settings/store";
 import { resolveColor, resolveTheme } from "../settings/theme";
-import { emptyHistory, type HistoryState } from "../gitHistory";
+import { emptyHistory, ListedCommitSource, type HistoryState } from "../gitHistory";
 import type { HistoryActions } from "../HistoryView";
 
 jest.mock("react-native", () => ({
@@ -30,8 +30,8 @@ jest.mock("@legend-apps/diff-parser", () => ({
 }));
 // The list renders every row, so a test can count what renders.
 jest.mock("@legendapp/list/react-native", () => ({
-  LegendList: ({ data, renderItem, keyExtractor }: { data: unknown[]; renderItem: (info: { item: unknown }) => ReactNode; keyExtractor: (item: unknown) => string }) =>
-    data.map(item => { const { Fragment, createElement } = jest.requireActual("react"); return createElement(Fragment, { key: keyExtractor(item) }, renderItem({ item })); }),
+  LegendList: ({ dataSource, renderItem }: { dataSource: { getLength(): number; getItem(index: number): unknown; getKey(index: number): string }; renderItem: (info: { item: unknown }) => ReactNode }) =>
+    Array.from({ length: dataSource.getLength() }, (_, index) => { const { Fragment, createElement } = jest.requireActual("react"); return createElement(Fragment, { key: dataSource.getKey(index) }, renderItem({ item: dataSource.getItem(index) })); }),
 }));
 jest.mock("@legendapp/spark/ui", () => ({ Button: "Button" }));
 jest.mock("@legendapp/spark/ui/split-view", () => {
@@ -188,6 +188,7 @@ describe("theme tokens", () => {
 describe("narrow subscriptions", () => {
   const commits: GitHistoryCommit[] = ["c3", "c2", "c1"].map((oid, index) => ({ oid, parents: [], authorName: "Ada", authorEmail: "", time: 1_700_000_000, summary: oid, lane: 0, color: index, edges: [] }));
   const history: HistoryState = { ...emptyHistory, root: "/repo", head: { oid: "c3", unborn: false, detached: false }, commits, done: true, currentBranch: "main" };
+  const source = new ListedCommitSource(() => commits);
   const actions = new Proxy({}, { get: () => () => {} }) as HistoryActions;
   const entry: GitStatusEntry = { kind: "ordinary", path: "src/a.ts", indexStatus: ".", worktreeStatus: "M" };
 
@@ -198,7 +199,7 @@ describe("narrow subscriptions", () => {
     let renderer!: ReturnType<typeof create>;
     await act(async () => {
       renderer = create(<SettingsContext.Provider value={{ settings$: store.settings$, store }}>
-        <Profiler id="list" onRender={() => { renders.list += 1; }}><HistoryList history={history} actions={actions} /></Profiler>
+        <Profiler id="list" onRender={() => { renders.list += 1; }}><HistoryList history={history} source={source} actions={actions} /></Profiler>
         <Profiler id="file" onRender={() => { renders.file += 1; }}><FileRow entry={entry} staged={false} /></Profiler>
       </SettingsContext.Provider>);
     });
@@ -213,7 +214,7 @@ describe("narrow subscriptions", () => {
     const resizeActions = new Proxy({}, { get: (_, key) => key === "columnResize" ? (next: unknown) => saved.push(next) : () => {} }) as HistoryActions;
     let renderer!: ReturnType<typeof create>;
     await act(async () => {
-      renderer = create(<SettingsContext.Provider value={{ settings$: store.settings$, store }}><HistoryList history={history} actions={resizeActions} /></SettingsContext.Provider>);
+      renderer = create(<SettingsContext.Provider value={{ settings$: store.settings$, store }}><HistoryList history={history} source={source} actions={resizeActions} /></SettingsContext.Provider>);
     });
     const dividers = renderer.root.findAll(node => (node.type as unknown) === "View" && node.props.accessibilityLabel === "Resize column");
     // SourceTree: Graph | Description | Date | Author | Commit; the divider after Description sizes Date (140 pt).
@@ -269,7 +270,7 @@ describe("narrow subscriptions", () => {
     const refs = new Map([["c2", [{ kind: "branch" as const, name: "main" }, { kind: "tag" as const, name: "v1" }]]]);
     let renderer!: ReturnType<typeof create>;
     await act(async () => {
-      renderer = create(<SettingsContext.Provider value={{ settings$: store.settings$, store }}><HistoryList history={{ ...history, refs }} actions={actions} /></SettingsContext.Provider>);
+      renderer = create(<SettingsContext.Provider value={{ settings$: store.settings$, store }}><HistoryList history={{ ...history, refs }} source={source} actions={actions} /></SettingsContext.Provider>);
     });
     const style = (name: string) => Object.assign({}, ...[renderer.root.findAll(node => (node.type as unknown) === "Text" && node.props.children === name)[0]!.props.style].flat(Infinity).filter(Boolean));
     expect(style("main")).toMatchObject({ color: "#28CD41", fontWeight: "600" });

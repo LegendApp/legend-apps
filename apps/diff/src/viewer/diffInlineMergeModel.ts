@@ -1,5 +1,5 @@
-import type { DiffFileSummary, DiffSideBySideFileHeader } from "@legend-apps/diff-parser";
-import type { DiffViewMode } from "../diffSettings";
+import type { DiffFileSummary } from "@legend-apps/diff-parser";
+import type { DataSourceOperation } from "@legendapp/list/react-native";
 import type { DiffMergeConflictFile, DiffMergeDisplayModel, DiffMergeDisplayRow } from "../diffMerge";
 
 export type DiffInlineMergeRow = {
@@ -9,13 +9,6 @@ export type DiffInlineMergeRow = {
   rowIndex: number;
   sourceFileIndex: number;
   sourceRowIndex: number;
-};
-
-export type DiffInlineMergeList = {
-  itemIndexes: Array<number | undefined>;
-  listIndexByFileIndex: ReadonlyMap<number, number>;
-  rowByItemIndex: Map<number, DiffInlineMergeRow>;
-  sourceRowByItemIndex: Map<number, number>;
 };
 
 export type DiffInlineMergeItemIndexAllocator = {
@@ -46,18 +39,6 @@ export function createDiffInlineMergeItemIndexAllocator(): DiffInlineMergeItemIn
     locationByItemIndex,
   };
 }
-
-type CreateDiffInlineMergeListOptions = {
-  collapsedFileIndexes: ReadonlySet<number>;
-  files: readonly DiffFileSummary[];
-  getMergeItemIndex: (filePath: string, rowIndex: number) => number;
-  mergeDisplayModelByPath: ReadonlyMap<string, DiffMergeDisplayModel>;
-  mergeFileByPath: ReadonlyMap<string, DiffMergeConflictFile>;
-  sideBySideFileHeaderByListIndex: ReadonlyMap<number, DiffSideBySideFileHeader>;
-  sideBySideItemIndexes: Array<number | undefined>;
-  unifiedItemIndexes: Array<number | undefined>;
-  viewMode: DiffViewMode;
-};
 
 export function createInlineRowsForFile({
   file,
@@ -102,118 +83,64 @@ export function getMergeFileForDiffFile(
   return mergeFileByPath.get(file.path) ?? (file.oldPath ? mergeFileByPath.get(file.oldPath) : undefined);
 }
 
-export function createDiffInlineMergeList({
-  collapsedFileIndexes,
-  files,
-  getMergeItemIndex,
-  mergeDisplayModelByPath,
-  mergeFileByPath,
-  sideBySideFileHeaderByListIndex,
-  sideBySideItemIndexes,
-  unifiedItemIndexes,
-  viewMode,
-}: CreateDiffInlineMergeListOptions): DiffInlineMergeList {
-  const listIndexByFileIndex = new Map<number, number>();
-  const rowByItemIndex = new Map<number, DiffInlineMergeRow>();
-  const sourceRowByItemIndex = new Map<number, number>();
-  if (mergeFileByPath.size === 0) {
-    return {
-      itemIndexes: viewMode === "unified" ? unifiedItemIndexes : sideBySideItemIndexes,
-      listIndexByFileIndex,
-      rowByItemIndex,
-      sourceRowByItemIndex,
-    };
+type FileBody = { bodyCount: number; mergeItemIndexes: readonly number[] | null };
+
+// Operations for a file's body after its header row. Document rows and positional merge rows keep
+// their keys up to the shorter body, so only a switch between the two replaces the whole body. A new
+// merge model can change a retained merge row's height (a hunk header), so retained merge rows are
+// invalidated.
+export function createFileBodyOperations(headerIndex: number, previous: FileBody, next: FileBody) {
+  const isMerge = next.mergeItemIndexes !== null;
+  const retainedCount = (previous.mergeItemIndexes !== null) === isMerge ? Math.min(previous.bodyCount, next.bodyCount) : 0;
+  const operations: DataSourceOperation[] = [];
+  if (isMerge && retainedCount > 0 && previous.mergeItemIndexes !== next.mergeItemIndexes) {
+    operations.push({ type: "update", index: headerIndex + 1, count: retainedCount, layout: "invalidate" });
   }
-
-  const fileByIndex = new Map<number, DiffFileSummary>();
-  for (const file of files) {
-    fileByIndex.set(file.index, file);
+  if (previous.bodyCount !== retainedCount || next.bodyCount !== retainedCount) {
+    operations.push({
+      type: "splice",
+      index: headerIndex + 1 + retainedCount,
+      deleteCount: previous.bodyCount - retainedCount,
+      insertCount: next.bodyCount - retainedCount,
+    });
   }
-  let itemIndexes: Array<number | undefined>;
+  return operations;
+}
 
-  if (viewMode === "unified") {
-    itemIndexes = [];
-    let fileCursor = 0;
-    for (const itemIndex of unifiedItemIndexes) {
-      const rowIndex = itemIndex ?? itemIndexes.length;
-      while (fileCursor < files.length) {
-        const currentFile = files[fileCursor];
-        const rowStart = Math.max(0, Math.floor(currentFile.rowStart));
-        const rowEnd = rowStart + Math.max(0, Math.floor(currentFile.rowCount));
-        if (rowEnd > rowIndex || fileCursor === files.length - 1) {
-          break;
-        }
-        fileCursor += 1;
-      }
-
-      const file = files[fileCursor];
-      const rowStart = file ? Math.max(0, Math.floor(file.rowStart)) : -1;
-      const rowEnd = file ? rowStart + Math.max(0, Math.floor(file.rowCount)) : -1;
-      const mergeFile = getMergeFileForDiffFile(mergeFileByPath, file);
-      if (file && rowIndex === rowStart) {
-        listIndexByFileIndex.set(file.index, itemIndexes.length);
-      }
-      if (file && mergeFile && rowIndex === rowStart) {
-        itemIndexes.push(rowIndex);
-        sourceRowByItemIndex.set(rowIndex, rowIndex);
-        if (!collapsedFileIndexes.has(file.index)) {
-          itemIndexes.push(...createInlineRowsForFile({
-            file: mergeFile,
-            getMergeItemIndex,
-            model: mergeDisplayModelByPath.get(mergeFile.path),
-            rowByItemIndex,
-            sourceFileIndex: file.index,
-            sourceRowIndex: rowStart,
-          }));
-        }
-      } else if (file && mergeFile && !collapsedFileIndexes.has(file.index) && rowIndex > rowStart && rowIndex < rowEnd) {
-        // Merge rows replace the original conflicted file body.
-      } else {
-        itemIndexes.push(rowIndex);
-        sourceRowByItemIndex.set(rowIndex, rowIndex);
-      }
+// Replaces the rows from `start` on. Rows that keep their key at the same index stay mounted and are
+// redrawn, since a regrouped file can draw them differently. A removed key that comes back would keep
+// its old row mounted beside the new one, so such a replacement resets the list instead, as does any
+// replacement that removes and inserts rows when the previous keys can no longer be read.
+export function createTailOperations(
+  start: number,
+  previousLength: number,
+  length: number,
+  getKey: (index: number) => string,
+  getPreviousKey?: (index: number) => string,
+): DataSourceOperation[] {
+  const operations: DataSourceOperation[] = [];
+  let index = start;
+  while (getPreviousKey && index < Math.min(previousLength, length) && getPreviousKey(index) === getKey(index)) {
+    index += 1;
+  }
+  if (index > start) {
+    operations.push({ type: "update", index: start, count: index - start, layout: "invalidate" });
+  }
+  const deleteCount = previousLength - index;
+  const insertCount = length - index;
+  if (deleteCount > 0 && insertCount > 0) {
+    if (!getPreviousKey) {
+      return [{ type: "reset" }];
     }
-  } else {
-    itemIndexes = [];
-    const headerListIndexes = [...sideBySideFileHeaderByListIndex.keys()].sort((left, right) => left - right);
-    let skipUntil = -1;
-    for (let listIndex = 0; listIndex < sideBySideItemIndexes.length; listIndex += 1) {
-      if (listIndex < skipUntil) {
-        continue;
-      }
-
-      const header = sideBySideFileHeaderByListIndex.get(listIndex);
-      const file = header ? fileByIndex.get(header.fileIndex) : undefined;
-      const mergeFile = getMergeFileForDiffFile(mergeFileByPath, file);
-      if (header) {
-        listIndexByFileIndex.set(header.fileIndex, itemIndexes.length);
-      }
-      if (header && file && mergeFile && !collapsedFileIndexes.has(file.index)) {
-        const nextHeader = headerListIndexes.find((headerIndex) => headerIndex > listIndex) ?? sideBySideItemIndexes.length;
-        const rowIndex = sideBySideItemIndexes[listIndex] ?? listIndex;
-        itemIndexes.push(rowIndex);
-        sourceRowByItemIndex.set(rowIndex, rowIndex);
-        itemIndexes.push(...createInlineRowsForFile({
-          file: mergeFile,
-          getMergeItemIndex,
-          model: mergeDisplayModelByPath.get(mergeFile.path),
-          rowByItemIndex,
-          sourceFileIndex: file.index,
-          sourceRowIndex: header.sourceStart,
-        }));
-        skipUntil = nextHeader;
-      } else {
-        const rowIndex = sideBySideItemIndexes[listIndex] ?? listIndex;
-        itemIndexes.push(rowIndex);
-        sourceRowByItemIndex.set(rowIndex, rowIndex);
+    const removed = new Set(Array.from({ length: deleteCount }, (_, offset) => getPreviousKey(index + offset)));
+    for (let offset = 0; offset < insertCount; offset += 1) {
+      if (removed.has(getKey(index + offset))) {
+        return [{ type: "reset" }];
       }
     }
   }
-
-  return {
-    itemIndexes,
-    listIndexByFileIndex,
-    rowByItemIndex,
-    sourceRowByItemIndex,
-  };
+  if (deleteCount > 0 || insertCount > 0) {
+    operations.push({ type: "splice", index, deleteCount, insertCount });
+  }
+  return operations;
 }

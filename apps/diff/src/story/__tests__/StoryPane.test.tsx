@@ -1,7 +1,9 @@
 import { loadUnifiedDiff, type DiffDocument } from "@legend-apps/diff-parser";
+import type { LegendListDataSource } from "@legendapp/list/react-native";
 import { observable } from "@legendapp/state";
 import { act, fireEvent, render } from "@testing-library/react-native";
-import { StoryPane } from "../StoryPane";
+import React from "react";
+import { StoryPane, type StoryPaneRef } from "../StoryPane";
 import { StoryDescription } from "../StoryDescription";
 import { createStoryReviewStore } from "../storyReview";
 import type { DiffRowRenderState } from "../../viewer/DiffRows";
@@ -9,16 +11,19 @@ import type { DiffNativeRowConfigProps } from "../../window/diffWindowTypes";
 import type { useDiffStory } from "../useDiffStory";
 import { fixtureDocument, fixtureInput, fixtureResult, memoryStorage } from "./storyFixtures";
 
+const mockScrollToIndex = jest.fn();
 jest.mock("@legendapp/list/react-native", () => {
   const React = require("react");
   const { View } = require("react-native");
   const Cell = React.memo(({ item, index, renderItem }: { item: unknown; index: number; renderItem: (props: unknown) => unknown }) => renderItem({ item, index }),
     (previous: { item: unknown; extraData: unknown }, next: { item: unknown; extraData: unknown }) => previous.item === next.item && previous.extraData === next.extraData);
-  return { LegendList: React.forwardRef(({ data, extraData, keyExtractor, renderItem }: {
-    data: unknown[]; extraData: unknown; keyExtractor: (item: unknown) => string; renderItem: (props: unknown) => unknown;
+  return { LegendList: React.forwardRef(({ dataSource, extraData, renderItem }: {
+    dataSource: LegendListDataSource<unknown>; extraData: unknown; renderItem: (props: unknown) => unknown;
   }, ref: unknown) => {
-    React.useImperativeHandle(ref, () => ({ scrollToIndex: jest.fn() }));
-    return <View>{data.map((item, index) => <Cell key={keyExtractor(item)} item={item} index={index} extraData={extraData} renderItem={renderItem} />)}</View>;
+    React.useImperativeHandle(ref, () => ({ scrollToIndex: mockScrollToIndex }));
+    const [, setRevision] = React.useState(dataSource.getRevision());
+    React.useLayoutEffect(() => dataSource.subscribe(batch => setRevision(batch.revision)), [dataSource]);
+    return <View>{Array.from({ length: dataSource.getLength() }, (_, index) => <Cell key={dataSource.getKey(index)} item={dataSource.getItem(index)} index={index} extraData={extraData} renderItem={renderItem} />)}</View>;
   }) };
 });
 jest.mock("../storyReview", () => ({ ...jest.requireActual("../storyReview"), getStoryReviewStore: () => mockReviews }));
@@ -172,4 +177,21 @@ it("shows one sentence and one primary action instead of a blank story screen", 
   await fireEvent.press(screen.getByLabelText("Turn On…"));
   expect(test.controller.enable).toHaveBeenCalled();
   await screen.unmount();
+});
+
+it("scrolls to a later section at its shifted index after context expands", async () => {
+  const test = setup({ partial: true });
+  test.controller.story.result!.story.sections.push({ id: "s2", title: "Later", description: "", refs: [{ hunk: "h2" }] });
+  const ref = React.createRef<StoryPaneRef>();
+  const screen = await render(<StoryPane ref={ref} {...test.props} />);
+  await act(async () => {});
+  const sectionIndex = () => mockScrollToIndex.mock.calls.at(-1)?.[0].index;
+  expect(screen.getByText("Later")).toBeTruthy();
+
+  await act(async () => { ref.current!.scrollToSection(1); });
+  const collapsedIndex = sectionIndex();
+  await fireEvent.press(screen.getByLabelText("Show hunk context"));
+  await act(async () => { ref.current!.scrollToSection(1); });
+
+  expect(sectionIndex()).toBe(collapsedIndex + 2);
 });

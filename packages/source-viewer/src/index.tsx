@@ -2,7 +2,6 @@ import {
   useCallback,
   useEffect,
   useRef,
-  type ReactElement,
   type ComponentType,
   type ReactNode,
 } from "react";
@@ -10,20 +9,16 @@ import { StyleSheet, Text, View, type LayoutChangeEvent, type StyleProp, type Te
 import type { SyntaxDocument, SyntaxHighlightTiming, SyntaxRenderLine, SyntaxStyle } from "@legend-apps/syntax-parser";
 import {
   useVirtualizedDocumentRows,
-  VirtualizedFixedDocumentList,
   type VirtualizedDocumentRequestOptions,
   type VirtualizedDocumentRequestReason,
   type VirtualizedDocumentRowsState,
   type VirtualizedDocumentSnapshot,
-  type VirtualizedFixedDocumentListRenderRowProps,
 } from "@legend-apps/virtualized-document";
 
 export const sourceViewerRowHeight = 22;
 export const sourceViewerLineNumberWidth = 72;
 export const sourceViewerCodeFontFamily = "Menlo";
 export const sourceViewerInitialRequestRowCount = 80;
-export const sourceViewerLineOverscan = 160;
-export const sourceViewerOverscanRequestDelayMs = 80;
 
 export type SyntaxStyleMap = Map<number, SyntaxStyle>;
 
@@ -175,19 +170,6 @@ export type UseSourceDocumentRowsOptions = {
   snapshot: SourceDocumentSnapshot | null;
 };
 
-export type SourceDocumentViewProps = {
-  dataKey?: string | number;
-  debugName?: string;
-  initialRequestRowCount?: number;
-  lineOverscan?: number;
-  overscanRequestDelayMs?: number;
-  recycleItems?: boolean;
-  renderRow: (props: VirtualizedFixedDocumentListRenderRowProps<SyntaxRenderLine>) => ReactElement;
-  rowHeight?: number;
-  sourceRows: SourceDocumentRowsState;
-  style?: StyleProp<ViewStyle>;
-};
-
 export function createSyntaxStyleMap(styles: readonly SyntaxStyle[]) {
   return new Map(styles.map((style) => [style.id, style]));
 }
@@ -307,38 +289,6 @@ export function useSourceDocumentRows({
     handleInitialRowsRequested,
     requestRange,
   };
-}
-
-export function SourceDocumentView({
-  dataKey,
-  debugName,
-  initialRequestRowCount = sourceViewerInitialRequestRowCount,
-  lineOverscan = sourceViewerLineOverscan,
-  overscanRequestDelayMs = sourceViewerOverscanRequestDelayMs,
-  recycleItems,
-  renderRow,
-  rowHeight = sourceViewerRowHeight,
-  sourceRows,
-  style,
-}: SourceDocumentViewProps) {
-  return (
-    <VirtualizedFixedDocumentList
-      dataKey={dataKey}
-      debugName={debugName}
-      dataVersion={sourceRows.dataVersion}
-      getRow={sourceRows.getRow}
-      initialRequestRowCount={initialRequestRowCount}
-      itemIndexes={sourceRows.itemIndexes}
-      lineOverscan={lineOverscan}
-      onInitialRowsRequested={sourceRows.handleInitialRowsRequested}
-      overscanRequestDelayMs={overscanRequestDelayMs}
-      recycleItems={recycleItems}
-      requestRange={sourceRows.requestRange}
-      rowHeight={rowHeight}
-      renderRow={renderRow}
-      style={style}
-    />
-  );
 }
 
 export type TokenizedTextProps = {

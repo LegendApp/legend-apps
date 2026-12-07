@@ -1,6 +1,6 @@
 import React from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
-import { LegendList } from "@legendapp/list/react-native";
+import { LegendList, type DataSourceMutationBatch, type LegendListDataSource } from "@legendapp/list/react-native";
 import { TrackList } from "../TrackList";
 import { library$, libraryUI$, selectLibraryPlaylist, selectLibraryView } from "../../../systems/LibraryState";
 import { localMusicState$, type LocalTrack } from "../../../systems/LocalMusicState";
@@ -11,14 +11,25 @@ jest.mock("../../AIButtons", () => ({ AIButtons: () => null }));
 jest.mock("../../TooltipProvider", () => ({
     useTooltip: () => ({ hideTooltip: jest.fn(), showTooltip: jest.fn() }),
 }));
+const mockBatches: DataSourceMutationBatch[] = [];
 jest.mock("@legendapp/list/react-native", () => {
     const React = require("react");
+    const { failOnReinsertedKeys } = require("@legend-apps/runtime-utils/tests/reinsertedKeys");
     return {
-        LegendList: (props: { data: string[]; renderItem: (info: { item: string; index: number }) => React.ReactNode }) => (
-            React.createElement(React.Fragment, null, props.data.map((item, index) => (
-                React.createElement(React.Fragment, { key: item }, props.renderItem({ item, index }))
-            )))
-        ),
+        LegendList: ({ dataSource, renderItem }: {
+            dataSource: LegendListDataSource<string>;
+            renderItem: (info: { item: string | undefined; index: number }) => React.ReactNode;
+        }) => {
+            const [, rerender] = React.useReducer((count: number) => count + 1, 0);
+            React.useLayoutEffect(() => failOnReinsertedKeys(dataSource), [dataSource]);
+            React.useLayoutEffect(() => dataSource.subscribe((batch) => {
+                mockBatches.push(batch);
+                rerender();
+            }), [dataSource]);
+            return React.createElement(React.Fragment, null, Array.from({ length: dataSource.getLength() }, (_, index) => (
+                React.createElement(React.Fragment, { key: dataSource.getKey(index) }, renderItem({ item: dataSource.getItem(index), index }))
+            )));
+        },
     };
 });
 
@@ -48,12 +59,20 @@ it("reuses the list across playlists and views while updating tracks and selecti
         expect(mountedList.props.dataKey).toBe("playlist:b");
         expect(labels()).toContain("Track b");
         expect(labels()).not.toContain("Track a");
+        expect(mockBatches.at(-1)?.operations).toEqual([{ type: "reset" }]);
         expect(renderer.root.findByType(TableRow).props.isSelected).toBe(false);
 
         await act(async () => selectLibraryView("songs"));
         expect(renderer.root.findByType(LegendList)).toBe(mountedList);
         expect(mountedList.props.dataKey).toBe("songs");
         expect(renderer.root.findAllByType(TableRow)).toHaveLength(2);
+        expect(mockBatches.at(-1)).toMatchObject({ previousLength: 1, length: 2, operations: [{ type: "reset" }] });
+
+        const batchCount = mockBatches.length;
+        await act(async () => library$.tracks.set([{ ...tracks[0], title: "Track a renamed" }, tracks[1]]));
+        expect(mockBatches.slice(batchCount).map((batch) => batch.operations)).toEqual([[{ type: "update", index: 0, count: 2, layout: "preserve" }]]);
+        expect(labels()).toContain("Track a renamed");
+        await act(async () => library$.tracks.set(tracks));
         await act(async () => selectLibraryPlaylist("a"));
         expect(renderer.root.findByType(LegendList)).toBe(mountedList);
         expect(labels()).toContain("Track a");

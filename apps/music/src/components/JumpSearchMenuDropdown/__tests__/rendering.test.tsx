@@ -47,9 +47,11 @@ test("keyboard highlighting updates only the affected search rows and submits th
     const listRenders = jest.fn(), trackRenders = jest.fn();
     const Wrapper = ({ children }) => <>{children}</>;
     const Item = ({ children, ...props }) => <item {...props}>{children}</item>;
-    const List = React.memo((props) => {
+    const List = React.memo(({ dataSource, renderItem }) => {
         listRenders();
-        return <>{props.data.map((item, index) => props.renderItem({ item, index }))}</>;
+        const [, rerender] = React.useReducer(n => n + 1, 0);
+        React.useEffect(() => dataSource.subscribe(rerender), [dataSource]);
+        return <>{Array.from({ length: dataSource.getLength() }, (_, index) => renderItem({ item: dataSource.getItem(index), index }))}</>;
     });
     const Track = React.memo((props) => { trackRenders(); return <track {...props} />; });
     const { JumpSearchMenuDropdown } = compiled("../../JumpSearchMenuDropdown.tsx", {

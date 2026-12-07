@@ -113,6 +113,7 @@ module.exports = function createMusicRenderHarness({ cacheListItems = false } = 
     selectedIndices$,
     handleTrackClick: noop,
     syncSelectionAfterReorder: noop,
+    applySelectionOperations: noop,
     clearSelection: noop
   };
   const drag = {
@@ -145,8 +146,15 @@ module.exports = function createMusicRenderHarness({ cacheListItems = false } = 
       }
     },
     localPlayerState$,
-    queue$
+    queue$,
+    queueDataSource: new (load("apps/music/src/components/QueueDataSource.ts", {}, false).QueueDataSource)(queue$.tracks)
   };
+  // Mirrors LocalAudioPlayer.setQueueTracks: queue writers publish the operation they applied.
+  function setQueue(next, operations) {
+    const previousLength = queue$.tracks.peek().length;
+    queue$.tracks.set(next);
+    audio.queueDataSource.publish(previousLength, operations);
+  }
   const local = {
     localMusicState$,
     librarySettings$,
@@ -208,16 +216,18 @@ module.exports = function createMusicRenderHarness({ cacheListItems = false } = 
       ProviderBadge: "badge"
     }
   });
-  // LegendList caches rendered content by item identity; moving a primitive key does not refresh its index.
+  // dataSource mode rerenders every row whose index a published operation shifted.
   function ListCell({ item, index, renderItem }) {
-    return React.useMemo(() => renderItem({ item, index }), [item]);
+    return React.useMemo(() => renderItem({ item, index }), [item, index]);
   }
-  const List = React.memo(props => {
+  const List = React.memo(({ dataSource, renderItem }) => {
     count("List");
-    listData = props.data;
-    return React.createElement(React.Fragment, null, props.data.slice(0, 20).map((item, index) => React.createElement(React.Fragment, {
-      key: props.keyExtractor(item, index)
-    }, cacheListItems ? React.createElement(ListCell, { item, index, renderItem: props.renderItem }) : props.renderItem({
+    const [, rerender] = React.useReducer(n => n + 1, 0);
+    React.useEffect(() => dataSource.subscribe(rerender), [dataSource]);
+    listData = Array.from({ length: dataSource.getLength() }, (_, index) => dataSource.getItem(index));
+    return React.createElement(React.Fragment, null, listData.slice(0, 20).map((item, index) => React.createElement(React.Fragment, {
+      key: dataSource.getKey(index)
+    }, cacheListItems ? React.createElement(ListCell, { item, index, renderItem }) : renderItem({
       item,
       index
     }))));
@@ -464,6 +474,7 @@ module.exports = function createMusicRenderHarness({ cacheListItems = false } = 
     getLibraryHook,
     tracks,
     queue$,
+    setQueue,
     localMusicState$,
     librarySettings$,
     libraryUI$,

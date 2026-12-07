@@ -1447,7 +1447,7 @@ Rebase anyway?`,
   const kind = viewKindFor(section);
   const changesActive = kind === "changes";
   const listPanel = (content: ReactNode) => <View style={styles.panel}>{content}</View>;
-  const historyList = (id: string) => <HistoryList history={history} actions={historyActions} memory={layout.memory(id)} />;
+  const historyList = (id: string) => <HistoryList history={history} source={historyController.current?.source} actions={historyActions} memory={layout.memory(id)} />;
   const changesPanels: PanelRenderers = {
     unstaged: () => listPanel(unstagedList),
     staged: () => listPanel(stagedList),

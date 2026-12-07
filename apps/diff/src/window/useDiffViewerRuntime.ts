@@ -68,7 +68,7 @@ export function useDiffViewerRuntime({
         loadedDocumentRowCount > diffProgressiveInitialPaintRowCount
         ? Math.min(loadedDocumentRowCount, currentItemCountLimit)
         : null;
-    const { collapsedFileIndexList, diffRows, fileHeaderRowIndexes, getRow, getVisibleListIndex, sideBySideFileHeaderByListIndex, sideBySideHunkHeaderIndexes, sideBySideDataSource, sideBySideListIndexByRowIndex, sideBySideRowCount, visibleItemIndexes, } = useDiffLoadedModel({
+    const { collapsedFileIndexList, diffRows, fileHeaderRowIndexes, getRow, sideBySideHunkHeaderIndexes, sideBySideDataSource, sideBySideListIndexByRowIndex, sideBySideRowCount, } = useDiffLoadedModel({
         collapsedFileIndexes,
         fontFamily,
         fontSize,
@@ -269,5 +269,5 @@ export function useDiffViewerRuntime({
             handleSideBySideTopRowChanged(lineIndex);
         }
     }, [handleSideBySideTopRowChanged, keepsSelectedFileBelowTop, sideBySideDataSource]);
-    return { loadedDocument, loadedDocumentId, unifiedHunkRowIndexSet, collapsedFileIndexList, diffRows, fileHeaderRowIndexes, getRow, getVisibleListIndex, sideBySideFileHeaderByListIndex, sideBySideHunkHeaderIndexes, sideBySideDataSource, sideBySideListIndexByRowIndex, sideBySideRowCount, visibleItemIndexes, getSideBySideRow, handleSideBySideTopItemChanged, requestSideBySideRange, handleVisibleRowsRequested, handleLimitedSideBySideVisibleRowsRequested, handleTopItemChanged };
+    return { loadedDocument, loadedDocumentId, unifiedHunkRowIndexSet, collapsedFileIndexList, diffRows, fileHeaderRowIndexes, getRow, sideBySideHunkHeaderIndexes, sideBySideDataSource, sideBySideListIndexByRowIndex, sideBySideRowCount, getSideBySideRow, handleSideBySideTopItemChanged, requestSideBySideRange, handleVisibleRowsRequested, handleLimitedSideBySideVisibleRowsRequested, handleTopItemChanged };
 }

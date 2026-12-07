@@ -2,7 +2,8 @@ import { MotionView } from "../components/MotionView";
 import { SFSymbol } from '../native-modules/SFSymbol';
 import { type HotkeyInfo, hotkeyRegistry$, useOnHotkeys } from '../systems/keyboard/Keyboard';
 import { GlassView as VibrancyView } from "@legendapp/spark/ui/glass";
-import { LegendList } from '@legendapp/list/react-native';
+import { useSnapshotDataSource } from '@legend-apps/runtime-utils/src/SnapshotDataSource';
+import { LegendList, type LegendListDataSourceRenderItemProps } from '@legendapp/list/react-native';
 import { AnimatePresence } from '@legendapp/motion';
 import { useObservable, useValue } from '@legendapp/state/react';
 import React from 'react';
@@ -11,6 +12,9 @@ import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-na
 const sorter = (a: HotkeyInfo, b: HotkeyInfo) => {
   return a.name.localeCompare(b.name);
 };
+
+// The registry is keyed by hotkey ID, which help entries carry as their name.
+const getHotkeyKey = (hotkey: HotkeyInfo) => hotkey.name;
 
 const SpringOpen = {
   type: 'spring',
@@ -24,6 +28,7 @@ export function HotkeyHelp() {
   const hotkeyHelpVisible$ = useObservable(false);
   const isVisible = useValue(hotkeyHelpVisible$);
   const hotkeys = useValue(() => Object.values(hotkeyRegistry$.get()).sort(sorter));
+  const hotkeysSource = useSnapshotDataSource(hotkeys, getHotkeyKey);
 
   const toggle = () => hotkeyHelpVisible$.toggle();
 
@@ -57,8 +62,8 @@ export function HotkeyHelp() {
               </View>
               <LegendList
                 style={{ maxHeight: 800 }}
-                data={hotkeys}
-                renderItem={(props) => <HotkeyHelpItem {...props} />}
+                dataSource={hotkeysSource}
+                renderItem={renderHotkeyHelpItem}
                 estimatedItemSize={36}
                 contentContainerStyle={styles.list}
                 //   waitForInitialLayout
@@ -80,7 +85,8 @@ export function HotkeyHelp() {
   );
 }
 
-const HotkeyHelpItem = ({ item }: { item: HotkeyInfo }) => {
+const renderHotkeyHelpItem = ({ item }: LegendListDataSourceRenderItemProps<HotkeyInfo>) => {
+  if (!item) return null;
   return (
     <View className="h-9 justify-center">
       <View className="flex-row justify-between items-center">

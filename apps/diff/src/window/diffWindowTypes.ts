@@ -1,8 +1,8 @@
-import { type DiffFileSummary, type DiffLoadProgress, type DiffLoadResult, type DiffLoadTiming, type DiffRenderRow, type DiffSideBySideFileHeader, type DiffSideBySideRenderRow, type DiffSyntaxStyle } from "@legend-apps/diff-parser";
+import { type DiffFileSummary, type DiffLoadProgress, type DiffLoadResult, type DiffLoadTiming, type DiffRenderRow, type DiffSideBySideRenderRow, type DiffSyntaxStyle } from "@legend-apps/diff-parser";
 import { type SyntaxStyleMap } from "@legend-apps/source-viewer";
 import { type SyntaxRenderLine } from "@legend-apps/syntax-parser";
 import { type VirtualizedDocumentRequestOptions, type VirtualizedDocumentRowsState, type VirtualizedDocumentVisibleRangeInfo, type VirtualizedFixedDocumentListRef, type VirtualizedFixedDocumentListRenderRowProps } from "@legend-apps/virtualized-document";
-import { type LegendListRenderItemProps } from "@legendapp/list/react-native";
+import { type LegendListDataSourceRenderItemProps } from "@legendapp/list/react-native";
 import { type SidebarSplitViewResizeEvent } from "@legendapp/spark/ui/split-view";
 import { type Observable, type OpaqueObject } from "@legendapp/state";
 import { type ReactElement, type ReactNode, type RefObject } from "react";
@@ -11,9 +11,13 @@ import { type DiffOpenSource } from "../diffFiles";
 import { type DiffMergeConflictBlock, type DiffMergeConflictChoice, type DiffMergeConflictFile, type DiffMergeDisplayModel, type DiffMergeState } from "../diffMerge";
 import { getDiffViewModeSetting, type DiffSettingsFile } from "../diffSettings";
 import { type DiffSideBySideDataSource } from "../viewer/diffSideBySideDataSource";
+import { type DiffSideBySideInlineMergeDataSource } from "../viewer/diffSideBySideInlineMergeDataSource";
+import { type DiffUnifiedInlineMergeDataSource } from "../viewer/diffUnifiedInlineMergeDataSource";
 import { type DiffLoadedState, type DiffSplitPaneMetrics } from "../viewer/diffViewerModel";
 
 export type DiffLoadedPayload = DiffLoadResult | DiffLoadProgress;
+/** The mounted list's source; navigation reads its indexes when it jumps. */
+export type DiffInlineListSource = DiffUnifiedInlineMergeDataSource | DiffSideBySideInlineMergeDataSource;
 export type DiffLoadedCacheEntry = {
     loaded: DiffLoadedPayload;
     loadComplete: boolean;
@@ -98,13 +102,13 @@ type DiffLoadedBodyProps = {
     mergeState$: Observable<DiffMergeState>;
     nativeSideBySideRowConfig: DiffNativeRowConfigProps;
     nativeUnifiedRowConfig: DiffNativeRowConfigProps;
-    onInlineListIndexesChanged: (indexes: ReadonlyMap<number, number>) => void;
+    onInlineListSourceChanged: (source: DiffInlineListSource | null) => void;
     adaptiveLightModeEnabled: boolean;
     mutedColor: string;
     noChangesBody: ReactElement;
     primaryColor: string;
     renderRow: (props: VirtualizedFixedDocumentListRenderRowProps<DiffRenderRow>) => ReactElement;
-    renderSidebarEntry: (props: LegendListRenderItemProps<DiffSidebarEntry>) => ReactElement;
+    renderSidebarEntry: (props: LegendListDataSourceRenderItemProps<DiffSidebarEntry>) => ReactElement | null;
     renderSideBySideRow: (props: VirtualizedFixedDocumentListRenderRowProps<DiffSideBySideRenderRow>) => ReactElement;
     requestSideBySideRange: (lineStart: number, lineCount: number, options?: VirtualizedDocumentRequestOptions) => void;
     resolvingMergeConflictKeys$: Observable<Set<string>>;
@@ -112,7 +116,6 @@ type DiffLoadedBodyProps = {
     rowHeight: number;
     sidebarCollapsed: boolean;
     sidebarWidth: number;
-    sideBySideFileHeaderByListIndex: Map<number, DiffSideBySideFileHeader>;
     sideBySideDataSource: DiffSideBySideDataSource | null;
     splitPaneMetrics$: Observable<DiffSplitPaneMetrics>;
     state: DiffLoadedState;
@@ -122,7 +125,6 @@ type DiffLoadedBodyProps = {
         version: number;
     }>;
     viewMode: ReturnType<typeof getDiffViewModeSetting>;
-    visibleItemIndexes: Array<number | undefined>;
 };
 type DiffLoadingSplitBodyProps = {
     backgroundColor: string;

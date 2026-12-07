@@ -37,7 +37,7 @@
         "@legend-apps/theme": "workspace:*",
         "@legend-apps/virtualized-document": "workspace:*",
         "@legend-apps/workspace": "workspace:*",
-        "@legendapp/list": "workspace:*",
+        "@legendapp/list": "catalog:",
         "@legendapp/motion": "^2.5.3",
         "@legendapp/spark": "catalog:",
         "@legendapp/state": "^3.0.0-beta.42",
@@ -98,6 +98,7 @@
       "dependencies": {
         "@legend-apps/chat-history": "workspace:*",
         "@legend-apps/markdown-block-editor": "0.0.0",
+        "@legend-apps/runtime-utils": "0.0.0",
         "@legend-apps/storage": "0.0.0",
         "@legend-apps/theme": "workspace:*",
         "@legendapp/list": "catalog:",
@@ -556,22 +557,6 @@
         "react-native": "catalog:",
       },
     },
-    "packages/legend-list-sparse-layout": {
-      "name": "@legendapp/list",
-      "version": "3.9.0-sparse-k14.fc80ab10",
-      "dependencies": {
-        "use-sync-external-store": "^1.5.0",
-      },
-      "peerDependencies": {
-        "react": "*",
-        "react-dom": "*",
-        "react-native": "*",
-      },
-      "optionalPeers": [
-        "react-dom",
-        "react-native",
-      ],
-    },
     "packages/markdown-block-editor": {
       "name": "@legend-apps/markdown-block-editor",
       "version": "0.0.0",
@@ -726,6 +711,7 @@
       "name": "@legend-apps/runtime-utils",
       "version": "0.0.0",
       "dependencies": {
+        "@legendapp/list": "catalog:",
         "@legendapp/spark": "catalog:",
         "@legendapp/state": "catalog:",
         "buffer": "5.7.1",
@@ -999,7 +985,7 @@
   },
   "overrides": {
     "@expo/cli": "55.0.37",
-    "@legendapp/list": "workspace:*",
+    "@legendapp/list": "4.0.0-next.0",
     "@legendapp/motion": "^2.5.3",
     "@legendapp/state": "^3.0.0-beta.42",
     "@op-engineering/op-sqlite": "https://github.com/LegendApp/legend-spark/releases/download/v0.0.7/op-engineering-op-sqlite-18.2.1-afe4b8ce5706.tgz",
@@ -1051,7 +1037,7 @@
     "uniwind": "1.6.3",
   },
   "catalog": {
-    "@legendapp/list": "3.9.0-sparse-k14.fc80ab10",
+    "@legendapp/list": "4.0.0-next.0",
     "@legendapp/motion": "^2.5.3",
     "@legendapp/spark": "0.0.7",
     "@legendapp/state": "^3.0.0-beta.42",
@@ -1570,7 +1556,7 @@
 
     "@legend-apps/workspace": ["@legend-apps/workspace@workspace:packages/workspace"],
 
-    "@legendapp/list": ["@legendapp/list@workspace:packages/legend-list-sparse-layout"],
+    "@legendapp/list": ["@legendapp/list@4.0.0-next.0", "", { "dependencies": { "use-sync-external-store": "^1.5.0" }, "peerDependencies": { "react": "*" } }, "sha512-6NrLrmcLxNA5H7avChhly44QIki5U2l4+oXlG8DpQ6vAxfEyRy/OL9Xv4wXrKCqsba2DHGZuHziMMk44AlL9OA=="],
 
     "@legendapp/motion": ["@legendapp/motion@2.5.3", "", { "dependencies": { "@legendapp/tools": "2.0.1" }, "peerDependencies": { "nativewind": ">=4.0.0", "react": ">=16", "react-native": "*" } }, "sha512-IcNiStiK3qG5LaIPLC8fVV0BHIrkf7EY5HfOv3xbuMH0z4D945yaaEDafP5bboHf/uj9XRjTQHVTtZgwpMNlHw=="],
 

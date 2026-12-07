@@ -212,11 +212,16 @@ export class MarkdownBlockDataSource implements LegendListDataSource<string> {
       blockIds.length > 0 &&
       deleteCount === result.retiredBlockIds.length + 1
     );
+    const remainingDeleteCount = preservesFirstBlock ? deleteCount - 1 : deleteCount;
+    const remainingInsertCount = preservesFirstBlock ? blockIds.length - 1 : blockIds.length;
+    // Rows the range neither retires nor retains in place were moved, and only a reset keeps them mounted.
+    if (remainingDeleteCount > result.retiredBlockIds.length) {
+      this.publish(previousLength, [{ type: "reset" }]);
+      return;
+    }
     const operations: DataSourceOperation[] = preservesFirstBlock
       ? [{ type: "update", index: startBlockIndex, count: 1, layout: "preserve" }]
       : [];
-    const remainingDeleteCount = preservesFirstBlock ? deleteCount - 1 : deleteCount;
-    const remainingInsertCount = preservesFirstBlock ? blockIds.length - 1 : blockIds.length;
     if (remainingDeleteCount > 0 || remainingInsertCount > 0) {
       operations.push({
         type: "splice",

@@ -3,6 +3,7 @@ import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { getLaunchDocumentPath, useWatchedDocumentReload } from "@legendapp/spark/app/documents";
 import { noteRecentDocument } from "@legendapp/spark/app/documents";
 import { loadCodeFile } from "@legend-apps/syntax-parser";
+import { SnapshotDataSource } from "@legend-apps/runtime-utils/src/SnapshotDataSource";
 import { VirtualizedFixedDocumentList } from "@legend-apps/virtualized-document";
 import { CodeViewerWindow } from "../CodeViewerWindow";
 import { useCodeHighlightActiveLineSetting, useCodeSyntaxThemeSetting, useCodeSyntaxHighlightingEnabledSetting } from "../codeSettings";
@@ -467,7 +468,8 @@ describe("Code default editor", () => {
         const requestRange = jest.fn();
         const onInitialRowsRequested = jest.fn();
         const list = () => renderer.root.findByType("List" as never);
-        const render = (dataKey: string) => (<VirtualizedFixedDocumentList dataKey={dataKey} itemIndexes={[0, 1, 2]} rowHeight={22} getRow={() => undefined} renderRow={() => <></>} requestRange={requestRange} onInitialRowsRequested={onInitialRowsRequested} lineOverscan={10} overscanRequestDelayMs={80}/>);
+        const dataSource = new SnapshotDataSource([0, 1, 2], String);
+        const render = (dataKey: string) => (<VirtualizedFixedDocumentList dataKey={dataKey} dataSource={dataSource} rowHeight={22} getRow={() => undefined} renderRow={() => <></>} requestRange={requestRange} onInitialRowsRequested={onInitialRowsRequested} lineOverscan={10} overscanRequestDelayMs={80}/>);
         await act(async () => { renderer = create(render("one")); });
         await act(async () => list().props.onLayout({ nativeEvent: { layout: { height: 440 } } }));
         expect(onInitialRowsRequested).toHaveBeenCalledTimes(1);

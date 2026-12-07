@@ -6,7 +6,8 @@ import { SidebarSplitView, } from "@legendapp/spark/ui/split-view";
 import { cancelPendingOpen, getRecentChats, openChat, type ChatDocument, type ChatProvider, type ChatSummary, } from "@legend-apps/chat-history";
 import { useSystemLegendDisplayTheme } from "@legend-apps/theme";
 import { WindowProvider, setWindowOptions } from "@legendapp/spark/windows";
-import { LegendList, type LegendListDataSource, type LegendListDataSourceRenderItemProps, type LegendListRef, type LegendListRenderItemProps, } from "@legendapp/list/react-native";
+import { useSnapshotDataSource } from "@legend-apps/runtime-utils/src/SnapshotDataSource";
+import { LegendList, type LegendListDataSource, type LegendListDataSourceRenderItemProps, type LegendListRef, } from "@legendapp/list/react-native";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { Uniwind } from "uniwind";
@@ -178,9 +179,10 @@ function ChatSidebar({ session$, onSelect }: {
         }
         return nextEntries;
     }, [summaries]);
-    const renderItem = useCallback(({ item }: LegendListRenderItemProps<ChatSidebarEntry>) => (<ChatSidebarRow entry={item} onSelect={onSelect} selectedId$={session$.selectedId}/>), [onSelect, session$]);
+    const entriesSource = useSnapshotDataSource(entries, getChatSidebarItemKey);
+    const renderItem = useCallback(({ item }: LegendListDataSourceRenderItemProps<ChatSidebarEntry>) => (item ? <ChatSidebarRow entry={item} onSelect={onSelect} selectedId$={session$.selectedId}/> : null), [onSelect, session$]);
     return (<View className={Platform.OS === "macos" ? "flex-1" : "flex-1 bg-surface-muted"}>
-      <LegendList contentContainerStyle={styles.sidebarContent} contentInset={chatSidebarContentInset} data={entries} estimatedItemSize={CHAT_SIDEBAR_CHAT_ROW_HEIGHT} getFixedItemSize={getChatSidebarItemSize} getItemType={getChatSidebarItemType} keyExtractor={getChatSidebarItemKey} recycleItems renderItem={renderItem} style={styles.sidebar}/>
+      <LegendList contentContainerStyle={styles.sidebarContent} contentInset={chatSidebarContentInset} dataSource={entriesSource} estimatedItemSize={CHAT_SIDEBAR_CHAT_ROW_HEIGHT} getFixedItemSize={getChatSidebarItemSize} getItemType={getChatSidebarItemType} recycleItems renderItem={renderItem} style={styles.sidebar}/>
     </View>);
 }
 function TranscriptList({ dataKey, document, loadImages, onBenchmarkEvent, openedAt, path, phase, topDelayMs, }: {

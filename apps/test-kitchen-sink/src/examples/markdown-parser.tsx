@@ -7,7 +7,7 @@ import {
   type MarkdownRenderBlock,
   type MarkdownTransactionResult,
 } from "@legend-apps/markdown-parser";
-import { LegendList, type LegendListRenderItemProps } from "@legendapp/list/react-native";
+import { LegendList, type LegendListDataSourceRenderItemProps } from "@legendapp/list/react-native";
 import { useEffect, useRef, useState } from "react";
 import {
   EnrichedMarkdownText,
@@ -17,6 +17,7 @@ import {
   type MarkdownTextInputStyle,
 } from "react-native-enriched-markdown";
 import { type GestureResponderEvent, Linking, Pressable, Text, View } from "react-native";
+import { MarkdownParserDataSource } from "./MarkdownParserDataSource";
 import { ExampleButton, styles } from "./shared";
 
 const MARKDOWN_INITIAL_BLOCK_COUNT = 64;
@@ -126,31 +127,25 @@ function formatTiming(timing: MarkdownDocumentTiming) {
   )} parse, ${formatPreciseDuration(timing.documentMs)} document)`;
 }
 
-function markdownDocumentIndices(document: MarkdownDocument) {
-  return Array.from({ length: document.blockCount }, (_, index) => index);
-}
-
 function cacheMarkdownDocumentBlocks(
   document: MarkdownDocument,
-  cache: Map<number, MarkdownRenderBlock>,
+  cache: Map<string, MarkdownRenderBlock>,
   start: number,
   count: number,
 ) {
   for (const block of document.getRenderBlocks(start, count)) {
-    cache.set(block.index, block);
+    cache.set(block.id, block);
   }
 }
 
-function getCachedMarkdownBlock(document: MarkdownDocument, index: number, cache: Map<number, MarkdownRenderBlock>) {
-  const cached = cache.get(index);
+function getCachedMarkdownBlock(document: MarkdownDocument, blockId: string, cache: Map<string, MarkdownRenderBlock>) {
+  const cached = cache.get(blockId);
   if (cached) {
     return cached;
   }
 
-  const block = document.getRenderBlocks(index, 1)[0];
-  if (block) {
-    cache.set(index, block);
-  }
+  const block = document.getRenderBlockById(blockId);
+  cache.set(blockId, block);
   return block;
 }
 
@@ -270,8 +265,8 @@ function MarkdownBlockRow({
   onFinishEditing,
   onImagePress,
   onStartEditing,
-}: LegendListRenderItemProps<number> & {
-  blockCache: Map<number, MarkdownRenderBlock>;
+}: LegendListDataSourceRenderItemProps<string> & {
+  blockCache: Map<string, MarkdownRenderBlock>;
   document?: MarkdownDocument;
   editingBlockId?: string;
   editingSelection: number;
@@ -281,7 +276,7 @@ function MarkdownBlockRow({
   onStartEditing: (block: MarkdownRenderBlock, selection: number) => void;
 }) {
   const [rowWidth, setRowWidth] = useState(700);
-  const block = document ? getCachedMarkdownBlock(document, item, blockCache) : undefined;
+  const block = document && item !== undefined ? getCachedMarkdownBlock(document, item, blockCache) : undefined;
   const isEditing = block?.id === editingBlockId;
 
   if (!block) {
@@ -328,13 +323,11 @@ function MarkdownBlockRow({
 
 export function MarkdownParserExample() {
   const [viewerImage, setViewerImage] = useState<MarkdownViewerImage | null>(null);
-  const blockCacheRef = useRef(new Map<number, MarkdownRenderBlock>());
+  const blockCacheRef = useRef(new Map<string, MarkdownRenderBlock>());
   const documentVersionRef = useRef(0);
   const hydrateFrameRef = useRef<number | undefined>(undefined);
-  const [blockIndices, setBlockIndices] = useState<number[]>([]);
   const [document, setDocument] = useState<MarkdownDocument | undefined>();
-  const [documentKey, setDocumentKey] = useState("initial");
-  const [documentRevision, setDocumentRevision] = useState(0);
+  const [dataSource, setDataSource] = useState(() => new MarkdownParserDataSource({ blockCount: 0, getBlockKey: () => "" }));
   const [editingBlockId, setEditingBlockId] = useState<string | undefined>();
   const [editingSelection, setEditingSelection] = useState(0);
   const [status, setStatus] = useState("Choose a markdown file to load.");
@@ -372,40 +365,29 @@ export function MarkdownParserExample() {
 
   const replaceDocument = (
     nextDocument: MarkdownDocument,
-    source: string,
     initialBlocks: readonly MarkdownRenderBlock[],
   ) => {
     cancelBlockCacheHydration();
     documentVersionRef.current += 1;
     blockCacheRef.current.clear();
     for (const block of initialBlocks) {
-      blockCacheRef.current.set(block.index, block);
+      blockCacheRef.current.set(block.id, block);
     }
     setDocument(nextDocument);
-    setDocumentKey(`${source}:${nextDocument.sourceSize}:${nextDocument.blockCount}:${documentVersionRef.current}`);
-    setDocumentRevision(0);
-    setBlockIndices(markdownDocumentIndices(nextDocument));
+    setDataSource(new MarkdownParserDataSource(nextDocument));
+    hydrateRemainingBlocks(nextDocument, documentVersionRef.current);
     setEditingBlockId(undefined);
     setEditingSelection(0);
   };
 
   const applyDocumentTransactionResult = (result: MarkdownTransactionResult) => {
-    const startIndex = result.changedRange.startBlockIndex;
-    const deleteCount = result.changedRange.deleteCount;
-    const changedBlocks = result.changedBlocks;
-
-    for (const block of changedBlocks) {
-      blockCacheRef.current.set(block.index, block);
+    for (const blockId of result.retiredBlockIds) {
+      blockCacheRef.current.delete(blockId);
     }
-
-    setBlockIndices((currentIndices) => [
-      ...currentIndices.slice(0, startIndex),
-      ...changedBlocks.map((block) => block.index),
-      ...currentIndices
-        .slice(startIndex + deleteCount)
-        .map((_, offset) => startIndex + changedBlocks.length + offset),
-    ]);
-    setDocumentRevision(result.revision);
+    for (const block of result.changedBlocks) {
+      blockCacheRef.current.set(block.id, block);
+    }
+    dataSource.applyTransactionResult(result);
   };
 
   const commitBlockMarkdown = (block: MarkdownRenderBlock, markdown: string) => {
@@ -433,7 +415,7 @@ export function MarkdownParserExample() {
       .then((result) => {
         const finishedAt = Date.now();
         const timing = result.document.getTiming();
-        replaceDocument(result.document, path, result.document.getRenderBlocks(0, MARKDOWN_INITIAL_BLOCK_COUNT));
+        replaceDocument(result.document, result.document.getRenderBlocks(0, MARKDOWN_INITIAL_BLOCK_COUNT));
         setStatus(
           `Loaded ${result.document.blockCount} render blocks from ${path.split("/").pop() ?? path} in ${formatDuration(
             finishedAt - startedAt,
@@ -471,16 +453,9 @@ export function MarkdownParserExample() {
       </View>
       <LegendList
         contentContainerStyle={styles.markdownListContent}
-        data={blockIndices}
+        dataSource={dataSource}
         estimatedItemSize={120}
-        extraData={`${documentRevision}:${editingBlockId ?? ""}:${editingSelection}`}
-        key={documentKey}
-        keyExtractor={(item) => String(item)}
-        onLoad={() => {
-          if (document) {
-            hydrateRemainingBlocks(document, documentVersionRef.current);
-          }
-        }}
+        extraData={`${editingBlockId ?? ""}:${editingSelection}`}
         recycleItems
         renderItem={(props) => (
           <MarkdownBlockRow

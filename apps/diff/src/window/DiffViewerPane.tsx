@@ -1,23 +1,24 @@
-import { type DiffFileSummary, type DiffRenderRow, type DiffSideBySideRenderRow, DiffHorizontalScroller, DiffNativeRowConfig } from "@legend-apps/diff-parser";
+import { type DiffRenderRow, type DiffSideBySideRenderRow, DiffHorizontalScroller, DiffNativeRowConfig } from "@legend-apps/diff-parser";
 import { type VirtualizedDocumentRequestOptions, type VirtualizedFixedDocumentListRenderRowProps, VirtualizedFixedDocumentList } from "@legend-apps/virtualized-document";
 import { LegendList } from "@legendapp/list/react-native";
 import { SidebarSplitView } from "@legendapp/spark/ui/split-view";
 import { SFSymbol } from "@legendapp/spark/ui/symbol";
 import { type Observable } from "@legendapp/state";
 import { useValue } from "@legendapp/state/react";
-import { type ReactElement, memo, useCallback, useLayoutEffect, useMemo, useRef } from "react";
+import { type ReactElement, memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Platform, Pressable, Text, View } from "react-native";
 import { getFilename } from "../diffFiles";
 import { defaultDiffSidebarWidth } from "../diffSettings";
 import { diffContentMinWidth } from "../diffWindowControls";
-import { getConflictedFileStatusPresentation, getDirectoryPath, getFileStatusPresentation } from "../viewer/diffFilePresentation";
+import { getConflictedFileStatusPresentation, getFileStatusPresentation } from "../viewer/diffFilePresentation";
 import { DiffGrammarProgress } from "../viewer/DiffGrammarProgress";
 import { type DiffInlineMergeRow } from "../viewer/diffInlineMergeModel";
 import { createActiveDiffSearchHighlightMap, createDiffSearchHighlightMap } from "../viewer/diffSearch";
 import { diffAdaptiveRender, diffLineOverscan, diffOverscanRequestDelayMs, diffSidebarFileRowHeight, diffSidebarContentTopInset, diffSidebarTopInset, diffTitlebarTopInset } from "../viewer/diffViewerConstants";
 import { type DiffSplitPaneMetrics, useDiffViewerModel } from "../viewer/diffViewerModel";
 import { DiffProgressiveLoadingBanner } from "./DiffWindowChrome";
-import { createDiffSearchHighlightPayload, emptyDiffListIndexByFileIndex } from "./diffWindowRendering";
+import { DiffSidebarDataSource } from "./diffSidebarDataSource";
+import { createDiffSearchHighlightPayload } from "./diffWindowRendering";
 import { styles } from "./diffWindowStyles";
 import { type DiffLoadedContentPaneProps, type DiffLoadedSidebarPaneProps, type DiffNativeRowConfigProps, type DiffSidebarEntry, type DiffSidebarFileRowProps, type DiffSidebarFolderRowProps, type DiffSplitBodyProps } from "./diffWindowTypes";
 import { getActiveMergeFile, getMergeConflictFileForDiffFile, useDiffInlineMergeModel } from "./useDiffInlineMergeModel";
@@ -43,38 +44,6 @@ function getDiffSidebarItemSize() {
 }
 function getDiffSidebarItemType(entry: DiffSidebarEntry) {
     return entry.type;
-}
-function getDiffSidebarItemKey(entry: DiffSidebarEntry) {
-    return entry.id;
-}
-function getDiffSidebarFolderTitle(file: DiffFileSummary) {
-    return getDirectoryPath(file.path) || "Files";
-}
-function createDiffSidebarEntries(files: readonly DiffFileSummary[], collapsedFolders: ReadonlySet<string>) {
-    const entries: DiffSidebarEntry[] = [];
-    let currentFolder = "";
-    let currentFolderCollapsed = false;
-    for (const file of files) {
-        const folder = getDiffSidebarFolderTitle(file);
-        if (folder !== currentFolder) {
-            currentFolderCollapsed = collapsedFolders.has(folder);
-            entries.push({
-                collapsed: currentFolderCollapsed,
-                id: `folder:${folder}:${entries.length}`,
-                title: folder,
-                type: "folder",
-            });
-            currentFolder = folder;
-        }
-        if (!currentFolderCollapsed) {
-            entries.push({
-                file,
-                id: `file:${file.index}:${file.path}`,
-                type: "file",
-            });
-        }
-    }
-    return entries;
 }
 export const DiffSidebarFolderRow = memo(function DiffSidebarFolderRow({ collapsed, onToggleFolder, sidebarRender$, title, }: DiffSidebarFolderRowProps) {
     const color = useValue(() => sidebarRender$.sidebarFolderColor.get());
@@ -145,7 +114,7 @@ export const DiffSplitBody = memo(function DiffSplitBody({ backgroundColor, cont
       <SidebarSplitView titleBar={titleBar} appearance={syntaxAppearance} contentMinWidth={diffContentMinWidth} initialPaneMetrics={splitPaneMetrics ?? undefined} onResize={handleSplitViewResize} sidebarCollapsed={sidebarCollapsed} sidebarMinWidth={defaultDiffSidebarWidth} sidebarWidth={sidebarWidth} style={styles.content} sidebar={sidebar} content={<View style={styles.diffWorkspace}>{content}</View>} />
     </View>);
 });
-export const DiffLoadedContentPane = memo(function DiffLoadedContentPane({ activeFileIndex$, activeItemCount, diffPaneHeight$, diffTopChromeHeight, diffRows, documentErrorBody, floatingDocumentBanner, getItemSize, getItemType, getRow, getSideBySideItemSize, getSideBySideItemType, getSideBySideRow, handleDiffPaneLayout, handleSideBySideTopItemChanged, handleSideBySideVisibleRowsRequested, handleTopItemChanged, handleVisibleRowsRequested, rowConfig, listRef, mergeState, mergeState$, nativeSideBySideRowConfig, nativeUnifiedRowConfig, noChangesBody, onInlineListIndexesChanged, renderRow, renderSideBySideRow, requestSideBySideRange, resolvingMergeConflictKeys$, onResolveMergeConflict, rowHeight, sideBySideFileHeaderByListIndex, sideBySideDataSource, splitPaneMetrics$, state, adaptiveLightModeEnabled, syntaxTokenizationState$, viewMode, visibleItemIndexes, }: DiffLoadedContentPaneProps) {
+export const DiffLoadedContentPane = memo(function DiffLoadedContentPane({ activeFileIndex$, activeItemCount, diffPaneHeight$, diffTopChromeHeight, diffRows, documentErrorBody, floatingDocumentBanner, getItemSize, getItemType, getRow, getSideBySideItemSize, getSideBySideItemType, getSideBySideRow, handleDiffPaneLayout, handleSideBySideTopItemChanged, handleSideBySideVisibleRowsRequested, handleTopItemChanged, handleVisibleRowsRequested, rowConfig, listRef, mergeState, mergeState$, nativeSideBySideRowConfig, nativeUnifiedRowConfig, noChangesBody, onInlineListSourceChanged, renderRow, renderSideBySideRow, requestSideBySideRange, resolvingMergeConflictKeys$, onResolveMergeConflict, rowHeight, sideBySideDataSource, splitPaneMetrics$, state, adaptiveLightModeEnabled, syntaxTokenizationState$, viewMode, }: DiffLoadedContentPaneProps) {
     const diffPaneHeight = useValue(diffPaneHeight$);
     const splitPaneMetrics = useValue(splitPaneMetrics$);
     const diffContentHeight = diffPaneHeight;
@@ -163,20 +132,19 @@ export const DiffLoadedContentPane = memo(function DiffLoadedContentPane({ activ
         resolvingMergeConflictKeys$,
         rowHeight,
         showOnlyHunks: rowConfig.showOnlyHunks,
-        sideBySideFileHeaderByListIndex,
         sideBySideDataSource,
         syntaxHighlightingEnabled: rowConfig.syntaxHighlightingEnabled,
         syntaxThemeName: rowConfig.syntaxTheme,
-        unifiedItemIndexes: visibleItemIndexes,
-        viewMode,
+        unifiedItemCount: diffRows.itemCount,
     });
     const inlineMergeModelRef = useRenderLatestRef(inlineMergeModel);
+    const inlineListSource = viewMode === "unified" ? inlineMergeModel.unifiedDataSource : inlineMergeModel.sideBySideDataSource;
     useLayoutEffect(() => {
-        onInlineListIndexesChanged(inlineMergeModel.listIndexByFileIndex);
+        onInlineListSourceChanged(inlineListSource);
         return () => {
-            onInlineListIndexesChanged(emptyDiffListIndexByFileIndex);
+            onInlineListSourceChanged(null);
         };
-    }, [inlineMergeModel.listIndexByFileIndex, onInlineListIndexesChanged]);
+    }, [inlineListSource, onInlineListSourceChanged]);
     const nativeRowsRef = useRenderLatestRef({ nativeSideBySideRows, nativeUnifiedRows });
     const getItemSizeRef = useRenderLatestRef(getItemSize);
     const getItemTypeRef = useRenderLatestRef(getItemType);
@@ -258,10 +226,13 @@ export const DiffLoadedContentPane = memo(function DiffLoadedContentPane({ activ
             contentBody = noChangesBody;
         }
         else if (viewMode === "unified") {
-            contentBody = (<VirtualizedFixedDocumentList adaptiveRender={adaptiveRender} contentInset={contentInset} viewabilityConfig={viewabilityConfig} dataKey={`diff:${state.document.documentId}:unified`} dataVersion={`${diffRows.dataVersion}:${inlineMergeModel.dataVersion}`} debugName="diff-unified-list" estimatedItemSize={rowHeight} dataSource={inlineMergeModel.unifiedDataSource} itemKeyVersion={state.document.documentId} getDocumentIndex={inlineMergeModel.getDocumentIndex} getItemSize={getUnifiedItemSize} getItemType={getUnifiedItemType} listHeaderHeight={listHeaderHeight} lineOverscan={diffLineOverscan} listRef={listRef} onTopItemChanged={handleUnifiedTopItemChanged} onVisibleRowsRequested={handleVisibleRowsRequested} overscanRequestDelayMs={diffOverscanRequestDelayMs} requestRange={requestUnifiedRange} requestRangesOnScroll getRow={getUnifiedRow} rowHeight={rowHeight} renderRow={renderUnifiedRow} style={diffListStyle}/>);
+            contentBody = (<VirtualizedFixedDocumentList adaptiveRender={adaptiveRender} contentInset={contentInset} viewabilityConfig={viewabilityConfig} dataKey={`diff:${state.document.documentId}:unified`} dataVersion={`${diffRows.dataVersion}:${inlineMergeModel.dataVersion}`} debugName="diff-unified-list" estimatedItemSize={rowHeight} dataSource={inlineMergeModel.unifiedDataSource} getDocumentIndex={inlineMergeModel.getDocumentIndex} getItemSize={getUnifiedItemSize} getItemType={getUnifiedItemType} listHeaderHeight={listHeaderHeight} lineOverscan={diffLineOverscan} listRef={listRef} onTopItemChanged={handleUnifiedTopItemChanged} onVisibleRowsRequested={handleVisibleRowsRequested} overscanRequestDelayMs={diffOverscanRequestDelayMs} requestRange={requestUnifiedRange} requestRangesOnScroll getRow={getUnifiedRow} rowHeight={rowHeight} renderRow={renderUnifiedRow} style={diffListStyle}/>);
+        }
+        else if (inlineMergeModel.sideBySideDataSource) {
+            contentBody = (<VirtualizedFixedDocumentList adaptiveRender={adaptiveRender} contentInset={contentInset} viewabilityConfig={viewabilityConfig} dataKey={`diff:${state.document.documentId}:${viewMode}`} dataSource={inlineMergeModel.sideBySideDataSource} debugName="diff-side-by-side-list" estimatedItemSize={rowHeight} getDocumentIndex={inlineMergeModel.getSideBySideDocumentIndex} getItemSize={getSideBySideListItemSize} getItemType={getSideBySideListItemType} getRow={getSideBySideListRow} listHeaderHeight={listHeaderHeight} lineOverscan={sideBySideLineOverscan} listRef={listRef} onTopItemChanged={handleSideBySideListTopItemChanged} onVisibleRowsRequested={handleSideBySideVisibleRowsRequested} overscanRequestDelayMs={diffOverscanRequestDelayMs} requestRange={requestBlocksRange} requestRangesOnScroll rowHeight={rowHeight} renderRow={renderSideBySideListRow} style={diffListStyle}/>);
         }
         else {
-            contentBody = (<VirtualizedFixedDocumentList adaptiveRender={adaptiveRender} contentInset={contentInset} viewabilityConfig={viewabilityConfig} dataKey={`diff:${state.document.documentId}:${viewMode}`} dataSource={inlineMergeModel.sideBySideDataSource ?? undefined} debugName="diff-side-by-side-list" estimatedItemSize={rowHeight} itemKeyVersion={state.document.documentId} getDocumentIndex={inlineMergeModel.getSideBySideDocumentIndex} getItemSize={getSideBySideListItemSize} getItemType={getSideBySideListItemType} getRow={getSideBySideListRow} listHeaderHeight={listHeaderHeight} lineOverscan={sideBySideLineOverscan} listRef={listRef} onTopItemChanged={handleSideBySideListTopItemChanged} onVisibleRowsRequested={handleSideBySideVisibleRowsRequested} overscanRequestDelayMs={diffOverscanRequestDelayMs} requestRange={requestBlocksRange} requestRangesOnScroll rowHeight={rowHeight} renderRow={renderSideBySideListRow} style={diffListStyle}/>);
+            contentBody = <View style={diffListStyle}/>;
         }
         diffContent = (<View style={[
                 styles.diffPaneContent,
@@ -298,7 +269,10 @@ export const DiffLoadedSidebarPane = memo(function DiffLoadedSidebarPane({ backg
             minHeight: sidebarListHeight
         }], [sidebarListHeight]);
     const collapsedSidebarFolders = useValue(collapsedSidebarFolders$);
-    const sidebarEntries = useMemo(() => shouldRenderSidebarList ? createDiffSidebarEntries(state.files, collapsedSidebarFolders) : [], [collapsedSidebarFolders, shouldRenderSidebarList, state.files]);
+    const [sidebarDataSource] = useState(() => new DiffSidebarDataSource(state.files, collapsedSidebarFolders));
+    useLayoutEffect(() => {
+        sidebarDataSource.update(state.files, collapsedSidebarFolders);
+    }, [collapsedSidebarFolders, sidebarDataSource, state.files]);
     return (<View style={[
             styles.sidebar,
             {
@@ -307,7 +281,7 @@ export const DiffLoadedSidebarPane = memo(function DiffLoadedSidebarPane({ backg
                 minHeight: sidebarListHeight || undefined
             },
         ]}>
-      {shouldRenderSidebarList ? (state.files.length > 0 ? (<LegendList contentContainerStyle={styles.sidebarContent} data={sidebarEntries} estimatedItemSize={diffSidebarFileRowHeight} getFixedItemSize={getDiffSidebarItemSize} getItemType={getDiffSidebarItemType} keyExtractor={getDiffSidebarItemKey} onLayout={handleSidebarListLayout} recycleItems renderItem={renderSidebarEntry} style={sidebarListStyle}/>) : (<View style={[styles.sidebarEmpty, {
+      {shouldRenderSidebarList ? (state.files.length > 0 ? (<LegendList contentContainerStyle={styles.sidebarContent} dataSource={sidebarDataSource} estimatedItemSize={diffSidebarFileRowHeight} getFixedItemSize={getDiffSidebarItemSize} getItemType={getDiffSidebarItemType} onLayout={handleSidebarListLayout} recycleItems renderItem={renderSidebarEntry} style={sidebarListStyle}/>) : (<View style={[styles.sidebarEmpty, {
                 height: sidebarListHeight,
                 minHeight: sidebarListHeight
             }]}>

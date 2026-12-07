@@ -1,6 +1,8 @@
+import type { DiffFileSummary } from "@legend-apps/diff-parser";
+import { SnapshotDataSource } from "@legend-apps/runtime-utils/src/SnapshotDataSource";
 import { VirtualizedFixedDocumentList } from "@legend-apps/virtualized-document";
 import { render } from "@testing-library/react-native";
-import React, { useCallback } from "react";
+import React, { useCallback, useMemo } from "react";
 import { Text } from "react-native";
 import { DiffUnifiedInlineMergeDataSource } from "../diffUnifiedInlineMergeDataSource";
 
@@ -14,6 +16,12 @@ const { __legendListTestHooks } = jest.requireMock("@legendapp/list/react-native
 };
 
 const ActiveModeContext = React.createContext<Mode>("unified");
+
+function createIndexSource(itemCount: number) {
+  return new SnapshotDataSource(Array.from({ length: itemCount }, (_, index) => index), String);
+}
+
+const singleRowSource = createIndexSource(1);
 
 function NativeModeRow({ configMode, row }: { configMode: Mode; row: string | undefined }) {
   const activeMode = React.useContext(ActiveModeContext);
@@ -34,7 +42,7 @@ function ModeList({
       <VirtualizedFixedDocumentList
         dataKey={dataKey ?? mode}
         getRow={() => `${mode}-row`}
-        itemIndexes={[0]}
+        dataSource={singleRowSource}
         renderRow={({ row }) => {
           onRenderRow(row);
           return <NativeModeRow configMode={mode} row={row} />;
@@ -47,12 +55,13 @@ function ModeList({
 }
 
 function ManyRowModeList({ itemCount, mode }: { itemCount: number; mode: Mode }) {
+  const dataSource = useMemo(() => createIndexSource(itemCount), [itemCount]);
   return (
     <ActiveModeContext.Provider value={mode}>
       <VirtualizedFixedDocumentList
         dataKey="diff"
         getRow={(index) => `${mode}-row-${index}`}
-        itemIndexes={Array.from({ length: itemCount }, (_, index) => index)}
+        dataSource={dataSource}
         renderRow={({ row }) => <NativeModeRow configMode={mode} row={row} />}
         requestRange={() => {}}
         rowHeight={20}
@@ -70,6 +79,7 @@ function HydratingList({
   itemCount: number;
   rows: { current: string[] };
 }) {
+  const dataSource = useMemo(() => createIndexSource(itemCount), [itemCount]);
   const getRow = useCallback((index: number) => rows.current[index], [rows]);
   const renderRow = useCallback(({ index, row }: { index: number; row: string | undefined }) => (
     <Text>{row ?? `missing-${index}`}</Text>
@@ -80,7 +90,7 @@ function HydratingList({
       dataKey="progressive-diff"
       dataVersion={dataVersion}
       getRow={getRow}
-      itemIndexes={Array.from({ length: itemCount }, (_, index) => index)}
+      dataSource={dataSource}
       renderRow={renderRow}
       requestRange={() => {}}
       rowHeight={20}
@@ -177,18 +187,27 @@ describe("VirtualizedFixedDocumentList", () => {
   });
 
   it("keeps all rows rendered across structural data-source updates", async () => {
-    const dataSource = new DiffUnifiedInlineMergeDataSource([0, 1, 2, 3]);
+    const layout = {
+      collapsedFileIndexes: new Set([0]),
+      files: [
+        { index: 0, path: "a.ts", rowCount: 3, rowStart: 0 },
+        { index: 1, path: "b.ts", rowCount: 3, rowStart: 3 },
+      ] as DiffFileSummary[],
+      itemCount: 6,
+      mergeItemIndexesByFileIndex: new Map<number, readonly number[]>(),
+    };
+    const dataSource = new DiffUnifiedInlineMergeDataSource(layout);
     const view = await render(<DataSourceList dataSource={dataSource} />);
 
     expect(view.getAllByText(/^source-row-/)).toHaveLength(4);
 
     await React.act(async () => {
-      dataSource.update([10, 11, 0, 1, 2, 3]);
+      dataSource.update({ ...layout, collapsedFileIndexes: new Set() });
     });
 
     expect(view.getAllByText(/^source-row-/)).toHaveLength(6);
-    expect(view.getByText("source-row-10")).toBeTruthy();
-    expect(view.getByText("source-row-11")).toBeTruthy();
+    expect(view.getByText("source-row-1")).toBeTruthy();
+    expect(view.getByText("source-row-2")).toBeTruthy();
     expect(new Set(__legendListTestHooks.renderItems).size).toBe(1);
   });
 });

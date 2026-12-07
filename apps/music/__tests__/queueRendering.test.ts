@@ -7,7 +7,7 @@ test("queue appends preserve visible rows while edits, reorder, and retained act
     global.requestAnimationFrame = () => 1;
     global.IS_REACT_ACT_ENVIRONMENT = true;
     const h = createHarness();
-    const { React, act, create, queue$, tracks, TrackItem } = h;
+    const { React, act, create, queue$, setQueue, tracks, TrackItem } = h;
     const Playlist = h.getPlaylist();
     let tree;
     try {
@@ -17,8 +17,8 @@ test("queue appends preserve visible rows while edits, reorder, and retained act
         for (let i = 0; i < 5; i++) {
             await act(() => {
                 const added = { ...tracks[0], id: `added${i}`, queueEntryId: `added${i}` };
-                if (i % 2) queue$.tracks.push(added);
-                else queue$.tracks.set([...queue$.tracks.peek(), added]);
+                const length = queue$.tracks.peek().length;
+                setQueue([...queue$.tracks.peek(), added], [{ type: "splice", index: length, deleteCount: 0, insertCount: 1 }]);
             });
         }
         expect(h.getListData()).toHaveLength(25);
@@ -27,16 +27,16 @@ test("queue appends preserve visible rows while edits, reorder, and retained act
         expect(h.actions).toContainEqual(["reorder", 24, 1]);
 
         h.resetCounts();
-        await act(() => queue$.tracks.set(queue$.tracks.peek().map((track, index) => index === 0
+        await act(() => setQueue(queue$.tracks.peek().map((track, index) => index === 0
             ? { ...track, title: "Edited title", filePath: "/music/edited.mp3", isMissing: true }
-            : track)));
+            : track), [{ type: "update", index: 0, count: 1, layout: "preserve" }]));
         expect(h.getCounts()["TrackItem.render"]).toBe(1);
         expect(tree.root.findAllByType(TrackItem)[0].props.track).toMatchObject({ title: "Edited title", isMissing: true });
         expect(tree.root.findAllByType("track-drag")[0].props.tracks[0].title).toBe("Edited title");
 
         await act(() => {
             const current = queue$.tracks.peek();
-            queue$.tracks.set([current[1], current[0], ...current.slice(2)]);
+            setQueue([current[1], current[0], ...current.slice(2)], [{ type: "move", from: 0, to: 1, count: 1 }]);
         });
         const rows = tree.root.findAllByType(TrackItem);
         expect(rows[0].props.track.queueEntryId).toBe("q1");
@@ -55,11 +55,11 @@ test("queue appends preserve visible rows while edits, reorder, and retained act
 
 test("every queue row remains visible after moving the first entry to the end", async () => {
     const h = createHarness({ cacheListItems: true });
-    const { React, act, create, queue$, tracks, TrackItem } = h;
+    const { React, act, create, setQueue, tracks, TrackItem } = h;
     let tree;
     try {
         await act(() => { tree = create(React.createElement(h.getPlaylist())); });
-        await act(() => queue$.tracks.set([...tracks.slice(1), tracks[0]]));
+        await act(() => setQueue([...tracks.slice(1), tracks[0]], [{ type: "move", from: 0, to: tracks.length - 1, count: 1 }]));
         expect(tree.root.findAllByType(TrackItem).map(row => row.props.track.queueEntryId))
             .toEqual([...tracks.slice(1), tracks[0]].map(track => track.queueEntryId));
     } finally {

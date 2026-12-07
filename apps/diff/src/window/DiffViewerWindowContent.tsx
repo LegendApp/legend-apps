@@ -3,7 +3,7 @@ import { decodeProcessText } from "@legend-apps/runtime-utils";
 import { nowMs } from "@legend-apps/source-viewer";
 import { getLegendDisplayTheme } from "@legend-apps/theme";
 import { type VirtualizedFixedDocumentListRef, type VirtualizedFixedDocumentListRenderRowProps } from "@legend-apps/virtualized-document";
-import { type LegendListRenderItemProps } from "@legendapp/list/react-native";
+import { type LegendListDataSourceRenderItemProps } from "@legendapp/list/react-native";
 import { type DropEvent } from "@legendapp/spark/drag-drop";
 import { runCommand } from "@legendapp/spark/processes";
 import { useRoutedHotkeys } from "@legendapp/spark/shortcuts/commands";
@@ -33,12 +33,12 @@ import { createRefreshError, getDiffVisibleSourceModel, getErrorMessage, sources
 import { clearDiffMergeDraftFlag, getUnsavedDiffMergeDraftFiles, useDiffMergeDrafts } from "./diffMergeDrafts";
 import { DiffLoadedContentPane, DiffLoadedSidebarPane, DiffSidebarFileRow, DiffSidebarFolderRow, DiffSplitBody } from "./DiffViewerPane";
 import { DiffCompareRefPrompt, DiffRepoStateBanner, DiffDocumentErrorBody, DiffDownloadingBody, DiffDropSurface, DiffErrorPanel, DiffFatalBody, DiffNativeMenuSavingStateController, DiffNoChangesBody, DiffSearchStatusPanel, DiffStatisticsPanel, DiffUnsavedMergeDraftBannerWithSavingState } from "./DiffWindowChrome";
-import { createDiffSidebarRenderState, emptyDiffListIndexByFileIndex, getDiffLineRowHeight } from "./diffWindowRendering";
+import { createDiffSidebarRenderState, getDiffLineRowHeight } from "./diffWindowRendering";
 import { styles } from "./diffWindowStyles";
-import { type DiffRefreshViewState, type DiffLoadedCacheEntry, type DiffMergeDraftFile, type DiffMergeFileResolveQueue, type DiffSidebarEntry, type DiffSidebarRenderState, type DiffViewerWindowProps } from "./diffWindowTypes";
+import { type DiffRefreshViewState, type DiffLoadedCacheEntry, type DiffMergeDraftFile, type DiffMergeFileResolveQueue, type DiffSidebarEntry, type DiffSidebarRenderState, type DiffViewerWindowProps, type DiffInlineListSource } from "./diffWindowTypes";
 import { useDiffRowPresentation } from "./useDiffRowPresentation";
 import { clearLoadedCache, deleteLoadedCacheEntriesWithPrefix, disposeDiffDocument, getDiffSourceCacheKey, useDiffSourceLoader } from "./useDiffSourceLoader";
-import { useDiffViewerNavigation } from "./useDiffViewerNavigation";
+import { getUnifiedListIndex, useDiffViewerNavigation } from "./useDiffViewerNavigation";
 import { useDiffViewerRuntime } from "./useDiffViewerRuntime";
 import { DiffRepositoryController } from "./DiffRepositoryController";
 import { useDiffWindowActions } from "./useDiffWindowActions";
@@ -93,7 +93,7 @@ export function DiffViewerWindowContent({ focusUrlInputRequestId, folderPath, so
     const unsavedMergeDraftFiles = useMemo(() => getUnsavedDiffMergeDraftFiles(mergeState), [mergeState]);
     const hasUnsavedMergeDrafts = unsavedMergeDraftFiles.length > 0;
     const listRef = useRef<VirtualizedFixedDocumentListRef | null>(null);
-    const inlineListIndexByFileIndexRef = useRef<ReadonlyMap<number, number>>(emptyDiffListIndexByFileIndex);
+    const inlineListSourceRef = useRef<DiffInlineListSource | null>(null);
     const urlInputRef = useRef<TextInput | null>(null);
     const [urlInputFocused, setUrlInputFocused] = useState(false);
     const [repoStateBanner, setRepoStateBanner] = useState<string | null>(null);
@@ -237,7 +237,7 @@ export function DiffViewerWindowContent({ focusUrlInputRequestId, folderPath, so
     const selectedSidebarFileBackgroundColor = diffPalette.sidebarSelectedBackground;
     const sidebarConflictBadgeBackgroundColor = diffPalette.sidebarConflictBadgeBackground;
     const sidebarConflictBadgeTextColor = diffPalette.sidebarConflictBadgeText;
-    const { loadedDocument, loadedDocumentId, unifiedHunkRowIndexSet, collapsedFileIndexList, diffRows, fileHeaderRowIndexes, getRow, getVisibleListIndex, sideBySideFileHeaderByListIndex, sideBySideHunkHeaderIndexes, sideBySideDataSource, sideBySideListIndexByRowIndex, sideBySideRowCount, visibleItemIndexes, getSideBySideRow, handleSideBySideTopItemChanged, requestSideBySideRange, handleVisibleRowsRequested, handleLimitedSideBySideVisibleRowsRequested, handleTopItemChanged } = useDiffViewerRuntime({
+    const { loadedDocument, loadedDocumentId, unifiedHunkRowIndexSet, collapsedFileIndexList, diffRows, fileHeaderRowIndexes, getRow, sideBySideHunkHeaderIndexes, sideBySideDataSource, sideBySideListIndexByRowIndex, sideBySideRowCount, getSideBySideRow, handleSideBySideTopItemChanged, requestSideBySideRange, handleVisibleRowsRequested, handleLimitedSideBySideVisibleRowsRequested, handleTopItemChanged } = useDiffViewerRuntime({
         state,
         setCollapsedSidebarFolders,
         collapsedFileIndexes,
@@ -576,16 +576,15 @@ export function DiffViewerWindowContent({ focusUrlInputRequestId, folderPath, so
     const diffTopChromeContentHeight = documentErrorHeight + (repoStateBanner ? 28 : 0);
     const diffTopChromeHeight = diffTopChromeContentHeight > 0 ? diffTitlebarTopInset + diffTopChromeContentHeight : 0;
     const listTopInset = diffTopChromeHeight > 0 ? 0 : diffTitlebarTopInset;
-    const { navigateToNextHunk, navigateToPreviousHunk, scrollToFile, handleInlineListIndexesChanged, handleSearchChange, handleSearchSubmit, advanceSearchResult } = useDiffViewerNavigation({
+    const { navigateToNextHunk, navigateToPreviousHunk, scrollToFile, handleInlineListSourceChanged, handleSearchChange, handleSearchSubmit, advanceSearchResult } = useDiffViewerNavigation({
         loadedDocument,
         viewMode,
         unifiedHunkRowIndexSet,
-        getVisibleListIndex,
         sideBySideHunkHeaderIndexes,
         listRef,
         listTopInset,
         sideBySideListIndexByRowIndex,
-        inlineListIndexByFileIndexRef,
+        inlineListSourceRef,
         collapsedFileIndexList,
         sideBySideRowCount,
         state$,
@@ -620,7 +619,7 @@ export function DiffViewerWindowContent({ focusUrlInputRequestId, folderPath, so
     }, [storyController.request, storyController.setTab, setCollapsedFileIndexesValue]);
     useEffect(() => {
         if (!pendingStoryHunk || storyController.tab !== "files") return;
-        const index = viewMode === "unified" ? getVisibleListIndex(pendingStoryHunk.rowStart)
+        const index = viewMode === "unified" ? getUnifiedListIndex(inlineListSourceRef.current, pendingStoryHunk.rowStart)
             : sideBySideDataSource?.getSourceLocation(pendingStoryHunk.rowStart).listIndex;
         if (index === undefined) return;
         const frame = requestAnimationFrame(() => {
@@ -629,7 +628,7 @@ export function DiffViewerWindowContent({ focusUrlInputRequestId, folderPath, so
             setPendingStoryHunk(null);
         });
         return () => cancelAnimationFrame(frame);
-    }, [pendingStoryHunk, storyController.tab, viewMode, getVisibleListIndex, sideBySideDataSource, activeFileIndex$, listTopInset]);
+    }, [pendingStoryHunk, storyController.tab, viewMode, sideBySideDataSource, activeFileIndex$, listTopInset]);
     const nextReviewItem = useCallback(() => storyController.tab === "story" ? storyPaneRef.current?.navigate(1) ?? false : navigateToNextHunk(), [storyController.tab, navigateToNextHunk]);
     const previousReviewItem = useCallback(() => storyController.tab === "story" ? storyPaneRef.current?.navigate(-1) ?? false : navigateToPreviousHunk(), [storyController.tab, navigateToPreviousHunk]);
     const handleSidebarFilePress = useCallback((file: DiffFileSummary) => {
@@ -660,14 +659,13 @@ export function DiffViewerWindowContent({ focusUrlInputRequestId, folderPath, so
     }, [setCollapsedSidebarFolders]);
     const sidebarRenderInitialState = useMemo(createDiffSidebarRenderState, []);
     const sidebarRender$ = useObservable(sidebarRenderInitialState) as unknown as Observable<DiffSidebarRenderState>;
-    const renderSidebarEntry = useCallback(({ item }: LegendListRenderItemProps<DiffSidebarEntry>) => {
-        let row: ReactElement;
-        if (item.type === "folder") {
+    const renderSidebarEntry = useCallback(({ item }: LegendListDataSourceRenderItemProps<DiffSidebarEntry>) => {
+        let row: ReactElement | null = null;
+        if (item?.type === "folder") {
             row = (<DiffSidebarFolderRow collapsed={item.collapsed} onToggleFolder={toggleSidebarFolder} sidebarRender$={sidebarRender$} title={item.title}/>);
         }
-        else {
-            const file = item.file;
-            row = (<DiffSidebarFileRow activeFileIndex$={activeFileIndex$} file={file} mergeState$={mergeState$} onPressFile={handleSidebarFilePress} sidebarRender$={sidebarRender$}/>);
+        else if (item) {
+            row = (<DiffSidebarFileRow activeFileIndex$={activeFileIndex$} file={item.file} mergeState$={mergeState$} onPressFile={handleSidebarFilePress} sidebarRender$={sidebarRender$}/>);
         }
         return row;
     }, [activeFileIndex$, handleSidebarFilePress, mergeState$, sidebarRender$, toggleSidebarFolder]);
@@ -740,7 +738,7 @@ export function DiffViewerWindowContent({ focusUrlInputRequestId, folderPath, so
         return (<DiffSideBySideRow adaptiveRender={adaptiveRender} collapsedFileIndexes$={collapsedFileIndexes$} index={index} itemMetadata={itemMetadata} listIndex={sourceListIndex} nativeConfigId={nativeSideBySideRowConfig.configId} nativeRowHeight={rowHeight} onToggleFileCollapsed={toggleFileCollapsed} rowRender$={rowRender$} row={row}/>);
     }, [collapsedFileIndexes$, nativeSideBySideRowConfig.configId, rowHeight, rowRender$, sideBySideDataSource, toggleFileCollapsed]);
     const activeItemCount = renderViewMode === "unified"
-        ? visibleItemIndexes.length
+        ? diffRows.itemCount
         : sideBySideRowCount;
     const documentErrorBody = (<><DiffRepoStateBanner text={repoStateBanner} borderColor={diffPalette.border} foregroundColor={foregroundColor} surfaceColor={diffPalette.surface}/><DiffDocumentErrorBody borderColor={diffPalette.border} documentError={documentError} foregroundColor={foregroundColor} mutedColor={mutedColor} onDismiss={dismissDocumentError} onOpenExternalUrl={openExternalErrorUrl} onOpenSystemSettings={openPermissionSettings} onRetry={reloadCurrentSource} surfaceColor={diffPalette.surface}/></>);
     const unsavedMergeDraftBanner = hasUnsavedMergeDrafts ? (<DiffUnsavedMergeDraftBannerWithSavingState dangerColor={diffPalette.danger} fileCount={unsavedMergeDraftFiles.length} onDiscard={discardMergeDraftsFromCommand} onSave={saveMergeDraftsFromCommand} primaryColor={diffPalette.primary} resolvingMergeConflictKeys$={resolvingMergeConflictKeys$}/>) : null;
@@ -773,7 +771,7 @@ export function DiffViewerWindowContent({ focusUrlInputRequestId, folderPath, so
         body = (<DiffFatalBody borderColor={diffPalette.border} error={state.error} foregroundColor={foregroundColor} mutedColor={mutedColor} onChooseFolder={openFolder} surfaceColor={diffPalette.surface}/>);
     }
     else if (state.status === "loaded") {
-        body = (<DiffSplitBody backgroundColor={backgroundColor} content={(<View style={{ flex: 1 }}><View style={{ flex: 1, display: storyController.tab === "files" ? "flex" : "none" }}><DiffLoadedContentPane key={state.document.documentId} activeFileIndex$={activeFileIndex$} activeItemCount={activeItemCount} adaptiveLightModeEnabled={adaptiveLightModeEnabled} diffPaneHeight$={diffPaneHeight$} diffTopChromeHeight={diffTopChromeHeight} diffRows={diffRows} documentErrorBody={documentErrorBody} floatingDocumentBanner={unsavedMergeDraftBanner} getItemSize={getItemSize} getItemType={getItemType} getRow={getRow} getSideBySideItemSize={getSideBySideItemSize} getSideBySideItemType={getSideBySideItemType} getSideBySideRow={getSideBySideRow} handleDiffPaneLayout={handleDiffPaneLayout} handleSideBySideTopItemChanged={handleSideBySideTopItemChanged} handleSideBySideVisibleRowsRequested={handleLimitedSideBySideVisibleRowsRequested} handleTopItemChanged={handleTopItemChanged} handleVisibleRowsRequested={handleVisibleRowsRequested} rowConfig={rowConfig} listRef={listRef} mergeState={mergeState} mergeState$={mergeState$} nativeSideBySideRowConfig={nativeSideBySideRowConfig} nativeUnifiedRowConfig={nativeUnifiedRowConfig} noChangesBody={(<DiffNoChangesBody foregroundColor={foregroundColor} mutedColor={mutedColor} visibleSourceLabel={visibleSourceLabel}/>)} onInlineListIndexesChanged={handleInlineListIndexesChanged} renderRow={renderRow} renderSideBySideRow={renderSideBySideRow} requestSideBySideRange={requestSideBySideRange} resolvingMergeConflictKeys$={resolvingMergeConflictKeys$} onResolveMergeConflict={resolveMergeConflict} rowHeight={rowHeight} sideBySideFileHeaderByListIndex={sideBySideFileHeaderByListIndex} sideBySideDataSource={sideBySideDataSource} splitPaneMetrics$={splitPaneMetrics$} state={state} syntaxTokenizationState$={syntaxTokenizationState$} viewMode={renderViewMode} visibleItemIndexes={visibleItemIndexes}/></View>{storyController.tab === "story" ? <StoryPane ref={storyPaneRef} controller={storyController} viewMode={viewMode} rowHeight={rowHeight} rowRender$={rowRender$} collapsedFileIndexes$={collapsedFileIndexes$} unifiedConfig={nativeUnifiedRowConfig} blocksConfig={nativeSideBySideRowConfig} splitPaneMetrics$={splitPaneMetrics$} foregroundColor={foregroundColor} mutedColor={mutedColor} backgroundColor={backgroundColor} onJumpToHunk={jumpToStoryHunk} /> : null}</View>)} debugPayload={{
+        body = (<DiffSplitBody backgroundColor={backgroundColor} content={(<View style={{ flex: 1 }}><View style={{ flex: 1, display: storyController.tab === "files" ? "flex" : "none" }}><DiffLoadedContentPane key={state.document.documentId} activeFileIndex$={activeFileIndex$} activeItemCount={activeItemCount} adaptiveLightModeEnabled={adaptiveLightModeEnabled} diffPaneHeight$={diffPaneHeight$} diffTopChromeHeight={diffTopChromeHeight} diffRows={diffRows} documentErrorBody={documentErrorBody} floatingDocumentBanner={unsavedMergeDraftBanner} getItemSize={getItemSize} getItemType={getItemType} getRow={getRow} getSideBySideItemSize={getSideBySideItemSize} getSideBySideItemType={getSideBySideItemType} getSideBySideRow={getSideBySideRow} handleDiffPaneLayout={handleDiffPaneLayout} handleSideBySideTopItemChanged={handleSideBySideTopItemChanged} handleSideBySideVisibleRowsRequested={handleLimitedSideBySideVisibleRowsRequested} handleTopItemChanged={handleTopItemChanged} handleVisibleRowsRequested={handleVisibleRowsRequested} rowConfig={rowConfig} listRef={listRef} mergeState={mergeState} mergeState$={mergeState$} nativeSideBySideRowConfig={nativeSideBySideRowConfig} nativeUnifiedRowConfig={nativeUnifiedRowConfig} noChangesBody={(<DiffNoChangesBody foregroundColor={foregroundColor} mutedColor={mutedColor} visibleSourceLabel={visibleSourceLabel}/>)} onInlineListSourceChanged={handleInlineListSourceChanged} renderRow={renderRow} renderSideBySideRow={renderSideBySideRow} requestSideBySideRange={requestSideBySideRange} resolvingMergeConflictKeys$={resolvingMergeConflictKeys$} onResolveMergeConflict={resolveMergeConflict} rowHeight={rowHeight} sideBySideDataSource={sideBySideDataSource} splitPaneMetrics$={splitPaneMetrics$} state={state} syntaxTokenizationState$={syntaxTokenizationState$} viewMode={renderViewMode}/></View>{storyController.tab === "story" ? <StoryPane ref={storyPaneRef} controller={storyController} viewMode={viewMode} rowHeight={rowHeight} rowRender$={rowRender$} collapsedFileIndexes$={collapsedFileIndexes$} unifiedConfig={nativeUnifiedRowConfig} blocksConfig={nativeSideBySideRowConfig} splitPaneMetrics$={splitPaneMetrics$} foregroundColor={foregroundColor} mutedColor={mutedColor} backgroundColor={backgroundColor} onJumpToHunk={jumpToStoryHunk} /> : null}</View>)} debugPayload={{
                 activeItemCount,
                 rows: state.document.rowCount,
                 viewMode: renderViewMode,

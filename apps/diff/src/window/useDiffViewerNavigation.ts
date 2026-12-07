@@ -5,18 +5,23 @@ import { useCallback, useMemo } from "react";
 import { getDiffViewModeSetting } from "../diffSettings";
 import { getAdjacentDiffHunkIndex } from "../viewer/diffHunkNavigation";
 import { type DiffSearchResult, getDiffSearchSubmitIndex } from "../viewer/diffSearch";
+import { DiffUnifiedInlineMergeDataSource } from "../viewer/diffUnifiedInlineMergeDataSource";
 import type { DiffViewerModel } from "../viewer/diffViewerModel";
+import type { DiffInlineListSource } from "./diffWindowTypes";
+
+export function getUnifiedListIndex(source: DiffInlineListSource | null, rowIndex: number) {
+    return source instanceof DiffUnifiedInlineMergeDataSource ? source.getListIndexForRow(rowIndex) : undefined;
+}
 
 export function useDiffViewerNavigation({
     loadedDocument,
     viewMode,
     unifiedHunkRowIndexSet,
-    getVisibleListIndex,
     sideBySideHunkHeaderIndexes,
     listRef,
     listTopInset,
     sideBySideListIndexByRowIndex,
-    inlineListIndexByFileIndexRef,
+    inlineListSourceRef,
     collapsedFileIndexList,
     sideBySideRowCount,
     state$,
@@ -32,13 +37,12 @@ export function useDiffViewerNavigation({
     loadedDocument: DiffDocument | null;
     viewMode: ReturnType<typeof getDiffViewModeSetting>;
     unifiedHunkRowIndexSet: Set<number>;
-    getVisibleListIndex: (rowIndex: number) => number | undefined;
     sideBySideHunkHeaderIndexes: Set<number>;
     listRef: RefObject<VirtualizedFixedDocumentListRef | null>;
     /** Distance from the list's top edge to its first unobscured row: the titlebar inset, or 0 when top chrome sits above the list. */
     listTopInset: number;
     sideBySideListIndexByRowIndex: Map<number, number>;
-    inlineListIndexByFileIndexRef: RefObject<ReadonlyMap<number, number>>;
+    inlineListSourceRef: RefObject<DiffInlineListSource | null>;
     collapsedFileIndexList: number[];
     sideBySideRowCount: number;
     state$: DiffViewerModel["state$"];
@@ -52,21 +56,13 @@ export function useDiffViewerNavigation({
     setSearchQuery: DiffViewerModel["setSearchQuery"];
 }) {
     "use no memo";
-    const hunkListIndexes = useMemo(() => {
-        let indexes: number[] = [];
-        if (loadedDocument) {
-            if (viewMode === "unified") {
-                indexes = [...unifiedHunkRowIndexSet]
-                    .map((rowIndex) => getVisibleListIndex(rowIndex))
-                    .filter((index): index is number => index !== undefined);
-            }
-            else {
-                indexes = [...sideBySideHunkHeaderIndexes].sort((left, right) => left - right);
-            }
-        }
-        return indexes;
-    }, [getVisibleListIndex, loadedDocument, sideBySideHunkHeaderIndexes, unifiedHunkRowIndexSet, viewMode]);
+    const sideBySideHunkListIndexes = useMemo(() => [...sideBySideHunkHeaderIndexes].sort((left, right) => left - right), [sideBySideHunkHeaderIndexes]);
     const navigateToHunk = useCallback((direction: -1 | 1) => {
+        const hunkListIndexes = !loadedDocument ? [] : viewMode === "unified"
+            ? [...unifiedHunkRowIndexSet]
+                .map((rowIndex) => getUnifiedListIndex(inlineListSourceRef.current, rowIndex))
+                .filter((index): index is number => index !== undefined)
+            : sideBySideHunkListIndexes;
         const list = listRef.current;
         const listState = list?.getState();
         const currentPosition = listState?.scroll ?? 0;
@@ -84,15 +80,11 @@ export function useDiffViewerNavigation({
             didNavigate = true;
         }
         return didNavigate;
-    }, [hunkListIndexes, listTopInset]);
+    }, [listTopInset, loadedDocument, sideBySideHunkListIndexes, unifiedHunkRowIndexSet, viewMode]);
     const navigateToNextHunk = useCallback(() => navigateToHunk(1), [navigateToHunk]);
     const navigateToPreviousHunk = useCallback(() => navigateToHunk(-1), [navigateToHunk]);
     const scrollToFile = useCallback((file: DiffFileSummary) => {
-        const rowStart = Math.max(0, Math.floor(file.rowStart));
-        const sourceListIndex = viewMode === "unified"
-            ? getVisibleListIndex(rowStart)
-            : sideBySideListIndexByRowIndex.get(rowStart);
-        const listIndex = inlineListIndexByFileIndexRef.current.get(file.index) ?? sourceListIndex;
+        const listIndex = inlineListSourceRef.current?.getListIndexByFileIndex().get(file.index);
         if (listIndex !== undefined) {
             listRef.current?.scrollToIndex({
                 animated: false,
@@ -103,9 +95,9 @@ export function useDiffViewerNavigation({
                 console.error(error instanceof Error ? error.message : String(error));
             });
         }
-    }, [getVisibleListIndex, listTopInset, sideBySideListIndexByRowIndex, viewMode]);
-    const handleInlineListIndexesChanged = useCallback((indexes: ReadonlyMap<number, number>) => {
-        inlineListIndexByFileIndexRef.current = indexes;
+    }, [listTopInset]);
+    const handleInlineListSourceChanged = useCallback((source: DiffInlineListSource | null) => {
+        inlineListSourceRef.current = source;
     }, []);
     const scrollToSearchListIndex = useCallback((listIndex: number) => {
         listRef.current?.scrollToIndex({
@@ -119,7 +111,7 @@ export function useDiffViewerNavigation({
     }, [listTopInset]);
     const getSearchResultListIndex = useCallback((result: DiffSearchResult) => {
         if (viewMode === "unified") {
-            return getVisibleListIndex(result.rowIndex);
+            return getUnifiedListIndex(inlineListSourceRef.current, result.rowIndex);
         }
         if (!loadedDocument) {
             return undefined;
@@ -140,7 +132,6 @@ export function useDiffViewerNavigation({
         return undefined;
     }, [
         collapsedFileIndexList,
-        getVisibleListIndex,
         loadedDocument,
         sideBySideListIndexByRowIndex,
         sideBySideRowCount,
@@ -215,5 +206,5 @@ export function useDiffViewerNavigation({
         });
         return activateSearchResult(nextIndex, results);
     }, [activateSearchResult, setSearchQuery, searchResults$, activeSearchResultIndex$]);
-    return { navigateToNextHunk, navigateToPreviousHunk, scrollToFile, handleInlineListIndexesChanged, handleSearchChange, handleSearchSubmit, advanceSearchResult };
+    return { navigateToNextHunk, navigateToPreviousHunk, scrollToFile, handleInlineListSourceChanged, handleSearchChange, handleSearchSubmit, advanceSearchResult };
 }

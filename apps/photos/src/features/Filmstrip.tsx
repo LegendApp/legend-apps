@@ -1,8 +1,8 @@
 import { Img } from '../components/Img';
 import type { PhotoInfo } from '../systems/FileManager';
-import { state$ } from '../systems/State';
+import { photosDataSource, state$ } from '../systems/State';
 import { windowDimensions$ } from '../legend-kit/react-native/windowDimensions';
-import { LegendList, type LegendListRef } from '@legendapp/list/react-native';
+import { LegendList, type LegendListDataSourceRenderItemProps, type LegendListRef } from '@legendapp/list/react-native';
 import { observer, useObserveEffect, useValue } from '@legendapp/state/react';
 import React, { useCallback, useRef } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -35,7 +35,6 @@ const FilmstripItem = observer(({ item, index, size }: FilmstripItemProps) => {
 });
 
 export const Filmstrip = observer(() => {
-  const photos = useValue(state$.photos);
   const listRef = useRef<LegendListRef>(null);
   const width = useValue(windowDimensions$.width);
   const thumbnailSize = 80;
@@ -54,19 +53,16 @@ export const Filmstrip = observer(() => {
     }
   });
 
-  const renderItem = useCallback(({ item, index }: { item: PhotoInfo; index: number }) => {
-    return <FilmstripItem item={item} index={index} size={thumbnailSize} />;
+  const renderItem = useCallback(({ item, index }: LegendListDataSourceRenderItemProps<PhotoInfo>) => {
+    return <FilmstripItem item={item!} index={index} size={thumbnailSize} />;
   }, []);
-
-  const keyExtractor = useCallback((item: PhotoInfo) => item.id, []);
 
   return (
     <View className="px-2" style={{ height: thumbnailSize + 16 }}>
       <LegendList
         ref={listRef}
-        data={photos}
+        dataSource={photosDataSource}
         renderItem={renderItem}
-        keyExtractor={keyExtractor}
         horizontal
         recycleItems
         initialScrollOffset={Math.max(0, initialScrollIndex * 88 - (width - 100) / 2)} // 100 is 88 plus some buffer to center it
