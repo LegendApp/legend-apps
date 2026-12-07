@@ -398,6 +398,23 @@ describe("shared Markdown files", () => {
     expect(close).toHaveBeenCalledTimes(1);
   });
 
+  it("renders the rows of a view that opens a shared file after it loaded", async () => {
+    const adapter = new NativeOverlayAdapter(snapshot([block("first", 0, "Original"), block("second", 1, "Next")]));
+    const panes = (showSecond: boolean) => <>
+      <MarkdownDocument key="first" adapter={adapter} filename="test.md" shareFile />
+      {showSecond && <MarkdownDocument key="second" adapter={adapter} filename="test.md" shareFile />}
+    </>;
+    let renderer!: TestRenderer.ReactTestRenderer;
+    await act(async () => { renderer = TestRenderer.create(panes(false)); });
+    try {
+      await act(async () => renderer.update(panes(true)));
+      // Both blocks render in both views.
+      expect(renderer.root.findAllByType(EnrichedMarkdownText)).toHaveLength(4);
+    } finally {
+      await act(async () => renderer.unmount());
+    }
+  });
+
   it("merges rapid native input from two views and does not replay a peer update", async () => {
     const adapter = new NativeOverlayAdapter(snapshot([block("first", 0, "Original"), block("next", 1, "Next")]));
     const left = React.createRef<MarkdownDocumentCommands>();

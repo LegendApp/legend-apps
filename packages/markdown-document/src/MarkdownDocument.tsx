@@ -627,7 +627,9 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
     const activeInputRef = useRef<EnrichedMarkdownTextInputInstance | null>(null);
     const [viewerImage, setViewerImage] = useState<MarkdownViewerImage | null>(null);
     const commitQueueRef = useRef(Promise.resolve());
-    const loadedSnapshotRef = useRef<MarkdownDocumentSnapshot | null>(null);
+    // A shared file can already be loaded when this view mounts. Its first rows render before onLoad runs.
+    const initialDocumentState = documentState$.peek();
+    const loadedSnapshotRef = useRef(initialDocumentState.status === "loaded" ? initialDocumentState.snapshot : null);
     const activeBlockSnapshotRef = useRef<MarkdownBlockSnapshot | undefined>(undefined);
     const peerBlockRef = useRef<MarkdownBlockSnapshot | undefined>(undefined);
     const absorbedSourceRef = useRef<{
