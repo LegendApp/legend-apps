@@ -103,7 +103,7 @@ index 3a00ed7..05c56be 100644
 +    }
      [self setNeedsLayout:YES];
 diff --git a/vendor/node_modules/@legendapp/spark-ui/macos/appkit-split-view/RNSidebarSplitViewComponent.mm b/vendor/node_modules/@legendapp/spark-ui/macos/appkit-split-view/RNSidebarSplitViewComponent.mm
-index d122726..5768413 100644
+index d122726..b7c7880 100644
 --- a/vendor/node_modules/@legendapp/spark-ui/macos/appkit-split-view/RNSidebarSplitViewComponent.mm
 +++ b/vendor/node_modules/@legendapp/spark-ui/macos/appkit-split-view/RNSidebarSplitViewComponent.mm
 @@ -10,6 +10,8 @@
@@ -115,7 +115,7 @@ index d122726..5768413 100644
  #import <objc/runtime.h>
  #endif
  
-@@ -125,7 +127,9 @@ static NSVisualEffectMaterial RNSidebarSplitViewMaterialForName(NSString *value)
+@@ -125,7 +127,9 @@ static NSView *RNSidebarSplitViewCreateMaterialContain
    containerView.layer.backgroundColor = NSColor.clearColor.CGColor;
    containerView.layer.masksToBounds = YES;
  
@@ -126,7 +126,7 @@ index d122726..5768413 100644
    if (overlayColor && overlayOpacity > 0) {
      [containerView addSubview:RNSidebarSplitViewCreateColorOverlay(containerView.bounds, overlayColor, overlayOpacity)];
    }
-@@ -134,10 +138,11 @@ static NSVisualEffectMaterial RNSidebarSplitViewMaterialForName(NSString *value)
+@@ -134,10 +138,11 @@ API_AVAILABLE(macos(26.0))
  }
  
  API_AVAILABLE(macos(26.0))
@@ -140,7 +140,7 @@ index d122726..5768413 100644
    NSGlassEffectView *glassView = [[NSGlassEffectView alloc] initWithFrame:glassFrame];
    glassView.cornerRadius = 0;
    glassView.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
-@@ -216,6 +221,8 @@ static void RNSidebarSplitViewApplyColorOverlay(NSView *view, NSColor *color, CG
+@@ -216,6 +221,8 @@ static void RNSidebarSplitViewApplyColorOverlay(NSView
  @interface RNSidebarSplitViewNativeSplitView : NSSplitView
  /// YES while the user drags a divider.
  @property (nonatomic, readonly) BOOL trackingDivider;
@@ -161,7 +161,7 @@ index d122726..5768413 100644
    [NSColor.windowBackgroundColor setFill];
    NSRectFill(gap);
    [self.dividerColor setFill];
-@@ -299,7 +311,9 @@ - (void)paneFrameDidChange:(NSNotification *)notification
+@@ -299,7 +311,9 @@ - (void)paneFrameDidChange:(NSNotification *)notificat
  // List and content panes are opaque in the window background color, as AppKit panes are. React content
  // follows a native resize one commit later; until then the newly exposed strip matches the window instead
  // of showing a white stripe. The sidebar container stays clear so its native material shows.
@@ -171,7 +171,7 @@ index d122726..5768413 100644
  @end
  
  @implementation RNSidebarSplitViewPaneView
-@@ -310,7 +324,7 @@ - (BOOL)wantsUpdateLayer
+@@ -310,7 +324,7 @@ - (void)updateLayer
  
  - (void)updateLayer
  {
@@ -180,7 +180,7 @@ index d122726..5768413 100644
  }
  
  - (void)viewDidChangeEffectiveAppearance
-@@ -327,18 +341,103 @@ - (void)viewDidChangeEffectiveAppearance
+@@ -327,18 +341,103 @@ static char RNSidebarSplitViewStartupKey;
  // layout flow React panes follow, and a sidebar here collapses only through the explicit toggle, so swallow it.
  // Dragging a divider is unaffected.
  @interface RNSidebarSplitViewController : NSSplitViewController
@@ -210,8 +210,8 @@ index d122726..5768413 100644
 +}
 +
  - (void)splitView:(NSSplitView *)splitView doubleClickedOnDividerAtIndex:(NSInteger)dividerIndex
- {
- }
++{
++}
 +
 +- (void)restoreSidebarCommand:(NSNotification *)notification
 +{
@@ -240,7 +240,7 @@ index d122726..5768413 100644
 +}
 +
 +- (void)setSharedGlassWindow:(NSWindow *)window
-+{
+ {
 +  NSWindow *previous = _sharedGlassWindow;
 +  if (previous == window) {
 +    return;
@@ -257,7 +257,7 @@ index d122726..5768413 100644
 +    [center addObserver:self selector:@selector(restoreSidebarCommand:) name:NSWindowDidResignKeyNotification object:window];
 +    [self bindSidebarCommand:nil];
 +  }
-+}
+ }
 +
 +- (void)toggleSharedGlassSidebar:(id)sender
 +{
@@ -285,7 +285,7 @@ index d122726..5768413 100644
  @property (nonatomic, copy) void (^installReactRoot)(void);
  - (void)finish;
  @end
-@@ -407,6 +506,10 @@ - (instancetype)initWithFrame:(NSRect)frame configuration:(NSDictionary *)config
+@@ -407,6 +506,10 @@ - (instancetype)initWithFrame:(NSRect)frame configurat
      }
      [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(splitViewDidMount:)
        name:@"LegendSidebarSplitViewDidMount" object:nil];
@@ -296,7 +296,7 @@ index d122726..5768413 100644
      [self layout];
    }
    return self;
-@@ -442,9 +545,24 @@ - (void)splitViewDidMount:(NSNotification *)notification
+@@ -442,9 +545,24 @@ - (void)splitViewDidMount:(NSNotification *)notificati
    }
  }
  
@@ -322,7 +322,7 @@ index d122726..5768413 100644
      return;
    }
    NSWindow *window = self.window;
-@@ -483,7 +601,7 @@ @interface RNSidebarSplitViewComponent () <RCTSidebarSplitViewViewProtocol>
+@@ -483,7 +601,7 @@ - (void)dealloc
  
  @implementation RNSidebarSplitViewComponent {
  #if TARGET_OS_OSX
@@ -331,7 +331,7 @@ index d122726..5768413 100644
    NSViewController *_sidebarViewController;
    NSViewController *_contentViewController;
    NSViewController *_listViewController;
-@@ -553,6 +671,13 @@ @implementation RNSidebarSplitViewComponent {
+@@ -553,6 +671,13 @@ - (void)dealloc
    NSString *_sidebarTitlebarOverlayColorValue;
    CGFloat _sidebarTitlebarOverlayOpacity;
    NSView *_sidebarTitlebarMaterialView;
@@ -345,10 +345,12 @@ index d122726..5768413 100644
    NSSplitViewItemAccessoryViewController *_sidebarScrollEdgeAccessory API_AVAILABLE(macos(26.0));
    NSLayoutConstraint *_sidebarScrollEdgeHeight;
  #else
-@@ -932,6 +1057,105 @@ - (void)layoutSidebarTitlebarMaterialWithHeight:(CGFloat)titlebarHeight
+@@ -930,8 +1055,107 @@ - (void)layoutSidebarTitlebarMaterialWithHeight:(CGFlo
+   [_sidebarContainer addSubview:_sidebarTitlebarMaterialView
+                      positioned:NSWindowAbove
                       relativeTo:_sidebarHost];
- }
- 
++}
++
 +- (void)layoutContentGlass
 +{
 +  if (!_contentGlassView) {
@@ -377,8 +379,8 @@ index d122726..5768413 100644
 +    frame.size.width = NSWidth(splitBounds);
 +  }
 +  _contentGlassView.frame = frame;
-+}
-+
+ }
+ 
 +// AppKit wraps a sidebar-behavior item in its own glass, which brightens toward the divider.
 +- (void)replaceSidebarItemWithPlain:(BOOL)plain allowsWindowCollapse:(BOOL)allowsWindowCollapse
 +{
@@ -451,7 +453,7 @@ index d122726..5768413 100644
  - (void)layoutContentTitlebarMaterial
  {
    if (_contentTitlebarHeight <= 0 ||
-@@ -1156,6 +1380,7 @@ - (BOOL)applyEstimatedSplitViewLayoutForBounds:(CGRect)bounds layoutReady:(BOOL)
+@@ -1156,6 +1380,7 @@ - (BOOL)applyEstimatedSplitViewLayoutForBounds:(CGRect
      inspectorX = 0;
    }
    _splitViewController.view.frame = bounds;
@@ -459,7 +461,7 @@ index d122726..5768413 100644
    _splitViewController.splitView.frame = bounds;
    [self setPane:_sidebarContainer splitViewFrame:CGRectMake(sidebarX, 0, sidebarWidth, bounds.size.height)];
    [self setPane:_listContainer splitViewFrame:CGRectMake(listX, 0, listWidth, bounds.size.height)];
-@@ -1290,6 +1515,7 @@ - (void)applyDividerPositionForBounds:(CGRect)bounds
+@@ -1290,6 +1515,7 @@ - (void)splitViewDidResize
  
  - (void)splitViewDidResize
  {
@@ -483,7 +485,7 @@ index d122726..5768413 100644
    [self layoutContentTitlebarMaterial];
    _layingOutSplitView = NO;
    [self publishSplitViewLayoutAllowEstimatedReady:YES];
-@@ -1527,6 +1755,20 @@ - (void)updateProps:(Props::Shared const &)props oldProps:(Props::Shared const &
+@@ -1527,6 +1755,20 @@ - (void)updateProps:(Props::Shared const &)props oldPr
  }
  
  #if TARGET_OS_OSX
@@ -575,14 +577,18 @@ index d122726..5768413 100644
    [self removeContentTitlebarMaterial];
    [self removeSidebarTitlebarMaterial];
    [self applyAppearance];
-@@ -1826,6 +2104,7 @@ + (ComponentDescriptorProvider)componentDescriptorProvider
+@@ -1826,7 +2104,11 @@ extern "C" BOOL LegendAttachSidebarSplitViewStartupRoo
    if (!view) {
      return NO;
    }
 +  view.reactRoot = rootView;
    view.installReactRoot = installRoot;
++  // A JavaScript error before the first mount posts no notification, so never keep this view indefinitely.
++  __weak RNSidebarSplitViewStartupView *weakView = view;
++  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ [weakView finish]; });
    // The split panes own their backgrounds. Do not carry the host's temporary
    // solid startup fill underneath AppKit's floating sidebar after the swap.
+   if ([rootView respondsToSelector:@selector(setBackgroundColor:)]) {
 diff --git a/vendor/node_modules/@legendapp/spark-ui/src/appkit-split-view/SidebarSplitViewNativeComponent.ts b/vendor/node_modules/@legendapp/spark-ui/src/appkit-split-view/SidebarSplitViewNativeComponent.ts
 index dcfcd48..c485a29 100644
 --- a/vendor/node_modules/@legendapp/spark-ui/src/appkit-split-view/SidebarSplitViewNativeComponent.ts
@@ -1452,10 +1458,10 @@ index a683be8..0680211 100644
  export async function updateMacOSWindow(id: string, options: WindowUpdateOptions): Promise<void> {
    const native = macosNative(), json = JSON.stringify(macosOptions(options));
 diff --git a/vendor/node_modules/@legendapp/spark-native-menu/ios/RNNativeMenu.mm b/vendor/node_modules/@legendapp/spark-native-menu/ios/RNNativeMenu.mm
-index a5134e6..bfaf33e 100644
+index a5134e6..05d6f3c 100644
 --- a/vendor/node_modules/@legendapp/spark-native-menu/ios/RNNativeMenu.mm
 +++ b/vendor/node_modules/@legendapp/spark-native-menu/ios/RNNativeMenu.mm
-@@ -71,195 +71,224 @@ @interface RNNativeMenu ()
+@@ -71,6 +71,7 @@ @interface RNNativeMenu ()
  @property BOOL observing;
  @property NSHashTable<NSMenuItem *> *configured;
  @property NSHashTable<NSMenuItem *> *created;
@@ -1463,11 +1469,7 @@ index a5134e6..bfaf33e 100644
  - (void)restore;
  @end
  @implementation RNNativeMenu
- RCT_EXPORT_MODULE(NativeMenu)
- + (BOOL)requiresMainQueueSetup { return YES; }
- - (instancetype)init { if (self = [super init]) { _undo = [NSMutableArray new]; _published = @[]; _configured = [NSHashTable weakObjectsHashTable]; _created = [NSHashTable weakObjectsHashTable]; } return self; }
- - (NSArray<NSString *> *)supportedEvents { return @[@"NativeMenuAction", @"NativeMenuLifecycle"]; }
- - (void)startObserving { self.observing = YES; }
+@@ -82,6 +83,26 @@ - (void)startObserving { self.observing = YES; }
  - (void)stopObserving { self.observing = NO; }
  - (std::shared_ptr<facebook::react::TurboModule>)getTurboModule:(const facebook::react::ObjCTurboModule::InitParams &)params { return std::make_shared<facebook::react::NativeMenuSpecJSI>(params); }
  - (void)restore { for (void (^undo)(void) in self.undo.reverseObjectEnumerator) undo(); [self.undo removeAllObjects]; [self.configured removeAllObjects]; [self.created removeAllObjects]; }
@@ -1494,97 +1496,7 @@ index a5134e6..bfaf33e 100644
  - (void)identifyNativeMenus {
    NSMenu *main = NSApp.mainMenu;
    for (NSMenuItem *item in main.itemArray) {
-     if (objc_getAssociatedObject(item, &LocationKey)) continue;
-     NSString *location = nil;
-     if (item == main.itemArray.firstObject) location = @"app";
-     else if (item.submenu == NSApp.windowsMenu) location = @"window";
-     else if (item.submenu == NSApp.helpMenu) location = @"help";
-     else if (Find(item.submenu, @{ @"role": @"copy" }, YES) || Find(item.submenu, @{ @"role": @"undo" }, YES)) location = @"edit";
-     else if (Find(item.submenu, @{ @"role": @"open" }, YES) || Find(item.submenu, @{ @"role": @"close" }, YES)) location = @"file";
-     else if (Find(item.submenu, @{ @"role": @"toggleFullscreen" }, YES)) location = @"view";
-     if (location) objc_setAssociatedObject(item, &LocationKey, location, OBJC_ASSOCIATION_COPY_NONATOMIC);
-   }
- }
- - (NSInteger)index:(NSDictionary *)placement inMenu:(NSMenu *)menu {
-   if (!placement) return menu.numberOfItems;
-   NSDictionary *target = placement[@"before"] ?: placement[@"after"];
-   NSMenuItem *item = Find(menu, target, NO);
-   if (!item) Fail(@"E_NOT_FOUND", @"Menu placement target was not found");
-   return [menu indexOfItem:item] + (placement[@"after"] ? 1 : 0);
- }
- - (void)save:(NSMenuItem *)item {
-   NSMenu *menu = item.menu; NSInteger index = [menu indexOfItem:item];
-   NSString *title = item.title, *key = item.keyEquivalent, *identifier = item.identifier;
-   id target = item.target, represented = item.representedObject, role = objc_getAssociatedObject(item, &RoleKey);
-   SEL action = item.action; BOOL enabled = item.enabled, hidden = item.hidden, alternate = item.alternate;
-   NSControlStateValue state = item.state; NSEventModifierFlags modifiers = item.keyEquivalentModifierMask;
-   NSImage *image = item.image;
-   [self.undo addObject:^{
-     item.title = title; item.keyEquivalent = key; item.identifier = identifier; item.target = target; item.action = action;
-     item.representedObject = represented; item.enabled = enabled; item.hidden = hidden; item.state = state; item.alternate = alternate; item.keyEquivalentModifierMask = modifiers; item.image = image;
-     objc_setAssociatedObject(item, &RoleKey, role, OBJC_ASSOCIATION_COPY_NONATOMIC);
-     if (item.menu == menu && index >= 0 && [menu indexOfItem:item] != index) { [menu removeItem:item]; [menu insertItem:item atIndex:MIN(index, menu.numberOfItems)]; }
-   }];
- }
- - (void)apply:(NSDictionary *)config to:(NSMenuItem *)item {
-   if (config[@"title"]) item.title = config[@"title"];
-   if (config[@"enabled"]) item.enabled = [config[@"enabled"] boolValue];
-   if (config[@"hidden"]) item.hidden = [config[@"hidden"] boolValue];
-   if (config[@"checked"]) item.state = [config[@"checked"] boolValue] ? NSControlStateValueOn : NSControlStateValueOff;
-   if ([config[@"mixed"] boolValue]) item.state = NSControlStateValueMixed;
-   NSDictionary *shortcut = config[@"shortcut"];
-   if (shortcut) {
-     NSEventModifierFlags modifiers = [shortcut[@"modifiers"] unsignedIntegerValue];
-     // Shift+letter uses AppKit's uppercase form: a key event made with +[NSEvent keyEventWithType:...] (the test
-     // driver's, automation's) matches a lowercase key equivalent by its characters and ignores Shift (#450).
-     NSString *key = shortcut[@"key"], *upper = key.uppercaseString;
-     item.keyEquivalent = (modifiers & NSEventModifierFlagShift) && upper.length == 1 ? upper : key;
-     item.keyEquivalentModifierMask = modifiers; [self claim:config for:item];
-   }
-   // A keyed alternate differs from its primary's modifiers; a keyless pair
-   // differs by Option, the mask AppKit compares when folding alternates without key equivalents.
-   if (config[@"alternate"]) {
-     item.alternate = [config[@"alternate"] boolValue];
-     if (item.alternate && !item.keyEquivalent.length) item.keyEquivalentModifierMask = NSEventModifierFlagOption;
-   }
-   if (config[@"systemImageName"] || config[@"imagePath"]) {
-     NSImage *image = config[@"systemImageName"] ? [NSImage imageWithSystemSymbolName:config[@"systemImageName"] accessibilityDescription:item.title] : [[NSImage alloc] initWithContentsOfFile:config[@"imagePath"]];
-     if (!image) Fail(@"E_INVALID_ARGUMENT", @"Menu image could not be loaded");
-     item.image = image;
-   }
- }
- // AppKit withholds a key equivalent while another main-menu item with a different action has it
- // (the template's View > Show Sidebar holds Control-Command-S). A host item yields it until the
- // menu is removed; another published item makes the publication reject E_BUSY.
- - (void)claim:(NSDictionary *)config for:(NSMenuItem *)item {
-   NSDictionary *shortcut = config[@"shortcut"];
-   if (item.keyEquivalent.length || !NSApp.mainMenu) return;
-   NSString *name = config[@"id"] ?: config[@"role"];
-   while (!item.keyEquivalent.length) {
-     NSMenuItem *holder = KeyHolder(NSApp.mainMenu, KeyIdentity(shortcut[@"key"], [shortcut[@"modifiers"] unsignedIntegerValue]), item);
-     if (!holder) Fail(@"E_NATIVE", [NSString stringWithFormat:@"AppKit did not apply the shortcut of menu item %@", name]);
-     if ([self.configured containsObject:holder]) Fail(@"E_BUSY", [NSString stringWithFormat:@"Menu item %@ cannot use its shortcut: menu item %@ already has it", name, holder.identifier ?: holder.title]);
-     [self save:holder]; holder.keyEquivalent = @"";
-   }
- }
- - (void)observeMenu:(NSMenu *)menu config:(NSDictionary *)config {
-   id<NSMenuDelegate> previous = menu.delegate;
-   SparkMenuLifecycleDelegate *delegate = [SparkMenuLifecycleDelegate new];
-   delegate.original = [previous isKindOfClass:SparkMenuLifecycleDelegate.class] ? ((SparkMenuLifecycleDelegate *)previous).original : previous;
-   __weak RNNativeMenu *weakSelf = self;
-   NSString *ownerId = config[@"_sparkOwner"], *itemId = config[@"id"];
-   delegate.lifecycle = ^(NSMenu *openedMenu, NSString *type) {
-     RNNativeMenu *module = weakSelf;
-     if (module.observing) [module sendEventWithName:@"NativeMenuLifecycle" body:@{ @"ownerId": ownerId, @"itemId": itemId, @"type": type }];
-   };
-   menu.delegate = delegate;
-   // NSMenu holds its delegate weakly; the restoration block retains both owners.
-   [self.undo addObject:^{ if (menu.delegate == delegate) menu.delegate = previous; }];
- }
- - (void)install:(NSArray *)configs into:(NSMenu *)menu root:(BOOL)root {
-   for (NSDictionary *config in configs) {
-     if ([config[@"separator"] boolValue]) {
-       NSMenuItem *item = NSMenuItem.separatorItem; [menu addItem:item]; [self.undo addObject:^{ if (item.menu) [item.menu removeItem:item]; }]; continue;
+@@ -179,16 +200,20 @@ - (void)install:(NSArray *)configs into:(NSMenu *)menu root:(BOOL)root {
      }
      NSDictionary *target = config[@"target"];
      NSMenuItem *item = Find(menu, target ?: @{ @"id": config[@"id"] }, target && !root);
@@ -1612,75 +1524,26 @@ index a5134e6..bfaf33e 100644
        [self.created addObject:item];
      }
      [self.configured addObject:item];
-     if (config[@"items"]) {
-       if (existing && !item.submenu) Fail(@"E_INVALID_ARGUMENT", @"Submenu target is not a submenu");
-       if (!item.submenu) item.submenu = [[NSMenu alloc] initWithTitle:item.title];
-       if (root && [target[@"menu"] isEqual:@"help"] && NSApp.helpMenu != item.submenu) {
-         NSMenu *previousHelp = NSApp.helpMenu, *helpMenu = item.submenu;
-         NSApp.helpMenu = helpMenu;
-         [self.undo addObject:^{ if (NSApp.helpMenu == helpMenu) NSApp.helpMenu = previousHelp; }];
-       }
-       if ([config[@"_sparkLifecycle"] boolValue]) [self observeMenu:item.submenu config:config];
-       // A native root located by target keeps its title, which the system localizes (#449);
-       // the label names only a root Spark creates.
-       NSMutableDictionary *applied = config.mutableCopy;
-       if (root && target[@"menu"] && ![self.created containsObject:item]) [applied removeObjectForKey:@"title"];
-       [self apply:applied to:item];
-       [self install:config[@"items"] into:item.submenu root:NO];
-     } else {
-       if (item.submenu && ![config[@"role"] isEqual:@"services"]) Fail(@"E_INVALID_ARGUMENT", @"An action cannot replace a submenu; target it with a submenu item");
-       NSString *oldRole = Role(item); if (oldRole) objc_setAssociatedObject(item, &RoleKey, oldRole, OBJC_ASSOCIATION_COPY_NONATOMIC);
-       if (config[@"role"]) {
-         NSString *role = config[@"role"];
-         if ([role isEqual:@"services"]) {
-           if (!existing) Fail(@"E_UNSUPPORTED_OPTION", @"Services must target the native services submenu");
-         } else {
-           item.action = NSSelectorFromString(RoleSelectors()[role]); item.target = nil;
-           objc_setAssociatedObject(item, &RoleKey, role, OBJC_ASSOCIATION_COPY_NONATOMIC);
-         }
-       } else {
-         item.action = @selector(selected:); item.target = self;
-         item.representedObject = @{ @"ownerId": config[@"_sparkOwner"], @"itemId": config[@"id"] };
-       }
-       [self apply:config to:item];
-       if (config[@"role"] && !item.enabled) item.action = nil;
-     }
-     if (existing && config[@"placement"]) {
-       NSMenu *parent = item.menu;
-       // Resolve before removal so self-target placement remains a no-op.
-       NSInteger old = [parent indexOfItem:item], position = [self index:config[@"placement"] inMenu:parent];
-       [parent removeItem:item]; if (old < position) position--; [parent insertItem:item atIndex:position];
-     }
-   }
- }
- - (void)validateAlternates:(NSMenu *)menu {
-   NSMenuItem *primary = nil;
-   for (NSMenuItem *item in menu.itemArray) {
-     if (item.submenu) [self validateAlternates:item.submenu];
-     if (item.hidden) continue;
-     if (item.alternate && [self.configured containsObject:item]) {
-       if (!primary || primary.separatorItem || primary.submenu || primary.alternate)
-         Fail(@"E_INVALID_ARGUMENT", @"An alternate must directly follow a visible non-alternate command");
-       if (![primary.keyEquivalent.lowercaseString isEqual:item.keyEquivalent.lowercaseString] ||
-           (item.keyEquivalent.length && [KeyIdentity(primary.keyEquivalent, primary.keyEquivalentModifierMask) isEqual:KeyIdentity(item.keyEquivalent, item.keyEquivalentModifierMask)]))
-         Fail(@"E_INVALID_ARGUMENT", @"An alternate must use its primary's shortcut key with different modifiers");
-     }
-     primary = item;
-   }
- }
- - (void)publish:(NSString *)json resolve:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject {
-   RCTExecuteOnMainQueue(^{
-     NSError *error = nil; id value = [NSJSONSerialization JSONObjectWithData:[json dataUsingEncoding:NSUTF8StringEncoding] options:0 error:&error];
-     if (![value isKindOfClass:NSArray.class]) { reject(@"E_INVALID_ARGUMENT", @"Expected menu array", error); return; }
+@@ -255,11 +280,24 @@ - (void)publish:(NSString *)json resolve:(RCTPromiseResolveBlock)resolve reject:
      if (!NSApp.mainMenu) { reject(@"E_UNAVAILABLE", @"Native application menu is unavailable", nil); return; }
      if ([value isEqual:self.published]) { resolve(nil); return; }
      [self identifyNativeMenus];
-     NSArray *previous = self.published;
+-    NSArray *previous = self.published;
++    NSArray *previous = self.published, *order = NSApp.mainMenu.itemArray;
 +    NSSet<NSMenuItem *> *roots = [self retainableRoots:value];
 +    self.retainedRoots = roots;
      [self restore];
 -    @try { [self install:value into:NSApp.mainMenu root:YES]; [self validateAlternates:NSApp.mainMenu]; self.published = value; resolve(nil); }
-+    @try { [self install:value into:NSApp.mainMenu root:YES]; [self validateAlternates:NSApp.mainMenu]; self.published = value; self.retainedRoots = nil; resolve(nil); }
++    @try {
++      [self install:value into:NSApp.mainMenu root:YES];
++      // Kept roots can disturb replayed native placements. The placements are unchanged, so rebuild if the order moved.
++      if (roots.count && ![NSApp.mainMenu.itemArray isEqual:order]) {
++        self.retainedRoots = nil;
++        [self restore];
++        [self install:value into:NSApp.mainMenu root:YES];
++      }
++      [self validateAlternates:NSApp.mainMenu]; self.published = value; self.retainedRoots = nil; resolve(nil);
++    }
      @catch (NSException *failure) {
 +      self.retainedRoots = nil;
        [self restore];
