@@ -91,7 +91,7 @@ import {
 import { editorWindowIdentifier } from "./appConstants";
 import { getDirectory, getFilename, getLaunchMarkdownFile, isMarkdownPath, shouldLaunchNewMarkdownDocument } from "./markdownFiles";
 import { captureMarkdownWindow, restoreMarkdownPanes } from "./markdownWindowSession";
-import type { MarkdownEditorWindowProps } from "./markdownWindows";
+import { markdownContentMinWidth, markdownSidebarWidth, type MarkdownEditorWindowProps } from "./markdownWindows";
 import {
   applyMarkdownThemeSetting,
   getMarkdownSidebarOpenSetting,
@@ -236,7 +236,7 @@ function splitMarkdownPane(layout: PaneLayout, axis: PaneAxis) {
   return next;
 }
 
-export function MarkdownEditorWindow({ files, folders, launchArguments, session, windowId = editorWindowIdentifier, workspacePath }: MarkdownEditorWindowProps) {
+export function MarkdownEditorWindow({ files, folders, launchArguments, session, windowId = editorWindowIdentifier, workspacePath, sparkInitialContentSize }: MarkdownEditorWindowProps) {
   loadMarkdownUserThemesSync();
   const launchFile = getLaunchMarkdownFile(launchArguments);
   const launchFiles = files ?? (launchFile ? [launchFile] : []);
@@ -292,11 +292,25 @@ export function MarkdownEditorWindow({ files, folders, launchArguments, session,
   const focusedDocument = useRef<RefObject<MarkdownDocumentCommands | null> | null>(null);
   useEffect(() => () => assistant.close(), [assistant]);
 
-  const [areaSize, setAreaSize] = useState({ height: 0, width: 0 });
+  const sidebarOpen = workspace.state.sidebarOpen;
+  const [initialPaneMetrics] = useState(() => {
+    if (!sparkInitialContentSize) return;
+    const { width, height } = sparkInitialContentSize;
+    const sidebarWidth = sidebarOpen ? Math.max(0, Math.min(markdownSidebarWidth, width - markdownContentMinWidth - 1)) : 0;
+    return {
+      sidebarWidth,
+      sidebarHeight: height,
+      contentWidth: width - sidebarWidth - (sidebarWidth > 0 ? 1 : 0),
+      contentHeight: height,
+    };
+  });
+  const [areaSize, setAreaSize] = useState(() => ({
+    height: initialPaneMetrics?.contentHeight ?? 0,
+    width: initialPaneMetrics?.contentWidth ?? 0,
+  }));
   function updateAreaSize({ height, width }: { height: number; width: number }) {
     setAreaSize(current => current.height === height && current.width === width ? current : { height, width });
   }
-  const sidebarOpen = workspace.state.sidebarOpen;
   const { titleBarHeight } = useMarkdownChromeTheme();
   const paneMinHeight = titleBarHeight + openFilePanelMinHeight;
   const dockWidth = Math.min(assistantWidth, areaSize.width / 2, areaSize.width - 2 * paneGap - getPaneMinimumWidth(layout.root));
@@ -733,7 +747,9 @@ export function MarkdownEditorWindow({ files, folders, launchArguments, session,
         }}
         onSidebarCollapsedChange={collapsed => workspace.setSidebarOpen(!collapsed)}
         sidebarCollapsed={!sidebarOpen}
-        sidebarWidth={220}
+        contentMinWidth={markdownContentMinWidth}
+        initialPaneMetrics={initialPaneMetrics}
+        sidebarWidth={markdownSidebarWidth}
         style={styles.root}
       />
     </View>
@@ -798,6 +814,10 @@ function MarkdownPane({
   windowMenus,
 }: MarkdownPaneProps) {
   const paneId = frame.id;
+  const estimatedListSize = useMemo(() => ({
+    width: frame.width,
+    height: Math.max(0, frame.height - titleBarHeight),
+  }), [frame.width, frame.height, titleBarHeight]);
   const isOnlyPane = !commandState.hasOtherPanes;
   const active = tabs.active;
   const tabClosers = useRef(new Map<string, PrepareTabForClose>());
@@ -866,6 +886,7 @@ function MarkdownPane({
             colors={colors}
             fileMenu={fileMenu}
             focused={focused}
+            initialWidth={frame.width}
             onClose={path => { actions.focus(paneId); closeTab(path).catch(reportError); }}
             onNewTab={() => { actions.focus(paneId); openTab(createEmptyTab()); }}
             onSelect={path => { actions.focus(paneId); actions.openTab(paneId, path); }}
@@ -888,6 +909,7 @@ function MarkdownPane({
             <MarkdownTabEditor
               key={path === null ? "idle" : editorKeys.get(path)}
               compactDock={frame.width < 600}
+              estimatedListSize={estimatedListSize}
               path={path}
               visible={path === active}
               focused={focused && path === active}
@@ -936,6 +958,7 @@ function MarkdownTabEditor({
   path,
   visible,
   compactDock,
+  estimatedListSize,
   focused,
   autosaveEnabled,
   backgroundStyle,
@@ -964,6 +987,7 @@ function MarkdownTabEditor({
   path: string | null;
   visible: boolean;
   compactDock: boolean;
+  estimatedListSize: NonNullable<MarkdownDocumentProps["estimatedListSize"]>;
   foregroundColor: string;
   closeActiveTab: () => void;
   newDocument: (from: string | null) => Promise<void>;
@@ -1259,6 +1283,7 @@ function MarkdownTabEditor({
               dangerColor={dangerColor}
               foregroundColor={foregroundColor}
               formattingToolbarMode={formattingToolbarMode}
+              estimatedListSize={estimatedListSize}
               isLinkPopoverOpen={isLinkPopoverOpen}
               markdownLayout={markdownLayout}
               markdownStyle={markdownStyle}
@@ -1435,6 +1460,7 @@ function MarkdownFileWatcher({ session }: { session: MarkdownDocumentSession }) 
 }
 
 type MarkdownEditorSessionContentProps = {
+  estimatedListSize: MarkdownDocumentProps["estimatedListSize"];
   autosaveEnabled: boolean;
   focused: boolean;
   backgroundStyle: { backgroundColor: string };
@@ -1456,6 +1482,7 @@ type MarkdownEditorSessionContentProps = {
 };
 
 function MarkdownEditorSessionContent({
+  estimatedListSize,
   autosaveEnabled,
   focused,
   backgroundStyle,
@@ -1493,6 +1520,7 @@ function MarkdownEditorSessionContent({
       {formattingToolbarMode === "bottom" ? null : <MarkdownPluginReviewBar review={pluginReview} />}
       <View style={styles.documentFrame}>
         <MarkdownDocumentSurface
+          estimatedListSize={estimatedListSize}
           linkPopoverOpen={isLinkPopoverOpen}
           preserveEditingOnBlur={isLinkPopoverOpen || preserveAssistantFocus}
           autosaveEnabled={autosaveEnabled}
@@ -1577,6 +1605,7 @@ function MarkdownSessionError({
 }
 
 type MarkdownDocumentSurfaceProps = {
+  estimatedListSize: MarkdownDocumentProps["estimatedListSize"];
   linkPopoverOpen: boolean;
   preserveEditingOnBlur: boolean;
   autosaveEnabled: boolean;
@@ -1595,6 +1624,7 @@ type MarkdownDocumentSurfaceProps = {
 };
 
 const MarkdownDocumentSurface = memo(function MarkdownDocumentSurface({
+  estimatedListSize,
   linkPopoverOpen,
   preserveEditingOnBlur,
   autosaveEnabled,
@@ -1641,6 +1671,7 @@ const MarkdownDocumentSurface = memo(function MarkdownDocumentSurface({
   return (
     <View pointerEvents={linkPopoverOpen ? "none" : "auto"} style={styles.document} testID="markdown-document-input-surface">
       <MarkdownDocument
+        estimatedListSize={estimatedListSize}
         freezeSelection={linkPopoverOpen}
         preserveEditingOnBlur={preserveEditingOnBlur}
         adapter={nativeMarkdownDocumentAdapter}

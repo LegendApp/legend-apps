@@ -1,22 +1,23 @@
 import { createSettingsWindowOptions } from "@legendapp/spark/ui/settings";
 import { createWindowsNavigator, type WindowsConfig } from "@legendapp/spark/windows";
 import { setWindowOptions } from "@legendapp/spark/windows";
-import { getLegendDisplayThemeAppearance } from "@legend-apps/theme";
+import { getLegendDisplayTheme, getLegendDisplayThemeAppearance } from "@legend-apps/theme";
 import type { MarkdownSaveState } from "@legend-apps/markdown-document";
 import { editorWindowIdentifier, editorWindowModuleName, settingsWindowIdentifier, settingsWindowModuleName, } from "./appConstants";
-import { getMarkdownChromeTheme, getMarkdownDisplayThemeSetting } from "./markdownSettings";
+import { getMarkdownChromeTheme, getMarkdownDisplayThemeSetting, getMarkdownSidebarOpenSetting } from "./markdownSettings";
 import { markdownEditorWindowTitle } from "./markdownWindowTitle";
 import { unadoptedMarkdownWindows, type MarkdownWindowSession } from "./markdownWindowSession";
 import { SettingsWindow } from "./SettingsWindow";
 import { loadMarkdownUserThemesSync } from "./userThemes";
 import { openOrShowWindow } from "@legend-apps/runtime-utils";
-import { openDocumentWindow, type WorkspaceWindowProps } from "@legend-apps/workspace";
+import { createWorkspaceWindowState, openDocumentWindow, type WorkspaceWindowProps } from "@legend-apps/workspace";
 import { whileOpeningMarkdownEditors } from "./useMarkdownDocumentEvents";
 loadMarkdownUserThemesSync();
-function createMarkdownEditorWindowStyle({ appearance, includeFrame, }: {
-    appearance?: "dark" | "light";
-    includeFrame: boolean;
-}) {
+
+export const markdownSidebarWidth = 220;
+export const markdownContentMinWidth = 320;
+
+function createMarkdownEditorWindowStyle(appearance?: "dark" | "light") {
     return {
         appearance: appearance ?? getLegendDisplayThemeAppearance(getMarkdownDisplayThemeSetting()),
         // Clear, so the editor's Liquid Glass chrome shows what is behind the window.
@@ -36,12 +37,25 @@ function createMarkdownEditorWindowStyle({ appearance, includeFrame, }: {
         }
     };
 }
-function createMarkdownEditorWindowOptions() {
-    const editorWindowStyle = createMarkdownEditorWindowStyle({ includeFrame: true });
+function createMarkdownEditorWindowOptions(sidebarOpen = false) {
+    const theme = getLegendDisplayTheme(getMarkdownDisplayThemeSetting());
+    const editorWindowStyle = createMarkdownEditorWindowStyle();
     return {
         title: "Untitled",
         ...editorWindowStyle,
-        macos: { ...editorWindowStyle.macos, restoreOnLaunch: true }
+        macos: {
+            ...editorWindowStyle.macos,
+            restoreOnLaunch: true,
+            startupSplitView: {
+                appearance: editorWindowStyle.appearance,
+                backgroundColor: theme.colors.background,
+                sidebarBackgroundColor: theme.colors.surface,
+                sidebarWidth: markdownSidebarWidth,
+                sidebarMinWidth: 180,
+                sidebarCollapsed: !sidebarOpen,
+                contentMinWidth: markdownContentMinWidth,
+            },
+        }
     };
 }
 function createMarkdownWindowsNavigator() {
@@ -72,11 +86,16 @@ export function registerMarkdownWindows() {
 export function openMarkdownSettingsWindow() {
     return openOrShowWindow(settingsWindowIdentifier, () => registerMarkdownWindows().open(settingsWindowModuleName));
 }
-export type MarkdownEditorWindowProps = WorkspaceWindowProps & { launchArguments?: string[]; session?: MarkdownWindowSession };
+export type MarkdownEditorWindowProps = WorkspaceWindowProps & {
+    launchArguments?: string[];
+    session?: MarkdownWindowSession;
+    sparkInitialContentSize?: { width: number; height: number };
+};
 /** Opens a new editor window; the first takes the restorable base ID and later ones are numbered. */
 export function openMarkdownEditorWindow(props: MarkdownEditorWindowProps = {}) {
+    const sidebarOpen = props.session?.sidebarOpen ?? createWorkspaceWindowState(props, getMarkdownSidebarOpenSetting()).sidebarOpen;
     return whileOpeningMarkdownEditors(() =>
-        openDocumentWindow(editorWindowIdentifier, props, createMarkdownEditorWindowOptions(), unadoptedMarkdownWindows));
+        openDocumentWindow(editorWindowIdentifier, props, createMarkdownEditorWindowOptions(sidebarOpen), unadoptedMarkdownWindows));
 }
 export function setMarkdownEditorWindowOptions({ appearance, filename, isDirty, isUntitledDocument, saveState, windowId, }: {
     appearance: "dark" | "light";
@@ -88,6 +107,6 @@ export function setMarkdownEditorWindowOptions({ appearance, filename, isDirty, 
 }) {
     return setWindowOptions(windowId, {
         title: markdownEditorWindowTitle({ filename, isDirty, isUntitledDocument, saveState }),
-        ...createMarkdownEditorWindowStyle({ appearance, includeFrame: false })
+        ...createMarkdownEditorWindowStyle(appearance)
     });
 }

@@ -314,6 +314,7 @@ export type MarkdownDocumentProps = {
   shareFile?: boolean;
   adapter?: MarkdownDocumentAdapter;
   autoFocusFirstBlock?: boolean;
+  estimatedListSize?: { width: number; height: number };
   /** Retain the active text range while an external formatting control owns focus. */
   preserveEditingOnBlur?: boolean;
   /** Keep the captured selection while an overlay owns document input. Defaults to preserveEditingOnBlur. */

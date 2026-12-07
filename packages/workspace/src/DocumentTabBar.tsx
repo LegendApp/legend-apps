@@ -23,6 +23,7 @@ export type DocumentTabBarProps = {
   fileMenu?: FileActionMenu;
   /** False for a split pane that is not focused; its active tab is drawn quieter. */
   focused?: boolean;
+  initialWidth?: number;
   onClose: (path: string) => void;
   /** Shows a New Tab button after the tabs. */
   onNewTab?: () => void;
@@ -42,11 +43,11 @@ export type DocumentTabBarProps = {
 
 export type TabDrag = { onDragStart: (path: string) => void; onDrop: (index: number) => void; type: string };
 
-export function DocumentTabBar({ activePath, colors, fileMenu, focused = true, onClose, onNewTab, onSelect, onToggleSidebar, sidebarOpen, paths, separated = true, tabDrag, title = getPathName, titleBarHeight }: DocumentTabBarProps) {
+export function DocumentTabBar({ activePath, colors, fileMenu, focused = true, initialWidth = 0, onClose, onNewTab, onSelect, onToggleSidebar, sidebarOpen, paths, separated = true, tabDrag, title = getPathName, titleBarHeight }: DocumentTabBarProps) {
   const scroll = useRef<ScrollView>(null);
   const frames = useRef(new Map<string, { width: number; x: number }>());
   const [scrollWidth, setScrollWidth] = useState(0);
-  const [barWidth, setBarWidth] = useState(0);
+  const [barWidth, setBarWidth] = useState(initialWidth);
   const leadingInset = sidebarOpen ? 8 : trafficLightsWidth;
   // Tabs share the bar equally, as in Safari, and scroll once they reach their minimum width.
   const available = barWidth - leadingInset - (onToggleSidebar ? toggleWidth + gap : 0) - (onNewTab ? newTabWidth + gap : 0) - dragSpaceWidth - gap;

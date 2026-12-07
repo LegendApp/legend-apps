@@ -562,6 +562,7 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
     {
       adapter = nativeMarkdownDocumentAdapter,
       autoFocusFirstBlock,
+      estimatedListSize,
       backing,
       filename,
       hasLoadedDocumentRef,
@@ -4252,6 +4253,7 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
           contentContainerStyle={contentStyle}
           dataSource={blockDataSource}
           estimatedItemSize={estimatedItemSize}
+          estimatedListSize={estimatedListSize}
           extraData={listExtraData}
           getItemType={getMarkdownBlockItemType}
           ListHeaderComponent={scrollHeaderContent}
@@ -4261,6 +4263,7 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
           onLoad={handleListLoad}
           recycleItems
           renderItem={renderMarkdownBlockRow}
+          showImmediately={!!estimatedListSize && estimatedListSize.width > 0 && estimatedListSize.height > 0}
           style={styles.list}
         />
       </>
