@@ -1,5 +1,6 @@
 import { fireEvent, render } from "@testing-library/react-native";
 import React from "react";
+import { Platform } from "react-native";
 import { GeneralSettingsContent } from "../settings/GeneralSettingsPage";
 import { ToolbarLayoutSettingsContent } from "../settings/ToolbarLayoutSettingsPage";
 
@@ -44,13 +45,17 @@ describe("GeneralSettingsContent", () => {
     mockSetMarkdownFormattingToolbarModeSetting.mockClear();
   });
 
-  it.each([["DEV", true], ["production", false]])("shows the Plugins section only in DEV (%s)", async (_mode, dev) => {
+  it.each([["DEV", true], ["production", false]])("offers writing plugins in both builds and keeps experimental plugins in DEV (%s)", async (_mode, dev) => {
     const globals = globalThis as typeof globalThis & { __DEV__: boolean };
     const original = globals.__DEV__;
+    const platform = jest.replaceProperty(Platform, "OS", "macos" as typeof Platform.OS);
     globals.__DEV__ = dev;
     try {
       const view = await render(<GeneralSettingsContent />);
-      // The built-in Heading Check is enabled, so only the build decides.
+      expect(view.getByLabelText("Comments").props.accessibilityState?.checked).toBe(false);
+      expect(view.getByLabelText("Document Chat").props.accessibilityState?.checked).toBe(false);
+      expect(view.getByLabelText("Suggested Edits").props.accessibilityState?.checked).toBe(false);
+      expect(view.getByLabelText("Editorial Review").props.accessibilityState?.checked).toBe(false);
       expect(view.queryByText("Heading Check") !== null).toBe(dev);
       expect(view.queryByText("Local Plugins") !== null).toBe(dev);
       expect(view.queryByText("Top and Bottom Toolbars")).toBeNull();
@@ -58,6 +63,7 @@ describe("GeneralSettingsContent", () => {
       await view.unmount();
     } finally {
       globals.__DEV__ = original;
+      platform.restore();
     }
   });
 

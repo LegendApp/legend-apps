@@ -1,10 +1,17 @@
 import { useState } from "react";
-import { Pressable, Text } from "react-native";
+import { Platform, Pressable, Text } from "react-native";
 import { openFileDialog } from "@legendapp/spark/dialogs";
 import { readText } from "@legendapp/spark/files";
 import { SettingsRow, SettingsSection, SettingsSwitchRow } from "@legendapp/spark/ui/settings";
 import { getActivatedMarkdownPlugins } from "../markdownPluginApi";
-import { setMarkdownPluginSetting, useMarkdownBuiltInPlugins } from "../markdownPluginHost";
+import {
+  markdownCommentsPluginId,
+  markdownDocumentChatPluginId,
+  markdownEditorialReviewPluginId,
+  markdownSuggestedEditsPluginId,
+  setMarkdownPluginSetting,
+  useMarkdownBuiltInPlugins,
+} from "../markdownPluginHost";
 import { parseMarkdownPluginManifest, parseMarkdownPreset } from "../markdownPlugins";
 import {
   applyMarkdownPreset,
@@ -33,9 +40,18 @@ function ChooseButton({ label, onPress }: { label: string; onPress: () => void }
   );
 }
 
+const writingPlugins = new Map([
+  [markdownCommentsPluginId, "Add private comment threads to selected passages in saved documents."],
+  [markdownDocumentChatPluginId, "Ask Claude about the current document or an attached selection."],
+  [markdownSuggestedEditsPluginId, "Ask Claude for a reviewable edit to a selection or comment thread."],
+  [markdownEditorialReviewPluginId, "Ask Claude to review the document and save the findings as comments."],
+]);
+
 export function PluginSettingsSection() {
   const plugins = useMarkdownInstalledPlugins();
-  const builtInPlugins = useMarkdownBuiltInPlugins();
+  const builtInPlugins = useMarkdownBuiltInPlugins().filter(({ plugin }) =>
+    writingPlugins.has(plugin.id) ? Platform.OS === "macos" : __DEV__,
+  );
   const [status, setStatus] = useState<string>();
   const run = (action: () => Promise<string | undefined>) => {
     action().then(setStatus, (error: unknown) => setStatus(error instanceof Error ? error.message : String(error)));
@@ -43,7 +59,7 @@ export function PluginSettingsSection() {
 
   return (
     <SettingsSection title="Plugins">
-      <SettingsRow
+      {__DEV__ ? <SettingsRow
         description={status ?? "Install a local plugin manifest, then import a preset that configures its rules and toolbar."}
         label="Local Plugins"
       >
@@ -70,10 +86,10 @@ export function PluginSettingsSection() {
             return "Imported preset";
           })}
         />
-      </SettingsRow>
+      </SettingsRow> : null}
       {builtInPlugins.flatMap(({ plugin, enabled, values }) => [
         <SettingsSwitchRow
-          description={`Built in ${plugin.version}`}
+          description={writingPlugins.get(plugin.id) ?? `Built in ${plugin.version}`}
           key={plugin.id}
           label={plugin.name}
           value={enabled}
@@ -89,7 +105,7 @@ export function PluginSettingsSection() {
           />,
         ] : []),
       ])}
-      {plugins.map(({ enabled, manifest }) => (
+      {__DEV__ ? plugins.map(({ enabled, manifest }) => (
         <SettingsSwitchRow
           description={`${manifest.id} ${manifest.version}`}
           key={manifest.id}
@@ -97,7 +113,7 @@ export function PluginSettingsSection() {
           value={enabled}
           onValueChange={(checked) => setMarkdownPluginEnabled(manifest.id, checked)}
         />
-      ))}
+      )) : null}
     </SettingsSection>
   );
 }

@@ -1,3 +1,4 @@
+import { sha256 } from "@legend-apps/runtime-utils/src/sha256";
 import { isMarkdownFileConflictError } from "./fileConflict";
 import {
   LegendList,
@@ -72,6 +73,9 @@ import type {
   MarkdownDocumentCommands,
   MarkdownDocumentProps,
   MarkdownSelectionAnchor,
+  MarkdownPassageReference,
+  MarkdownPassageStatus,
+  MarkdownStoredPassage,
   MarkdownDocumentSnapshot,
   MarkdownTransactionResult,
   MarkdownReplaceDocumentResult,
@@ -95,6 +99,9 @@ function ObservableMarkdownNativeEditorHost({ activeBlockId$, draftMarkdown$, do
   const selectAllPaintVersion = useValue(() => documentRenderState$.blockSelection.get()?.selectAllVersion ?? 0);
   return <MarkdownNativeEditorHost textSelectionJson={textSelectionJson} textSelectionRevision={textSelectionRevision} selectAllPaintVersion={selectAllPaintVersion} {...props} activeBlockId={activeBlockId ?? ""} activeBlockMarkdown={activeBlockMarkdown} />;
 }
+
+let nextPassageRequestId = 0;
+const savedPassageLocations = new WeakMap<MarkdownStoredPassage, { generation: number; blockId: string }>();
 
 const typingHistoryGroupTimeoutMs = 1000;
 const markdownLineBreakPattern = /\r\n|\r|\n/g;
@@ -305,6 +312,8 @@ type MarkdownNativeEditorHostProps = {
   textSelectionJson: string;
   textSelectionRevision: number;
   selectAllPaintVersion: number;
+  onPassageCapture: NonNullable<ComponentProps<typeof MarkdownEditorHost>["onPassageCapture"]>;
+  onPassageUnavailable: NonNullable<ComponentProps<typeof MarkdownEditorHost>["onPassageUnavailable"]>;
   onTextSelectionChange: NonNullable<ComponentProps<typeof MarkdownEditorHost>["onTextSelectionChange"]>;
   onTextSelectionReveal: (event: { nativeEvent: { index: number; upwards: boolean } }) => void;
   onTextSelectionVerticalCollapse: (event: { nativeEvent: { blockId: string; upwards: boolean; preferredX: number } }) => void;
@@ -329,6 +338,8 @@ const MarkdownNativeEditorHost = memo(function MarkdownNativeEditorHost({
   textSelectionJson,
   textSelectionRevision,
   selectAllPaintVersion,
+  onPassageCapture,
+  onPassageUnavailable,
   onTextSelectionChange,
   onTextSelectionReveal,
   onTextSelectionVerticalCollapse,
@@ -352,6 +363,8 @@ const MarkdownNativeEditorHost = memo(function MarkdownNativeEditorHost({
       textSelectionJson={textSelectionJson}
       textSelectionRevision={textSelectionRevision}
       selectAllPaintVersion={selectAllPaintVersion}
+      onPassageCapture={onPassageCapture}
+      onPassageUnavailable={onPassageUnavailable}
       onTextSelectionChange={onTextSelectionChange}
       onTextSelectionReveal={onTextSelectionReveal}
       onTextSelectionVerticalCollapse={onTextSelectionVerticalCollapse}
@@ -409,6 +422,12 @@ const MarkdownBlockSelectionInput = memo(function MarkdownBlockSelectionInput({
     />
   );
 });
+
+function uniqueSourceQuoteStart(markdown: string, quote: string) {
+  if (!quote.trim() || /[\uD800-\uDFFF]/u.test(quote)) return -1;
+  const start = markdown.indexOf(quote);
+  return start >= 0 && markdown.indexOf(quote, start + 1) === -1 ? start : -1;
+}
 
 function countMarkdownLineBreaks(markdown: string) {
   return markdown.match(markdownLineBreakPattern)?.length ?? 0;
@@ -634,6 +653,17 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
     const internalSelectionAnchor$ = useObservable<MarkdownSelectionAnchor | null>(null);
     const selectionAnchor$ = selectionAnchorProp$ ?? internalSelectionAnchor$;
     const documentRenderState$ = useObservable(createMarkdownDocumentRenderState);
+    const [passagePane] = useState(() => Symbol());
+    const passageCaptureRef = useRef<{
+      requestId: number;
+      generation: number;
+      onCapture: (reference: MarkdownPassageReference | null) => void;
+    } | null>(null);
+    const passageRevealRef = useRef<{
+      requestId: number;
+      mode: "preview" | "jump";
+      onStatus: (status: MarkdownPassageStatus) => void;
+    } | null>(null);
     const blockDataSourceRef = useRef(backing.dataSource);
     const blockDataSource = backing.dataSource;
     // Retain the native document until this pane commits the replacement list.
@@ -2835,7 +2865,11 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
       flush: () => backing.isShared
         ? runCommitActiveBlock({ updateReactState: false, throwOnError: true })
         : commitActiveBlock({ updateReactState: false, throwOnError: true }),
-      pending: () => Boolean(activeEditor$.blockId.peek() && draftMarkdown$.peek() !== committedMarkdownRef.current),
+      getDraft: () => {
+        const blockId = activeEditor$.blockId.peek();
+        const markdown = draftMarkdown$.peek();
+        return blockId && markdown !== committedMarkdownRef.current ? { blockId, markdown } : undefined;
+      },
     });
     useLayoutEffect(() => {
       let connected = true;
@@ -2946,7 +2980,7 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
           if (!isMarkdownFileConflictError(error) || !onConflictChangeRef.current) onErrorRef.current?.(error);
         },
         flushDraft: () => draftOperations.current.flush(),
-        hasDraft: () => draftOperations.current.pending(),
+        getDraft: () => draftOperations.current.getDraft(),
       };
       viewRef.current = view;
       const disconnect = backing.connect(view);
@@ -3373,8 +3407,265 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
     }, [clearTextSelectionAnchor, commitActiveBlock, getBlockCount, getBlockIdAtIndex, getBlockIndexById,
       loadBlockAtIndex, prepareBlockIndexForKeyboardFocus, scrollBlockIntoView, setActiveBlock, setNextBlockSelection]);
 
+    const getPassageMarkdown = useCallback((blockId: string) => {
+      const state = documentState$.peek();
+      if (state.status !== "loaded" || getBlockIndexById(blockId) < 0) return undefined;
+      const markdown = adapter.getBlockSync?.(state.snapshot.documentId, blockId)?.markdown;
+      const drafts = [...backing.views].map(view => view.getDraft()).filter(draft => draft?.blockId === blockId);
+      if (drafts.length > 1 && drafts.some(draft => draft?.markdown !== drafts[0]?.markdown)) return undefined;
+      return drafts[0]?.markdown ?? markdown;
+    }, [adapter, backing, documentState$, getBlockIndexById]);
+
+    const readPassageSource = useCallback(async () => {
+      const generation = loadVersionRef.current;
+      const revision = currentRevisionRef.current;
+      const filename = backing.filename;
+      if (documentState$.peek().status !== "loaded" || backing.status$.conflict.peek() === "missing") return null;
+      const count = getBlockCount();
+      const blocks = await loadBlocksForRange(0, count);
+      if (blocks.length !== count || generation !== loadVersionRef.current || revision !== currentRevisionRef.current ||
+          filename !== backing.filename || backing.status$.conflict.peek() === "missing") return null;
+      const drafts = new Map<string, string>();
+      for (const view of backing.views) {
+        const draft = view.getDraft();
+        if (!draft) continue;
+        const previous = drafts.get(draft.blockId);
+        if (previous !== undefined && previous !== draft.markdown) return null;
+        drafts.set(draft.blockId, draft.markdown);
+      }
+      const markdown = blocks.map(block => drafts.get(block.id) ?? block.markdown);
+      return { blocks, markdown, sourceHash: sha256(JSON.stringify(markdown)) };
+    }, [backing, currentRevisionRef, documentState$, getBlockCount, loadBlocksForRange, loadVersionRef]);
+
+    const getPassageDocumentIdentity = useCallback<MarkdownDocumentCommands["getPassageDocumentIdentity"]>(() => (
+      documentState$.peek().status === "loaded" && backing.status$.conflict.peek() !== "missing"
+        ? { pane: passagePane, generation: loadVersionRef.current, filename: backing.filename }
+        : null
+    ), [backing, documentState$, loadVersionRef, passagePane]);
+
+    const readPassageDocument = useCallback<MarkdownDocumentCommands["readPassageDocument"]>(async () => {
+      const identity = getPassageDocumentIdentity();
+      if (!identity) return null;
+      const source = await readPassageSource();
+      if (!source) return null;
+      const { blocks, markdown, sourceHash } = source;
+      const findQuote = (blockIndex: number, quote: string) => {
+        const text = markdown[blockIndex];
+        if (text && uniqueSourceQuoteStart(text, quote) >= 0) return text;
+      };
+      return {
+        identity,
+        sourceHash,
+        blocks: markdown,
+        cite(blockIndex, quote) {
+          const markdown = findQuote(blockIndex, quote);
+          return markdown ? { pane: identity.pane, generation: identity.generation, blockId: blocks[blockIndex].id, markdown, quote, sourceQuote: true } : null;
+        },
+        citeSaved(blockIndex, quote) {
+          const markdown = findQuote(blockIndex, quote);
+          if (!markdown) return null;
+          const passage = { sourceQuote: true as const, blockIndex, sourceHash, markdown, quote };
+          savedPassageLocations.set(passage, { generation: identity.generation, blockId: blocks[blockIndex].id });
+          return passage;
+        },
+        async isCurrent() {
+          const current = await readPassageSource();
+          return backing.filename === identity.filename && loadVersionRef.current === identity.generation &&
+            current?.sourceHash === sourceHash && blocks.every((block, index) => block.id === current.blocks[index]?.id);
+        },
+      };
+    }, [backing, getPassageDocumentIdentity, loadVersionRef, readPassageSource]);
+
+    const snapshotPassage = useCallback<MarkdownDocumentCommands["snapshotPassage"]>(async (reference) => {
+      if (reference.pane !== passagePane || reference.generation !== loadVersionRef.current) return null;
+      const filename = backing.filename;
+      const source = await readPassageSource();
+      if (!source || filename !== backing.filename || reference.generation !== loadVersionRef.current) return null;
+      const { blockId, markdown, renderedText, start, end, quote } = reference;
+      const blockIndex = source.blocks.findIndex(block => block.id === blockId);
+      if (source.markdown[blockIndex] !== markdown || getPassageMarkdown(blockId) !== markdown) return null;
+      const passage = { blockIndex, sourceHash: source.sourceHash, markdown, renderedText, start, end, quote };
+      savedPassageLocations.set(passage, { generation: reference.generation, blockId });
+      let headingIndex = blockIndex;
+      while (headingIndex >= 0 && source.blocks[headingIndex].headingLevel <= 0) headingIndex -= 1;
+      const heading = source.markdown[headingIndex]?.replace(/^\s{0,3}#{1,6}\s+/, "").trim();
+      return heading ? { filename, passage, heading } : { filename, passage };
+    }, [backing, getPassageMarkdown, loadVersionRef, passagePane, readPassageSource]);
+
+    const preparePassageEdit = useCallback<MarkdownDocumentCommands["preparePassageEdit"]>(async requested => {
+      const identity = getPassageDocumentIdentity();
+      const view = viewRef.current;
+      const isSameEditor = () => !!identity && !!view && backing.views.has(view) &&
+        backing.filename === identity.filename && loadVersionRef.current === identity.generation &&
+        backing.status$.conflict.peek() === null;
+      const stale = "The original passage changed. Select it again to suggest an edit.";
+      if (!identity || !isSameEditor()) throw new Error(stale);
+      const passage = "pane" in requested ? requested : requested.passage;
+      let blockId: string;
+      if ("pane" in requested) {
+        if (requested.pane !== identity.pane || requested.generation !== identity.generation) throw new Error(stale);
+        blockId = requested.blockId;
+      } else {
+        if (requested.filename !== identity.filename) throw new Error(stale);
+        const location = savedPassageLocations.get(requested.passage);
+        if (location?.generation === identity.generation) {
+          blockId = location.blockId;
+        } else {
+          const source = await readPassageSource();
+          const index = requested.passage.blockIndex;
+          const block = source?.blocks[index];
+          if (!block || source?.sourceHash !== requested.passage.sourceHash || source.markdown[index] !== passage.markdown) {
+            throw new Error(stale);
+          }
+          blockId = block.id;
+        }
+      }
+      const { markdown, quote } = passage;
+      const sourceQuote = "sourceQuote" in passage;
+      const renderedText = sourceQuote ? markdown : passage.renderedText;
+      const start = sourceQuote ? uniqueSourceQuoteStart(markdown, quote) : passage.start;
+      const end = sourceQuote ? start + quote.length : passage.end;
+      const state = documentState$.peek();
+      const block = state.status === "loaded" ? adapter.getBlockSync?.(state.snapshot.documentId, blockId) : undefined;
+      const isCurrent = () => isSameEditor() && getPassageMarkdown(blockId) === markdown;
+      if (!isCurrent() || block?.markdown !== markdown) throw new Error(stale);
+      // Source and rendered offsets agree only in a plain paragraph.
+      if (!adapter.applyTransactionSync || block.type !== "paragraph" || !plainParagraphText.test(markdown) ||
+          markdown.includes("\n") || (renderedText !== markdown && renderedText !== markdown + "\n") ||
+          !Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end > markdown.length ||
+          !quote.trim() || !plainParagraphText.test(quote) || markdown.slice(start, end) !== quote) {
+        throw new Error("Select plain text within one unformatted paragraph to suggest an edit.");
+      }
+      const target = { ...identity, blockId, markdown, renderedText, start, end, quote };
+      return {
+        target,
+        isCurrent,
+        propose(replacement) {
+          if (!isCurrent()) throw new Error(stale);
+          const after = markdown.slice(0, start) + replacement + markdown.slice(end);
+          if (!replacement.trim() || replacement === quote || !isPlainParagraphEdit(markdown, after)) {
+            throw new Error("The suggestion must change the selection and keep the paragraph as plain text.");
+          }
+          return {
+            target,
+            replacement,
+            apply: () => isCurrent() && replaceBlockText(identity.generation, blockId, markdown, after),
+          };
+        },
+      };
+    }, [adapter, backing, documentState$, getPassageDocumentIdentity, getPassageMarkdown, loadVersionRef, readPassageSource, replaceBlockText]);
+
+    const clearPassage = useCallback((previewOnly = false) => {
+      const host = containerRef.current;
+      const reveal = passageRevealRef.current;
+      if (!reveal || (previewOnly && reveal.mode !== "preview")) return;
+      passageRevealRef.current = null;
+      if (host && usesNativeEditorOverlay) MarkdownEditorHostCommands.showPassage(host, "", false, ++nextPassageRequestId);
+    }, []);
+
+    const capturePassage = useCallback<MarkdownDocumentCommands["capturePassage"]>((onCapture) => {
+      const host = containerRef.current;
+      if (!usesNativeEditorOverlay || !host || !adapter.getBlockSync || documentState$.peek().status !== "loaded") {
+        onCapture(null);
+        return;
+      }
+      const requestId = ++nextPassageRequestId;
+      passageCaptureRef.current = { requestId, generation: loadVersionRef.current, onCapture };
+      MarkdownEditorHostCommands.capturePassage(host, requestId);
+    }, [adapter, documentState$, loadVersionRef]);
+
+    const showPassage = useCallback<MarkdownDocumentCommands["showPassage"]>(async (target, mode, onStatus) => {
+      const host = containerRef.current;
+      const generation = loadVersionRef.current;
+      const filename = backing.filename;
+      if (!usesNativeEditorOverlay || !host || ("pane" in target
+        ? target.pane !== passagePane || target.generation !== generation
+        : target.filename !== filename)) {
+        onStatus("unavailable");
+        return;
+      }
+      clearPassage();
+      const request = { requestId: ++nextPassageRequestId, mode, onStatus };
+      passageRevealRef.current = request;
+      const isCurrent = () => passageRevealRef.current === request && containerRef.current === host &&
+        generation === loadVersionRef.current && filename === backing.filename;
+      const passage = "pane" in target ? target : target.passage;
+      let blockId: string;
+      if ("pane" in target) {
+        blockId = target.blockId;
+      } else {
+        const { passage } = target;
+        const location = savedPassageLocations.get(passage);
+        if (location?.generation === generation) {
+          blockId = location.blockId;
+        } else {
+          const source = await readPassageSource();
+          if (!isCurrent()) return;
+          if (backing.status$.conflict.peek() === "missing") {
+            onStatus("missing");
+            return;
+          }
+          const block = source?.blocks[passage.blockIndex];
+          if (!block || source?.sourceHash !== passage.sourceHash || source.markdown[passage.blockIndex] !== passage.markdown) {
+            onStatus(source ? "changed" : "unavailable");
+            return;
+          }
+          blockId = block.id;
+          savedPassageLocations.set(passage, { generation, blockId });
+        }
+      }
+      const status = (): MarkdownPassageStatus => {
+        if (backing.status$.conflict.peek() === "missing") return "missing";
+        const markdown = getPassageMarkdown(blockId);
+        if (markdown === undefined) return "missing";
+        return markdown === passage.markdown ? "ready" : "changed";
+      };
+      let currentStatus = status();
+      if (currentStatus === "ready" && mode === "jump") {
+        const index = getBlockIndexById(blockId);
+        await prepareBlockIndexForKeyboardFocus(index, "up");
+        if (!isCurrent()) return;
+        currentStatus = status();
+        if (currentStatus === "ready" && getBlockIndexById(blockId) !== index) currentStatus = "unavailable";
+      }
+      onStatus(currentStatus);
+      if (!isCurrent() || currentStatus !== "ready") return;
+      const { markdown } = passage;
+      const extent = "sourceQuote" in passage ? { sourceQuote: passage.quote } : {
+        renderedText: passage.renderedText, start: passage.start, end: passage.end,
+      };
+      MarkdownEditorHostCommands.showPassage(host, JSON.stringify({ blockId, markdown, ...extent }), mode === "jump", request.requestId);
+    }, [backing, clearPassage, getBlockIndexById, getPassageMarkdown, loadVersionRef, passagePane, prepareBlockIndexForKeyboardFocus, readPassageSource]);
+
+    const handlePassageCapture = useCallback<MarkdownNativeEditorHostProps["onPassageCapture"]>((event) => {
+      const { requestId, blockId, markdown, renderedText, start, end } = event.nativeEvent;
+      const capture = passageCaptureRef.current;
+      if (capture?.requestId !== requestId) return;
+      passageCaptureRef.current = null;
+      const quote = renderedText.slice(start, end);
+      if (capture.generation !== loadVersionRef.current || !blockId ||
+          !Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end > renderedText.length ||
+          !quote.trim() || getPassageMarkdown(blockId) !== markdown) {
+        capture.onCapture(null);
+        return;
+      }
+      capture.onCapture({ pane: passagePane, generation: capture.generation, blockId, markdown, renderedText, start, end, quote });
+    }, [getPassageMarkdown, loadVersionRef, passagePane]);
+
+    const handlePassageUnavailable = useCallback<MarkdownNativeEditorHostProps["onPassageUnavailable"]>((event) => {
+      const request = passageRevealRef.current;
+      if (request?.requestId === event.nativeEvent.requestId) request.onStatus("unavailable");
+    }, []);
+
     const commands = useMemo<MarkdownDocumentCommands>(
       () => ({
+        capturePassage,
+        snapshotPassage,
+        preparePassageEdit,
+        getPassageDocumentIdentity,
+        readPassageDocument,
+        showPassage,
+        clearPassage,
         focus() {
           focusActiveInput();
         },
@@ -3441,10 +3732,10 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
           };
         },
         overwrite,
-        async renameFile(basename, prepareRename) {
+        async renameFile(basename, prepareRename, persistRename) {
           const view = viewRef.current;
           if (!view) throw new Error("The document is closed.");
-          await backing.renameFile(basename, view, filename, prepareRename);
+          await backing.renameFile(basename, view, filename, prepareRename, persistRename);
         },
         redo,
         reload,
@@ -3511,6 +3802,13 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
         replaceBlockText,
       }),
       [backing,
+        capturePassage,
+        clearPassage,
+        snapshotPassage,
+        preparePassageEdit,
+        getPassageDocumentIdentity,
+        readPassageDocument,
+        showPassage,
         commitAndBlurActiveBlock,
         commitActiveBlock,
         filename,
@@ -3971,6 +4269,8 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
           documentRenderState$={documentRenderState$}
           containerRef={containerRef}
           markdownLayoutConfigJson={nativeMarkdownLayoutConfigJson}
+          onPassageCapture={handlePassageCapture}
+          onPassageUnavailable={handlePassageUnavailable}
           onTextSelectionChange={handleNativeTextSelectionChange}
           onTextSelectionReveal={handleNativeTextSelectionReveal}
           onTextSelectionVerticalCollapse={handleNativeTextSelectionVerticalCollapse}

@@ -1,5 +1,3 @@
-import type { MarkdownSelectionAnchor } from "@legend-apps/markdown-document";
-import { getLegendDisplayTheme } from "@legend-apps/theme";
 import {
   Pressable,
   StyleSheet,
@@ -8,21 +6,22 @@ import {
   View,
 } from "react-native";
 import { useResolveClassNames } from "uniwind";
-import { useMarkdownDisplayThemeSetting } from "./markdownSettings";
-
-const bubbleWidth = 280;
-const bubbleGap = 12;
+import { useMarkdownWindowTheme } from "./markdownWindowTheme";
 
 export function MarkdownCommentBubble({
-  anchor,
+  quote,
   onCancel,
   onChangeText,
+  onFocus,
+  onBlur,
   onSave,
   value,
 }: {
-  anchor: MarkdownSelectionAnchor;
+  quote: string;
   onCancel: () => void;
   onChangeText: (value: string) => void;
+  onFocus: () => void;
+  onBlur: () => void;
   onSave: () => void;
   value: string;
 }) {
@@ -30,30 +29,25 @@ export function MarkdownCommentBubble({
   const inputStyle = useResolveClassNames("border-border bg-background text-foreground");
   const secondaryButtonStyle = useResolveClassNames("border-border bg-surface-muted");
   const primaryButtonStyle = useResolveClassNames("bg-primary");
-  const displayTheme = getLegendDisplayTheme(useMarkdownDisplayThemeSetting());
-  const mutedColor = displayTheme.colors.muted;
+  const { colors } = useMarkdownWindowTheme();
   const canSave = value.trim().length > 0;
-  const itemRight = anchor.itemWidth ?? anchor.width;
-  const itemTop = anchor.itemY ?? anchor.y;
-  const position = {
-    left: itemRight + bubbleGap,
-    top: Math.max(0, anchor.y - itemTop - 6),
-  };
-
   return (
     <View
       className="border"
       pointerEvents="auto"
-      style={[styles.bubble, cardStyle, position]}
+      style={[styles.bubble, cardStyle]}
     >
-      <Text className="text-foreground" style={styles.label}>Comment:</Text>
+      <Text className="text-muted" numberOfLines={3}>{quote}</Text>
       <TextInput
         accessibilityLabel="Comment"
+        autoFocus
         className="border"
         multiline
+        onBlur={onBlur}
         onChangeText={onChangeText}
+        onFocus={onFocus}
         placeholder="Add a comment"
-        placeholderTextColor={mutedColor}
+        placeholderTextColor={colors.muted}
         style={[styles.input, inputStyle]}
         value={value}
       />
@@ -72,7 +66,7 @@ export function MarkdownCommentBubble({
           onPress={onSave}
           style={[styles.button, styles.primaryButton, primaryButtonStyle, !canSave ? styles.disabledButton : null]}
         >
-          <Text className="text-primary-foreground" style={styles.primaryButtonText}>Save</Text>
+          <Text className="text-primary-foreground" style={styles.primaryButtonText}>Save Comment</Text>
         </Pressable>
       </View>
     </View>
@@ -89,13 +83,6 @@ const styles = StyleSheet.create({
   bubble: {
     borderRadius: 8,
     padding: 12,
-    position: "absolute",
-    shadowColor: "#000000",
-    shadowOffset: { height: 4, width: 0 },
-    shadowOpacity: 0.16,
-    shadowRadius: 12,
-    width: bubbleWidth,
-    zIndex: 20,
   },
   button: {
     alignItems: "center",
@@ -117,11 +104,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 8,
     textAlignVertical: "top",
-  },
-  label: {
-    fontSize: 13,
-    fontWeight: "600",
-    lineHeight: 18,
   },
   primaryButton: {
     borderWidth: 0,

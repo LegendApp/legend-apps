@@ -8,6 +8,7 @@ import type {
   MarkdownSavePolicy,
   MarkdownSaveState,
   MarkdownTransactionResult,
+  PersistMarkdownFileRename,
   PrepareMarkdownFileRename,
 } from "./types";
 
@@ -19,7 +20,7 @@ type DocumentView = {
   onTransaction: (result: MarkdownTransactionResult, fromPeer: boolean) => void;
   onError: (error: Error) => void;
   flushDraft: () => Promise<void>;
-  hasDraft: () => boolean;
+  getDraft: () => { blockId: string; markdown: string } | undefined;
 };
 
 const openFiles = new WeakMap<MarkdownDocumentAdapter, Map<string, MarkdownDocumentBacking>>();
@@ -288,7 +289,7 @@ export class MarkdownDocumentBacking {
       this.fileOperationGeneration += 1;
       if (changesPath) {
         do { await this.flushDrafts(); }
-        while ([...this.views].some(view => view.hasDraft()));
+        while ([...this.views].some(view => view.getDraft()));
         if (this.files?.has(destination)) throw new Error("Close the destination document before saving to it.");
         if (this.leases > 1 || !this.adapter.saveAsSync) {
           if (!this.adapter.saveCopy) throw new Error("This document adapter does not support saving a copy.");
@@ -317,7 +318,7 @@ export class MarkdownDocumentBacking {
               await this.adapter.save(documentId);
             }
             if (generation !== this.loadVersionRef.current) return;
-          } while (this.currentRevisionRef.current !== savingRevision || [...this.views].some(view => view.hasDraft()));
+          } while (this.currentRevisionRef.current !== savingRevision || [...this.views].some(view => view.getDraft()));
         }
         this.status$.save.set("idle");
         this.status$.conflict.set(null);
@@ -367,22 +368,37 @@ export class MarkdownDocumentBacking {
     }
   }
 
-  async renameFile(basename: string, view: DocumentView, openedFilename: string, prepareRename?: PrepareMarkdownFileRename) {
+  async renameFile(
+    basename: string, view: DocumentView, openedFilename: string,
+    prepareRename?: PrepareMarkdownFileRename, persistRename?: PersistMarkdownFileRename,
+  ) {
     const from = this.filename;
     const renamed = await this.mutate(() => {
       const state = this.state$.peek();
       if (!this.views.has(view) || this.filename !== from || state.status !== "loaded") return false;
-      if (!this.adapter.renameFile) throw new Error("Renaming is unavailable for this document.");
+      const rename = this.adapter.renameFile?.bind(this.adapter);
+      if (!rename) throw new Error("Renaming is unavailable for this document.");
       const destination = from.slice(0, from.lastIndexOf("/") + 1) + basename;
       if (destination !== from && this.files?.has(destination)) throw new Error("That filename is open. Choose another name.");
       const finishRename = destination === from ? undefined : prepareRename?.(from, destination);
-      this.adapter.renameFile(state.snapshot.documentId, destination, openedFilename);
+      const { documentId } = state.snapshot;
+      rename(documentId, destination, openedFilename);
       if (destination === from) return true;
       this.fileOperationGeneration += 1;
       batch(() => {
-        this.setFilename(destination);
-        for (const view of [...this.views]) view.onFileRenamed(destination);
-        finishRename?.();
+        let restored = false;
+        try {
+          persistRename?.(from, destination, () => {
+            rename(documentId, from, destination);
+            restored = true;
+          });
+        } finally {
+          if (!restored) {
+            this.setFilename(destination);
+            for (const view of [...this.views]) view.onFileRenamed(destination);
+            finishRename?.();
+          }
+        }
       });
       return true;
     });

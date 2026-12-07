@@ -66,7 +66,7 @@ type MarkdownSettingsFile = {
   pluginToolbar?: { top?: string[] };
   /** Preset overrides for plugin-declared rules, keyed by rule ID. */
   pluginRuleOverrides?: Record<string, MarkdownRuleOverride>;
-  /** Whether each built-in plugin is on, keyed by plugin ID; absent means on. */
+  /** Whether each built-in plugin is on, keyed by plugin ID. */
   builtInPluginEnabled?: Record<string, boolean>;
   /** Plugin setting values, keyed by setting ID. */
   pluginSettings?: Record<string, boolean | string>;
@@ -466,6 +466,10 @@ export function installMarkdownPlugin(manifest: MarkdownPluginManifest) {
     if (duplicate) throw new Error(`"${duplicate.id}" is already declared by ${installed.id}`);
   }
   setMarkdownPlugin(manifest.id, { enabled: true, manifest });
+}
+
+export function useMarkdownBuiltInPluginEnabled(pluginId: string, defaultEnabled: boolean) {
+  return useValue(() => markdownSettings$.builtInPluginEnabled[pluginId].get() ?? defaultEnabled);
 }
 
 export function setMarkdownPluginEnabled(pluginId: string, enabled: boolean) {

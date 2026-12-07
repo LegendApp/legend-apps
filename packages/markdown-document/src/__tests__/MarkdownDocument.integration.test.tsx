@@ -10,6 +10,7 @@ import type {
   MarkdownDocumentCommands,
   MarkdownDocumentProps,
   MarkdownDocumentSnapshot,
+  MarkdownPassageReference,
   MarkdownTransaction,
   MarkdownTransactionResult,
 } from "../types";
@@ -943,6 +944,75 @@ describe("MarkdownDocument mounted editing", () => {
       expect(await replace(commandsRef, generation, "d1:b0", original, fixed)).toBe(false);
       await read(commandsRef);
       expect(adapter.sourceMarkdown).toBe(`Please log in now.\n\n${second}`);
+    });
+
+    it("applies only the captured occurrence in the captured row and puts it on normal Undo", async () => {
+      const line = "𐐀 Please log in, then log in again.";
+      const expected = "𐐀 Please log in, then sign in again.";
+      const adapter = pluginDocument([line, line, second]);
+      const { renderer, commandsRef } = await renderDocument({ adapter });
+      const commands = commandsRef.current!;
+      const identity = commands.getPassageDocumentIdentity()!;
+      const start = line.lastIndexOf("log in");
+      const target: MarkdownPassageReference = {
+        ...identity, blockId: "d1:b1", markdown: line, renderedText: line + "\n",
+        start, end: start + "log in".length, quote: "log in",
+      };
+      const source = await commands.preparePassageEdit(target);
+      const snapshot = (await commands.snapshotPassage(target))!;
+      const saved = JSON.parse(JSON.stringify(snapshot)) as typeof snapshot;
+      const commentSource = await commands.preparePassageEdit(saved);
+      const edit = source.propose("sign in");
+      expect(commentSource.target.blockId).toBe("d1:b1");
+      const editorialPassage = (await commands.readPassageDocument())!.citeSaved(1, "log in again")!;
+      const editorialSource = await commands.preparePassageEdit({ filename: identity.filename, passage: editorialPassage });
+      expect(editorialSource.target).toMatchObject({ blockId: "d1:b1", start, quote: "log in again" });
+      expect(adapter.applyTransactions).toHaveLength(0);
+      await expect(commands.preparePassageEdit({ ...target, pane: Symbol() })).rejects.toThrow("changed");
+      await expect(commands.preparePassageEdit({ ...saved, filename: "/other/test.md" })).rejects.toThrow("changed");
+      await expect(commands.preparePassageEdit({ ...target, renderedText: "**" + line })).rejects.toThrow("unformatted");
+      await expect(commands.preparePassageEdit({ ...target, start: 0 })).rejects.toThrow("unformatted");
+      await expect(commands.preparePassageEdit({ ...target, start: 0, end: 1, quote: line.slice(0, 1) }))
+        .rejects.toThrow("unformatted");
+      for (const invalid of ["log in", "**sign in**", "a\nnew line", "", "sign in <script>"]) {
+        expect(() => source.propose(invalid)).toThrow("plain text");
+      }
+
+      await act(async () => { expect(edit.apply()).toBe(true); });
+      expect(adapter.applyTransactions).toEqual([{ type: "replaceBlockText", blockId: "d1:b1", markdown: expected }]);
+      expect(adapter.sourceMarkdown).toBe(`${line}\n\n${expected}\n\n${second}`);
+      expect(source.isCurrent()).toBe(false);
+      expect(() => commentSource.propose("open the account")).toThrow("changed");
+      expect(edit.apply()).toBe(false);
+      await undo(commandsRef);
+      expect(adapter.sourceMarkdown).toBe(`${line}\n\n${line}\n\n${second}`);
+      await act(async () => { renderer.unmount(); });
+      expect(edit.apply()).toBe(false);
+    });
+
+    it("rejects an unsaved change to a proposal's expected block", async () => {
+      const adapter = pluginDocument([original, original]);
+      const { renderer, commandsRef } = await renderDocument({ adapter });
+      const commands = commandsRef.current!;
+      const target = {
+        ...commands.getPassageDocumentIdentity()!, blockId: "d1:b0", markdown: original,
+        renderedText: original, start: 7, end: 13, quote: "log in",
+      };
+      const edit = (await commands.preparePassageEdit(target)).propose("sign in");
+      const applyTransaction = adapter.applyTransaction.bind(adapter);
+      let releaseDraft!: () => void;
+      jest.spyOn(adapter, "applyTransaction").mockImplementationOnce(async (documentId, transaction) => {
+        await new Promise<void>(resolve => { releaseDraft = resolve; });
+        return applyTransaction(documentId, transaction);
+      });
+      await changeText(editorInput(renderer), "The source has changed.");
+      expect(releaseDraft).toBeDefined();
+      expect(edit.apply()).toBe(false);
+      expect(adapter.applyTransactions).toHaveLength(0);
+      expect(adapter.sourceMarkdown).toBe(`${original}\n\n${original}`);
+      await act(async () => releaseDraft());
+      expect(adapter.sourceMarkdown).toBe(`The source has changed.\n\n${original}`);
+      await act(async () => { renderer.unmount(); });
     });
 
     it("refuses a fix beside the row Return created, keeping its IDs, source and Undo", async () => {

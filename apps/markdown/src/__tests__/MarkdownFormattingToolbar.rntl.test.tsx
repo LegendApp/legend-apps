@@ -67,12 +67,14 @@ describe("MarkdownFormattingToolbar", () => {
   it("renders top bottom and floating toolbar controls from their configured layouts", async () => {
     const { commands, commandsRef } = commandsRefFixture();
     const onInsertLink = jest.fn();
+    const onAddComment = jest.fn();
+    const onAskAI = jest.fn();
 
     const view = await render(
       <>
         <MarkdownFormattingToolbar commandsRef={commandsRef} />
         <MarkdownFormattingToolbar commandsRef={commandsRef} placement="bottom" />
-        <MarkdownFormattingToolbar commandsRef={commandsRef} floating onInsertLink={onInsertLink} />
+        <MarkdownFormattingToolbar commandsRef={commandsRef} floating onInsertLink={onInsertLink} onAddComment={onAddComment} onAskAI={onAskAI} />
       </>,
     );
 
@@ -83,14 +85,20 @@ describe("MarkdownFormattingToolbar", () => {
     expect(view.getByLabelText("Italic")).toBeTruthy();
     expect(view.getByLabelText("Link")).toBeTruthy();
     expect(view.queryByLabelText("Code Block")).toBeNull();
+    expect(view.getAllByLabelText(/^(Bold|Italic|Link|Add Comment|Ask AI)$/).map(button => button.props.accessibilityLabel))
+      .toEqual(["Bold", "Italic", "Link", "Add Comment", "Ask AI"]);
 
     await fireEvent(view.getAllByLabelText("Heading 1")[0], "pressIn");
     await fireEvent(view.getByLabelText("Bold"), "pressIn");
     await fireEvent(view.getByLabelText("Link"), "pressIn");
+    await fireEvent.press(view.getByLabelText("Add Comment"));
+    await fireEvent.press(view.getByLabelText("Ask AI"));
 
     expect(commands.setHeading).toHaveBeenCalledWith(1);
     expect(commands.toggleBold).toHaveBeenCalledTimes(1);
     expect(onInsertLink).toHaveBeenCalledTimes(1);
+    expect(onAddComment).toHaveBeenCalledTimes(1);
+    expect(onAskAI).toHaveBeenCalledTimes(1);
     expect(commands.insertLink).not.toHaveBeenCalled();
     for (const label of ["Paragraph", "Bold", "Italic", "Link"]) {
       expect(view.getAllByLabelText(label)[0].props.tooltip).toBe(label);

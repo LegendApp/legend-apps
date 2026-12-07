@@ -1,13 +1,14 @@
 import { act, fireEvent, render, within } from "@testing-library/react-native";
 import { openFileDialog, saveFileDialog, showMessage } from "@legendapp/spark/dialogs";
-import { watch, writeChunks } from "@legendapp/spark/files";
+import { getDirectory, watch, writeChunks } from "@legendapp/spark/files";
+import { resolveCommand, runCommand } from "@legendapp/spark/processes";
 import { useRoutedHotkeys } from "@legendapp/spark/shortcuts/commands";
 import { beforeWindowClose } from "@legendapp/spark/windows";
 import { observable } from "@legendapp/state";
 import React from "react";
-import { Animated, StyleSheet, Text } from "react-native";
+import { Animated, Platform, StyleSheet, Text } from "react-native";
 import type { TestInstance } from "test-renderer";
-import { nativeMarkdownDocumentAdapter, type MarkdownDocumentProps, type PrepareMarkdownFileRename } from "@legend-apps/markdown-document";
+import { nativeMarkdownDocumentAdapter, type MarkdownDocumentCommands, type MarkdownDocumentProps, type MarkdownPassageReference, type MarkdownPassageStatus, type MarkdownPassageTarget, type PrepareMarkdownFileRename } from "@legend-apps/markdown-document";
 import { MarkdownEditorWindow as Editor } from "../MarkdownEditorWindow";
 import type { MarkdownEditorWindowProps } from "../markdownWindows";
 import type { PaneLayout } from "@legend-apps/workspace";
@@ -15,6 +16,8 @@ import { confirmDirtyDocumentTransition } from "../confirmDirtyDocumentTransitio
 import { createMarkdownDraft, removeMarkdownDraft } from "../markdownDrafts";
 import * as markdownAppearance from "../markdownAppearance";
 import { dispatchMarkdownEditorMenuAction, prepareMarkdownFileRename } from "../markdownEditorActions";
+import { markdownComments } from "../markdownComments";
+import { createMarkdownEditProposals } from "../markdownEditProposals";
 import { newMarkdownDocumentLaunchArgument } from "../markdownFiles";
 import { type MarkdownAppearanceSettings } from "../markdownSettings";
 import { preferenceSpecs } from "../settings/preferenceSpecs";
@@ -41,6 +44,13 @@ const mockMarkdownDocument = jest.fn((_props: MarkdownDocumentProps) => {
 });
 const mockInvalidateLayoutMeasurements = jest.fn();
 const mockReloadDocument = jest.fn();
+const mockCapturePassage = jest.fn<void, [(reference: MarkdownPassageReference | null) => void]>();
+const mockSnapshotPassage = jest.fn<ReturnType<import("@legend-apps/markdown-document").MarkdownDocumentCommands["snapshotPassage"]>, [MarkdownPassageReference]>();
+const mockShowPassage = jest.fn<Promise<void>, [MarkdownPassageTarget, "preview" | "jump", (status: MarkdownPassageStatus) => void]>();
+const mockGetPassageDocumentIdentity = jest.fn<ReturnType<MarkdownDocumentCommands["getPassageDocumentIdentity"]>, []>();
+const mockPreparePassageEdit = jest.fn<ReturnType<MarkdownDocumentCommands["preparePassageEdit"]>, Parameters<MarkdownDocumentCommands["preparePassageEdit"]>>();
+const mockReadPassageDocument = jest.fn<ReturnType<MarkdownDocumentCommands["readPassageDocument"]>, []>();
+const mockClearPassage = jest.fn();
 const mockCheckForExternalChanges = jest.fn(async () => {});
 const mockSessionState$ = observable<MarkdownDocumentSessionState>({
   conflict: null,
@@ -57,6 +67,13 @@ const mockSession = {
     current: {
       invalidateLayoutMeasurements: mockInvalidateLayoutMeasurements,
       reload: mockReloadDocument,
+      capturePassage: mockCapturePassage,
+      snapshotPassage: mockSnapshotPassage,
+      getPassageDocumentIdentity: mockGetPassageDocumentIdentity,
+      readPassageDocument: mockReadPassageDocument,
+      preparePassageEdit: mockPreparePassageEdit,
+      showPassage: mockShowPassage,
+      clearPassage: mockClearPassage,
       focus: jest.fn(),
       checkForExternalChanges: mockCheckForExternalChanges,
       commitAndBlurActiveBlock: jest.fn(),
@@ -90,7 +107,13 @@ jest.mock("@legendapp/spark/windows", () => ({
 
 jest.mock("@legendapp/spark/shortcuts/commands", () => ({ getDefaultHotkeyBindings: jest.requireActual("@legendapp/spark/shortcuts/commands").getDefaultHotkeyBindings, createHotkeyRouter: jest.fn(() => ({})), useRoutedHotkeys: jest.fn() }));
 
+jest.mock("@legendapp/spark/processes", () => ({
+  resolveCommand: jest.fn(),
+  runCommand: jest.fn(),
+}));
+
 jest.mock("@legendapp/spark/files", () => ({
+  getDirectory: jest.fn(async () => "/app-data"),
   list: jest.fn(async () => []),
   watch: jest.fn(async () => ({ remove: jest.fn(async () => {}) })),
   writeChunks: jest.fn(async () => 0),
@@ -131,10 +154,15 @@ jest.mock("../MarkdownE2ERunner", () => {
 });
 
 jest.mock("../MarkdownFormattingToolbar", () => ({
-  MarkdownFormattingToolbar: () => {
+  MarkdownFormattingToolbar: ({ onAddComment, onAskAI, onSuggestEdit }: Pick<Parameters<typeof import("../MarkdownFormattingToolbar").MarkdownFormattingToolbar>[0], "onAddComment" | "onAskAI" | "onSuggestEdit">) => {
     const React = require("react");
-    const { Text } = require("react-native");
-    return React.createElement(Text, null, "formatting-toolbar");
+    const { Pressable, Text } = require("react-native");
+    return React.createElement(React.Fragment, null,
+      ...(Object.entries({ "Add Comment": onAddComment, "Ask AI": onAskAI, "Suggest Edit": onSuggestEdit }).flatMap(([label, onPress]) => onPress
+        ? [React.createElement(Pressable, { key: label, accessibilityLabel: label, accessibilityRole: "button", onPress }, React.createElement(Text, null, label))]
+        : [])),
+      React.createElement(Text, null, "formatting-toolbar"),
+    );
   },
 }));
 
@@ -177,7 +205,12 @@ jest.mock("../useMarkdownDocumentSession", () => ({
 }));
 
 jest.mock("../markdownQuitChanges", () => ({}));
-jest.mock("../markdownStorage", () => ({ markdownStorage: {} }));
+const mockCommentsStorage = new Map<string, string>();
+jest.mock("../markdownStorage", () => ({ markdownStorage: {
+  list: () => [],
+  read: (path: string) => mockCommentsStorage.get(path),
+  write: (path: string, value: string) => mockCommentsStorage.set(path, value),
+} }));
 jest.mock("../useMarkdownDocumentEvents", () => ({
   registerMarkdownWindowQuitGuard: jest.fn(),
   useMarkdownWindowCloseRequest: jest.requireActual("../useMarkdownDocumentEvents").useMarkdownWindowCloseRequest,
@@ -217,11 +250,27 @@ function MarkdownEditorWindow(props: MarkdownEditorWindowProps) {
 }
 
 const mockPluginState = { installed: [] };
+let mockCommentsEnabled = false;
+let mockChatEnabled = false;
+let mockEditsEnabled = false;
+let mockEditorialEnabled = false;
 
 jest.mock("../markdownSettings", () => ({
   applyMarkdownThemeSetting: jest.fn(),
-  getMarkdownPluginState: () => mockPluginState,
+  getMarkdownPluginState: () => ({
+    ...mockPluginState, builtInEnabled: {
+      "so.legend.document-chat": mockChatEnabled,
+      "so.legend.suggested-edits": mockEditsEnabled,
+      "so.legend.editorial-review": mockEditorialEnabled,
+    },
+  }),
   useMarkdownPluginState: () => mockPluginState,
+  useMarkdownBuiltInPluginEnabled: (id: string) => ({
+    "so.legend.document-chat": mockChatEnabled,
+    "so.legend.comments": mockCommentsEnabled,
+    "so.legend.editorial-review": mockEditorialEnabled,
+    "so.legend.suggested-edits": mockEditsEnabled,
+  })[id],
   getMarkdownSidebarOpenSetting: () => true,
   setMarkdownSidebarOpenSetting: jest.fn(),
   useMarkdownAppearanceSettings: () => mockAppearance,
@@ -266,6 +315,699 @@ describe("MarkdownEditorWindow e2e launch routing", () => {
       isDirty: false,
       lastError: null,
       saveState: "idle",
+    });
+  });
+
+  it("creates a manual thread, routes passage events to its pane, and reopens the stored thread", async () => {
+    const platform = jest.replaceProperty(Platform, "OS", "macos" as typeof Platform.OS);
+    const filename = "/docs/comment-fixture.md";
+    const reference: MarkdownPassageReference = {
+      pane: Symbol(), generation: 1, blockId: "b", markdown: "A **passage**",
+      renderedText: "A passage", start: 2, end: 9, quote: "passage",
+    };
+    const { markdown, renderedText, start, end, quote } = reference;
+    const passage = { markdown, renderedText, start, end, quote, blockIndex: 2, sourceHash: "fixture" };
+    mockCapturePassage.mockImplementation(onCapture => onCapture(reference));
+    mockSnapshotPassage.mockResolvedValue({ filename, passage });
+    mockShowPassage.mockImplementation(async (_target, mode, onStatus) => {
+      onStatus(mode === "preview" ? "ready" : "changed");
+    });
+    mockClearPassage.mockClear();
+    mockMarkdownDocument.mockImplementation(props => props.renderSelectionToolbar?.({
+      kind: "textSelection", blockId: "b", x: 0, y: 25, width: 100, height: 20,
+    }) as React.ReactElement);
+    const disabled = await render(<MarkdownEditorWindow files={[filename]} />);
+    try {
+      expect(disabled.queryByText("Add Comment")).toBeNull();
+      expect(disabled.queryByText("Comments")).toBeNull();
+      await disabled.unmount();
+      mockCommentsEnabled = true;
+      const view = await render(<MarkdownEditorWindow files={[filename]} />);
+      expect(view.queryByTestId("markdown-comments")).toBeNull();
+      await fireEvent.press(view.getByText("Add Comment"));
+      expect(mockSnapshotPassage).toHaveBeenCalledWith(reference);
+      const composerFocused = () => jest.requireMock("../useMarkdownMenus").useMarkdownMenus.mock.calls.at(-1)[0].composerFocused$.peek();
+      await fireEvent(view.getByLabelText("Comment"), "focus");
+      expect(composerFocused()).toBe(true);
+      await fireEvent.changeText(view.getByLabelText("Comment"), "Clarify the rollout date.");
+      await fireEvent.press(view.getByText("Save Comment"));
+      expect(composerFocused()).toBe(false);
+      expect(view.getByText("Clarify the rollout date.")).toBeTruthy();
+      expect(view.queryByText("Propose Edit")).toBeNull();
+      const link = view.getByLabelText("Jump to passage: passage");
+      await fireEvent(link, "hoverIn");
+      expect(mockShowPassage).toHaveBeenLastCalledWith({ filename, passage }, "preview", expect.any(Function));
+      await fireEvent(link, "focus");
+      await fireEvent(link, "hoverOut");
+      expect(mockClearPassage).not.toHaveBeenCalledWith(true);
+      await fireEvent(link, "blur");
+      expect(mockClearPassage).toHaveBeenLastCalledWith(true);
+      await fireEvent.press(link);
+      expect(mockShowPassage).toHaveBeenLastCalledWith({ filename, passage }, "jump", expect.any(Function));
+      expect(view.getByText("Passage changed")).toBeTruthy();
+      expect(view.getByText("passage")).toBeTruthy();
+      const reply = view.getByLabelText("Reply");
+      await fireEvent(reply, "focus");
+      expect(composerFocused()).toBe(true);
+      await fireEvent.changeText(reply, "Use Monday.");
+      await fireEvent.press(view.getByText("Post Reply"));
+      await fireEvent.press(view.getByText("Resolve"));
+      expect(composerFocused()).toBe(false);
+      expect(view.getByText("Reopen")).toBeTruthy();
+      expect(view.queryByLabelText("Reply")).toBeNull();
+      await view.unmount();
+      expect(mockClearPassage).toHaveBeenLastCalledWith();
+
+      const stored = JSON.parse(mockCommentsStorage.get("markdown-comments.json")!);
+      expect(stored.byFilename[filename]).toEqual([{
+        id: 1, passage, comment: "Clarify the rollout date.", replies: ["Use Monday."], resolved: true,
+      }]);
+      const reopened = await render(<MarkdownEditorWindow files={[filename]} />);
+      await fireEvent.press(reopened.getByText("Comments"));
+      expect(reopened.getByText("Use Monday.")).toBeTruthy();
+      await fireEvent.press(reopened.getByText("Reopen"));
+      expect(reopened.getByText("Comments (1)")).toBeTruthy();
+      await fireEvent.press(reopened.getByText("Comments (1)"));
+      expect(reopened.queryByTestId("markdown-comments")).toBeNull();
+      await reopened.unmount();
+      const unrelated = await render(<MarkdownEditorWindow files={["/other/comment-fixture.md"]} />);
+      await fireEvent.press(unrelated.getByText("Comments"));
+      expect(unrelated.queryByText("Clarify the rollout date.")).toBeNull();
+      await unrelated.unmount();
+    } finally {
+      mockCommentsEnabled = false;
+      mockCapturePassage.mockReset();
+      mockSnapshotPassage.mockReset();
+      mockShowPassage.mockReset();
+      mockMarkdownDocument.mockImplementation(() => <Text>markdown-document</Text>);
+      platform.restore();
+    }
+  });
+
+  describe("Editorial Review", () => {
+    const filename = "/docs/review-fixture.md";
+    const identity = { pane: Symbol(), generation: 1, filename };
+    const quote = "Most testers";
+    const markdown = "Most testers finished early. Really really early.";
+    const passage = { sourceQuote: true as const, markdown, quote, blockIndex: 0, sourceHash: "review-fixture" };
+    const finding = { block: 0, quote, comment: "What share of the testers finished early?" };
+    const model = jest.mocked(runCommand);
+    const isCurrent = jest.fn(async () => true);
+    const result = (findings: unknown[] = [finding]) => ({
+      aborted: false, exit: { type: "exited" as const, code: 0 }, outputTruncated: false, stderr: new Uint8Array(),
+      stdout: new TextEncoder().encode(JSON.stringify({ findings })), timedOut: false,
+    });
+    let restorePlatform: () => void;
+
+    beforeEach(() => {
+      const platform = jest.replaceProperty(Platform, "OS", "macos" as typeof Platform.OS);
+      restorePlatform = () => platform.restore();
+      isCurrent.mockReset().mockResolvedValue(true);
+      mockGetPassageDocumentIdentity.mockReturnValue(identity);
+      mockReadPassageDocument.mockResolvedValue({
+        identity, sourceHash: passage.sourceHash, blocks: [markdown], isCurrent, cite: () => null,
+        citeSaved: (block, excerpt) => block === 0 && excerpt === quote ? passage : null,
+      });
+      mockShowPassage.mockImplementation(async (_target, _mode, onStatus) => onStatus("ready"));
+      jest.mocked(resolveCommand).mockResolvedValue("/usr/bin/claude");
+    });
+
+    afterEach(() => {
+      mockEditorialEnabled = false;
+      mockEditsEnabled = false;
+      mockCommentsEnabled = false;
+      mockGetPassageDocumentIdentity.mockReset();
+      mockReadPassageDocument.mockReset();
+      mockShowPassage.mockReset();
+      model.mockReset();
+      restorePlatform();
+    });
+
+    it("requires an explicit review and saves only verified findings to the single comments dock", async () => {
+      const disabled = await render(<MarkdownEditorWindow files={[filename]} />);
+      expect(disabled.queryByText("Review document")).toBeNull();
+      expect(mockReadPassageDocument).not.toHaveBeenCalled();
+      expect(model).not.toHaveBeenCalled();
+      await disabled.unmount();
+
+      mockEditorialEnabled = true;
+      const view = await render(<MarkdownEditorWindow files={[filename]} />);
+      const dock = () => within(view.getByTestId("markdown-editorial-review"));
+      markdownComments.add(filename, {
+        markdown, renderedText: markdown, start: 0, end: quote.length, quote, blockIndex: 0, sourceHash: passage.sourceHash,
+      }, "Manual feedback");
+      expect(view.queryByText("Add Comment")).toBeNull();
+      expect(view.getAllByText("Comments")).toHaveLength(1);
+      await fireEvent.press(view.getByText("Review document"));
+      await fireEvent(view.getByLabelText("Review focus"), "valueChange", { nativeEvent: { value: "sources" } });
+      expect(mockReadPassageDocument).not.toHaveBeenCalled();
+      expect(model).not.toHaveBeenCalled();
+      model.mockResolvedValueOnce(result([
+        finding, finding, { ...finding, quote: "really", comment: "Ambiguous feedback" },
+        { ...finding, quote: "Invented", comment: "Unanchored feedback" },
+        { ...finding, block: 1, comment: "Wrong block" },
+      ]));
+      await fireEvent(dock().getByLabelText("Run Review"), "buttonPress");
+      const prompt = String(model.mock.calls[0][0].input);
+      expect(JSON.parse(prompt.split("\n").at(-1)!)).toEqual({ focus: "sources", source: [markdown] });
+      expect(prompt).not.toContain("Manual feedback");
+      expect(dock().getAllByText(finding.comment)).toHaveLength(1);
+      expect(dock().getByText("AI review · Claims needing a source")).toBeTruthy();
+      expect(dock().queryByText("Ambiguous feedback")).toBeNull();
+      expect(dock().queryByText("Unanchored feedback")).toBeNull();
+      expect(dock().queryByText("Wrong block")).toBeNull();
+      expect(markdownComments.threads(filename)).toHaveLength(1);
+
+      await fireEvent.press(dock().getByLabelText(`Jump to passage: ${quote}`));
+      expect(mockShowPassage).toHaveBeenLastCalledWith({ filename, passage }, "jump", expect.any(Function));
+      await fireEvent.press(view.getByText("Review document"));
+      expect(markdownComments.threads(filename)).toHaveLength(1);
+      await fireEvent.press(view.getByText("Review document"));
+      expect(dock().queryByText(finding.comment)).toBeNull();
+      await fireEvent(view.getByLabelText("Review focus"), "valueChange", { nativeEvent: { value: "sources" } });
+      model.mockResolvedValueOnce(result());
+      await fireEvent(dock().getByLabelText("Run Review"), "buttonPress");
+      await fireEvent(dock().getByLabelText("Save as Comments"), "buttonPress");
+      expect(view.queryByTestId("markdown-editorial-review")).toBeNull();
+      const comments = within(view.getByTestId("markdown-comments"));
+      expect(comments.getByText(finding.comment)).toBeTruthy();
+      expect(comments.getByText("AI review · Claims needing a source")).toBeTruthy();
+      mockShowPassage.mockClear();
+      await fireEvent.press(comments.getByLabelText(`Jump to passage: ${quote}`));
+      expect(mockShowPassage).toHaveBeenLastCalledWith({ filename, passage }, "jump", expect.any(Function));
+      expect(comments.queryByText("Manual feedback")).toBeNull();
+      expect(comments.queryByText("Propose Edit")).toBeNull();
+      expect(markdownComments.threads(filename)).toHaveLength(2);
+      expect(markdownComments.threads("/other/review-fixture.md")).toEqual([]);
+      expect(mockPreparePassageEdit).not.toHaveBeenCalled();
+
+      mockEditsEnabled = true;
+      await view.rerender(<MarkdownEditorWindow files={[filename]} />);
+      await fireEvent.press(comments.getByText("Propose Edit"));
+      const edits = within(view.getByTestId("markdown-suggested-edits"));
+      expect(edits.getByText(`From AI review: ${finding.comment}`)).toBeTruthy();
+      expect(model).toHaveBeenCalledTimes(2);
+      await view.unmount();
+    });
+
+    it("aborts on cancel, focus change, close and tab switch, and ignores replies after disabling", async () => {
+      mockEditorialEnabled = true;
+      const files = ["/other/another-review.md", filename];
+      const view = await render(<MarkdownEditorWindow files={files} />);
+      const selectTab = (name: string) => fireEvent.press(
+        view.getAllByLabelText(name).find(node => node.props.accessibilityRole === "tab")!,
+      );
+      await selectTab("review-fixture.md");
+      const dock = () => within(view.getByTestId("markdown-editorial-review"));
+      await fireEvent.press(view.getByText("Review document"));
+      let finish!: (reply: ReturnType<typeof result>) => void;
+      const startReview = async () => {
+        model.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+        await fireEvent(dock().getByLabelText("Run Review"), "buttonPress");
+        return model.mock.lastCall![0].signal;
+      };
+      let signal = await startReview();
+      await fireEvent(dock().getByLabelText("Cancel"), "buttonPress");
+      expect(signal?.aborted).toBe(true);
+      await act(async () => finish(result()));
+      expect(dock().queryByText(finding.comment)).toBeNull();
+
+      signal = await startReview();
+      await fireEvent(view.getByLabelText("Review focus"), "valueChange", { nativeEvent: { value: "repetition" } });
+      expect(signal?.aborted).toBe(true);
+      await act(async () => finish(result()));
+      expect(dock().queryByText(finding.comment)).toBeNull();
+
+      signal = await startReview();
+      await fireEvent.press(view.getByText("Review document"));
+      expect(signal?.aborted).toBe(true);
+      await act(async () => finish(result()));
+      await fireEvent.press(view.getByText("Review document"));
+      expect(dock().queryByText(finding.comment)).toBeNull();
+
+      signal = await startReview();
+      await selectTab("another-review.md");
+      expect(signal?.aborted).toBe(true);
+      expect(view.queryByTestId("markdown-editorial-review")).toBeNull();
+      await act(async () => finish(result()));
+      await selectTab("review-fixture.md");
+      expect(dock().queryByText(finding.comment)).toBeNull();
+
+      await startReview();
+      mockEditorialEnabled = false;
+      await act(async () => finish(result()));
+      expect(dock().queryByText(finding.comment)).toBeNull();
+      await view.rerender(<MarkdownEditorWindow files={files} />);
+      expect(view.queryByTestId("markdown-editorial-review")).toBeNull();
+      expect(isCurrent).not.toHaveBeenCalled();
+      await view.unmount();
+    });
+
+    it("refuses findings for an edited snapshot or a different pane before writing", async () => {
+      mockEditorialEnabled = true;
+      const view = await render(<MarkdownEditorWindow files={[filename]} />);
+      await fireEvent.press(view.getByText("Review document"));
+      const dock = within(view.getByTestId("markdown-editorial-review"));
+      const review = async () => {
+        model.mockResolvedValueOnce(result());
+        await fireEvent(dock.getByLabelText("Run Review"), "buttonPress");
+      };
+      const before = markdownComments.threads(filename);
+      isCurrent.mockResolvedValueOnce(false);
+      await review();
+      expect(dock.queryByLabelText("Save as Comments")).toBeNull();
+
+      await review();
+      isCurrent.mockResolvedValueOnce(false);
+      await fireEvent(dock.getByLabelText("Save as Comments"), "buttonPress");
+      expect(dock.getByText("The document changed. Review it again before saving findings.")).toBeTruthy();
+      expect(dock.queryByLabelText("Save as Comments")).toBeNull();
+      expect(markdownComments.threads(filename)).toEqual(before);
+
+      await review();
+      let finish!: (current: boolean) => void;
+      isCurrent.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+      await fireEvent(dock.getByLabelText("Save as Comments"), "buttonPress");
+      mockGetPassageDocumentIdentity.mockReturnValue({ ...identity, pane: Symbol() });
+      await act(async () => finish(true));
+      expect(dock.queryByLabelText("Save as Comments")).toBeNull();
+      expect(markdownComments.threads(filename)).toEqual(before);
+      await view.unmount();
+    });
+  });
+
+  describe("Suggested Edits", () => {
+    const filename = "/docs/edit-fixture.md";
+    const identity = { pane: Symbol(), generation: 1, filename };
+    const reference = {
+      ...identity, blockId: "b", markdown: "Start Monday after the private announcement.",
+      renderedText: "Start Monday after the private announcement.", start: 0, end: 12, quote: "Start Monday",
+    };
+    const { markdown, renderedText, start, end, quote } = reference;
+    const saved = { filename, passage: { markdown, renderedText, start, end, quote, blockIndex: 0, sourceHash: "fixture" } };
+    const model = jest.mocked(runCommand);
+    const apply = jest.fn(() => true);
+    const result = (output: unknown) => ({
+      aborted: false, exit: { type: "exited" as const, code: 0 }, outputTruncated: false, stderr: new Uint8Array(),
+      stdout: new TextEncoder().encode(JSON.stringify(output)), timedOut: false,
+    });
+    const payload = (index: number) => JSON.parse(String(model.mock.calls[index][0].input).split("\n").at(-1)!);
+    let restorePlatform: () => void;
+
+    async function instruct(view: Awaited<ReturnType<typeof render>>, text: string) {
+      const field = view.getByLabelText("Edit instructions");
+      await fireEvent(field, "textChange", { nativeEvent: { text, eventCount: field.props.eventCount + 1 } });
+    }
+
+    beforeEach(() => {
+      const platform = jest.replaceProperty(Platform, "OS", "macos" as typeof Platform.OS);
+      restorePlatform = () => platform.restore();
+      mockGetPassageDocumentIdentity.mockReturnValue(identity);
+      mockCapturePassage.mockImplementation(onCapture => onCapture(reference));
+      mockSnapshotPassage.mockResolvedValue(saved);
+      mockPreparePassageEdit.mockResolvedValue({
+        target: reference,
+        isCurrent: () => true,
+        propose: replacement => ({ target: reference, replacement, apply }),
+      });
+      mockShowPassage.mockImplementation(async (_target, _mode, onStatus) => onStatus("ready"));
+      mockMarkdownDocument.mockImplementation(props => props.renderSelectionToolbar?.({
+        kind: "textSelection", blockId: "b", x: 0, y: 25, width: 100, height: 20,
+      }) as React.ReactElement);
+      jest.mocked(resolveCommand).mockResolvedValue("/usr/bin/claude");
+      apply.mockReset().mockReturnValue(true);
+    });
+
+    afterEach(() => {
+      mockEditsEnabled = false;
+      mockChatEnabled = false;
+      mockCommentsEnabled = false;
+      mockGetPassageDocumentIdentity.mockReset();
+      mockCapturePassage.mockReset();
+      mockSnapshotPassage.mockReset();
+      mockPreparePassageEdit.mockReset();
+      mockShowPassage.mockReset();
+      mockMarkdownDocument.mockImplementation(() => <Text>markdown-document</Text>);
+      model.mockReset();
+      restorePlatform();
+    });
+
+    it("opens from a selection or chat attachment and reviews each response before applying it", async () => {
+      const disabled = await render(<MarkdownEditorWindow files={[filename]} />);
+      expect(disabled.queryByText("Suggested Edits")).toBeNull();
+      expect(disabled.queryByText("Suggest Edit")).toBeNull();
+      await disabled.unmount();
+
+      mockEditsEnabled = true;
+      mockChatEnabled = true;
+      const view = await render(<MarkdownEditorWindow files={[filename]} />);
+      const dock = () => within(view.getByTestId("markdown-suggested-edits"));
+      await fireEvent.press(view.getByLabelText("Suggest Edit"));
+      expect(model).not.toHaveBeenCalled();
+      await instruct(view, "Move the start to Thursday.");
+      model.mockResolvedValueOnce(result({ replacement: "Start Thursday" }));
+      await fireEvent(dock().getByLabelText("Generate Suggestion"), "buttonPress");
+      expect(mockPreparePassageEdit).toHaveBeenCalledWith(reference);
+      expect(payload(0)).toEqual({ original: quote, instruction: "Move the start to Thursday." });
+      expect(apply).not.toHaveBeenCalled();
+
+      await fireEvent.press(view.getByLabelText("Ask AI"));
+      await fireEvent(within(view.getByTestId("markdown-document-chat")).getByLabelText("Suggest Edit"), "buttonPress");
+      expect(model).toHaveBeenCalledTimes(1);
+      await instruct(view, "Move the start to Friday.");
+      model.mockResolvedValueOnce(result({ replacement: "Start Friday" }));
+      await fireEvent(dock().getByLabelText("Generate Suggestion"), "buttonPress");
+      expect(mockPreparePassageEdit).toHaveBeenLastCalledWith(saved);
+      expect(payload(1)).toEqual({ original: quote, instruction: "Move the start to Friday." });
+      expect(dock().getAllByText("Suggested by AI")).toHaveLength(2);
+      await fireEvent.press(dock().getAllByLabelText(`Jump to passage: ${quote}`)[0]);
+      expect(mockShowPassage).toHaveBeenLastCalledWith(reference, "jump", expect.any(Function));
+
+      await fireEvent(dock().getAllByLabelText("Dismiss")[0], "buttonPress");
+      expect(dock().queryByText("Start Thursday")).toBeNull();
+      expect(apply).not.toHaveBeenCalled();
+      await fireEvent(dock().getByLabelText("Apply"), "buttonPress");
+      expect(apply).toHaveBeenCalledTimes(1);
+      expect(dock().getByText("Edit applied. Use Undo in the editor to revert it.")).toBeTruthy();
+      expect(dock().queryByText("Start Friday")).toBeNull();
+      await view.unmount();
+    });
+
+    it("scopes comment feedback to its thread and reports a refused Apply", async () => {
+      mockEditsEnabled = true;
+      mockCommentsEnabled = true;
+      const file = "/docs/edit-comment-fixture.md";
+      const target = { ...saved, filename: file };
+      mockGetPassageDocumentIdentity.mockReturnValue({ ...identity, filename: file });
+      markdownComments.add(file, saved.passage, "Ask for the next business day.");
+      const thread = markdownComments.threads(file)[0];
+      markdownComments.reply(file, thread.id, "Use Tuesday.");
+      markdownComments.add(file, saved.passage, "An unrelated comment.");
+      const view = await render(<MarkdownEditorWindow files={[file]} />);
+      await fireEvent.press(view.getByText("Comments (2)"));
+      await fireEvent.press(view.getAllByText("Propose Edit")[0]);
+      expect(model).not.toHaveBeenCalled();
+      const dock = within(view.getByTestId("markdown-suggested-edits"));
+      model.mockResolvedValueOnce(result({ replacement: "Start Tuesday", offset: 0 }));
+      await fireEvent(dock.getByLabelText("Generate Suggestion"), "buttonPress");
+      expect(dock.getByText("Claude returned an invalid suggestion. Try again.")).toBeTruthy();
+      expect(dock.queryByLabelText("Apply")).toBeNull();
+
+      model.mockResolvedValueOnce(result({ replacement: "Start Tuesday" }));
+      await fireEvent(dock.getByLabelText("Generate Suggestion"), "buttonPress");
+      expect(mockPreparePassageEdit).toHaveBeenLastCalledWith(target);
+      expect(payload(1)).toEqual({
+        original: quote, instruction: "", comment: "Ask for the next business day.", replies: ["Use Tuesday."],
+      });
+      expect(dock.getByText("From comment: Ask for the next business day.")).toBeTruthy();
+      apply.mockReturnValueOnce(false);
+      await fireEvent(dock.getByLabelText("Apply"), "buttonPress");
+      expect(dock.getByText("The passage changed or the editor is busy. Check the passage and try again.")).toBeTruthy();
+      expect(dock.queryByText(/Edit applied/)).toBeNull();
+      expect(dock.getByLabelText("Dismiss")).toBeTruthy();
+      await fireEvent(dock.getByLabelText("Open Comment Thread"), "buttonPress");
+      const comments = within(view.getByTestId("markdown-comments"));
+      expect(comments.getByText("Ask for the next business day.")).toBeTruthy();
+      expect(comments.getByText("Use Tuesday.")).toBeTruthy();
+      expect(view.queryByTestId("markdown-suggested-edits")).toBeNull();
+      await view.unmount();
+    });
+
+    it("lets another app UI queue a review using the same feature and editor identity gates", async () => {
+      const controller = createMarkdownEditProposals({
+        current: mockSession.documentCommandsRef.current as unknown as MarkdownDocumentCommands,
+      });
+      controller.setActive(true);
+      await expect(controller.review({ target: reference }, "Start Friday")).resolves.toBeUndefined();
+      expect(mockPreparePassageEdit).not.toHaveBeenCalled();
+      mockEditsEnabled = true;
+      const previousProposals = controller.state$.proposals.peek();
+      const id = (await controller.review({ target: reference }, "Start Friday"))!;
+      expect(controller.state$.proposals.peek()).not.toBe(previousProposals);
+      expect(controller.state$.proposals.peek()).toEqual([
+        { id, target: reference, replacement: "Start Friday", fromAI: false, comment: undefined },
+      ]);
+      mockGetPassageDocumentIdentity.mockReturnValue({ ...identity, pane: Symbol() });
+      expect(controller.apply(id)).toBe(false);
+      expect(apply).not.toHaveBeenCalled();
+      mockGetPassageDocumentIdentity.mockReturnValue(identity);
+      expect(controller.apply(id)).toBe(true);
+      expect(controller.apply(id)).toBe(false);
+      expect(apply).toHaveBeenCalledTimes(1);
+      expect(model).not.toHaveBeenCalled();
+    });
+
+    it("ignores canceled and stale model replies", async () => {
+      mockEditsEnabled = true;
+      const view = await render(<MarkdownEditorWindow files={["/other/another.md", filename]} />);
+      const selectTab = (name: string) => fireEvent.press(
+        view.getAllByLabelText(name).find(node => node.props.accessibilityRole === "tab")!,
+      );
+      await selectTab("edit-fixture.md");
+      await fireEvent.press(view.getByLabelText("Suggest Edit"));
+      await instruct(view, "Make the start date definite.");
+      const dock = within(view.getByTestId("markdown-suggested-edits"));
+      let finish!: (value: ReturnType<typeof result>) => void;
+      const waitForReply = () => model.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+      waitForReply();
+      await fireEvent(dock.getByLabelText("Generate Suggestion"), "buttonPress");
+      await fireEvent(dock.getByLabelText("Cancel"), "buttonPress");
+      expect(model.mock.calls[0][0].signal?.aborted).toBe(true);
+      await act(async () => finish(result({ replacement: "The start is Monday" })));
+      expect(dock.queryByText("The start is Monday")).toBeNull();
+
+      waitForReply();
+      await fireEvent(dock.getByLabelText("Generate Suggestion"), "buttonPress");
+      mockGetPassageDocumentIdentity.mockReturnValue({ ...identity, generation: 2 });
+      await act(async () => finish(result({ replacement: "A stale reply" })));
+      expect(dock.queryByText("A stale reply")).toBeNull();
+      expect(dock.queryByLabelText("Cancel")).toBeNull();
+
+      mockGetPassageDocumentIdentity.mockReturnValue(identity);
+      waitForReply();
+      await fireEvent(dock.getByLabelText("Generate Suggestion"), "buttonPress");
+      const signal = model.mock.calls[2][0].signal;
+      expect(signal?.aborted).toBe(false);
+      await selectTab("another.md");
+      expect(signal?.aborted).toBe(true);
+      expect(view.queryByTestId("markdown-suggested-edits")).toBeNull();
+      await act(async () => finish(result({ replacement: "A reply from another tab" })));
+      await selectTab("edit-fixture.md");
+      expect(view.queryByText("A reply from another tab")).toBeNull();
+      await view.unmount();
+    });
+  });
+
+  describe("Document Chat", () => {
+    const filename = "/docs/chat-fixture.md";
+    const sameName = "/other/chat-fixture.md";
+    const identity = { pane: Symbol(), generation: 1, filename };
+    const reference: MarkdownPassageReference = {
+      ...identity, blockId: "b", markdown: "A **public excerpt** with private neighboring text",
+      renderedText: "A public excerpt with private neighboring text", start: 2, end: 16, quote: "public excerpt",
+    };
+    const { markdown, renderedText, start, end, quote } = reference;
+    const passage = { markdown, renderedText, start, end, quote, blockIndex: 1, sourceHash: "fixture" };
+    const documentTarget = { pane: identity.pane, generation: 1, blockId: "c", markdown: "outside selection", quote: "outside selection", sourceQuote: true as const };
+    const cite = jest.fn((block: number, quote: string) => block === 2 && quote === "outside selection" ? documentTarget : null);
+    const processResult = (answer: string, citations: unknown[] = []) => ({
+      aborted: false, exit: { type: "exited" as const, code: 0 }, outputTruncated: false, stderr: new Uint8Array(),
+      stdout: new TextEncoder().encode(JSON.stringify({ answer, citations })), timedOut: false,
+    });
+    const model = jest.mocked(runCommand);
+    const input = (call: number) => String(model.mock.calls[call][0].input);
+    const prompt = (call: number) => JSON.parse(input(call).split("\n").at(-1)!);
+
+    async function ask(view: Awaited<ReturnType<typeof render>>, text: string) {
+      const composer = view.getByLabelText("Ask about this document");
+      await fireEvent(composer, "textChange", { nativeEvent: { text, eventCount: composer.props.eventCount + 1 } });
+      await fireEvent(composer, "sparkTextInputSubmit");
+    }
+
+    beforeEach(() => {
+      mockGetPassageDocumentIdentity.mockImplementation(() => ({ ...identity, filename: mockSessionState$.filename.peek()! }));
+      mockReadPassageDocument.mockImplementation(async () => ({
+        identity: mockGetPassageDocumentIdentity()!, sourceHash: "fixture", blocks: ["# Heading", markdown, "outside selection"], cite, citeSaved: () => null, isCurrent: async () => true,
+      }));
+      mockCapturePassage.mockImplementation(onCapture => onCapture(reference));
+      mockSnapshotPassage.mockResolvedValue({ filename, passage, heading: "Heading" });
+      mockShowPassage.mockImplementation(async (_target, mode, onStatus) => { onStatus(mode === "jump" ? "changed" : "ready"); });
+      mockMarkdownDocument.mockImplementation(props => props.renderSelectionToolbar?.({
+        kind: "textSelection", blockId: "b", x: 0, y: 25, width: 100, height: 20,
+      }) as React.ReactElement);
+      jest.mocked(resolveCommand).mockResolvedValue("/usr/bin/claude");
+    });
+
+    afterEach(() => {
+      mockChatEnabled = false;
+      mockCommentsEnabled = false;
+      mockUseMarkdownDocumentSession.mockImplementation(() => mockSession);
+      mockGetPassageDocumentIdentity.mockReset();
+      mockReadPassageDocument.mockReset();
+      mockCapturePassage.mockReset();
+      mockSnapshotPassage.mockReset();
+      mockShowPassage.mockReset();
+      mockMarkdownDocument.mockImplementation(() => <Text>markdown-document</Text>);
+      model.mockReset();
+      cite.mockClear();
+    });
+
+    it("sends only by user command, isolates scopes and gives verified citations and retained quotes pane-local links", async () => {
+      const disabled = await render(<MarkdownEditorWindow files={[filename]} />);
+      expect(disabled.queryByText("Ask AI")).toBeNull();
+      expect(disabled.queryByText("Ask")).toBeNull();
+      await disabled.unmount();
+
+      mockChatEnabled = true;
+      mockCommentsEnabled = true;
+      const view = await render(<MarkdownEditorWindow files={[filename]} />);
+      await fireEvent.press(view.getByText("Add Comment"));
+      expect(view.getByTestId("markdown-comments")).toBeTruthy();
+      await fireEvent.press(view.getByText("Ask AI"));
+      expect(view.queryByTestId("markdown-comments")).toBeNull();
+      const dock = () => view.getByTestId("markdown-document-chat");
+      expect(within(dock()).getByText("chat-fixture.md")).toBeTruthy();
+      expect(within(dock()).getByText("Heading")).toBeTruthy();
+      expect(within(dock()).getByText(quote)).toBeTruthy();
+      expect(model).not.toHaveBeenCalled();
+      const citeRequest = { block: 2, quote: "outside selection" };
+      model.mockResolvedValueOnce(processResult("Document answer exposes outside selection", [
+        citeRequest, citeRequest, { block: 2, quote: "invented" }, { block: -1, quote: "invalid" },
+      ]));
+      await ask(view, "Summarize the full document");
+      expect(prompt(0)).toEqual({
+        scope: "document", source: ["# Heading", markdown, "outside selection"], attachment: quote,
+        question: "Summarize the full document", history: [],
+      });
+      expect(model.mock.calls[0][0]).toMatchObject({
+        cwd: "/app-data", target: { type: "command", name: "claude" },
+      });
+      expect(view.getByText("Document answer exposes outside selection")).toBeTruthy();
+      expect(view.queryByText("invented")).toBeNull();
+      const citation = view.getByLabelText("Jump to passage: outside selection");
+      await fireEvent(citation, "focus");
+      expect(mockShowPassage).toHaveBeenLastCalledWith(documentTarget, "preview", expect.any(Function));
+      await fireEvent.press(citation);
+      expect(mockShowPassage).toHaveBeenLastCalledWith(documentTarget, "jump", expect.any(Function));
+      expect(view.getByText("Passage changed")).toBeTruthy();
+      expect(view.getByText("outside selection")).toBeTruthy();
+
+      await fireEvent(view.getByLabelText("Chat scope"), "valueChange", { nativeEvent: { value: "selection" } });
+      model.mockResolvedValueOnce(processResult("Selection answer", [{ block: 0, quote }, citeRequest]));
+      await ask(view, "Summarize this excerpt");
+      expect(prompt(1)).toEqual({ scope: "selection", source: [quote], question: "Summarize this excerpt", history: [] });
+      expect(input(1)).not.toMatch(/private neighboring text|outside selection|Summarize the full document|Heading/);
+      expect(mockReadPassageDocument).toHaveBeenCalledTimes(1);
+      expect(within(dock()).getAllByLabelText(`Jump to passage: ${quote}`)).toHaveLength(4);
+      model.mockResolvedValueOnce(processResult("Selection follow-up"));
+      await ask(view, "Can you expand on that?");
+      expect(prompt(2).history).toEqual([{ question: "Summarize this excerpt", answer: "Selection answer" }]);
+      await fireEvent(view.getByLabelText("Remove attachment"), "buttonPress");
+      expect(view.getByLabelText("Attach selection")).toBeTruthy();
+      expect(within(dock()).getAllByText("Heading")).toHaveLength(3);
+      await ask(view, "Nothing attached");
+      expect(model).toHaveBeenCalledTimes(3);
+
+      await fireEvent(view.getByLabelText("Chat scope"), "valueChange", { nativeEvent: { value: "document" } });
+      model.mockResolvedValueOnce(processResult("New document turn"));
+      await ask(view, "What else?");
+      expect(prompt(3)).toMatchObject({ scope: "document", history: [], question: "What else?" });
+      mockReadPassageDocument.mockResolvedValueOnce({
+        identity, sourceHash: "revised", blocks: ["This is the active draft now."], cite, citeSaved: () => null, isCurrent: async () => true,
+      });
+      model.mockResolvedValueOnce(processResult("Revised document answer"));
+      await ask(view, "Tell me about the current version");
+      expect(prompt(4)).toEqual({
+        scope: "document", source: ["This is the active draft now."], history: [], question: "Tell me about the current version",
+      });
+      expect(input(4)).not.toMatch(/Revised document answer|outside selection|New document turn|What else/);
+      let finish!: (result: ReturnType<typeof processResult>) => void;
+      model.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+      await ask(view, "Question before reloading");
+      mockGetPassageDocumentIdentity.mockReturnValue({ ...identity, generation: 2 });
+      await act(async () => finish(processResult("Answer for old generation")));
+      expect(view.queryByText("Answer for old generation")).toBeNull();
+      expect(view.queryByText("Thinking…")).toBeNull();
+      await view.unmount();
+    });
+
+    it("does not contact Claude when chat is disabled during snapshot capture", async () => {
+      mockChatEnabled = true;
+      let finish!: (snapshot: Awaited<ReturnType<MarkdownDocumentCommands["readPassageDocument"]>>) => void;
+      mockReadPassageDocument.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+      const view = await render(<MarkdownEditorWindow files={[filename]} />);
+      await fireEvent.press(view.getByText("Ask"));
+      await ask(view, "Pending question");
+      expect(mockReadPassageDocument).toHaveBeenCalledTimes(1);
+      mockChatEnabled = false;
+      await act(async () => finish({
+        identity, sourceHash: "fixture", blocks: [markdown], cite, citeSaved: () => null, isCurrent: async () => true,
+      }));
+      expect(model).not.toHaveBeenCalled();
+      await view.unmount();
+    });
+
+    it("does not hand the prompt to Claude when chat is disabled during provider setup", async () => {
+      mockChatEnabled = true;
+      const view = await render(<MarkdownEditorWindow files={[filename]} />);
+      await fireEvent.press(view.getByText("Ask"));
+      let finish!: (path: string) => void;
+      jest.mocked(getDirectory).mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+      await ask(view, "Pending question");
+      expect(finish).toBeDefined();
+      expect(model).not.toHaveBeenCalled();
+      mockChatEnabled = false;
+      await act(async () => finish("/app-data"));
+      expect(model).not.toHaveBeenCalled();
+      await view.unmount();
+    });
+
+    it("cancels a pending turn on tab switch and isolates transcripts with identical tab titles", async () => {
+      mockUseMarkdownDocumentSession.mockImplementation(() => {
+        const [session] = React.useState(() => {
+          const sessionState$ = observable({ ...mockSessionState$.peek() });
+          const pane = Symbol();
+          const getPassageDocumentIdentity = jest.fn(() => ({ pane, generation: 1, filename: sessionState$.filename.peek()! }));
+          return {
+            ...mockSession,
+            sessionState$,
+            openSelectedFile: jest.fn((path: string) => sessionState$.assign({ documentSource: "file", filename: path })),
+            documentCommandsRef: {
+              current: {
+                ...mockSession.documentCommandsRef.current,
+                getPassageDocumentIdentity,
+                readPassageDocument: jest.fn(async () => ({
+                  identity: getPassageDocumentIdentity(), sourceHash: "fixture", blocks: ["Synthetic source"], cite, citeSaved: () => null, isCurrent: async () => true,
+                })),
+              },
+            },
+          };
+        });
+        return session;
+      });
+      mockChatEnabled = true;
+      const view = await render(<MarkdownEditorWindow files={[sameName, filename]} />);
+      const tabs = () => view.getAllByLabelText("chat-fixture.md").filter(node => node.props.accessibilityRole === "tab");
+      const select = (index: number) => fireEvent.press(tabs()[index]);
+      await select(1);
+      await fireEvent.press(view.getByText("Ask"));
+      let finish!: (result: ReturnType<typeof processResult>) => void;
+      model.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+      await ask(view, "Pending question");
+      const signal = model.mock.calls[0][0].signal;
+      expect(signal?.aborted).toBe(false);
+      await select(0);
+      expect(signal?.aborted).toBe(true);
+      expect(view.queryByTestId("markdown-document-chat")).toBeNull();
+      await fireEvent.press(view.getByText("Ask"));
+      expect(view.queryByText("Pending question")).toBeNull();
+      await act(async () => finish(processResult("Late reply")));
+      expect(view.queryByText("Late reply")).toBeNull();
+      await select(1);
+      expect(view.getByText("Pending question")).toBeTruthy();
+      expect(view.queryByText("Late reply")).toBeNull();
+      expect(view.queryByText("Thinking…")).toBeNull();
+      await view.unmount();
     });
   });
 
@@ -1250,10 +1992,16 @@ describe("MarkdownEditorWindow save identity", () => {
     const { createPaneLayout, splitPane } = jest.requireActual("@legend-apps/workspace");
     const original = "/docs/Project Notes.MD";
     const renamed = "/docs/Release Notes.MD";
+    const passage = {
+      blockIndex: 0, sourceHash: "rename-fixture", markdown: "Keep me.", renderedText: "Keep me.",
+      start: 0, end: 8, quote: "Keep me.",
+    };
+    markdownComments.add(original, passage, "Keep the thread on rename.");
     mockSavedPaneLayout = splitPane(createPaneLayout({ active: original, paths: [original] }), "horizontal");
     const onRenamed = new Set<NonNullable<MarkdownDocumentProps["onFileRenamed"]>>();
-    const renameFile = jest.fn(async (_basename: string, prepareRename?: PrepareMarkdownFileRename) => {
+    const renameFile = jest.fn(async (...[, prepareRename, persistRename]: Parameters<MarkdownDocumentCommands["renameFile"]>) => {
       const finishRename = prepareRename?.(original, renamed);
+      persistRename?.(original, renamed, jest.fn());
       onRenamed.forEach(callback => callback(renamed));
       finishRename?.();
     });
@@ -1276,7 +2024,11 @@ describe("MarkdownEditorWindow save identity", () => {
 
     await fireEvent.changeText(title, "Release Notes");
     await fireEvent(title, "submitEditing");
-    expect(renameFile).toHaveBeenCalledWith("Release Notes.MD", prepareMarkdownFileRename);
+    expect(renameFile).toHaveBeenCalledWith("Release Notes.MD", expect.any(Function), expect.any(Function));
+    expect(markdownComments.threads(original)).toEqual([]);
+    expect(markdownComments.threads(renamed)).toEqual([expect.objectContaining({
+      passage, comment: "Keep the thread on rename.",
+    })]);
     expect(panes[0]!.getByText(`document:${renamed}`)).toBe(left);
     expect(panes[1]!.getByText(`document:${renamed}`)).toBe(right);
     expect(view.getAllByLabelText("Document filename").map(node => node.props.value)).toEqual(["Release Notes", "Release Notes"]);

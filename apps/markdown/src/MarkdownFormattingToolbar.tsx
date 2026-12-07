@@ -24,6 +24,9 @@ export function MarkdownFormattingToolbar({
   floating,
   layoutId = floating ? "selection" : "top",
   onInsertLink,
+  onAddComment,
+  onAskAI,
+  onSuggestEdit,
   onRunPluginCommand,
   placement = "top",
   style,
@@ -32,6 +35,9 @@ export function MarkdownFormattingToolbar({
   floating?: boolean;
   layoutId?: MarkdownToolbarLayoutId;
   onInsertLink?: () => void;
+  onAddComment?: () => void;
+  onAskAI?: () => void;
+  onSuggestEdit?: () => void;
   onRunPluginCommand?: (commandId: string) => void;
   placement?: MarkdownFormattingToolbarPlacement;
   style?: StyleProp<ViewStyle>;
@@ -91,6 +97,24 @@ export function MarkdownFormattingToolbar({
       )}
     </Pressable>
   )), ...pluginButtons];
+
+  for (const [label, onPress] of [["Add Comment", onAddComment], ["Ask AI", onAskAI], ["Suggest Edit", onSuggestEdit]] as const) {
+    if (onPress) {
+      toolbarButtons.push(
+        <Pressable
+          accessibilityLabel={label}
+          accessibilityRole="button"
+          className="border"
+          key={label}
+          onPress={onPress}
+          style={[styles.button, buttonStyle]}
+          tooltip={label}
+        >
+          <Text style={[styles.buttonText, foreground]}>{label}</Text>
+        </Pressable>,
+      );
+    }
+  }
 
   if (toolbarButtons.length === 0) {
     return null;

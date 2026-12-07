@@ -1,7 +1,8 @@
-import { defaultMarkdownLayout, type MarkdownDocumentLayout } from "@legend-apps/markdown-document";
+import { defaultMarkdownLayout, nativeMarkdownDocumentAdapter, type MarkdownDocumentLayout } from "@legend-apps/markdown-document";
 import { useValue } from "@legendapp/state/react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { StyleSheet, Text, TextInput, View, type TextStyle } from "react-native";
+import { markdownComments } from "./markdownComments";
 import { getMarkdownFilenameParts } from "./markdownFiles";
 import type { useMarkdownDocumentSession } from "./useMarkdownDocumentSession";
 
@@ -32,11 +33,16 @@ export function MarkdownDocumentTitle({
 }) {
   const { cancelTitleEditRef } = session;
   const title = useValue(session.sessionState$.draftTitle) ?? getMarkdownFilenameParts(filename).basename;
+  const pendingCommentRename = useValue(() => session.sessionState$.documentSource.get() === "file" &&
+    markdownComments.hasPendingRename(nativeMarkdownDocumentAdapter.resolveFilePath?.(filename) ?? filename));
   const { horizontalPadding, maxWidth } = inScrollContent ? {} : { ...defaultMarkdownLayout.content, ...layout?.content };
   const edit = useRef<TitleEdit | null>(null);
   const request = useRef<{ showAfterBlur: boolean } | null>(null);
   const [value, setValue] = useState<string>();
   const [error, setError] = useState<string>();
+  const warning = error ?? (pendingCommentRename
+    ? "Restore access to markdown-comments.json, then press Enter in this filename field before quitting to save its comments."
+    : undefined);
 
   useLayoutEffect(() => () => { cancelTitleEditRef.current = null; }, [cancelTitleEditRef]);
 
@@ -52,7 +58,8 @@ export function MarkdownDocumentTitle({
   }
 
   async function commit(blurred: boolean) {
-    const proposal = edit.current;
+    const retry = pendingCommentRename && (edit.current?.text.trim() ?? title) === title;
+    const proposal = edit.current ?? (!blurred && retry ? { text: title } : null);
     if (blurred) revert();
     if (!proposal || (blurred && proposal.rejected)) return;
     if (request.current) {
@@ -66,7 +73,7 @@ export function MarkdownDocumentTitle({
       await session.renameCurrentDocument(proposal.text);
       if (edit.current === proposal) revert();
     } catch (error) {
-      if (edit.current === proposal || (!edit.current && submission.showAfterBlur)) {
+      if (!retry && (edit.current === proposal || (!edit.current && submission.showAfterBlur))) {
         proposal.rejected = true;
         setError(error instanceof Error ? error.message : String(error));
       }
@@ -105,9 +112,9 @@ export function MarkdownDocumentTitle({
             if (key === "Escape") cancel();
           }}
         />
-        {error && (
+        {warning && (
           <Text accessibilityRole="alert" style={[styles.error, { color: dangerColor }]}>
-            {error}
+            {warning}
           </Text>
         )}
       </View>

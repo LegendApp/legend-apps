@@ -124,15 +124,80 @@ export type MarkdownDocumentAdapter = {
 };
 
 export type PrepareMarkdownFileRename = (from: string, to: string) => (() => void) | undefined;
+export type PersistMarkdownFileRename = (from: string, to: string, restoreFile: () => void) => void;
+
+/** A live pane reference whose UTF-16 range indexes renderedText. */
+export type MarkdownPassageReference = Readonly<{
+  pane: symbol;
+  generation: number;
+  blockId: string;
+  markdown: string;
+  renderedText: string;
+  start: number;
+  end: number;
+  quote: string;
+}>;
+
+export type MarkdownSavedPassage = Readonly<Omit<MarkdownPassageReference, "pane" | "generation" | "blockId"> & {
+  blockIndex: number;
+  sourceHash: string;
+}>;
+
+type MarkdownSavedSourcePassage = Readonly<Pick<MarkdownSavedPassage, "blockIndex" | "sourceHash" | "markdown" | "quote"> & {
+  sourceQuote: true;
+}>;
+
+export type MarkdownStoredPassage = MarkdownSavedPassage | MarkdownSavedSourcePassage;
+
+export type MarkdownPassageDocumentIdentity = Readonly<{
+  pane: symbol;
+  generation: number;
+  filename: string;
+}>;
+
+type MarkdownSourcePassage = Readonly<Omit<MarkdownPassageReference, "renderedText" | "start" | "end"> & { sourceQuote: true }>;
+
+export type MarkdownEditablePassage = MarkdownPassageReference | { filename: string; passage: MarkdownStoredPassage };
+export type MarkdownPassageTarget = MarkdownEditablePassage | MarkdownSourcePassage;
+
+export type MarkdownPassageEditSource = Readonly<{
+  target: MarkdownPassageReference;
+  isCurrent(): boolean;
+  propose(replacement: string): MarkdownPassageEdit;
+}>;
+
+export type MarkdownPassageEdit = Readonly<{
+  target: MarkdownPassageReference;
+  replacement: string;
+  apply(): boolean;
+}>;
+
+export type MarkdownPassageDocument = Readonly<{
+  identity: MarkdownPassageDocumentIdentity;
+  sourceHash: string;
+  blocks: readonly string[];
+  cite(blockIndex: number, quote: string): MarkdownPassageTarget | null;
+  citeSaved(blockIndex: number, quote: string): MarkdownSavedSourcePassage | null;
+  isCurrent(): Promise<boolean>;
+}>;
+
+export type MarkdownPassageStatus = "ready" | "changed" | "missing" | "unavailable";
 
 export type MarkdownDocumentCommands = {
+  capturePassage(onCapture: (reference: MarkdownPassageReference | null) => void): void;
+  snapshotPassage(reference: MarkdownPassageReference): Promise<{ filename: string; passage: MarkdownSavedPassage; heading?: string } | null>;
+  preparePassageEdit(target: MarkdownEditablePassage): Promise<MarkdownPassageEditSource>;
+  getPassageDocumentIdentity(): MarkdownPassageDocumentIdentity | null;
+  readPassageDocument(): Promise<MarkdownPassageDocument | null>;
+  showPassage(reference: MarkdownPassageTarget, mode: "preview" | "jump", onStatus: (status: MarkdownPassageStatus) => void): Promise<void>;
+  clearPassage(previewOnly?: boolean): void;
   reload(): void;
   checkForExternalChanges(): Promise<void>;
   getCloseState(): { document: object; view: object; views: Iterable<object> } | undefined;
   overwrite(): Promise<void>;
   save(): Promise<void>;
   saveAs(filename: string, requireDifferentFile?: boolean): Promise<void>;
-  renameFile(basename: string, prepareRename?: PrepareMarkdownFileRename): Promise<void>;
+  renameFile(basename: string, prepareRename?: PrepareMarkdownFileRename, persistRename?: PersistMarkdownFileRename): Promise<void>;
   undo(): void;
   redo(): void;
   selectAll(): void;

@@ -504,11 +504,74 @@ static void testMouseSelectionTakeover() {
   [controller invalidate];
 }
 
+static void testPassagePreviewRefresh() {
+  NSWindow *window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 400, 120)
+      styleMask:NSWindowStyleMaskBorderless backing:NSBackingStoreBuffered defer:NO];
+  NSScrollView *scroll = [[NSScrollView alloc] initWithFrame:window.contentView.bounds];
+  [window.contentView addSubview:scroll];
+  TestMarkdownCanvas *host = [[TestMarkdownCanvas alloc] initWithFrame:NSMakeRect(0, 0, 400, 380)];
+  scroll.documentView = host;
+  NSTextView *link = [[NSTextView alloc] initWithFrame:NSMakeRect(260, 25, 100, 40)];
+  [window.contentView addSubview:link positioned:NSWindowAbove relativeTo:scroll];
+  assert([window makeFirstResponder:link]);
+  __block NSArray<LEMarkdownSelectionBlock *> *mounted = @[];
+  LEMarkdownTextSelection *controller = [[LEMarkdownTextSelection alloc] initWithHost:host];
+  controller.blocks = ^NSArray *(BOOL includeNonText) { return mounted; };
+
+  NSString *markdown = @"Left needle with enough text to wrap in the row.";
+  NSDictionary *passage = @{@"blockId": @"b0", @"markdown": markdown, @"sourceQuote": @"needle"};
+  assert([controller showPassage:passage jump:NO]);
+  assert(NSEqualPoints(scroll.contentView.bounds.origin, NSZeroPoint));
+
+  LEMarkdownSelectionBlock *block = makeBlock(host, 0, markdown, 10);
+  NSTextView *text = block.textViews.firstObject;
+  text.wantsLayer = YES;
+  text.selectedRange = NSMakeRange(2, 0);
+  NSUInteger baseLayers = text.layer.sublayers.count;
+  mounted = @[block];
+  [controller refresh];
+  assert(text.layer.sublayers.count == baseLayers + 1);
+  CGRect quote = text.layer.sublayers.lastObject.frame;
+  CGFloat left = [text convertPoint:pointAt(block, 0) fromView:nil].x;
+  CGFloat needle = [text convertPoint:pointAt(block, 7) fromView:nil].x;
+  assert(left < CGRectGetMinX(quote) && needle > CGRectGetMinX(quote) && needle < CGRectGetMaxX(quote));
+
+  [scroll.contentView scrollToPoint:NSMakePoint(0, 45)];
+  assert(!NSIsEmptyRect(text.visibleRect) && text.layer.sublayers.count == baseLayers);
+  [scroll.contentView scrollToPoint:NSZeroPoint];
+  assert(text.layer.sublayers.count == baseLayers + 1);
+  assert(CGRectEqualToRect(text.layer.sublayers.lastObject.frame, quote));
+
+  [text removeFromSuperview];
+  mounted = @[];
+  [controller refresh];
+  assert(text.layer.sublayers.count == baseLayers);
+  [host addSubview:text];
+  mounted = @[block];
+  block.blockId = @"recycled";
+  [controller refresh];
+  assert(text.layer.sublayers.count == baseLayers);
+  block.blockId = @"b0";
+  block.markdown = @"Changed source with the same needle.";
+  [controller refresh];
+  assert(text.layer.sublayers.count == baseLayers);
+  block.markdown = markdown;
+  [controller refresh];
+  assert(text.layer.sublayers.count == baseLayers + 1);
+
+  [controller showPassage:nil jump:NO];
+  [controller refresh];
+  assert(text.layer.sublayers.count == baseLayers);
+  assert(NSEqualRanges(text.selectedRange, NSMakeRange(2, 0)) && window.firstResponder == link);
+  [controller invalidate];
+}
+
 int main() {
   @autoreleasepool {
     [NSApplication sharedApplication];
     testShiftClickSelection();
     testSelectAllPaint();
+    testPassagePreviewRefresh();
     testMouseSelectionTakeover();
     testRichDrag();
     testPaneSelectionHandoff();

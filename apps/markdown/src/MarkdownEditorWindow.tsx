@@ -8,6 +8,7 @@ import {
   type MarkdownDocumentCommands,
   type MarkdownDocumentProps,
   type MarkdownSelectionAnchor,
+  type MarkdownSavedPassage,
 } from "@legend-apps/markdown-document";
 import { getLegendDisplayTheme, getLegendDisplayThemeAppearance, getMarkdownLayoutTheme } from "@legend-apps/theme";
 import {
@@ -46,9 +47,10 @@ import {
 } from "@legend-apps/workspace";
 import { closeWindow } from "@legendapp/spark/windows";
 import { getPaneCardColor, MarkdownPaneArea, MarkdownPaneChrome, PaneTabDropTarget, useAssistantDock, type TabDropZone } from "./MarkdownPaneArea";
-import { useValue } from "@legendapp/state/react";
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Animated, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import type { Observable } from "@legendapp/state";
+import { useObservable, useValue } from "@legendapp/state/react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { Animated, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import {
   MarkdownE2EEditorSmoke,
   type MarkdownE2EEditorSmokeVariant,
@@ -61,7 +63,14 @@ import {
 } from "./MarkdownE2ERunner";
 import { MarkdownFloatingSurface } from "./MarkdownFloatingSurface";
 import { MarkdownFormattingToolbar } from "./MarkdownFormattingToolbar";
-import { createMarkdownPluginReview, type MarkdownPluginReview } from "./markdownPluginHost";
+import { createMarkdownPluginReview, useMarkdownCommentsEnabled, useMarkdownDocumentChatEnabled, useMarkdownEditorialReviewEnabled, useMarkdownSuggestedEditsEnabled, type MarkdownPluginReview } from "./markdownPluginHost";
+import { MarkdownCommentsControls, MarkdownCommentsPanel } from "./MarkdownCommentsPanel";
+import { createMarkdownDocumentChat, type MarkdownDocumentChat } from "./markdownDocumentChat";
+import { MarkdownDocumentChatPanel } from "./MarkdownDocumentChatPanel";
+import { createMarkdownEditProposals, type MarkdownEditProposals } from "./markdownEditProposals";
+import { MarkdownEditProposalsPanel } from "./MarkdownEditProposalsPanel";
+import { MarkdownDockButton } from "./MarkdownDocumentDock";
+import { MarkdownEditorialReviewPanel } from "./MarkdownEditorialReviewPanel";
 import { MarkdownPluginReviewBar } from "./MarkdownPluginReviewBar";
 import {
   registerMarkdownWindowQuitGuard,
@@ -273,7 +282,7 @@ export function MarkdownEditorWindow({ files, folders, launchArguments, session,
   const [assistant] = useState(createMarkdownAssistant);
   const [assistantOpen, setAssistantOpen] = useState(false);
   const assistantOpenRef = useRef(false);
-  const focusedDocument = useRef<React.RefObject<MarkdownDocumentCommands | null> | null>(null);
+  const focusedDocument = useRef<RefObject<MarkdownDocumentCommands | null> | null>(null);
   useEffect(() => () => assistant.close(), [assistant]);
 
   const [areaSize, setAreaSize] = useState({ height: 0, width: 0 });
@@ -680,7 +689,7 @@ export function MarkdownEditorWindow({ files, folders, launchArguments, session,
   );
 }
 
-type WindowMenuOptions = { assistantOpen: boolean; focusedDocument: React.RefObject<React.RefObject<MarkdownDocumentCommands | null> | null> } & Pick<Parameters<typeof useMarkdownMenus>[0], "assistantEnabled" | "composerFocused$" | "hasFolders" | "onAddFolder" | "onNewFile" | "onNewFolder" | "onNewTab" | "onOpenSettings" | "onSaveWorkspace" | "onToggleAssistant">;
+type WindowMenuOptions = { assistantOpen: boolean; focusedDocument: RefObject<RefObject<MarkdownDocumentCommands | null> | null> } & Pick<Parameters<typeof useMarkdownMenus>[0], "assistantEnabled" | "composerFocused$" | "hasFolders" | "onAddFolder" | "onNewFile" | "onNewFolder" | "onNewTab" | "onOpenSettings" | "onSaveWorkspace" | "onToggleAssistant">;
 
 type MarkdownPaneProps = {
   actions: PaneActions;
@@ -821,6 +830,7 @@ function MarkdownPane({
           {(active ? tabs.paths.filter(path => editorKeys.has(path)) : [null]).map(path => (
             <MarkdownTabEditor
               key={path === null ? "idle" : editorKeys.get(path)}
+              compactDock={frame.width < 600}
               path={path}
               visible={path === active}
               focused={focused && path === active}
@@ -862,9 +872,12 @@ function MarkdownPane({
   );
 }
 
+type MarkdownCommentDraft = { filename: string; passage: MarkdownSavedPassage };
+
 function MarkdownTabEditor({
   path,
   visible,
+  compactDock,
   focused,
   autosaveEnabled,
   backgroundStyle,
@@ -891,6 +904,7 @@ function MarkdownTabEditor({
   "nativeWindowAppearance" | "theme" | "windowId" | "windowMenus"> & {
   path: string | null;
   visible: boolean;
+  compactDock: boolean;
   foregroundColor: string;
   closeActiveTab: () => void;
   newDocument: (from: string | null) => Promise<void>;
@@ -925,9 +939,81 @@ function MarkdownTabEditor({
       },
     });
   }, [autosaveEnabled, documentCommandsRef, documentPath, prepareCurrentDocumentForClose, registerTab, sessionState$]);
+  const commentsEnabled = useMarkdownCommentsEnabled() && Platform.OS === "macos";
+  const editorialEnabled = useMarkdownEditorialReviewEnabled() && Platform.OS === "macos";
+  const commentFile = useValue(() => (commentsEnabled || editorialEnabled) && sessionState$.documentSource.get() === "file"
+    ? sessionState$.filename.get() : null);
+  const commentsFilename = useMemo(
+    () => commentFile ? nativeMarkdownDocumentAdapter.resolveFilePath?.(commentFile) ?? commentFile : null,
+    [commentFile],
+  );
+  const chatEnabled = useMarkdownDocumentChatEnabled() && Platform.OS === "macos";
+  const chatFile = useValue(() => chatEnabled ? sessionState$.filename.get() : null);
+  const chatFilename = useMemo(
+    () => chatFile ? nativeMarkdownDocumentAdapter.resolveFilePath?.(chatFile) ?? chatFile : null,
+    [chatFile],
+  );
+  const [chat] = useState(() => createMarkdownDocumentChat(documentCommandsRef));
+  const editsEnabled = useMarkdownSuggestedEditsEnabled() && Platform.OS === "macos";
+  const editsFile = useValue(() => editsEnabled ? sessionState$.filename.get() : null);
+  const [editProposals] = useState(() => createMarkdownEditProposals(documentCommandsRef));
+  const [dock, setDock] = useState<"comments" | "chat" | "edits" | "editorial" | null>(null);
+  useLayoutEffect(() => editProposals.reset, [editProposals, editsFile]);
+  useLayoutEffect(() => {
+    if (!editsFile || !visible || !focused) return;
+    editProposals.setActive(true);
+    return () => editProposals.setActive(false);
+  }, [editProposals, editsFile, focused, visible]);
+  useLayoutEffect(() => {
+    if (dock !== "edits") return;
+    return () => {
+      editProposals.cancel();
+      editProposals.state$.composerFocused.set(false);
+    };
+  }, [dock, editProposals]);
+  useLayoutEffect(() => chat.reset, [chat, chatFilename]);
+  const chatActive = dock === "chat" && !!chatFilename && visible && focused;
+  useLayoutEffect(() => {
+    if (!chatActive) return;
+    chat.setActive(true);
+    return () => chat.setActive(false);
+  }, [chat, chatActive, chatFilename]);
+  const [commentDraft, setCommentDraft] = useState<MarkdownCommentDraft>();
+  const commentComposerFocused$ = useObservable(false);
+  const setCommentComposerFocused = useCallback((value: boolean) => commentComposerFocused$.set(value), [commentComposerFocused$]);
+  const commentsActive = dock === "comments" && !!commentsFilename && visible && focused;
+  useLayoutEffect(() => {
+    if (!commentsActive) commentComposerFocused$.set(false);
+  }, [commentComposerFocused$, commentsActive]);
+  const [commentError, setCommentError] = useState<string>();
+  const [jumpToComment, setJumpToComment] = useState<number>();
+  const captureRequest = useRef(0);
+  const openWritingDock = useCallback((panel: "chat" | "edits" | "editorial" | "comments") => {
+    captureRequest.current += 1;
+    setCommentDraft(undefined);
+    setCommentError(undefined);
+    setDock(panel);
+  }, []);
+  const openCommentThread = useCallback((id: number) => {
+    setJumpToComment(id);
+    openWritingDock("comments");
+  }, [openWritingDock]);
+  const suggestSelection = useCallback(() => {
+    if (!visible || !editsFile) return;
+    openWritingDock("edits");
+    editProposals.capture();
+  }, [editProposals, editsFile, openWritingDock, visible]);
+  const attachSelection = useCallback(() => {
+    if (!visible || !chatFilename || !chatFile) return;
+    openWritingDock("chat");
+    const title = sessionState$.draftTitle.peek() ?? getMarkdownTabTitle(chatFile);
+    chat.attach(chatFilename, title);
+  }, [chat, chatFile, chatFilename, openWritingDock, sessionState$, visible]);
+  useLayoutEffect(() => () => { captureRequest.current += 1; }, [commentsEnabled, commentsFilename, visible]);
   useEffect(() => {
     if (!visible) documentCommandsRef.current?.commitAndBlurActiveBlock();
   }, [documentCommandsRef, visible]);
+  const cancelComment = useCallback(() => setCommentDraft(undefined), []);
 
   const { colors } = useMarkdownWindowTheme();
   const [findVisible, setFindVisible] = useState(false);
@@ -947,13 +1033,46 @@ function MarkdownTabEditor({
     documentCommandsRef.current?.insertLink({ url });
     setIsLinkPopoverOpen(false);
   }, [documentCommandsRef]);
+  const captureComment = useCallback(() => {
+    const commands = documentCommandsRef.current;
+    if (!commands || !visible || !commentsEnabled || !commentsFilename || commentDraft?.filename === commentsFilename) return;
+    const request = ++captureRequest.current;
+    commands.capturePassage(reference => {
+      if (request !== captureRequest.current) return;
+      const finish = (draft: MarkdownCommentDraft | null) => {
+        if (request !== captureRequest.current) return;
+        if (draft?.filename === commentsFilename) {
+          setCommentDraft(draft);
+          setCommentError(undefined);
+        } else {
+          setCommentError(reference ? "The selection changed. Select the passage again." : "Select text within one paragraph.");
+        }
+        setJumpToComment(undefined);
+        setDock("comments");
+      };
+      if (reference) {
+        commands.snapshotPassage(reference).then(finish).catch(error => {
+          if (request === captureRequest.current) handleError(error);
+        });
+      } else {
+        finish(null);
+      }
+    });
+  }, [commentDraft, commentsEnabled, commentsFilename, documentCommandsRef, handleError, visible]);
   const renderSelectionToolbar = useCallback(
     (anchor: MarkdownSelectionAnchor) => (
       <MarkdownFloatingSurface anchor={anchor} coordinateSpace="content">
-        <MarkdownFormattingToolbar commandsRef={documentCommandsRef} floating onInsertLink={insertLink} />
+        <MarkdownFormattingToolbar
+          commandsRef={documentCommandsRef}
+          floating
+          onInsertLink={insertLink}
+          onAddComment={commentsEnabled && commentsFilename && anchor.kind === "textSelection" ? captureComment : undefined}
+          onAskAI={chatFilename && anchor.kind === "textSelection" ? attachSelection : undefined}
+          onSuggestEdit={editsFile && anchor.kind === "textSelection" ? suggestSelection : undefined}
+        />
       </MarkdownFloatingSurface>
     ),
-    [documentCommandsRef, insertLink],
+    [attachSelection, captureComment, chatFilename, commentsEnabled, commentsFilename, documentCommandsRef, editsFile, insertLink, suggestSelection],
   );
 
   useEffect(() => {
@@ -968,6 +1087,9 @@ function MarkdownTabEditor({
     <View collapsable={false} style={visible ? styles.root : styles.hiddenTab}>
       {focused ? (
         <FocusedPaneBindings
+          chat={chat}
+          commentComposerFocused$={commentComposerFocused$}
+          editProposals={editProposals}
           closeActiveTab={closeActiveTab}
           commandState={commandState}
           commands={commands}
@@ -990,37 +1112,138 @@ function MarkdownTabEditor({
         <Text style={{ color: colors.muted }}>{findStatus}</Text>
         <Pressable accessibilityRole="button" accessibilityLabel="Close Find" onPress={() => setFindVisible(false)}><Text style={{ color: colors.foreground }}>Done</Text></Pressable>
       </View>}
+      {documentPath && visible && (commentsFilename || chatFilename || editsFile) ? (
+        <View className="flex-row flex-wrap items-center justify-end gap-3 border-b border-border bg-surface px-4 py-2">
+          {commentsFilename ? (
+            <MarkdownCommentsControls
+              filename={commentsFilename}
+              editorialOnly={!commentsEnabled}
+              open={dock === "comments"}
+              onToggle={() => {
+                captureRequest.current += 1;
+                setDock(dock === "comments" ? null : "comments");
+                setJumpToComment(undefined);
+                setCommentDraft(undefined);
+                setCommentError(undefined);
+              }}
+              onAdd={commentsEnabled && formattingToolbarMode !== "selection" ? captureComment : undefined}
+              onError={handleError}
+            />
+          ) : null}
+          {chatFilename ? (
+            <MarkdownDockButton open={dock === "chat"} onToggle={() => {
+              if (dock === "chat") setDock(null);
+              else openWritingDock("chat");
+            }}>Ask</MarkdownDockButton>
+          ) : null}
+          {editorialEnabled && commentsFilename ? (
+            <MarkdownDockButton open={dock === "editorial"} onToggle={() => {
+              if (dock === "editorial") setDock(null);
+              else openWritingDock("editorial");
+            }}>Review document</MarkdownDockButton>
+          ) : null}
+          {editsFile ? (
+            <MarkdownDockButton open={dock === "edits"} onToggle={() => {
+              if (dock === "edits") setDock(null);
+              else openWritingDock("edits");
+            }}>Suggested Edits</MarkdownDockButton>
+          ) : null}
+        </View>
+      ) : null}
       {!documentPath ? (
         <View style={styles.idlePane}>
           <MarkdownEmptyState onNewFile={() => { newFile().catch(handleError); }} onOpenFile={() => { openDocument().catch(handleError); }} />
           <MarkdownSessionError color={dangerColor} session={session} />
         </View>
       ) : (
-        <MarkdownEditorSessionContent
-          autosaveEnabled={autosaveEnabled}
-          focused={focused}
-          backgroundStyle={backgroundStyle}
-          dangerColor={dangerColor}
-          foregroundColor={foregroundColor}
-          formattingToolbarMode={formattingToolbarMode}
-          isLinkPopoverOpen={isLinkPopoverOpen}
-          markdownLayout={markdownLayout}
-          markdownStyle={markdownStyle}
-          onApplyLink={applyLink}
-          onCancelLink={() => setIsLinkPopoverOpen(false)}
-          onInsertLink={insertLink}
-          pluginReview={pluginReview}
-          preserveAssistantFocus={focused && windowMenus.assistantOpen}
-          renderSelectionToolbar={renderSelectionToolbar}
-          session={session}
-          theme={theme}
-        />
+        <View style={compactDock ? styles.root : styles.row}>
+          <MarkdownEditorSessionContent
+            autosaveEnabled={autosaveEnabled}
+            focused={focused}
+            backgroundStyle={backgroundStyle}
+            dangerColor={dangerColor}
+            foregroundColor={foregroundColor}
+            formattingToolbarMode={formattingToolbarMode}
+            isLinkPopoverOpen={isLinkPopoverOpen}
+            markdownLayout={markdownLayout}
+            markdownStyle={markdownStyle}
+            onApplyLink={applyLink}
+            onCancelLink={() => setIsLinkPopoverOpen(false)}
+            onInsertLink={insertLink}
+            pluginReview={pluginReview}
+            preserveAssistantFocus={focused && (windowMenus.assistantOpen || (dock === "chat" && !!chatFilename))}
+            renderSelectionToolbar={renderSelectionToolbar}
+            session={session}
+            theme={theme}
+          />
+          {dock === "comments" && commentsFilename ? (
+            <MarkdownCommentsPanel
+              key={commentsFilename}
+              active={visible}
+              compact={compactDock}
+              commandsRef={documentCommandsRef}
+              draft={commentsEnabled && commentDraft?.filename === commentsFilename ? commentDraft.passage : undefined}
+              editorialOnly={!commentsEnabled}
+              error={commentsEnabled ? commentError : undefined}
+              filename={commentsFilename}
+              jumpToThread={jumpToComment}
+              onCancel={cancelComment}
+              onError={handleError}
+              onFocusChange={setCommentComposerFocused}
+              onSuggestEdit={editsFile && visible ? thread => {
+                openWritingDock("edits");
+                editProposals.select({ target: { filename: commentsFilename, passage: thread.passage }, comment: thread });
+              } : undefined}
+            />
+          ) : null}
+          {dock === "chat" && chatFilename && visible ? (
+            <MarkdownDocumentChatPanel
+              key={chatFilename}
+              active={chatActive}
+              chat={chat}
+              commandsRef={documentCommandsRef}
+              compact={compactDock}
+              filename={chatFilename}
+              onAttach={attachSelection}
+              onError={handleError}
+              onSuggestEdit={editsFile ? ({ filename, passage }) => {
+                openWritingDock("edits");
+                editProposals.select({ target: { filename, passage } });
+              } : undefined}
+            />
+          ) : null}
+          {dock === "editorial" && editorialEnabled && commentsFilename && visible ? (
+            <MarkdownEditorialReviewPanel
+              key={focused ? commentsFilename : "inactive"}
+              active={focused}
+              commandsRef={documentCommandsRef}
+              compact={compactDock}
+              filename={commentsFilename}
+              onError={handleError}
+              onSaved={openCommentThread}
+            />
+          ) : null}
+          {dock === "edits" && editsFile && visible ? (
+            <MarkdownEditProposalsPanel
+              key={editsFile}
+              active={focused}
+              compact={compactDock}
+              commandsRef={documentCommandsRef}
+              onError={handleError}
+              onOpenComment={commentsFilename ? openCommentThread : undefined}
+              proposals={editProposals}
+            />
+          ) : null}
+        </View>
       )}
     </View>
   );
 }
 
-function FocusedPaneBindings({ closeActiveTab, commandState, commands, nativeWindowAppearance, onFind, onInsertLink, onOpenDocument, onRunPluginCommand, session, windowId, windowMenus }: {
+function FocusedPaneBindings({ chat, commentComposerFocused$, editProposals, closeActiveTab, commandState, commands, nativeWindowAppearance, onFind, onInsertLink, onOpenDocument, onRunPluginCommand, session, windowId, windowMenus }: {
+  chat: MarkdownDocumentChat;
+  commentComposerFocused$: Observable<boolean>;
+  editProposals: MarkdownEditProposals;
   closeActiveTab: () => void;
   commandState: PaneCommandState;
   commands: PaneCommands;
@@ -1034,6 +1257,8 @@ function FocusedPaneBindings({ closeActiveTab, commandState, commands, nativeWin
   windowMenus: WindowMenuOptions;
 }) {
   const { focusedDocument } = windowMenus;
+  const composerFocused$ = useObservable(() => windowMenus.composerFocused$.get() || chat.state$.composerFocused.get() ||
+    editProposals.state$.composerFocused.get() || commentComposerFocused$.get());
   useLayoutEffect(() => {
     const commands = session.documentCommandsRef;
     // The editor may register its commands after this binding mounts.
@@ -1041,7 +1266,7 @@ function FocusedPaneBindings({ closeActiveTab, commandState, commands, nativeWin
     return () => { focusedDocument.current = null; };
   }, [focusedDocument, session.documentCommandsRef]);
   useMarkdownKeyboardShortcuts({
-    composerFocused$: windowMenus.composerFocused$,
+    composerFocused$,
     documentCommandsRef: session.documentCommandsRef,
     onRunPluginCommand,
     sessionState$: session.sessionState$,
@@ -1050,6 +1275,7 @@ function FocusedPaneBindings({ closeActiveTab, commandState, commands, nativeWin
   });
   useMarkdownMenus({
     ...windowMenus,
+    composerFocused$,
     documentCommandsRef: session.documentCommandsRef,
     onError: session.handleError,
     onFind,

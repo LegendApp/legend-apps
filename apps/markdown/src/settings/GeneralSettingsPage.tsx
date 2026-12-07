@@ -1,3 +1,4 @@
+import { Platform } from "react-native";
 import {
   SettingsSection,
   SettingsSelectRow,
@@ -31,7 +32,7 @@ export function GeneralSettingsContent() {
           onValueChange={markdownPreferences.formattingToolbarMode.set}
         />
       </SettingsSection>
-      {__DEV__ ? <PluginSettingsSection /> : null}
+      {__DEV__ || Platform.OS === "macos" ? <PluginSettingsSection /> : null}
     </>
   );
 }

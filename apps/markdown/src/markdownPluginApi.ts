@@ -37,6 +37,7 @@ export type MarkdownPlugin = {
   name: string;
   version: string;
   commands: readonly MarkdownPluginCommand[];
+  defaultEnabled?: boolean;
   settings?: readonly MarkdownPluginSetting[];
 };
 

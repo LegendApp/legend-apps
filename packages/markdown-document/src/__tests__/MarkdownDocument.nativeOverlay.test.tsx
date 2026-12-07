@@ -12,6 +12,7 @@ import type {
   MarkdownDocumentAdapter,
   MarkdownDocumentCommands,
   MarkdownDocumentSnapshot,
+  MarkdownPassageReference,
   MarkdownTransaction,
   MarkdownTransactionResult,
 } from "../types";
@@ -19,6 +20,8 @@ import type {
 const { __legendListTestHooks } = jest.requireMock("@legendapp/list/react-native") as {
   __legendListTestHooks: {
     setItemSize: jest.Mock;
+    scrollToIndex: jest.Mock;
+    viewport: { override?: { start: number; end: number; elementAtIndex?: (index: number) => object | undefined } };
   };
 };
 const { __enrichedMarkdownTestHooks } = jest.requireMock("react-native-enriched-markdown") as {
@@ -2864,6 +2867,320 @@ describe("MarkdownDocument native row editor", () => {
     expect(activationView(renderer!, "d1:b0").findAllByProps({ testID: "markdown-editor-input" }).length).toBeGreaterThan(0);
   });
 
+});
+
+describe("passage references", () => {
+  class PassageAdapter extends NativeOverlayAdapter {
+    getBlockSync(documentId: string, blockId: string) {
+      return this.getBlockAtIndexSync(documentId, this.blockIds.indexOf(blockId)) as MarkdownBlockSnapshot | undefined;
+    }
+  }
+
+  const markdown = "**🪶 passage** and passage";
+  const renderedText = "🪶 passage and passage";
+  const selected = { blockId: "b", markdown, renderedText, start: 3, end: 10 };
+  const nativeCapture = jest.mocked(MarkdownEditorHostCommands.capturePassage);
+  const nativeShow = jest.mocked(MarkdownEditorHostCommands.showPassage);
+  const { scrollToIndex, viewport } = __legendListTestHooks;
+
+  beforeEach(() => {
+    nativeCapture.mockClear();
+    nativeShow.mockClear();
+    scrollToIndex.mockClear();
+  });
+
+  afterEach(() => { viewport.override = undefined; });
+
+  function capture(host: TestRenderer.ReactTestInstance, commands: MarkdownDocumentCommands) {
+    const onCapture = jest.fn<void, [MarkdownPassageReference | null]>();
+    commands.capturePassage(onCapture);
+    const requestId = nativeCapture.mock.lastCall![1];
+    host.props.onPassageCapture({ nativeEvent: { ...selected, requestId: requestId - 1 } });
+    expect(onCapture).not.toHaveBeenCalled();
+    host.props.onPassageCapture({ nativeEvent: { ...selected, requestId } });
+    const reference = onCapture.mock.lastCall![0];
+    expect(reference).toMatchObject({ ...selected, quote: "passage" });
+    return reference!;
+  }
+
+  it("reads current drafts without committing and binds exact citations to the snapshot's own blocks", async () => {
+    const adapter = new PassageAdapter(snapshot([
+      headingBlock("a", 0, "# Rollout", 1), block("b", 1, markdown), block("c", 2, "The new wording"),
+    ]));
+    const commands = React.createRef<MarkdownDocumentCommands>();
+    let renderer!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = TestRenderer.create(<MarkdownDocument ref={commands} adapter={adapter} filename="/docs/test.md" savePolicy={{ autosave: false }} />, {
+        createNodeMock: () => ({}),
+      });
+    });
+    try {
+      const host = nativeHost(renderer);
+      const reference = capture(host, commands.current!);
+      expect(await commands.current!.snapshotPassage(reference)).toMatchObject({ heading: "Rollout" });
+      await act(async () => host.props.onBeginEditing({
+        nativeEvent: { blockId: "b", markdown, height: 25, rowHeight: 25, width: 640, x: 0, y: 0 },
+      }));
+      const unsaved = "The new wording with repeated repeated text";
+      const apply = adapter.applyTransaction.bind(adapter);
+      let finishEdit!: () => void;
+      const commit = jest.spyOn(adapter, "applyTransaction").mockImplementationOnce((...args) => new Promise(resolve => {
+        finishEdit = () => resolve(apply(...args));
+      }));
+      await changeText(editorInput(renderer), unsaved);
+      await flushPromises();
+      const source = (await commands.current!.readPassageDocument())!;
+      expect(source.identity).toEqual(commands.current!.getPassageDocumentIdentity());
+      expect(source.blocks).toEqual(["# Rollout", unsaved, "The new wording"]);
+      expect(adapter.getBlockSync("d1", "b")?.markdown).toBe(markdown);
+      expect(commit).toHaveBeenCalledTimes(1);
+
+      expect(source.cite(1, "repeated")).toBeNull();
+      expect(source.cite(1, "invented")).toBeNull();
+      expect(source.cite(3, "The new wording")).toBeNull();
+      const target = source.cite(1, "The new wording")!;
+      expect(target).toMatchObject({ blockId: "b", quote: "The new wording" });
+      expect(source.citeSaved(1, "repeated")).toBeNull();
+      expect(source.citeSaved(1, "invented")).toBeNull();
+      const saved = JSON.parse(JSON.stringify(source.citeSaved(1, "The new wording")));
+      expect(saved).toEqual({
+        blockIndex: 1, markdown: unsaved, quote: "The new wording", sourceHash: source.sourceHash, sourceQuote: true,
+      });
+      expect(await source.isCurrent()).toBe(true);
+      const status = jest.fn();
+      viewport.override = { start: 0, end: 2 };
+      await commands.current!.showPassage(target, "preview", status);
+      expect(status).toHaveBeenLastCalledWith("ready");
+      expect(scrollToIndex).not.toHaveBeenCalled();
+      expect(nativeShow).toHaveBeenLastCalledWith(expect.anything(), JSON.stringify({
+        blockId: "b", markdown: unsaved, sourceQuote: "The new wording",
+      }), false, expect.any(Number));
+
+      await commands.current!.showPassage({ filename: "/docs/test.md", passage: saved }, "jump", status);
+      expect(status).toHaveBeenLastCalledWith("ready");
+      expect(nativeShow).toHaveBeenLastCalledWith(expect.anything(), JSON.stringify({
+        blockId: "b", markdown: unsaved, sourceQuote: "The new wording",
+      }), true, expect.any(Number));
+      scrollToIndex.mockClear();
+
+      await act(async () => finishEdit());
+      await changeText(editorInput(renderer), "A replacement draft");
+      await flushPromises();
+      nativeShow.mockClear();
+      expect(await source.isCurrent()).toBe(false);
+      await commands.current!.showPassage({ filename: "/docs/test.md", passage: saved }, "jump", status);
+      expect(status).toHaveBeenLastCalledWith("changed");
+      expect(scrollToIndex).not.toHaveBeenCalled();
+      expect(nativeShow.mock.calls.map(([, payload]) => payload)).toEqual([""]);
+    } finally {
+      await act(async () => renderer.unmount());
+    }
+  });
+
+  it("uses displayed UTF-16 offsets, previews without scrolling, and jumps without changing selection", async () => {
+    const adapter = new PassageAdapter(snapshot([block("a", 0, "alpha"), block("b", 1, markdown)]));
+    const commands = React.createRef<MarkdownDocumentCommands>();
+    const focus = jest.fn();
+    let renderer!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = TestRenderer.create(<MarkdownDocument ref={commands} adapter={adapter} filename="test.md" />, {
+        createNodeMock: () => ({ focus }),
+      });
+    });
+    try {
+      const host = nativeHost(renderer);
+      const reference = capture(host, commands.current!);
+      const status = jest.fn();
+      const json = JSON.stringify({
+        anchor: { blockId: "a", index: 0, offset: 0, beforeMarkdown: "", afterMarkdown: "alpha" },
+        focus: { blockId: "a", index: 0, offset: 3, beforeMarkdown: "alp", afterMarkdown: "ha" },
+        sameBlockMarkdown: "alp",
+      });
+      await act(async () => host.props.onTextSelectionChange({ nativeEvent: { json, dragging: false, revision: 3 } }));
+      expect(host.props.textSelectionJson).toBe(json);
+
+      viewport.override = { start: 0, end: 0, elementAtIndex: (index) => index === 0 ? {} : undefined };
+      await commands.current!.showPassage(reference, "preview", status);
+      expect(scrollToIndex).not.toHaveBeenCalled();
+      expect(nativeShow).toHaveBeenCalledTimes(1);
+      expect(nativeShow).toHaveBeenLastCalledWith(expect.anything(), JSON.stringify(selected), false, expect.any(Number));
+      expect(status).toHaveBeenLastCalledWith("ready");
+      const previewRequest = nativeShow.mock.lastCall![3];
+
+      viewport.override = { start: 0, end: 0 };
+      await commands.current!.showPassage(reference, "jump", status);
+      expect(scrollToIndex).toHaveBeenCalledWith({ index: 1, animated: false, viewPosition: 0 });
+      expect(nativeShow).toHaveBeenLastCalledWith(expect.anything(), JSON.stringify(selected), true, expect.any(Number));
+      const jumpRequest = nativeShow.mock.lastCall![3];
+      expect(jumpRequest).toBeGreaterThan(previewRequest);
+      host.props.onPassageUnavailable({ nativeEvent: { requestId: previewRequest } });
+      expect(status).toHaveBeenLastCalledWith("ready");
+      commands.current!.clearPassage(true);
+      expect(nativeShow.mock.lastCall![3]).toBe(jumpRequest);
+      host.props.onPassageUnavailable({ nativeEvent: { requestId: jumpRequest } });
+      expect(status).toHaveBeenLastCalledWith("unavailable");
+
+      viewport.override = { start: 0, end: 1 };
+      scrollToIndex.mockClear();
+      await commands.current!.showPassage(reference, "preview", status);
+      expect(nativeShow).toHaveBeenLastCalledWith(expect.anything(), JSON.stringify(selected), false, expect.any(Number));
+      commands.current!.clearPassage(true);
+      expect(nativeShow).toHaveBeenLastCalledWith(expect.anything(), "", false, expect.any(Number));
+      expect(scrollToIndex).not.toHaveBeenCalled();
+      expect(focus).not.toHaveBeenCalled();
+      expect(host.props.textSelectionJson).toBe(json);
+      expect(host.props.textSelectionRevision).toBe(3);
+    } finally {
+      await act(async () => renderer.unmount());
+    }
+  });
+
+  it("follows the stable block when preceding rows disappear and preserves the quote after source changes or removal", async () => {
+    const adapter = new PassageAdapter(snapshot([block("a", 0, "alpha"), block("b", 1, markdown), block("c", 2, markdown)]));
+    const commands = React.createRef<MarkdownDocumentCommands>();
+    let renderer!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = TestRenderer.create(<MarkdownDocument ref={commands} adapter={adapter} filename="test.md" savePolicy={{ autosave: false }} />, {
+        createNodeMock: () => ({}),
+      });
+    });
+    try {
+      const host = nativeHost(renderer);
+      const reference = capture(host, commands.current!);
+      const status = jest.fn();
+
+      const removeBlock = async (id: string, text: string, revision: number) => {
+        const index = adapter.blockIds.indexOf(id);
+        await act(async () => host.props.onTextSelectionChange({ nativeEvent: { dragging: false, revision, json: JSON.stringify({
+          anchor: { blockId: id, index, offset: 0, beforeMarkdown: "", afterMarkdown: text },
+          focus: { blockId: id, index, offset: text.length, beforeMarkdown: text, afterMarkdown: "" },
+          sameBlockMarkdown: text,
+        }) } }));
+        await act(async () => host.props.onTextSelectionAction({ nativeEvent: { action: "delete", text: "" } }));
+        await flushPromises();
+      };
+      await removeBlock("a", "alpha", 10);
+      expect(adapter.blockIds).toEqual(["b", "c"]);
+      viewport.override = { start: 1, end: 1 };
+      await commands.current!.showPassage(reference, "jump", status);
+      expect(scrollToIndex).toHaveBeenLastCalledWith({ index: 0, animated: false, viewPosition: 0 });
+      expect(nativeShow).toHaveBeenLastCalledWith(expect.anything(), JSON.stringify(selected), true, expect.any(Number));
+
+      const changed = "Only the other passage remains";
+      await act(async () => host.props.onBeginEditing({
+        nativeEvent: { blockId: "b", markdown, height: 25, rowHeight: 25, width: 640, x: 0, y: 0 },
+      }));
+      await changeText(editorInput(renderer), changed);
+      await flushPromises();
+      nativeShow.mockClear();
+      await commands.current!.showPassage(reference, "preview", status);
+      expect(status).toHaveBeenLastCalledWith("changed");
+      expect(nativeShow.mock.calls.map(([, payload]) => payload)).toEqual([""]);
+      expect(reference.quote).toBe("passage");
+
+      await removeBlock("b", changed, 11);
+      expect(adapter.blockIds).toEqual(["c"]);
+      nativeShow.mockClear();
+      await commands.current!.showPassage(reference, "jump", status);
+      expect(status).toHaveBeenLastCalledWith("missing");
+      expect(nativeShow.mock.calls.map(([, payload]) => payload)).toEqual([""]);
+    } finally {
+      await act(async () => renderer.unmount());
+    }
+  });
+
+  it("restores the exact row after reopen and refuses a remaining duplicate after deletion", async () => {
+    const commands = React.createRef<MarkdownDocumentCommands>();
+    const open = async (blocks: MarkdownBlockSnapshot[], filename = "/docs/test.md") => {
+      const adapter = new PassageAdapter(snapshot(blocks));
+      let renderer!: TestRenderer.ReactTestRenderer;
+      await act(async () => {
+        renderer = TestRenderer.create(<MarkdownDocument ref={commands} adapter={adapter} filename={filename} />, {
+          createNodeMock: () => ({}),
+        });
+      });
+      return renderer;
+    };
+    const close = async (renderer: TestRenderer.ReactTestRenderer) => {
+      await act(async () => renderer.unmount());
+    };
+    const original = await open([block("a", 0, markdown), block("b", 1, markdown)]);
+    const captured = capture(nativeHost(original), commands.current!);
+    const saved = JSON.parse(JSON.stringify(await commands.current!.snapshotPassage(captured)));
+    expect(saved).toEqual({
+      filename: "/docs/test.md",
+      passage: {
+        markdown, renderedText, start: 3, end: 10, quote: "passage",
+        blockIndex: 1, sourceHash: expect.stringMatching(/^[a-f0-9]{64}$/),
+      },
+    });
+    await close(original);
+
+    const status = jest.fn();
+    const reopened = await open([block("new-a", 0, markdown), block("new-b", 1, markdown)]);
+    try {
+      await commands.current!.showPassage(saved, "preview", status);
+      expect(status).toHaveBeenLastCalledWith("ready");
+      expect(scrollToIndex).not.toHaveBeenCalled();
+      expect(nativeShow).toHaveBeenLastCalledWith(expect.anything(),
+        JSON.stringify({ ...selected, blockId: "new-b" }), false, expect.any(Number));
+
+      viewport.override = { start: 0, end: 0 };
+      await commands.current!.showPassage(saved, "jump", status);
+      expect(scrollToIndex).toHaveBeenCalledWith({ index: 1, animated: false, viewPosition: 0 });
+      expect(nativeShow).toHaveBeenLastCalledWith(expect.anything(),
+        JSON.stringify({ ...selected, blockId: "new-b" }), true, expect.any(Number));
+      scrollToIndex.mockClear();
+      viewport.override = undefined;
+    } finally {
+      await close(reopened);
+    }
+
+    for (const filename of ["/docs/test.md", "/other/test.md"]) {
+      const view = await open([block("survivor", 0, markdown)], filename);
+      nativeShow.mockClear();
+      try {
+        await commands.current!.showPassage(saved, "jump", status);
+        expect(status).toHaveBeenLastCalledWith(filename === saved.filename ? "changed" : "unavailable");
+        expect(nativeShow).not.toHaveBeenCalled();
+        expect(scrollToIndex).not.toHaveBeenCalled();
+      } finally {
+        await close(view);
+      }
+    }
+  });
+
+  it("refuses references from another pane sharing the same document and after a reload", async () => {
+    const adapter = new PassageAdapter(snapshot([block("b", 0, markdown)]));
+    const first = React.createRef<MarkdownDocumentCommands>();
+    const second = React.createRef<MarkdownDocumentCommands>();
+    let renderer!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = TestRenderer.create(<>
+        <MarkdownDocument ref={first} adapter={adapter} filename="test.md" shareFile />
+        <MarkdownDocument ref={second} adapter={adapter} filename="test.md" shareFile />
+      </>, { createNodeMock: () => ({}) });
+    });
+    try {
+      const reference = capture(renderer.root.findAllByType(MarkdownEditorHost)[0]!, first.current!);
+      const status = jest.fn();
+      await second.current!.showPassage(reference, "preview", status);
+      expect(status).toHaveBeenLastCalledWith("unavailable");
+      await act(async () => first.current!.reload());
+      await first.current!.showPassage(reference, "jump", status);
+      expect(status.mock.calls).toEqual([["unavailable"], ["unavailable"]]);
+      expect(nativeShow).not.toHaveBeenCalled();
+      expect(scrollToIndex).not.toHaveBeenCalled();
+
+      const reloaded = capture(renderer.root.findAllByType(MarkdownEditorHost)[0]!, first.current!);
+      const saved = await first.current!.snapshotPassage(reloaded);
+      await second.current!.showPassage(saved!, "preview", status);
+      expect(status).toHaveBeenLastCalledWith("ready");
+      expect(nativeShow).toHaveBeenLastCalledWith(expect.anything(), JSON.stringify(selected), false, expect.any(Number));
+    } finally {
+      await act(async () => renderer.unmount());
+    }
+  });
 });
 
 it("leaves native selection release focus to the native owner", async () => {

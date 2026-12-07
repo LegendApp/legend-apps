@@ -6,6 +6,7 @@ import { headingCheckPlugin } from "./headingCheckPlugin";
 import {
   activateMarkdownPlugin,
   getActivatedMarkdownPlugins,
+  markdownPluginApiVersion,
   markdownPluginActivations$,
   type MarkdownDocumentEdit,
   type MarkdownPlugin,
@@ -16,6 +17,7 @@ import {
 import { createMarkdownManifestPlugin } from "./markdownPlugins";
 import {
   getMarkdownPluginState,
+  useMarkdownBuiltInPluginEnabled,
   setMarkdownPluginSettingValue,
   useMarkdownPluginState,
   type MarkdownPluginState,
@@ -23,12 +25,71 @@ import {
 } from "./markdownSettings";
 
 activateMarkdownPlugin(headingCheckPlugin);
+export const markdownCommentsPluginId = "so.legend.comments";
+const commentsPlugin = {
+  apiVersion: markdownPluginApiVersion,
+  id: markdownCommentsPluginId,
+  name: "Comments",
+  version: "1.0.0",
+  defaultEnabled: false,
+  commands: [],
+} satisfies MarkdownPlugin;
+activateMarkdownPlugin(commentsPlugin);
+
+export const markdownDocumentChatPluginId = "so.legend.document-chat";
+const documentChatPlugin = {
+  apiVersion: markdownPluginApiVersion,
+  id: markdownDocumentChatPluginId,
+  name: "Document Chat",
+  version: "1.0.0",
+  defaultEnabled: false,
+  commands: [],
+} satisfies MarkdownPlugin;
+activateMarkdownPlugin(documentChatPlugin);
+
+export const markdownSuggestedEditsPluginId = "so.legend.suggested-edits";
+const suggestedEditsPlugin = {
+  apiVersion: markdownPluginApiVersion,
+  id: markdownSuggestedEditsPluginId,
+  name: "Suggested Edits",
+  version: "1.0.0",
+  defaultEnabled: false,
+  commands: [],
+} satisfies MarkdownPlugin;
+activateMarkdownPlugin(suggestedEditsPlugin);
+
+export const markdownEditorialReviewPluginId = "so.legend.editorial-review";
+const editorialReviewPlugin = {
+  apiVersion: markdownPluginApiVersion,
+  id: markdownEditorialReviewPluginId,
+  name: "Editorial Review",
+  version: "1.0.0",
+  defaultEnabled: false,
+  commands: [],
+} satisfies MarkdownPlugin;
+activateMarkdownPlugin(editorialReviewPlugin);
+
+export function useMarkdownEditorialReviewEnabled() {
+  return useMarkdownBuiltInPluginEnabled(editorialReviewPlugin.id, editorialReviewPlugin.defaultEnabled);
+}
+
+export function useMarkdownSuggestedEditsEnabled() {
+  return useMarkdownBuiltInPluginEnabled(suggestedEditsPlugin.id, suggestedEditsPlugin.defaultEnabled);
+}
+
+export function useMarkdownDocumentChatEnabled() {
+  return useMarkdownBuiltInPluginEnabled(documentChatPlugin.id, documentChatPlugin.defaultEnabled);
+}
+
+export function useMarkdownCommentsEnabled() {
+  return useMarkdownBuiltInPluginEnabled(commentsPlugin.id, commentsPlugin.defaultEnabled);
+}
 
 /** A command of an enabled plugin, with that plugin's current setting values. */
 export type MarkdownHostCommand = MarkdownPluginCommand & { pluginName: string; settings: MarkdownPluginSettingValues };
 
 function listBuiltInPlugins({ builtInEnabled }: MarkdownPluginState) {
-  return getActivatedMarkdownPlugins().map((plugin) => ({ plugin, enabled: builtInEnabled?.[plugin.id] ?? true }));
+  return getActivatedMarkdownPlugins().map((plugin) => ({ plugin, enabled: builtInEnabled?.[plugin.id] ?? plugin.defaultEnabled ?? true }));
 }
 
 /** Built-in plugins, then installed manifests. */

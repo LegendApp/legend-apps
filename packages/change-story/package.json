@@ -3,5 +3,8 @@
   "version": "0.0.0",
   "private": true,
   "main": "src/index.ts",
-  "react-native": "src/index.ts"
+  "react-native": "src/index.ts",
+  "dependencies": {
+    "@legend-apps/runtime-utils": "0.0.0"
+  }
 }

@@ -36,6 +36,8 @@ NS_ASSUME_NONNULL_BEGIN
 - (BOOL)prepareDeferredPointerActivation:(NSEvent *)event;
 - (void)didApplyDeferredWordSelectionIn:(NSView *)input;
 - (nullable NSValue *)codeSelectionForBlock:(NSString *)blockId atPoint:(NSPoint)point clickCount:(NSInteger)clickCount;
+- (nullable NSDictionary *)capturePassage;
+- (BOOL)showPassage:(nullable NSDictionary *)passage jump:(BOOL)jump;
 - (void)refresh;
 - (void)refreshAppearance;
 - (void)invalidate;

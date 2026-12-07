@@ -1,6 +1,7 @@
 import { openFileDialog, saveFileDialog } from "@legendapp/spark/dialogs";
 import {
   isMarkdownFileConflictError,
+  nativeMarkdownDocumentAdapter,
   type MarkdownDocumentCommandState,
   type MarkdownDocumentCommands,
   type MarkdownSaveState,
@@ -13,6 +14,7 @@ import { markdownFileTypes } from "./appConstants";
 import { addRecentMarkdownFile, removeRecentMarkdownFile } from "./appMetadata";
 import { confirmDirtyDocumentTransition } from "./confirmDirtyDocumentTransition";
 import { prepareMarkdownFileRename } from "./markdownEditorActions";
+import { markdownComments } from "./markdownComments";
 import { getDirectory, getFilename, getMarkdownFilenameParts, isMarkdownPath } from "./markdownFiles";
 import { isMarkdownDraft, removeMarkdownDraft } from "./markdownDrafts";
 
@@ -165,8 +167,14 @@ export function useMarkdownDocumentSession({ onOpenFile, onFileSavedAs, windowId
     const { documentSource, draftTitle, filename } = sessionState$.peek();
     if (!filename) return;
     const { basename, extension } = getMarkdownFilenameParts(filename);
-    if (title === (draftTitle ?? basename)) return;
+    const currentTitle = draftTitle ?? basename;
     const newTitle = title.trim();
+    if (title === currentTitle || newTitle === currentTitle) {
+      if (documentSource === "file") {
+        markdownComments.retryRename(nativeMarkdownDocumentAdapter.resolveFilePath?.(filename) ?? filename);
+      }
+      return;
+    }
     if (!newTitle) throw new Error("Enter a filename.");
     if (newTitle === "." || newTitle === ".." || /[/:\x00-\x1f\x7f]/.test(title)) {
       throw new Error("Choose a valid filename without slashes, colons, or control characters.");
@@ -176,7 +184,7 @@ export function useMarkdownDocumentSession({ onOpenFile, onFileSavedAs, windowId
     } else {
       const commands = documentCommandsRef.current;
       if (!commands) throw new Error("Wait for the document to load before renaming.");
-      await commands.renameFile(newTitle + extension, prepareMarkdownFileRename);
+      await commands.renameFile(newTitle + extension, prepareMarkdownFileRename, markdownComments.rename);
     }
   }, [sessionState$]);
 

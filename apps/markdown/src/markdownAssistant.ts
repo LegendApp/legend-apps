@@ -70,12 +70,12 @@ export function parseAssistantReply(output: string, current: AssistantSettings):
 }
 
 /** The whole output must be one JSON value, optionally as one whole fenced block. */
-function strictJson(output: string): unknown {
+export function strictJson(output: string): unknown {
   const text = output.trim();
   try { return JSON.parse(/^```(?:json)?\n([\s\S]*)\n```$/.exec(text)?.[1] ?? text); } catch { return null; }
 }
 
-function isPlainObject(value: unknown): value is Record<string, unknown> {
+export function isPlainObject(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === "object" && !Array.isArray(value);
 }
 
@@ -87,9 +87,11 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 const assistantClaudeArgs = ["-p", "--tools", "", "--strict-mcp-config", "--setting-sources", "", "--disable-slash-commands", "--no-session-persistence"];
 
 /** Runs the user's Claude CLI with `assistantClaudeArgs` from the app's data folder and returns its stdout. */
-export async function runAssistantModel(prompt: string, signal: AbortSignal): Promise<string> {
+export async function runAssistantModel(prompt: string, signal: AbortSignal, canDispatch?: () => boolean): Promise<string> {
   if (!(await resolveCommand("claude"))) throw new Error("Install the Claude command-line tool and sign in to use the Assistant.");
-  const result = await runCommand({ target: { type: "command", name: "claude" }, args: assistantClaudeArgs, input: prompt, cwd: await getDirectory("data"), signal, timeoutMs: 120_000 });
+  const cwd = await getDirectory("data");
+  if (signal.aborted || canDispatch?.() === false) throw new Error("Cancelled.");
+  const result = await runCommand({ target: { type: "command", name: "claude" }, args: assistantClaudeArgs, input: prompt, cwd, signal, timeoutMs: 120_000 });
   const decoder = new TextDecoder();
   if (result.aborted) throw new Error("Cancelled.");
   if (result.timedOut || result.outputTruncated || result.exit.type !== "exited" || result.exit.code !== 0) {

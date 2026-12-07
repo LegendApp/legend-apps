@@ -351,6 +351,9 @@
     "packages/change-story": {
       "name": "@legend-apps/change-story",
       "version": "0.0.0",
+      "dependencies": {
+        "@legend-apps/runtime-utils": "0.0.0",
+      },
     },
     "packages/chat-history": {
       "name": "@legend-apps/chat-history",
@@ -584,6 +587,7 @@
       "dependencies": {
         "@legend-apps/markdown-block-editor": "0.0.0",
         "@legend-apps/markdown-parser": "0.0.0",
+        "@legend-apps/runtime-utils": "0.0.0",
         "@legendapp/list": "catalog:",
         "@legendapp/state": "catalog:",
         "react-native-enriched-markdown": "1.1.1",

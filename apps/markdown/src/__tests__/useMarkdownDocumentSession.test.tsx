@@ -1,11 +1,18 @@
-import { act, render, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 import React, { useEffect, useRef } from "react";
 import { Text } from "react-native";
 import { useValue } from "@legendapp/state/react";
 import { openFileDialog, saveFileDialog } from "@legendapp/spark/dialogs";
-import type { MarkdownDocumentCommands } from "@legend-apps/markdown-document";
+import type { MarkdownDocumentAdapter, MarkdownDocumentCommands } from "@legend-apps/markdown-document";
+import { MarkdownDocumentBacking } from "../../../../packages/markdown-document/src/MarkdownDocumentBacking";
 import { markdownFileTypes } from "../appConstants";
+import { MarkdownDocumentTitle } from "../MarkdownDocumentTitle";
 import { removeMarkdownDraft } from "../markdownDrafts";
+import { createMarkdownCommentStore, markdownComments } from "../markdownComments";
+import { registerMarkdownFileRenameHandler } from "../markdownEditorActions";
+import { markdownCommentsPluginId, markdownDocumentChatPluginId, markdownEditorialReviewPluginId, markdownSuggestedEditsPluginId } from "../markdownPluginHost";
+import { setMarkdownPluginEnabled } from "../markdownSettings";
+import { markdownStorage } from "../markdownStorage";
 import { noteRecentDocument } from "@legendapp/spark/app/documents";
 import { confirmDirtyDocumentTransition } from "../confirmDirtyDocumentTransition";
 import { useMarkdownDocumentSession, type MarkdownDocumentSessionOptions, type MarkdownDocumentSessionState$ } from "../useMarkdownDocumentSession";
@@ -19,7 +26,7 @@ jest.mock("@legendapp/spark/dialogs", () => ({
 }));
 
 jest.mock("@legend-apps/markdown-document", () => ({
-  nativeMarkdownDocumentAdapter: {},
+  nativeMarkdownDocumentAdapter: { resolveFilePath: (path: string) => path.replace(/^\/alias/, "") },
   isMarkdownFileConflictError: (error: unknown) => String(error).includes("MARKDOWN_FILE_CONFLICT:"),
 }));
 
@@ -36,6 +43,8 @@ jest.mock("../markdownDrafts", () => ({
   isMarkdownDraft: (path: string) => path.startsWith("/test-drafts/"),
   removeMarkdownDraft: jest.fn(),
 }));
+
+jest.mock("../markdownStorage", () => ({ markdownStorage: { list: jest.fn(), read: jest.fn(), write: jest.fn() } }));
 
 const defaultOptions = { onOpenFile: jest.fn(), onFileSavedAs: jest.fn(), windowId: "markdown-editor" };
 
@@ -57,14 +66,58 @@ function SessionHarness({ onState }: { onState: (state$: MarkdownDocumentSession
 
 type MarkdownDocumentSession = ReturnType<typeof useMarkdownDocumentSession>;
 
-function SessionApiHarness({ onSession, options }: { onSession: (session: MarkdownDocumentSession) => void; options?: MarkdownDocumentSessionOptions }) {
+function SessionApiHarness({ onSession, options, showTitle }: {
+  onSession: (session: MarkdownDocumentSession) => void;
+  options?: MarkdownDocumentSessionOptions;
+  showTitle?: boolean;
+}) {
   const session = useMarkdownDocumentSession(options ?? defaultOptions);
+  const filename = useValue(() => showTitle ? session.sessionState$.filename.get() : null);
 
   useEffect(() => {
     onSession(session);
   }, [onSession, session]);
 
-  return null;
+  return filename ? <MarkdownDocumentTitle key={filename} filename={filename} foregroundColor="#000" dangerColor="#f00" session={session} inScrollContent /> : null;
+}
+
+async function openRenameSession(filename: string, showTitle?: boolean) {
+  const renameFile = jest.fn();
+  const adapter: MarkdownDocumentAdapter = {
+    load: async path => ({
+      blockCount: 0, documentId: path, filename: path, initialBlocks: [], sourceSize: 0,
+      timing: { documentMs: 0, parseMs: 0, readMs: 0 },
+    }),
+    close: async () => {},
+    getBlock: async () => { throw new Error("The test document has no blocks."); },
+    getBlocks: async () => [],
+    renameFile,
+    save: async () => {},
+    saveAs: async () => {},
+  };
+  let session!: MarkdownDocumentSession;
+  const view = await render(<SessionApiHarness onSession={next => { session = next; }} showTitle={showTitle} />);
+  const backing = MarkdownDocumentBacking.acquire(adapter, filename, true);
+  const release = backing.retain();
+  const connection = {
+    onLoad: jest.fn(), onFileRenamed: (path: string) => session.handleDocumentRenamed(path),
+    onTransaction: jest.fn(), onError: jest.fn(), flushDraft: async () => {}, getDraft: () => undefined,
+  };
+  const disconnect = backing.connect(connection);
+  await waitFor(() => expect(backing.state$.peek().status).toBe("loaded"));
+  session.openSelectedFile(filename);
+  session.handleDocumentLoaded();
+  session.documentCommandsRef.current = {
+    renameFile: (basename, prepare, persist) => backing.renameFile(basename, connection, backing.filename, prepare, persist),
+  } as MarkdownDocumentCommands;
+  return {
+    session, renameFile, view,
+    async close() {
+      disconnect();
+      release();
+      await view.unmount();
+    },
+  };
 }
 
 describe("useMarkdownDocumentSession", () => {
@@ -75,6 +128,218 @@ describe("useMarkdownDocumentSession", () => {
     jest.mocked(removeMarkdownDraft).mockClear();
     jest.mocked(noteRecentDocument).mockClear();
     defaultOptions.onOpenFile.mockClear();
+    jest.mocked(markdownStorage.list).mockReset().mockReturnValue([]);
+    jest.mocked(markdownStorage.read).mockReset();
+    jest.mocked(markdownStorage.write).mockReset();
+    Object.assign(markdownComments, createMarkdownCommentStore(markdownStorage));
+  });
+
+  it("shows rename recovery on the remounted title and retries on Enter without moving the file", async () => {
+    const from = "/notes/original.md";
+    const to = "/notes/renamed.md";
+    const thread = {
+      id: 1, passage: { blockIndex: 0, sourceHash: "fixture", markdown: "quote", renderedText: "quote", start: 0, end: 5, quote: "quote" },
+      comment: "Original thread", replies: [], resolved: false,
+    };
+    let durable = '{"nextId":';
+    jest.mocked(markdownStorage.read).mockImplementation(() => durable);
+    const write = jest.mocked(markdownStorage.write).mockImplementation((_path, value) => { durable = value as string; });
+    const opened = await openRenameSession(from, true);
+    try {
+      const input = () => opened.view.getByLabelText("Document filename");
+      await fireEvent.changeText(input(), "renamed");
+      await fireEvent(input(), "submitEditing");
+      await waitFor(() => expect(input().props.value).toBe("renamed"));
+      expect(opened.view.getByRole("alert").props.children).toMatch(/press Enter.*before quitting/);
+      expect(write).not.toHaveBeenCalled();
+
+      await fireEvent(input(), "focus");
+      await fireEvent(input(), "submitEditing");
+      expect(opened.view.getByRole("alert")).toBeTruthy();
+      expect(write).not.toHaveBeenCalled();
+      durable = JSON.stringify({ nextId: 2, byFilename: { [from]: [thread] } });
+
+      await fireEvent(input(), "submitEditing");
+      expect(opened.view.queryByRole("alert")).toBeNull();
+      expect(opened.renameFile.mock.calls).toEqual([[from, to, from]]);
+      expect(write).toHaveBeenCalledTimes(1);
+      const reopened = createMarkdownCommentStore(markdownStorage);
+      reopened.load();
+      expect(reopened.threads(from)).toEqual([]);
+      expect(reopened.threads(to)).toEqual([thread]);
+    } finally {
+      await opened.close();
+    }
+  });
+
+  it.each([
+    ["truncated", '{"nextId":'],
+    ["invalid", '{"nextId":2,"byFilename":{"/notes/original.md":[null]}}'],
+    ["unreadable", "Unreadable fixture bytes"],
+  ])("renames with writing plugins off when the comment sidecar is %s", async (problem, oldBytes) => {
+    for (const id of [markdownCommentsPluginId, markdownDocumentChatPluginId, markdownEditorialReviewPluginId, markdownSuggestedEditsPluginId]) {
+      setMarkdownPluginEnabled(id, false);
+    }
+    const from = "/notes/original.md";
+    const intermediate = "/notes/intermediate.md";
+    const to = "/notes/renamed.md";
+    let durable = oldBytes;
+    const read = jest.mocked(markdownStorage.read);
+    read.mockImplementation(() => problem === "unreadable" ? undefined : durable);
+    jest.mocked(markdownStorage.list).mockReturnValue([{ name: "markdown-comments.json", uri: "/support/markdown-comments.json", isDirectory: false }]);
+    const write = jest.mocked(markdownStorage.write).mockImplementation((_path, value) => { durable = value as string; });
+    const original = await openRenameSession(from);
+    try {
+      await expect(original.session.renameCurrentDocument("intermediate")).rejects.toThrow("Renamed the file");
+      await expect(original.session.renameCurrentDocument("renamed")).rejects.toThrow("Renamed the file");
+      expect(original.renameFile.mock.calls).toEqual([[from, intermediate, from], [from, to, intermediate]]);
+      expect(original.session.sessionState$.filename.peek()).toBe(to);
+      expect(durable).toBe(oldBytes);
+      expect(write).not.toHaveBeenCalled();
+
+      const replacement = await openRenameSession(intermediate);
+      try {
+        await replacement.session.renameCurrentDocument("intermediate");
+        expect(write).not.toHaveBeenCalled();
+        const thread = {
+          id: 1, passage: { blockIndex: 0, sourceHash: "fixture", markdown: "quote", renderedText: "quote", start: 0, end: 5, quote: "quote" },
+          comment: "Original thread", replies: [], resolved: false,
+        };
+        durable = JSON.stringify({ nextId: 2, byFilename: { [from]: [thread] } });
+        read.mockImplementation(() => durable);
+        markdownComments.load();
+        expect(markdownComments.threads(from)).toEqual([]);
+        expect(markdownComments.threads(replacement.session.sessionState$.filename.peek()!)).toEqual([]);
+        expect(markdownComments.threads(to)).toEqual([thread]);
+        await original.session.renameCurrentDocument("renamed");
+        expect(original.renameFile).toHaveBeenCalledTimes(2);
+        expect(write).toHaveBeenCalledTimes(1);
+        const reopened = createMarkdownCommentStore(markdownStorage);
+        reopened.load();
+        expect(reopened.threads(from)).toEqual([]);
+        expect(reopened.threads(intermediate)).toEqual([]);
+        expect(reopened.threads(to)).toEqual([thread]);
+      } finally {
+        await replacement.close();
+      }
+    } finally {
+      await original.close();
+    }
+  });
+
+  it.each([true, false])("recovers a failed comment write during a shared rename (can restore: %s)", async canRestore => {
+    const folder = canRestore ? "/restore" : "/retain";
+    const from = folder + "/original.md";
+    const to = folder + "/renamed.md";
+    const alias = (path: string) => "/alias" + path;
+    let diskFilename = from;
+    const renameFile = jest.fn((_id: string, destination: string) => {
+      if (destination === from && !canRestore) throw new Error("The old filename is occupied.");
+      diskFilename = destination;
+    });
+    const adapter: MarkdownDocumentAdapter = {
+      load: async filename => ({
+        blockCount: 0, documentId: from, filename, initialBlocks: [], sourceSize: 0,
+        timing: { documentMs: 0, parseMs: 0, readMs: 0 },
+      }),
+      close: async () => {},
+      getBlock: async () => { throw new Error("The test document has no blocks."); },
+      getBlocks: async () => [],
+      renameFile,
+      resolveFilePath: path => path.replace(/^\/alias/, ""),
+      save: async () => {},
+      saveAs: async () => {},
+    };
+    let durable: string | undefined;
+    jest.mocked(markdownStorage.read).mockImplementation(() => durable);
+    const storageWrite = jest.mocked(markdownStorage.write);
+    storageWrite.mockImplementation((_path, value) => { durable = value as string; });
+    const passage = { blockIndex: 0, sourceHash: "fixture", markdown: "quote", renderedText: "quote", start: 0, end: 5, quote: "quote" };
+    markdownComments.add(from, passage, "Source thread");
+    markdownComments.add(to, passage, "Previous destination thread");
+    const source = markdownComments.threads(from)[0]!;
+    const previous = markdownComments.threads(to)[0]!;
+    const before = durable;
+    const backing = MarkdownDocumentBacking.acquire(adapter, alias(from), true);
+    const release = backing.retain();
+    let session!: MarkdownDocumentSession;
+    const view = await render(<SessionApiHarness onSession={next => { session = next; }} />);
+    const peer = jest.fn();
+    const connection = {
+      onLoad: jest.fn(), onFileRenamed: (path: string) => session.handleDocumentRenamed(alias(path)),
+      onTransaction: jest.fn(), onError: jest.fn(), flushDraft: async () => {}, getDraft: () => undefined,
+    };
+    const disconnect = backing.connect(connection);
+    const disconnectPeer = backing.connect({ ...connection, onFileRenamed: peer });
+    const finishWorkspace = jest.fn();
+    const unregister = registerMarkdownFileRenameHandler(() => finishWorkspace);
+    try {
+      await waitFor(() => expect(backing.state$.peek().status).toBe("loaded"));
+      session.openSelectedFile(alias(from));
+      session.handleDocumentLoaded();
+      session.documentCommandsRef.current = {
+        renameFile: (basename, prepare, persist) => backing.renameFile(basename, connection, alias(backing.filename), prepare, persist),
+      } as MarkdownDocumentCommands;
+
+      storageWrite.mockImplementationOnce(() => {
+        expect(diskFilename).toBe(to);
+        throw new Error("Could not write comment storage.");
+      });
+      await expect(session.renameCurrentDocument("renamed")).rejects.toThrow("Could not write comment storage.");
+      expect(renameFile.mock.calls.map(([, destination]) => destination)).toEqual([to, from]);
+      expect(durable).toBe(before);
+      expect(diskFilename).toBe(canRestore ? from : to);
+      expect(session.sessionState$.filename.peek()).toBe(alias(diskFilename));
+      expect(session.sessionState$.watchedFilename.peek()).toBe(alias(diskFilename));
+      expect(peer).toHaveBeenCalledTimes(canRestore ? 0 : 1);
+      expect(finishWorkspace).toHaveBeenCalledTimes(canRestore ? 0 : 1);
+      expect(markdownComments.threads(from)).toEqual(canRestore ? [source] : []);
+      expect(markdownComments.threads(to)).toEqual(canRestore ? [previous] : [source]);
+
+      if (!canRestore) {
+        const other = await openRenameSession(folder + "/other.md");
+        try {
+          storageWrite.mockImplementation(() => { throw new Error("Could not write comment storage."); });
+          const failedWrites = storageWrite.mock.calls.length;
+          await other.session.renameCurrentDocument("other-renamed");
+          expect(other.session.sessionState$.filename.peek()).toBe(folder + "/other-renamed.md");
+          expect(other.renameFile).toHaveBeenCalledTimes(1);
+          expect(storageWrite).toHaveBeenCalledTimes(failedWrites);
+          await expect(session.renameCurrentDocument("renamed")).rejects.toThrow("before quitting");
+          expect(renameFile).toHaveBeenCalledTimes(2);
+          expect(durable).toBe(before);
+        } finally {
+          await other.close();
+          storageWrite.mockImplementation((_path, value) => { durable = value as string; });
+        }
+      }
+
+      await session.renameCurrentDocument("renamed");
+      expect(renameFile.mock.calls.map(([, destination]) => destination)).toEqual(canRestore ? [to, from, to] : [to, from]);
+      expect(diskFilename).toBe(to);
+      expect(backing.filename).toBe(to);
+      expect(MarkdownDocumentBacking.acquire(adapter, alias(to), true)).toBe(backing);
+      expect(session.sessionState$.filename.peek()).toBe(alias(to));
+      expect(session.sessionState$.watchedFilename.peek()).toBe(alias(to));
+      expect(peer).toHaveBeenCalledTimes(1);
+      expect(peer).toHaveBeenCalledWith(to);
+      expect(finishWorkspace).toHaveBeenCalledTimes(canRestore ? 1 : 2);
+      expect(markdownComments.threads(from)).toEqual([]);
+      expect(markdownComments.threads(to)).toEqual([source]);
+
+      const reopened = createMarkdownCommentStore(markdownStorage);
+      const reloaded = reopened.load();
+      expect(reopened.threads(from)).toEqual([]);
+      expect(reopened.threads(to)).toEqual([source]);
+      expect(reloaded.archived?.filter(entry => entry.filename === to)).toEqual([{ filename: to, threads: [previous] }]);
+    } finally {
+      unregister();
+      disconnectPeer();
+      disconnect();
+      release();
+      await view.unmount();
+      storageWrite.mockReset();
+    }
   });
 
   it("filters the open dialog to Markdown files and attaches it to its window", async () => {

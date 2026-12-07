@@ -554,6 +554,7 @@ static void installSelectAllCopyTarget(void) {
   id _editorKeyDownMonitor;
   LEMarkdownKeyboardHandoff *_keyboardHandoff;
   LEMarkdownTextSelection *_textSelection;
+  double _passageRequestId;
 }
 
 + (void)load
@@ -651,6 +652,39 @@ static void installSelectAllCopyTarget(void) {
     NSEvent *event = [NSEvent mouseEventWithType:NSEventTypeLeftMouseDown location:point modifierFlags:0 timestamp:0 windowNumber:self.window.windowNumber context:nil eventNumber:0 clickCount:1 pressure:0];
     [self activateBlockView:view withEvent:event codeSelection:codeSelection];
   };
+}
+
+- (void)capturePassage:(double)requestId
+{
+  NSDictionary *passage = [_textSelection capturePassage];
+  auto emitter = std::static_pointer_cast<const MarkdownEditorHostEventEmitter>(_eventEmitter);
+  if (emitter) emitter->onPassageCapture({
+    .requestId = requestId,
+    .blockId = stringForNSString(passage[@"blockId"] ?: @""),
+    .markdown = stringForNSString(passage[@"markdown"] ?: @""),
+    .renderedText = stringForNSString(passage[@"renderedText"] ?: @""),
+    .start = [passage[@"start"] doubleValue],
+    .end = [passage[@"end"] doubleValue],
+  });
+}
+
+- (void)showPassage:(NSString *)json jump:(BOOL)jump requestId:(double)requestId
+{
+  _passageRequestId = requestId;
+  NSDictionary *passage = json.length
+      ? [NSJSONSerialization JSONObjectWithData:[json dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil]
+      : nil;
+  if (![_textSelection showPassage:passage jump:jump]) {
+    auto emitter = std::static_pointer_cast<const MarkdownEditorHostEventEmitter>(_eventEmitter);
+    if (emitter) emitter->onPassageUnavailable({.requestId = requestId});
+    return;
+  }
+  if (!passage || !jump) return;
+  __weak RNMarkdownEditorHost *weakSelf = self;
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 1500 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+    RNMarkdownEditorHost *self = weakSelf;
+    if (self && self->_passageRequestId == requestId) [self->_textSelection showPassage:nil jump:NO];
+  });
 }
 
 - (void)setSelectionAfterMarkdown:(NSString *)blockId markdownPrefix:(NSString *)markdownPrefix
@@ -1339,6 +1373,7 @@ static void installSelectAllCopyTarget(void) {
 {
   [super prepareForRecycle];
   [_textSelection invalidate];
+  _passageRequestId = 0;
   [self installTextSelection];
   for (RNMarkdownBlockActivationView *view in _activationViews.objectEnumerator) {
     [self setBlockView:view contentsHidden:NO];

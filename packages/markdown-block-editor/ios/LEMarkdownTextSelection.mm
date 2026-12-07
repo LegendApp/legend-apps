@@ -185,6 +185,9 @@ static NSString *const LEPaneSelectionDidBeginNotification = @"LEPaneSelectionDi
   NSMapTable<NSView *, NSValue *> *_highlightedRanges;
   NSMapTable<NSView *, CALayer *> *_rowHighlights;
   BOOL _highlightEmphasized;
+  NSDictionary *_passage;
+  NSArray<CALayer *> *_passageLayers;
+  BOOL _refreshingPassage;
   NSDictionary *_anchor, *_focus;
   NSDictionary *_dragOriginStart, *_dragOriginEnd;
   BOOL _selecting, _dragging, _moved, _anchorResolved, _extendsByBlock;
@@ -252,6 +255,7 @@ static NSString *const LEPaneSelectionDidBeginNotification = @"LEPaneSelectionDi
   if (_keyObserver) { [NSNotificationCenter.defaultCenter removeObserver:_keyObserver]; _keyObserver = nil; }
   if (_scrollObserver) { [NSNotificationCenter.defaultCenter removeObserver:_scrollObserver]; _scrollObserver = nil; }
   [self updateHighlightRanges:nil];
+  [self showPassage:nil jump:NO];
 }
 - (void)beginPaneSelection {
   _pointerActivationEvent = nil;
@@ -527,6 +531,7 @@ static NSString *const LEPaneSelectionDidBeginNotification = @"LEPaneSelectionDi
     NSPoint rootPoint = root.superview ? [root.superview convertPoint:event.locationInWindow fromView:nil] : [root convertPoint:event.locationInWindow fromView:nil];
     NSView *target = [root hitTest:rootPoint];
     if (target != block.view && ![target isDescendantOf:block.view]) return event;
+    if (_passage) [self showPassage:nil jump:NO];
     NSEventModifierFlags modifiers = event.modifierFlags & (NSEventModifierFlagShift | NSEventModifierFlagCommand | NSEventModifierFlagOption | NSEventModifierFlagControl);
     NSDictionary *shiftAnchor = nil;
     if (modifiers == NSEventModifierFlagShift && !_paintsSelectAll) {
@@ -579,6 +584,7 @@ static NSString *const LEPaneSelectionDidBeginNotification = @"LEPaneSelectionDi
     if (_paintsSelectAll) return event;
     NSResponder *responder = _host.window.firstResponder;
     if (![responder isKindOfClass:NSView.class] || ![(NSView *)responder isDescendantOf:_host]) return event;
+    if (_passage) [self showPassage:nil jump:NO];
     if ([responder isKindOfClass:NSTextView.class] && !_selecting &&
         ((event.modifierFlags & NSEventModifierFlagShift) ||
          ((event.modifierFlags & NSEventModifierFlagCommand) &&
@@ -829,7 +835,120 @@ static NSString *const LEPaneSelectionDidBeginNotification = @"LEPaneSelectionDi
     }
   }
 }
+- (NSDictionary *)capturePassage {
+  if (_paintsSelectAll || _dragging) return nil;
+  LEMarkdownSelectionBlock *block = nil;
+  NSRange range = NSMakeRange(NSNotFound, 0);
+  if (_selecting) {
+    if (![_anchor[@"blockId"] isEqual:_focus[@"blockId"]]) return nil;
+    block = [self blockWithId:_anchor[@"blockId"]];
+    NSUInteger a = [_anchor[@"offset"] unsignedIntegerValue], b = [_focus[@"offset"] unsignedIntegerValue];
+    range = NSMakeRange(MIN(a, b), MAX(a, b) - MIN(a, b));
+  } else {
+    for (LEMarkdownSelectionBlock *candidate in [self currentBlocks]) {
+      if (candidate.input) { block = candidate; break; }
+    }
+    range = block.textViews.firstObject.selectedRange;
+  }
+  if (block.textViews.count != 1) return nil;
+  NSTextView *view = block.textViews.firstObject;
+  if (view.hasMarkedText || !range.length ||
+      range.location > view.string.length || range.length > view.string.length - range.location) return nil;
+  return @{@"blockId": block.blockId, @"markdown": block.markdown, @"renderedText": view.string,
+           @"start": @(range.location), @"end": @(NSMaxRange(range))};
+}
+
+- (BOOL)paintPassage:(NSDictionary *)passage jump:(BOOL)jump {
+  for (CALayer *layer in _passageLayers) [layer removeFromSuperlayer];
+  _passageLayers = nil;
+  if (!passage) return YES;
+
+  LEMarkdownSelectionBlock *block = [self blockWithId:passage[@"blockId"]];
+  if (!block) return !jump;
+  if (![block.markdown isEqualToString:passage[@"markdown"]] || block.textViews.count != 1) return NO;
+  NSView *row = block.view;
+  if (!row.layer) return !jump;
+  NSScrollView *scroll = row.enclosingScrollView;
+  if (scroll) [self observeScroll:scroll];
+  NSTextView *view = block.textViews.firstObject;
+  if (view.hasMarkedText) return NO;
+  NSRange characters;
+  NSString *sourceQuote = passage[@"sourceQuote"];
+  if (sourceQuote) {
+    if (!sourceQuote.length) return NO;
+    characters = [view.string rangeOfString:sourceQuote options:NSLiteralSearch];
+    if (characters.location == NSNotFound) return NO;
+    NSUInteger next = characters.location + 1;
+    if ([view.string rangeOfString:sourceQuote options:NSLiteralSearch
+                            range:NSMakeRange(next, view.string.length - next)].location != NSNotFound) return NO;
+    NSString *sourceFragment = fragment(block, characters);
+    if (!sourceFragment || [sourceFragment rangeOfString:sourceQuote options:NSLiteralSearch].location == NSNotFound) return NO;
+  } else {
+    NSString *original = passage[@"renderedText"];
+    NSUInteger start = [passage[@"start"] unsignedIntegerValue], end = [passage[@"end"] unsignedIntegerValue];
+    if (start >= end || end > MIN(original.length, view.string.length)) return NO;
+    if (![view.string isEqualToString:original]) {
+      NSString *common = [original commonPrefixWithString:view.string options:NSLiteralSearch];
+      NSCharacterSet *nonLineBreaks = NSCharacterSet.newlineCharacterSet.invertedSet;
+      // Render and edit views can append a terminal newline without shifting text offsets.
+      if (common.length < end ||
+          [[original substringFromIndex:common.length] rangeOfCharacterFromSet:nonLineBreaks].location != NSNotFound ||
+          [[view.string substringFromIndex:common.length] rangeOfCharacterFromSet:nonLineBreaks].location != NSNotFound) return NO;
+    }
+    characters = NSMakeRange(start, end - start);
+  }
+
+  NSLayoutManager *layout = view.layoutManager;
+  NSTextContainer *container = view.textContainer;
+  [layout ensureLayoutForTextContainer:container];
+  NSRange glyphs = [layout glyphRangeForCharacterRange:characters actualCharacterRange:nil];
+  NSMutableArray<NSValue *> *rects = [NSMutableArray new];
+  NSPoint origin = textOrigin(view);
+  [layout enumerateEnclosingRectsForGlyphRange:glyphs withinSelectedGlyphRange:NSMakeRange(NSNotFound, 0)
+      inTextContainer:container usingBlock:^(NSRect rect, BOOL *stop) {
+    [rects addObject:[NSValue valueWithRect:NSOffsetRect(rect, origin.x, origin.y)]];
+  }];
+  if (!rects.count) return NO;
+
+  if (jump && !NSIntersectsRect(view.visibleRect, rects.firstObject.rectValue)) {
+    [view scrollRectToVisible:rects.firstObject.rectValue];
+  }
+  NSRect visible = view.visibleRect;
+  NSMutableArray<CALayer *> *layers = [NSMutableArray new];
+  [CATransaction begin];
+  [CATransaction setDisableActions:YES];
+  for (NSValue *value in rects) {
+    NSRect frame = NSIntersectionRect(visible, value.rectValue);
+    if (NSIsEmptyRect(frame)) continue;
+    frame = [row convertRect:frame fromView:view];
+    if (row.isFlipped != row.layer.isGeometryFlipped)
+      frame.origin.y = NSMinY(row.bounds) + NSMaxY(row.bounds) - NSMaxY(frame);
+    CALayer *layer = [CALayer layer];
+    layer.frame = frame;
+    layer.zPosition = 1;
+    layer.backgroundColor = [NSColor.systemOrangeColor colorWithAlphaComponent:0.25].CGColor;
+    [row.layer addSublayer:layer];
+    [layers addObject:layer];
+  }
+  [CATransaction commit];
+  if (!layers.count) return !jump;
+  _passageLayers = layers;
+  return YES;
+}
+
+- (BOOL)showPassage:(NSDictionary *)passage jump:(BOOL)jump {
+  _passage = nil;
+  BOOL available = [self paintPassage:passage jump:jump];
+  if (available || !jump) _passage = [passage copy];
+  return available;
+}
+
 - (void)refresh {
+  if (_passage && !_refreshingPassage) {
+    _refreshingPassage = YES;
+    [self paintPassage:_passage jump:NO];
+    _refreshingPassage = NO;
+  }
   if (_pendingDirection) {
     NSInteger targetIndex = [_focus[@"index"] integerValue] + _pendingDirection;
     for (LEMarkdownSelectionBlock *block in [self currentBlocks]) if (block.index == targetIndex) {
