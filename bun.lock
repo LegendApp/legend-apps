@@ -985,7 +985,7 @@
   },
   "overrides": {
     "@expo/cli": "55.0.37",
-    "@legendapp/list": "4.0.0-next.0",
+    "@legendapp/list": "4.0.0-next.4",
     "@legendapp/motion": "^2.5.3",
     "@legendapp/state": "^3.0.0-beta.42",
     "@op-engineering/op-sqlite": "https://github.com/LegendApp/legend-spark/releases/download/v0.0.7/op-engineering-op-sqlite-18.2.1-afe4b8ce5706.tgz",
@@ -1037,7 +1037,7 @@
     "uniwind": "1.6.3",
   },
   "catalog": {
-    "@legendapp/list": "4.0.0-next.0",
+    "@legendapp/list": "4.0.0-next.4",
     "@legendapp/motion": "^2.5.3",
     "@legendapp/spark": "0.0.7",
     "@legendapp/state": "^3.0.0-beta.42",
@@ -1556,7 +1556,7 @@
 
     "@legend-apps/workspace": ["@legend-apps/workspace@workspace:packages/workspace"],
 
-    "@legendapp/list": ["@legendapp/list@4.0.0-next.0", "", { "dependencies": { "use-sync-external-store": "^1.5.0" }, "peerDependencies": { "react": "*" } }, "sha512-6NrLrmcLxNA5H7avChhly44QIki5U2l4+oXlG8DpQ6vAxfEyRy/OL9Xv4wXrKCqsba2DHGZuHziMMk44AlL9OA=="],
+    "@legendapp/list": ["@legendapp/list@4.0.0-next.4", "", { "dependencies": { "use-sync-external-store": "^1.5.0" }, "peerDependencies": { "react": "*", "react-dom": "*", "react-native": "*" }, "optionalPeers": ["react-dom", "react-native"] }, "sha512-ZgmqG0ogq7+7VwHX/UdsknC55ShJF7tZDnjj3frU8+3q0epdPw/slRZJfWs01MqFfxtr6XNGuBIGBOEZSYwEjw=="],
 
     "@legendapp/motion": ["@legendapp/motion@2.5.3", "", { "dependencies": { "@legendapp/tools": "2.0.1" }, "peerDependencies": { "nativewind": ">=4.0.0", "react": ">=16", "react-native": "*" } }, "sha512-IcNiStiK3qG5LaIPLC8fVV0BHIrkf7EY5HfOv3xbuMH0z4D945yaaEDafP5bboHf/uj9XRjTQHVTtZgwpMNlHw=="],
 

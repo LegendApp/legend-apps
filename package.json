@@ -148,7 +148,7 @@
   "catalog": {
     "react": "19.2.0",
     "react-native": "0.83.10",
-    "@legendapp/list": "4.0.0-next.0",
+    "@legendapp/list": "4.0.0-next.4",
     "@legendapp/motion": "^2.5.3",
     "@legendapp/state": "^3.0.0-beta.42",
     "@legendapp/spark": "0.0.7",
@@ -223,7 +223,7 @@
   "overrides": {
     "react": "19.2.0",
     "react-native": "0.83.10",
-    "@legendapp/list": "4.0.0-next.0",
+    "@legendapp/list": "4.0.0-next.4",
     "@legendapp/motion": "^2.5.3",
     "@legendapp/state": "^3.0.0-beta.42",
     "expo": "55.0.32",
