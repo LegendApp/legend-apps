@@ -51,7 +51,7 @@ import { closeWindow } from "@legendapp/spark/windows";
 import { getPaneCardColor, MarkdownPaneArea, MarkdownPaneChrome, PaneTabDropTarget, useAssistantDock, type TabDropZone } from "./MarkdownPaneArea";
 import type { Observable } from "@legendapp/state";
 import { useObservable, useValue } from "@legendapp/state/react";
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Animated, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import {
   MarkdownE2EEditorSmoke,
@@ -63,6 +63,8 @@ import {
   type MarkdownE2ELaunchScenario,
   MarkdownE2ERunner,
 } from "./MarkdownE2ERunner";
+import { BacklinksPanel } from "./BacklinksPanel";
+import { MarkdownNoteNavigation, useMarkdownBacklinks } from "./useMarkdownBacklinks";
 import { MarkdownFloatingSurface } from "./MarkdownFloatingSurface";
 import { MarkdownFormattingToolbar } from "./MarkdownFormattingToolbar";
 import { createMarkdownPluginReview, useMarkdownCommentsEnabled, useMarkdownDocumentChatEnabled, useMarkdownEditorialReviewEnabled, useMarkdownSuggestedEditsEnabled, type MarkdownPluginReview } from "./markdownPluginHost";
@@ -572,6 +574,35 @@ export function MarkdownEditorWindow({ files, folders, launchArguments, session,
   const activePath = focusedTabs?.active ?? null;
   const currentFile = activePath && isFileTab(activePath) ? activePath : null;
   const openInFocusedPane = useCallback((path: string) => paneActions.openTab(layoutStateRef.current.layout.focused, path), [paneActions]);
+  const getActivePath = useCallback((paneId: string) =>
+    layoutStateRef.current.layout.panes[paneId]?.active ?? null, []);
+  const getNoteCommands = useCallback((paneId: string, path: string) =>
+    paneClosers.current.get(paneId)?.(path)[0]?.commands() ?? null, []);
+  const openNoteTab = useCallback((paneId: string, path: string) => {
+    paneActions.openTab(paneId, path);
+    paneActions.focus(paneId);
+  }, [paneActions]);
+  const backlinks = useMarkdownBacklinks({
+    folders: workspaceFolders,
+    paneId: layout.focused,
+    path: currentFile,
+    windowId,
+    openTab: openNoteTab,
+    getActivePath,
+    getCommands: getNoteCommands,
+    onError: reportError,
+  });
+  const linkMention = useCallback((path: string, mention: Parameters<typeof backlinks.linkUnlinkedMention>[1]) => {
+    void backlinks.linkUnlinkedMention(path, mention).catch(error => {
+      void showMessage({
+        windowId,
+        kind: "error",
+        title: "Could Not Link Mention",
+        message: error instanceof Error ? error.message : String(error),
+      }).catch(reportError);
+    });
+  }, [backlinks.linkUnlinkedMention, reportError, windowId]);
+
   const addFolder = useCallback(() => { chooseFolders().then(addFolders).catch(reportError); }, [addFolders, reportError]);
   const newEntryDirectory = getNewEntryDirectory(workspaceFolders, currentFile);
   const newFile = useCallback(async () => {
@@ -718,7 +749,23 @@ export function MarkdownEditorWindow({ files, folders, launchArguments, session,
     <View style={styles.root}>
       <SidebarSplitView
         appearance={nativeWindowAppearance}
-        content={<MarkdownWindowTheme.Provider value={displayTheme}>{content}</MarkdownWindowTheme.Provider>}
+        content={(
+          <MarkdownWindowTheme.Provider value={displayTheme}>
+            <MarkdownNoteNavigation.Provider value={backlinks.navigation}>
+              <View style={styles.row}>
+                {content}
+                {backlinks.open ? (
+                  <BacklinksPanel
+                    onLinkMention={linkMention}
+                    onOpenMention={backlinks.openMention}
+                    target={currentFile}
+                    vault={backlinks.vault}
+                  />
+                ) : null}
+              </View>
+            </MarkdownNoteNavigation.Provider>
+          </MarkdownWindowTheme.Provider>
+        )}
         sharedGlassTint={{ color: displayTheme.colors.background, opacity: 0.8 }}
         dividerColor="#00000000"
         sidebar={(
@@ -910,6 +957,7 @@ function MarkdownPane({
               key={path === null ? "idle" : editorKeys.get(path)}
               compactDock={frame.width < 600}
               estimatedListSize={estimatedListSize}
+              paneId={paneId}
               path={path}
               visible={path === active}
               focused={focused && path === active}
@@ -955,6 +1003,7 @@ function MarkdownPane({
 type MarkdownCommentDraft = { filename: string; passage: MarkdownSavedPassage };
 
 function MarkdownTabEditor({
+  paneId,
   path,
   visible,
   compactDock,
@@ -984,6 +1033,7 @@ function MarkdownTabEditor({
 }: Pick<MarkdownPaneProps, "autosaveEnabled" | "backgroundStyle" | "commandState" | "commands" | "dangerColor" |
   "focused" | "formattingToolbarMode" | "markdownLayout" | "markdownStyle" | "measurementSignature" |
   "nativeWindowAppearance" | "theme" | "windowId" | "windowMenus"> & {
+  paneId: string;
   path: string | null;
   visible: boolean;
   compactDock: boolean;
@@ -1010,6 +1060,16 @@ function MarkdownTabEditor({
   const { documentCommandsRef, handleError, openMarkdownDialog, openSelectedFile, prepareCurrentDocumentForClose, sessionState$ } = session;
   const openDocument = useCallback(() => showOpenFile(path, openMarkdownDialog), [openMarkdownDialog, path, showOpenFile]);
   const documentPath = isEmptyTab(path) ? null : path;
+  const navigation = useContext(MarkdownNoteNavigation);
+  const loadedPath = useValue(() => focused && visible ? sessionState$.watchedFilename.get() : null);
+  useEffect(() => {
+    const commands = documentCommandsRef.current;
+    if (loadedPath && documentPath && commands) navigation?.reveal(paneId, documentPath, commands);
+  }, [documentCommandsRef, documentPath, loadedPath, navigation, paneId]);
+  const onLinkPress = useCallback((url: string) =>
+    !!(navigation && documentPath && isFileTab(documentPath) && navigation.openLink(paneId, documentPath, url)),
+  [documentPath, navigation, paneId]);
+
   useEffect(() => {
     if (documentPath) openSelectedFile(documentPath);
   }, [documentPath, openSelectedFile]);
@@ -1017,6 +1077,7 @@ function MarkdownTabEditor({
     if (!documentPath) return;
     return registerTab(documentPath, {
       commands: () => documentCommandsRef.current,
+      isDirty: () => sessionState$.isDirty.peek(),
       prepare: async (reason, group) => {
         const ready = await prepareCurrentDocumentForClose({ autosaveEnabled, reason, group });
         return ready ? sessionState$.filename.peek() : null;
@@ -1290,6 +1351,7 @@ function MarkdownTabEditor({
               onApplyLink={applyLink}
               onCancelLink={() => setIsLinkPopoverOpen(false)}
               onInsertLink={insertLink}
+              onLinkPress={onLinkPress}
               onLinkFocusChange={linkFocused$.set}
               pluginReview={pluginReview}
               preserveAssistantFocus={focused && (windowMenus.assistantOpen || (dock === "chat" && !!chatFilename))}
@@ -1474,6 +1536,7 @@ type MarkdownEditorSessionContentProps = {
   onCancelLink: () => void;
   onInsertLink: () => void;
   onLinkFocusChange: (focused: boolean) => void;
+  onLinkPress: NonNullable<MarkdownDocumentProps["onLinkPress"]>;
   pluginReview: MarkdownPluginReview;
   preserveAssistantFocus: boolean;
   renderSelectionToolbar: NonNullable<MarkdownDocumentProps["renderSelectionToolbar"]>;
@@ -1496,6 +1559,7 @@ function MarkdownEditorSessionContent({
   onCancelLink,
   onInsertLink,
   onLinkFocusChange,
+  onLinkPress,
   pluginReview,
   preserveAssistantFocus,
   renderSelectionToolbar,
@@ -1532,6 +1596,7 @@ function MarkdownEditorSessionContent({
           isDraft={isDraft}
           markdownLayout={markdownLayout}
           markdownStyle={markdownStyle}
+          onLinkPress={onLinkPress}
           renderSelectionToolbar={renderSelectionToolbar}
           session={session}
           selectionToolbarEnabled={formattingToolbarMode === "selection"}
@@ -1617,11 +1682,14 @@ type MarkdownDocumentSurfaceProps = {
   isDraft: boolean;
   markdownLayout: MarkdownDocumentProps["markdownLayout"];
   markdownStyle: MarkdownDocumentProps["markdownStyle"];
+  onLinkPress: NonNullable<MarkdownDocumentProps["onLinkPress"]>;
   renderSelectionToolbar: NonNullable<MarkdownDocumentProps["renderSelectionToolbar"]>;
   selectionToolbarEnabled: boolean;
   session: MarkdownDocumentSession;
   theme: MarkdownDocumentProps["theme"];
 };
+
+const wikilinkFlags = { wikilinks: true };
 
 const MarkdownDocumentSurface = memo(function MarkdownDocumentSurface({
   estimatedListSize,
@@ -1636,6 +1704,7 @@ const MarkdownDocumentSurface = memo(function MarkdownDocumentSurface({
   isDraft,
   markdownLayout,
   markdownStyle,
+  onLinkPress,
   renderSelectionToolbar,
   selectionToolbarEnabled,
   session,
@@ -1680,6 +1749,8 @@ const MarkdownDocumentSurface = memo(function MarkdownDocumentSurface({
         shareFile
         markdownLayout={markdownLayout}
         markdownStyle={markdownStyle}
+        md4cFlags={wikilinkFlags}
+        onLinkPress={onLinkPress}
         onCommandStateChange={session.setCommandState}
         onDirtyChange={session.setIsDirty}
         onError={session.handleError}

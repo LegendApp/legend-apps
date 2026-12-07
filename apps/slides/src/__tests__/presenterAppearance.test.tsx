@@ -24,9 +24,9 @@ mock.module("@legendapp/spark/ui/settings", () => ({
   SettingsPage: ({ id, children }) => <page id={id}>{children}</page>,
   SettingsSection: "section",
   SettingsRow: ({ label, children }) => <row label={label}>{children}</row>,
+  SettingsSelectRow: "select",
   SettingsSwitchRow: "switch",
 }));
-mock.module("@legend-apps/design-system", () => ({ SelectControl: "select" }));
 mock.module("../TransitionSettingsPage", () => ({ TransitionSettingsPage: "transitions" }));
 mock.module("../CompilerSettingsPage", () => ({ CompilerSettingsPage: "compiler" }));
 mock.module("../EffectsSettingsPage", () => ({ EffectsSettingsPage: "effects" }));

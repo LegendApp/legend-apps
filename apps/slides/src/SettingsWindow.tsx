@@ -3,12 +3,12 @@ import { Text, TextInput, View } from "react-native";
 import { TransitionSettingsPage } from "./TransitionSettingsPage";
 import { CompilerSettingsPage } from "./CompilerSettingsPage";
 import { EffectsSettingsPage } from "./EffectsSettingsPage";
-import { SelectControl } from "@legend-apps/design-system";
 import {
   SettingsRow,
   SettingsSection,
   SettingsPage,
   SettingsWindow as SharedSettingsWindow,
+  SettingsSelectRow,
   SettingsSwitchRow,
 } from "@legendapp/spark/ui/settings";
 import {
@@ -73,10 +73,9 @@ function AppearanceSettingsContent() {
   const textColor = usePresenterTextColorSetting();
   const inactiveColor = usePresenterInactiveColorSetting();
   return <SettingsSection>
-    <SettingsRow label="Presentation Notes Width" description="Maximum width of the centered notes column.">
-      <SelectControl accessibilityLabel="Presentation notes width" value={width} onChange={setPresentationNotesWidthSetting}
-      options={[600, 800, 1000, 1200, 1600, 2400].map(value => ({ value, label: `${value} pt` }))} />
-    </SettingsRow>
+    <SettingsSelectRow label="Presentation Notes Width" description="Maximum width of the centered notes column."
+      value={String(width)} onValueChange={value => setPresentationNotesWidthSetting(Number(value))}
+      options={Array.from(new Set([600, 800, 1000, 1200, 1600, 2400, width]), value => ({ value: String(value), label: `${value} pt` }))} />
     <SettingsRow label="Presentation Notes Font Size" description="Text size in the notes viewer and editor (12–40 pt).">
       <NotesFontSizeInput key={fontSize} value={fontSize} />
     </SettingsRow>

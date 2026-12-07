@@ -8,13 +8,24 @@ import {
 } from "@legendapp/list/react-native";
 import { batch, type Observable } from "@legendapp/state";
 import { useObservable, useObserveEffect, useValue } from "@legendapp/state/react";
-import { MarkdownEditorHost, MarkdownEditorHostCommands, MarkdownImageViewer, type MarkdownViewerImage } from "@legend-apps/markdown-block-editor";
+import {
+  MarkdownEditorHost,
+  MarkdownEditorHostCommands,
+  MarkdownImageViewer,
+  getQuestionId,
+  parseRichBlock,
+  questionFences,
+  writeQuestionAnswer,
+  type MarkdownViewerImage,
+  type QuestionAnswer,
+} from "@legend-apps/markdown-block-editor";
 import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode, type RefObject } from "react";
 import {
   type EnrichedMarkdownTextInputInstance,
 } from "react-native-enriched-markdown";
 import {
   Platform,
+  Linking,
   Text,
   TextInput,
   View,
@@ -388,7 +399,7 @@ const blockSelectionInputPlatformProps = Platform.OS === "macos"
   ? { enableFocusRing: false }
   : {};
 
-const selectAllArrowKeys = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].map((key) => ({
+const blockSelectionArrowKeys = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].map((key) => ({
   key,
   altKey: false,
   ctrlKey: false,
@@ -405,12 +416,16 @@ const MarkdownBlockSelectionInput = memo(function MarkdownBlockSelectionInput({
   onKeyPress,
 }: MarkdownBlockSelectionInputProps) {
   const inputText = useValue(inputText$);
-  const handlesArrows = useValue(() => usesNativeEditorOverlay && Boolean(selection$.get()?.selectAllVersion));
+  const handlesArrows = useValue(() => {
+    const selection = selection$.get();
+    return usesNativeEditorOverlay && !!selection && !selection.textSelection &&
+      (Boolean(selection.selectAllVersion) || selection.anchorBlockId === selection.focusBlockId);
+  });
 
   return (
     <TextInput
       {...blockSelectionInputPlatformProps}
-      {...(handlesArrows ? { keyDownEvents: selectAllArrowKeys, onKeyDown } : {})}
+      {...(handlesArrows ? { keyDownEvents: blockSelectionArrowKeys, onKeyDown } : {})}
       ref={inputRef}
       autoCorrect={false}
       multiline={false}
@@ -573,12 +588,14 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
       contentContainerStyle,
       markdownLayout,
       markdownStyle,
+      md4cFlags,
       onDirtyChange,
       onCommandStateChange,
       onError,
       onLoadError,
       onLoaded,
       onFileRenamed,
+      onLinkPress,
       onConflictChange,
       onSaveStateChange,
       onSelectionAnchorChange,
@@ -599,6 +616,7 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
 
     const { loadVersionRef, currentRevisionRef, undoStackRef, redoStackRef, suppressHistoryRef, typingHistoryGroupRef } = backing;
     const documentState$ = backing.state$;
+    const questionIndexRef = useRef<{ documentId: string; revision: number; counts: Map<string, number>; blockIds: Set<string> } | undefined>(undefined);
     const viewRef = useRef<Parameters<MarkdownDocumentBacking["connect"]>[0] | undefined>(undefined);
     const hydrateFrameRef = useRef<number | undefined>(undefined);
     const containerRef = useRef<View>(null);
@@ -694,6 +712,10 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
     const onErrorRef = useLatestRef(onError);
     const onConflictChangeRef = useLatestRef(onConflictChange);
     const onLoadErrorRef = useLatestRef(onLoadError);
+    const onLinkPressRef = useLatestRef(onLinkPress);
+    const handleLinkPress = useCallback((url: string) => {
+      if (!onLinkPressRef.current?.(url)) Linking.openURL(url).catch(() => {});
+    }, [onLinkPressRef]);
     const onLoadedRef = useLatestRef(onLoaded);
     const onFileRenamedRef = useLatestRef(onFileRenamed);
     const onSaveStateChangeRef = useLatestRef(onSaveStateChange);
@@ -829,6 +851,7 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
       if (rowState?.commentAnchor !== nextCommentAnchor) {
         if (rowState || nextCommentAnchor) {
           rowState$.set({
+            ...rowState,
             commentAnchor: nextCommentAnchor,
             renderRevision: rowState?.renderRevision ?? 0,
           });
@@ -840,6 +863,7 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
       const rowState$ = documentRenderState$.rowStatesById.get(blockId);
       const rowState = rowState$.peek();
       rowState$.set({
+        ...rowState,
         commentAnchor: rowState?.commentAnchor ?? null,
         renderRevision: (rowState?.renderRevision ?? 0) + 1,
       });
@@ -1044,7 +1068,10 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
         return initialBlock?.id === blockId ? initialBlock : undefined;
       }
 
-      return block;
+      // Only rich-block candidates need their source on the JS render path.
+      return usesNativeEditorOverlay && (block.type === "codeBlock" || block.type === "quote")
+        ? adapter.getBlockSync?.(snapshot.documentId, blockId) ?? block
+        : block;
     }, [adapter, getBlockIndexById]);
 
     const getMarkdownBlockItemType = useCallback((blockId: string | undefined, index: number) => {
@@ -2568,6 +2595,56 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
       );
       return true;
     }, [draftMarkdown$]);
+    const getQuestionError = useCallback((id: string) => {
+      const state = documentState$.peek();
+      if (state.status !== "loaded") return undefined;
+      const { documentId, blockCount, initialBlocks } = state.snapshot;
+      let questionIndex = questionIndexRef.current;
+      if (!questionIndex || questionIndex.documentId !== documentId || questionIndex.revision !== currentRevisionRef.current) {
+        const counts = new Map<string, number>();
+        const blockIds = new Set<string>();
+        for (let index = 0; index < blockCount; index++) {
+          const metadata = adapter.getBlockAtIndexSync?.(documentId, index) ?? initialBlocks[index];
+          if (metadata?.type !== "codeBlock") continue;
+          const block = adapter.getBlockSync?.(documentId, metadata.id) ?? (isMarkdownBlockSnapshot(metadata) ? metadata : undefined);
+          if (!block) continue;
+          for (const fence of questionFences(block.markdown)) {
+            const questionId = getQuestionId(fence.body);
+            if (questionId) {
+              counts.set(questionId, (counts.get(questionId) ?? 0) + 1);
+              blockIds.add(block.id);
+            }
+          }
+        }
+        questionIndex = { documentId, revision: currentRevisionRef.current, counts, blockIds };
+        questionIndexRef.current = questionIndex;
+      }
+      return (questionIndex.counts.get(id) ?? 0) > 1 ? `Question id must be unique: ${id}` : undefined;
+    }, [adapter, documentState$]);
+    const setKeyboardBlockSelection = useCallback((selection: BlockSelectionState) => {
+      activeInputRef.current?.blur?.();
+      nativeEditingBlockIdRef.current = null;
+      clearOverlayFrame();
+      activeBlockSnapshotRef.current = undefined;
+      activeEditor$.blockId.set(null);
+      blockSelectionGestureRef.current = null;
+      clearTextSelectionAnchor();
+      setActiveBlockId(null);
+      setActiveActivationMode("programmatic");
+      setActiveSelection(0);
+      setNextBlockSelection(selection);
+    }, [clearOverlayFrame, clearTextSelectionAnchor, setNextBlockSelection, activeEditor$, setActiveActivationMode, setActiveSelection, setActiveBlockId]);
+
+    const selectRichBlock = useCallback((blockId: string) => activateAfterDraft(() => {
+      if (getBlockIndexById(blockId) >= 0) setKeyboardBlockSelection({ anchorBlockId: blockId, focusBlockId: blockId });
+    }), [activateAfterDraft, getBlockIndexById, setKeyboardBlockSelection]);
+
+    const isRenderedRichBlock = useCallback((block: MarkdownBlockSnapshot) => {
+      if (!usesNativeEditorOverlay || (block.type !== "quote" && block.type !== "codeBlock")) return false;
+      const rich = parseRichBlock(block.markdown, getQuestionError);
+      return rich !== null && rich.type !== "error" && (rich.type !== "question" || !!adapter.applyTransaction) &&
+        documentRenderState$.rowStatesById.get(block.id).peek()?.failedRichSource !== block.markdown;
+    }, [adapter, documentRenderState$, getQuestionError]);
 
     const focusAdjacentBlock = useCallback(
       (direction: "up" | "down", options?: Omit<FocusAdjacentBlockRequest, "direction">) => {
@@ -2615,13 +2692,17 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
                     } else if (collapseFrom || preferredX !== undefined) {
                       targetSelection = upwards ? targetBlock.markdown.length : 0;
                     }
-                    blockSelectionGestureRef.current = null;
-                    setNextBlockSelection(null);
-                    clearTextSelectionAnchor();
-                    setActiveBlock(targetBlock, targetSelection, "programmatic", preferredX !== undefined
-                      ? { direction: request.direction, preferredX }
-                      : undefined);
-                    if (collapseFrom && targetBlock.id === activeBlockIdValue) focusActiveInput();
+                    if (isRenderedRichBlock(targetBlock)) {
+                      setKeyboardBlockSelection({ anchorBlockId: targetBlock.id, focusBlockId: targetBlock.id });
+                    } else {
+                      blockSelectionGestureRef.current = null;
+                      setNextBlockSelection(null);
+                      clearTextSelectionAnchor();
+                      setActiveBlock(targetBlock, targetSelection, "programmatic", preferredX !== undefined
+                        ? { direction: request.direction, preferredX }
+                        : undefined);
+                      if (collapseFrom && targetBlock.id === activeBlockIdValue) focusActiveInput();
+                    }
                     scrollBlockIntoView(targetBlock);
                   }
                 }
@@ -2647,6 +2728,8 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
         prepareBlockIndexForKeyboardFocus,
         reportAsyncError,
         scrollBlockIntoView,
+        isRenderedRichBlock,
+        setKeyboardBlockSelection,
         setActiveBlock,
         setNextBlockSelection, activeEditor$],
     );
@@ -2687,32 +2770,22 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
           if (targetBlock) {
             await prepareBlockIndexForKeyboardFocus(targetBlockIndex, direction);
             const targetSelection = Math.min(activeInputSelectionRef.current.start, targetBlock.markdown.length);
-            blockSelectionGestureRef.current = null;
-            setNextBlockSelection(null);
-            clearTextSelectionAnchor();
-            setActiveBlock(targetBlock, targetSelection);
+            if (isRenderedRichBlock(targetBlock)) {
+              setKeyboardBlockSelection({ anchorBlockId: targetBlock.id, focusBlockId: targetBlock.id });
+            } else {
+              blockSelectionGestureRef.current = null;
+              setNextBlockSelection(null);
+              clearTextSelectionAnchor();
+              setActiveBlock(targetBlock, targetSelection);
+            }
             scrollBlockIntoView(targetBlock);
           }
         }
 
         runFocus().catch(reportAsyncError);
       },
-      [clearTextSelectionAnchor, commitActiveBlock, getBlockCount, getBlockIdAtIndex, loadBlockAtIndex, prepareBlockIndexForKeyboardFocus, reportAsyncError, scrollBlockIntoView, setActiveBlock, setNextBlockSelection],
+      [clearTextSelectionAnchor, commitActiveBlock, getBlockCount, getBlockIdAtIndex, loadBlockAtIndex, prepareBlockIndexForKeyboardFocus, reportAsyncError, scrollBlockIntoView, isRenderedRichBlock, setKeyboardBlockSelection, setActiveBlock, setNextBlockSelection],
     );
-
-    const setKeyboardBlockSelection = useCallback((selection: BlockSelectionState) => {
-      activeInputRef.current?.blur?.();
-      nativeEditingBlockIdRef.current = null;
-      clearOverlayFrame();
-      activeBlockSnapshotRef.current = undefined;
-      activeEditor$.blockId.set(null);
-      blockSelectionGestureRef.current = null;
-      clearTextSelectionAnchor();
-      setActiveBlockId(null);
-      setActiveActivationMode("programmatic");
-      setActiveSelection(0);
-      setNextBlockSelection(selection);
-    }, [clearOverlayFrame, clearTextSelectionAnchor, setNextBlockSelection, activeEditor$, setActiveActivationMode, setActiveSelection, setActiveBlockId]);
 
     const extendBlockSelection = useCallback(
       (direction: "up" | "down") => {
@@ -2780,10 +2853,11 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
     const handleBlockSelectionKeyDown = useCallback(({ nativeEvent }: SelectionKeyEvent) => {
       const selection = documentRenderState$.blockSelection.peek();
       const { key, altKey, ctrlKey, metaKey, shiftKey } = nativeEvent;
-      if (!selection?.selectAllVersion || altKey || ctrlKey || metaKey || shiftKey) return;
+      if (!selection || selection.textSelection || altKey || ctrlKey || metaKey || shiftKey ||
+        (!selection.selectAllVersion && selection.anchorBlockId !== selection.focusBlockId)) return;
       const toStart = key === "ArrowLeft" || key === "ArrowUp";
       if (!toStart && key !== "ArrowRight" && key !== "ArrowDown") return;
-      const blockId = toStart ? selection.anchorBlockId : selection.focusBlockId;
+      const blockId = selection.selectAllVersion && toStart ? selection.anchorBlockId : selection.focusBlockId;
       focusAdjacentBlock(toStart ? "up" : "down", { collapseFrom: { blockId, selection } });
     }, [documentRenderState$, focusAdjacentBlock]);
 
@@ -2882,6 +2956,7 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
           return;
         }
         if (state.status === "loading") {
+          questionIndexRef.current = undefined;
           cancelHydration();
           activeEditor$.blockId.set(null);
           activeBlockSnapshotRef.current = undefined;
@@ -2929,7 +3004,7 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
             const firstBlock = firstId
               ? adapter.getBlockSync?.(snapshot.documentId, firstId) ?? snapshot.initialBlocks[0]
               : undefined;
-            if (firstBlock) {
+            if (firstBlock && (!isMarkdownBlockSnapshot(firstBlock) || !isRenderedRichBlock(firstBlock))) {
               activeEditor$.blockId.set(firstBlock.id);
               nativeEditingBlockIdRef.current = firstBlock.id;
               setActiveActivationMode("programmatic");
@@ -2941,7 +3016,10 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
                 adapter.getBlock(snapshot.documentId, firstBlock.id)
                   .then((block) => {
                     if (connected && loadVersion === loadVersionRef.current && activeEditor$.blockId.peek() === block.id) {
-                      setActiveBlock(block, 0);
+                      if (isRenderedRichBlock(block)) {
+                        nativeEditingBlockIdRef.current = null;
+                        setActiveBlockId(null);
+                      } else setActiveBlock(block, 0);
                     }
                   })
                   .catch(reportAsyncError);
@@ -2960,6 +3038,18 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
         onLoad,
         onFileRenamed: (filename: string) => onFileRenamedRef.current?.(filename),
         onTransaction(result: MarkdownTransactionResult, fromPeer: boolean) {
+          const questionIndex = questionIndexRef.current;
+          if (questionIndex && (
+            result.changedBlocks.some(block => block.type === "codeBlock" && questionFences(block.markdown).length > 0) ||
+            result.retiredBlockIds.some(id => questionIndex.blockIds.has(id)) ||
+            result.changedRange.blockIds.some(id => questionIndex.blockIds.has(id))
+          )) {
+            questionIndex.blockIds.forEach(id => {
+              if (!result.retiredBlockIds.includes(id) && !result.changedRange.blockIds.includes(id)) {
+                bumpBlockRowRenderRevision(id);
+              }
+            });
+          }
           bumpTransactionRowRenderRevisions(result);
           if (fromPeer) {
             const blockId = activeEditor$.blockId.peek();
@@ -2992,8 +3082,9 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
         pendingVerticalNavigationSelectionRef.current = null;
       };
     }, [activeEditor$, adapter, autoFocusFirstBlock, backing, blockDataRevision$, blockSelectionInputText$,
-      bumpTransactionRowRenderRevisions, cancelHydration, clearOverlayFrame, clearTextSelectionAnchor,
-      documentRenderState$, documentState$, draftMarkdown$, draftOperations, hasLoadedDocumentRef, loadVersionRef, onConflictChangeRef,
+      bumpBlockRowRenderRevision, bumpTransactionRowRenderRevisions, cancelHydration, clearOverlayFrame, clearTextSelectionAnchor,
+      documentRenderState$, documentState$, draftMarkdown$, draftOperations, hasLoadedDocumentRef,
+      isRenderedRichBlock, loadVersionRef, onConflictChangeRef,
       onErrorRef, onFileRenamedRef, onLoadErrorRef, onLoadedRef, publishTextSelectionAnchor, reportAsyncError, setActiveActivationMode,
       setActiveBlock, setActiveBlockId, setActiveSelection, setDraftMarkdown, setNextBlockSelection, synchronizePeerBlock]);
 
@@ -3373,13 +3464,13 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
       return true;
     }, [adapter, activeEditor$, applyTransactionResult, backing, documentState$, draftMarkdown$, markDirty, pushUpdateBlockHistoryEntry, setActiveBlock, validateTransactionResult]);
 
-    const find = useCallback(async (query: string, backwards = false) => {
+    const find = useCallback<MarkdownDocumentCommands["find"]>(async (query, backwards = false, fromStart = false, anchor) => {
       if (!query) return false;
       await commitActiveBlock({ updateReactState: true });
       const count = getBlockCount();
       if (count === 0) return false;
       const previous = findMatchRef.current;
-      const continuing = previous?.query === query && getBlockIndexById(previous.blockId) >= 0;
+      const continuing = !fromStart && previous?.query === query && getBlockIndexById(previous.blockId) >= 0;
       const firstIndex = continuing ? getBlockIndexById(previous.blockId) : 0;
       for (let step = 0; step <= count; step += 1) {
         const index = (firstIndex + (backwards ? -step : step) + count) % count;
@@ -3389,8 +3480,13 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
         const text = block.markdown.toLocaleLowerCase();
         const needle = query.toLocaleLowerCase();
         const from = step === 0 && continuing ? previous.offset + (backwards ? -1 : query.length) : backwards ? text.length : 0;
-        const offset = backwards ? from < 0 ? -1 : text.lastIndexOf(needle, from) : text.indexOf(needle, from);
+        const offset = anchor === "block" ? text.trimEnd().length - needle.length
+          : backwards ? from < 0 ? -1 : text.lastIndexOf(needle, from) : text.indexOf(needle, from);
         if (offset < 0) continue;
+        if (anchor === "heading" && (block.headingLevel <= 0 ||
+          text.trim().replace(/^#{1,6}\s+/, "").replace(/\s+#+$|\n[=-]+$/g, "").trim() !== needle)) continue;
+        if (anchor === "block" && (!text.trimEnd().endsWith(needle) ||
+          (offset > 0 && !/\s/.test(text[offset - 1])))) continue;
         await prepareBlockIndexForKeyboardFocus(index, backwards ? "up" : "down");
         setNextBlockSelection(null);
         clearTextSelectionAnchor();
@@ -3960,6 +4056,77 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
         reportAsyncError(error);
       }
     }), [adapter, backing, applyTransactionResult, commitActiveBlock, documentState$, getBlockIndexById, loadBlockAtIndex, markDirty, reportAsyncError, pushUpdateBlockHistoryEntry, validateTransactionResult]);
+    const handleQuestionAnswer = useCallback(async (id: string, answer: QuestionAnswer) => {
+      const apply = adapter.applyTransaction?.bind(adapter);
+      if (!apply) throw new Error("This document is read-only.");
+      const filename = backing.filename;
+      let generation = loadVersionRef.current;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const updated = await backing.mutate(async () => {
+          if (backing.isShared) await backing.flushDrafts();
+          else await commitActiveBlock({ updateReactState: true, throwOnError: true });
+          const state = documentState$.peek();
+          if (state.status !== "loaded" || generation !== loadVersionRef.current || filename !== backing.filename) {
+            throw new Error("The document changed while answering. Try again.");
+          }
+          const { documentId, blockCount } = state.snapshot;
+          const revision = currentRevisionRef.current;
+          const editVersion = backing.editVersion;
+          const wasDirty = backing.status$.dirty.peek();
+          const hasNewEdits = () => currentRevisionRef.current !== revision ||
+            backing.editVersion !== editVersion || [...backing.views].some(view => view.getDraft());
+          const status = await adapter.getFileStatus?.(documentId);
+          if (status === "missing") throw new Error("The document is missing on disk.");
+          if (status === "changed") {
+            if (wasDirty || hasNewEdits() || attempt > 0) {
+              throw new Error("The file changed on disk. Resolve the conflict before answering.");
+            }
+            return { needsReload: true as const, editVersion };
+          }
+          let match: MarkdownBlockSnapshot | undefined;
+          for (let start = 0; start < blockCount; start += hydrateChunkSize) {
+            const blocks = await adapter.getBlocks(documentId, start, hydrateChunkSize);
+            for (const block of blocks) {
+              if (block.type !== "codeBlock") continue;
+              for (const fence of questionFences(block.markdown)) {
+                if (getQuestionId(fence.body) !== id) continue;
+                if (match) throw new Error(`Question id must be unique: ${id}`);
+                match = block;
+              }
+            }
+          }
+          if (!match) throw new Error(`Question not found: ${id}`);
+          if (generation !== loadVersionRef.current || filename !== backing.filename || hasNewEdits()) {
+            throw new Error("The document was edited while answering. Try again.");
+          }
+          const { id: blockId, markdown: beforeMarkdown } = match;
+          const markdown = writeQuestionAnswer(beforeMarkdown, id, answer);
+          const result = await apply(documentId, { type: "updateBlockMarkdown", blockId, markdown });
+          if (generation !== loadVersionRef.current) throw new Error("The document changed while answering. Try again.");
+          validateTransactionResult(result);
+          pushUpdateBlockHistoryEntry({ type: "updateBlockMarkdown", blockId, beforeMarkdown, afterMarkdown: markdown });
+          applyTransactionResult(result);
+          markDirty();
+          return { needsReload: false as const, wasDirty, editVersion: backing.editVersion };
+        });
+        if (!updated) throw new Error("The document changed while answering. Try again.");
+        if (!updated.needsReload) {
+          try {
+            await backing.save();
+            if (generation !== loadVersionRef.current || filename !== backing.filename) {
+              throw new Error("The document changed while answering. Try again.");
+            }
+            return;
+          } catch (error) {
+            if (attempt > 0 || updated.wasDirty || !isMarkdownFileConflictError(error) ||
+              backing.status$.conflict.peek() !== "changed") throw error;
+          }
+        }
+        await backing.reloadForQuestion(filename, generation, updated.editVersion);
+        generation = loadVersionRef.current;
+      }
+    }, [adapter, backing, applyTransactionResult, commitActiveBlock, currentRevisionRef, documentState$, loadVersionRef, markDirty, pushUpdateBlockHistoryEntry, validateTransactionResult]);
+
     const handleEditorReady = useCallback((blockId: string) => {
       const pending = pendingVerticalNavigationSelectionRef.current;
       const input = activeInputRef.current;
@@ -3981,9 +4148,14 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
           getBlockMetadata={getBlockAtIndexForRender}
           markdownLayout={resolvedMarkdownLayout}
           markdownStyle={resolvedMarkdownStyle}
+          md4cFlags={md4cFlags}
           onActivate={activateBlock}
+          onSelect={selectRichBlock}
           onImagePress={setViewerImage}
+          onLinkPress={handleLinkPress}
           onTaskListItemPress={handleTaskListItemPress}
+          onQuestionAnswer={adapter.applyTransaction ? handleQuestionAnswer : undefined}
+          getQuestionError={getQuestionError}
           onEditorReady={handleEditorReady}
           onBlurRef={handleEditorBlurRef}
           onChangeMarkdownRef={handleChangeMarkdownRef}
@@ -3996,8 +4168,12 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
       ) : null,
       [
         activateBlock,
+        selectRichBlock,
         handleEditorReady,
         handleTaskListItemPress,
+        handleQuestionAnswer,
+        getQuestionError,
+        handleLinkPress,
         documentRenderState$,
         getBlockIdAtIndex,
         getBlockAtIndexForRender,
@@ -4009,6 +4185,7 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
         renderCommentBubble,
         resolvedMarkdownLayout,
         resolvedMarkdownStyle,
+        md4cFlags,
         blockSelectionOverlayStyle,
       ],
     );

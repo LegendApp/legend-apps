@@ -4,8 +4,7 @@ import { markdownFileTypes } from "./appConstants";
 export const newMarkdownDocumentLaunchArgument = "--markdown-new-document";
 
 export function isMarkdownPath(path: string) {
-  const extension = path.split(".").pop()?.toLowerCase();
-  return extension !== undefined && markdownFileTypes.includes(extension);
+  return markdownFileTypes.includes(getMarkdownFilenameParts(path).extension.slice(1).toLowerCase());
 }
 
 export function shouldLaunchNewMarkdownDocument(launchArguments: string[] | undefined) {
