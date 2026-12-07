@@ -138,8 +138,16 @@ export class MarkdownDocumentBacking {
   reload = () => {
     if (this.reloadRequested) return;
     this.reloadRequested = true;
-    void this.mutate(() => this.load()).catch(this.reportError).finally(() => { this.reloadRequested = false; });
+    void this.mutate(() => { void this.load(); }).catch(this.reportError).finally(() => { this.reloadRequested = false; });
   };
+
+  reloadForQuestion = (filename: string, generation: number, editVersion: number) => this.mutate(() => {
+    if (filename !== this.filename || generation !== this.loadVersionRef.current ||
+      editVersion !== this.editVersion || [...this.views].some(view => view.getDraft())) {
+      throw new Error("The file changed on disk. Resolve the conflict before answering.");
+    }
+    return this.load();
+  });
 
   private load() {
     const generation = this.loadVersionRef.current = ++nextLoadVersion;
@@ -157,7 +165,7 @@ export class MarkdownDocumentBacking {
       this.state$.set({ status: "loading" });
       this.views.forEach(view => view.onLoad());
     });
-    void this.adapter.load(this.filename).then(async snapshot => {
+    return this.adapter.load(this.filename).then(async snapshot => {
       try {
         const indexed = !!this.adapter.getBlockIdAtIndexSync && !!this.adapter.getBlockIndexForIdSync;
         const ids = !indexed && this.adapter.getBlockIds
