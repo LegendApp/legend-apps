@@ -43,7 +43,7 @@ export function createMarkdownEditProposals(commandsRef: RefObject<MarkdownDocum
   let captureVersion = 0;
   let pending: AbortController | undefined;
   const edits = new Map<number, { identity: MarkdownPassageDocumentIdentity; edit: MarkdownPassageEdit }>();
-  const enabled = () => getMarkdownPluginState().builtInEnabled?.[markdownSuggestedEditsPluginId] === true;
+  const enabled = () => __DEV__ && getMarkdownPluginState().builtInEnabled?.[markdownSuggestedEditsPluginId] === true;
   const isCurrent = (identity: MarkdownPassageDocumentIdentity) => {
     const now = commandsRef.current?.getPassageDocumentIdentity();
     return active && enabled() && now?.pane === identity.pane &&

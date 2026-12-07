@@ -176,7 +176,7 @@ export function useMarkdownDocumentSession({ onOpenFile, onFileSavedAs, windowId
     const currentTitle = draftTitle ?? basename;
     const newTitle = title.trim();
     if (title === currentTitle || newTitle === currentTitle) {
-      if (documentSource === "file") {
+      if (__DEV__ && documentSource === "file") {
         markdownComments.retryRename(nativeMarkdownDocumentAdapter.resolveFilePath?.(filename) ?? filename);
       }
       return;
@@ -187,7 +187,7 @@ export function useMarkdownDocumentSession({ onOpenFile, onFileSavedAs, windowId
     } else {
       const commands = documentCommandsRef.current;
       if (!commands) throw new Error("Wait for the document to load before renaming.");
-      await commands.renameFile(newTitle + extension, prepareMarkdownFileRename, markdownComments.rename);
+      await commands.renameFile(newTitle + extension, prepareMarkdownFileRename, __DEV__ ? markdownComments.rename : undefined);
     }
   }, [sessionState$]);
 

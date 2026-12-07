@@ -800,6 +800,34 @@ describe("MarkdownEditorWindow e2e launch routing", () => {
     });
   });
 
+  it("keeps writing tools out of the production editor even with saved opt-ins", async () => {
+    const globals = globalThis as typeof globalThis & { __DEV__: boolean };
+    const original = globals.__DEV__;
+    globals.__DEV__ = false;
+    mockCommentsEnabled = true;
+    mockChatEnabled = true;
+    mockEditsEnabled = true;
+    mockEditorialEnabled = true;
+    mockMarkdownDocument.mockImplementation(props => props.renderSelectionToolbar?.({
+      kind: "textSelection", blockId: "b", x: 0, y: 25, width: 100, height: 20,
+    }) as React.ReactElement);
+    try {
+      const view = await render(<MarkdownEditorWindow files={["/docs/release-fixture.md"]} />);
+      for (const label of ["Comments", "Add Comment", "Ask", "Ask AI", "Suggested Edits", "Suggest Edit", "Review document"]) {
+        expect(view.queryByText(label)).toBeNull();
+        expect(view.queryByLabelText(label)).toBeNull();
+      }
+      await view.unmount();
+    } finally {
+      globals.__DEV__ = original;
+      mockCommentsEnabled = false;
+      mockChatEnabled = false;
+      mockEditsEnabled = false;
+      mockEditorialEnabled = false;
+      mockMarkdownDocument.mockImplementation(() => <Text>markdown-document</Text>);
+    }
+  });
+
   describe("Document Chat", () => {
     const filename = "/docs/chat-fixture.md";
     const sameName = "/other/chat-fixture.md";

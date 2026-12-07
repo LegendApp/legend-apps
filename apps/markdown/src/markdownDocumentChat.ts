@@ -82,7 +82,7 @@ export function createMarkdownDocumentChat(commandsRef: RefObject<MarkdownDocume
     key: string;
     turns: { question: string; answer: string }[];
   } | undefined;
-  const enabled = () => getMarkdownPluginState().builtInEnabled?.[markdownDocumentChatPluginId] ?? false;
+  const enabled = () => __DEV__ && getMarkdownPluginState().builtInEnabled?.[markdownDocumentChatPluginId] === true;
 
   function cancel() {
     captureVersion += 1;

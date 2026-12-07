@@ -110,6 +110,33 @@ it("retries comment persistence when the existing name is submitted again", asyn
   expect(renameMarkdownFilePath).not.toHaveBeenCalled();
 });
 
+it("renames open and closed files and accepts the existing name without touching comments in production", async () => {
+  const globals = globalThis as typeof globalThis & { __DEV__: boolean };
+  const previous = globals.__DEV__;
+  globals.__DEV__ = false;
+  try {
+    jest.mocked(showPrompt).mockResolvedValueOnce({ canceled: false, value: "Clicked" });
+    await runMarkdownFileAction("rename", path, "clicked-window");
+    expect(renameMarkdownFilePath).not.toHaveBeenCalled();
+
+    const finish = jest.fn();
+    cleanups.push(registerMarkdownFileRenameHandler(() => finish));
+    await runMarkdownFileAction("rename", path, "clicked-window");
+    expect(renameMarkdownFilePath).toHaveBeenCalledWith(path, destination, "original");
+    expect(finish).toHaveBeenCalledTimes(1);
+
+    const open = editor({});
+    fileWindow([alias], { [alias]: open });
+    await runMarkdownFileAction("rename", path, "clicked-window");
+    expect(open.renameFile).toHaveBeenCalledWith("Renamed.MD", expect.any(Function), undefined, { path, identity: "original" });
+    expect(renameMarkdownFilePath).toHaveBeenCalledTimes(1);
+    expect(markdownComments.rename).not.toHaveBeenCalled();
+    expect(markdownComments.retryRename).not.toHaveBeenCalled();
+  } finally {
+    globals.__DEV__ = previous;
+  }
+});
+
 it("renames the spelling of an unopened file on a case-insensitive volume", async () => {
   const caseChanged = "/docs/CLICKED.MD";
   jest.mocked(showPrompt).mockResolvedValue({ canceled: false, value: "CLICKED" });
