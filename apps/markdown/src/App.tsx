@@ -138,10 +138,24 @@ function createMarkdownMenuHandlers(controller: DocumentAppController): MenuHand
   };
 }
 
-async function findOpenEditor() {
+async function findOpenEditor(preferredId?: string) {
   const editors = (await listWindows()).filter(window => isMarkdownEditorWindowId(window.id));
   const lastFocused = getLastFocusedDocumentWindowId();
-  return editors.find(window => window.focused) ?? editors.find(window => window.id === lastFocused) ?? editors[0];
+  return editors.find(window => window.focused) ?? editors.find(window => window.id === lastFocused)
+    ?? editors.find(window => window.id === preferredId) ?? editors[0];
+}
+
+/** Shows an open editor and returns its ID. If the chosen editor closes before it shows, another one stands in. */
+async function showOpenEditor(preferredId?: string) {
+  for (let editor = await findOpenEditor(preferredId); editor; editor = await findOpenEditor(preferredId)) {
+    const { id } = editor;
+    try {
+      await showWindow(id);
+      return id;
+    } catch (error) {
+      if ((await listWindows()).some(window => window.id === id)) throw error;
+    }
+  }
 }
 
 function createMarkdownStartup() {
@@ -165,9 +179,9 @@ function createMarkdownStartup() {
     const launchFile = getLaunchMarkdownFile(launchArguments);
     const files = [...new Set([...(launchFile ? [launchFile] : []), ...startupFiles])];
     startupFiles.clear();
-    let lastWindowId = (await findOpenEditor())?.id;
+    let restoredFocusedId: string | undefined;
     try {
-      if (!lastWindowId && restoresSession) {
+      if (!(await findOpenEditor()) && restoresSession) {
         // The session lists the focused window last. It opens first; the rest open behind it in saved order.
         // Sessions stay unadopted until their window opens, so a window opened meanwhile cannot take their IDs.
         const sessions = readMarkdownWindowSession();
@@ -182,14 +196,14 @@ function createMarkdownStartup() {
             reportMarkdownAppControllerError(error);
           }
         }
-        // The user may have closed the focused window or picked another one while the rest opened.
-        lastWindowId = (await findOpenEditor())?.id;
+        // Show it unless the user closed it or picked another window while the rest opened.
+        restoredFocusedId = focused?.id;
       }
-      if (!lastWindowId || shouldLaunchNewMarkdownDocument(launchArguments)) {
-        await openMarkdownEditorWindow({ launchArguments, files });
+      const editorId = shouldLaunchNewMarkdownDocument(launchArguments) ? undefined : await showOpenEditor(restoredFocusedId);
+      if (editorId) {
+        for (const path of files) openMarkdownDocumentInWindow(editorId, path);
       } else {
-        await showWindow(lastWindowId);
-        for (const path of files) openMarkdownDocumentInWindow(lastWindowId, path);
+        await openMarkdownEditorWindow({ launchArguments, files });
       }
     } finally {
       await finishWindowRestoration();
@@ -218,9 +232,7 @@ function createMarkdownStartup() {
     },
     onReopenRequested(controller: DocumentAppController) {
       return afterInitialOpen(async () => {
-        const editor = await findOpenEditor();
-        if (editor) await showWindow(editor.id);
-        else await openMarkdownEditorWindow();
+        if (!(await showOpenEditor())) await openMarkdownEditorWindow();
         controller.setDocumentWindowOpen(true);
       });
     },

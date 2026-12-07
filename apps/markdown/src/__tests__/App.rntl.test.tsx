@@ -241,6 +241,38 @@ describe("App markdown shell actions", () => {
             error.mockRestore();
         }
     });
+    it("shows the restored focused window when the app is inactive and that window has not mounted", async () => {
+        const behind = { id: "markdown-editor-8", layout: null, files: [], folders: [], sidebarOpen: false, workspacePath: null };
+        const focused = { ...behind, id: "markdown-editor-9" };
+        jest.mocked(readMarkdownWindowSession).mockReturnValueOnce([behind, focused]);
+        const opened = trackOpenedWindows();
+        // No window is key while the app is inactive, and the window list can start with the one behind.
+        mockListWindows.mockImplementation(async () => opened.map(window => ({ ...window, focused: false })).reverse() as any);
+        await render(<App />);
+        await waitFor(() => expect(finishWindowRestoration).toHaveBeenCalledTimes(1));
+        expect(showWindow).toHaveBeenLastCalledWith(focused.id);
+    });
+    it("shows another window and keeps saving when the chosen window closes before it shows", async () => {
+        const behind = { id: "markdown-editor-2", layout: null, files: [], folders: [], sidebarOpen: false, workspacePath: null };
+        const focused = { ...behind, id: editorWindowIdentifier };
+        jest.mocked(readMarkdownWindowSession).mockReturnValueOnce([behind, focused]);
+        const opened = trackOpenedWindows();
+        const show = jest.mocked(showWindow).getMockImplementation()!;
+        jest.mocked(showWindow).mockImplementationOnce(async id => {
+            opened.splice(opened.findIndex(window => window.id === id), 1);
+            return show(id);
+        });
+        const view = await render(<App />);
+        try {
+            await waitFor(() => expect(finishWindowRestoration).toHaveBeenCalledTimes(1));
+            expect(showWindow).toHaveBeenLastCalledWith(behind.id);
+            mockListWindows.mockResolvedValue([]);
+            expect(await jest.mocked(beforeQuit).mock.lastCall![0]()).toBe(true);
+            expect(stageMarkdownWindowSession).toHaveBeenCalled();
+        } finally {
+            await view.unmount();
+        }
+    });
     it("reserves the IDs of sessions that have not opened yet", async () => {
         const behind = { id: "markdown-editor-2", layout: null, files: ["/tmp/behind.md"], folders: [], sidebarOpen: false, workspacePath: null };
         const focused = { ...behind, id: editorWindowIdentifier, files: ["/tmp/focused.md"] };
