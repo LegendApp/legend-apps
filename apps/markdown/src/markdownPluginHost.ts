@@ -113,6 +113,7 @@ function settingValues(plugin: MarkdownPlugin, state: MarkdownPluginState): Mark
 }
 
 function listCommands(state: MarkdownPluginState): MarkdownHostCommand[] {
+  if (!__DEV__) return [];
   return listPlugins(state).filter(({ enabled }) => enabled).flatMap(({ plugin }) => {
     const settings = settingValues(plugin, state);
     return plugin.commands.map((command) => ({ ...command, pluginName: plugin.name, settings }));
