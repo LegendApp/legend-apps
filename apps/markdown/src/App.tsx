@@ -168,13 +168,18 @@ function createMarkdownStartup() {
     let lastWindowId = (await findOpenEditor())?.id;
     try {
       if (!lastWindowId && restoresSession) {
-        for (const session of readMarkdownWindowSession()) {
+        // The session lists the focused window last. It opens first; the rest open behind it in saved order.
+        // Sessions stay unadopted until their window opens, so a window opened meanwhile cannot take their IDs.
+        const sessions = readMarkdownWindowSession();
+        const focused = sessions.pop();
+        if (focused) sessions.unshift(focused);
+        for (const session of sessions) unadoptedMarkdownWindows.set(session.id, session);
+        for (const session of sessions) {
           try {
-            await openMarkdownEditorWindow({ windowId: session.id, session });
+            await openMarkdownEditorWindow({ windowId: session.id, session }, session === focused ? undefined : focused?.id);
             unadoptedMarkdownWindows.delete(session.id);
-            lastWindowId = session.id;
+            lastWindowId ??= session.id;
           } catch (error) {
-            unadoptedMarkdownWindows.set(session.id, session);
             reportMarkdownAppControllerError(error);
           }
         }

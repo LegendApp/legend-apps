@@ -4,6 +4,8 @@ import { createHotkeyRouter, useRoutedHotkeys } from "@legendapp/spark/shortcuts
 import type { WorkspaceWindowProps } from "./workspaceState";
 
 const liveWindowIds = new Set<string>();
+// Windows opened behind another one do not take focus when they mount.
+const openedBehind = new Set<string>();
 const focusOrder: string[] = [];
 let focusedWindowId: string | null = null;
 const focusListeners = new Set<() => void>();
@@ -58,12 +60,14 @@ export async function openDocumentWindow(
     throw new Error(`Document window "${requestedId}" is already open`);
   }
   liveWindowIds.add(windowId);
+  if (options.showBehind) openedBehind.add(windowId);
   try {
     // Optional props must be absent rather than undefined at the native JSON boundary.
     const windowProps = Object.fromEntries(Object.entries(props).filter(([, value]) => value !== undefined));
     return await openWindow({ ...options, component: `spark.window.${baseId}`, id: windowId, props: { ...windowProps, windowId } } as WindowOpenOptions);
   } catch (error) {
     liveWindowIds.delete(windowId);
+    openedBehind.delete(windowId);
     throw error;
   }
 }
@@ -71,7 +75,7 @@ export async function openDocumentWindow(
 /** Marks a mounted window live and tracks its focus until the returned cleanup runs. */
 export function trackDocumentWindow(windowId: string, onFocus?: () => void) {
   liveWindowIds.add(windowId);
-  noteFocus(windowId);
+  if (!openedBehind.delete(windowId)) noteFocus(windowId);
   let disposed = false;
   let registration: AsyncRegistration | undefined;
   void addWindowListener(windowId, "focusChanged", event => {

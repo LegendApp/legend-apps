@@ -92,10 +92,10 @@ export type MarkdownEditorWindowProps = WorkspaceWindowProps & {
     sparkInitialContentSize?: { width: number; height: number };
 };
 /** Opens a new editor window; the first takes the restorable base ID and later ones are numbered. */
-export function openMarkdownEditorWindow(props: MarkdownEditorWindowProps = {}) {
+export function openMarkdownEditorWindow(props: MarkdownEditorWindowProps = {}, showBehind?: string) {
     const sidebarOpen = props.session?.sidebarOpen ?? createWorkspaceWindowState(props, getMarkdownSidebarOpenSetting()).sidebarOpen;
     return whileOpeningMarkdownEditors(() =>
-        openDocumentWindow(editorWindowIdentifier, props, createMarkdownEditorWindowOptions(sidebarOpen), unadoptedMarkdownWindows));
+        openDocumentWindow(editorWindowIdentifier, props, { ...createMarkdownEditorWindowOptions(sidebarOpen), showBehind }, unadoptedMarkdownWindows));
 }
 export function setMarkdownEditorWindowOptions({ appearance, filename, isDirty, isUntitledDocument, saveState, windowId, }: {
     appearance: "dark" | "light";

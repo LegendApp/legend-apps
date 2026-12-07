@@ -1,3 +1,55 @@
+diff --git a/vendor/node_modules/@legendapp/spark-desktop-windows/macos/RNDesktopWindows.mm b/vendor/node_modules/@legendapp/spark-desktop-windows/macos/RNDesktopWindows.mm
+index 884b30bd..89e6845f 100644
+--- a/vendor/node_modules/@legendapp/spark-desktop-windows/macos/RNDesktopWindows.mm
++++ b/vendor/node_modules/@legendapp/spark-desktop-windows/macos/RNDesktopWindows.mm
+@@ -278,7 +278,9 @@ - (void)call:(NSString *)method args:(NSString *)json resolve:(RCTPromiseResolve
+       if (parent && ![args[@"modal"] boolValue]) [parent addChildWindow:window ordered:NSWindowAbove];
+       objc_setAssociatedObject(window, @selector(call:args:resolve:reject:), [args copy], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+       if (![args[@"show"] isEqual:@NO]) {
+-        if ([args[@"modal"] boolValue]) [parent beginSheet:window completionHandler:nil]; else Show(window);
++        if ([args[@"modal"] boolValue]) [parent beginSheet:window completionHandler:nil];
++        else if (args[@"showBehind"]) [window orderWindow:NSWindowBelow relativeTo:Window(args[@"showBehind"]).windowNumber];
++        else Show(window);
+       } else [window orderOut:nil];
+       Event(@"opened", key); Event(@"visibilityChanged", key); resolve(SparkJSON(Info(key, window))); return;
+     }
+diff --git a/vendor/node_modules/@legendapp/spark-desktop-windows/src/types.ts b/vendor/node_modules/@legendapp/spark-desktop-windows/src/types.ts
+index e4ee2271..1f5679f4 100644
+--- a/vendor/node_modules/@legendapp/spark-desktop-windows/src/types.ts
++++ b/vendor/node_modules/@legendapp/spark-desktop-windows/src/types.ts
+@@ -42,6 +42,8 @@ export type WindowOpenOptions = WindowKind & WindowAppearanceOptions & {
+   size?: Size;
+   position?: { displayId: DisplayId; x: number; y: number };
+   show?: boolean;
++  /** macOS: show the window directly behind this window without focusing it, or behind all windows once that one has closed. */
++  showBehind?: WindowId;
+   restoreBounds?: boolean;
+   macos?: MacOSWindowOptions;
+ };
+diff --git a/vendor/node_modules/@legendapp/spark-desktop-windows/src/validation.ts b/vendor/node_modules/@legendapp/spark-desktop-windows/src/validation.ts
+index 18cf2c55..f91831ce 100644
+--- a/vendor/node_modules/@legendapp/spark-desktop-windows/src/validation.ts
++++ b/vendor/node_modules/@legendapp/spark-desktop-windows/src/validation.ts
+@@ -57,7 +57,7 @@ export function jsonSnapshot(value: unknown, active = new Set<object>()): unknow
+ }
+ const common = ["title", "appearance", "titleBarStyle", "backgroundColor", "transparent", "hasShadow", "alwaysOnTop", "resizable", "closable", "minimizable", "minSize", "maxSize", "macos"];
+ export function validateOptions(options: WindowOpenOptions | WindowUpdateOptions, platform: string, opening: boolean): void {
+-  object(options, "window options"); keys(options, [...common, ...(opening ? ["id", "component", "props", "size", "position", "show", "restoreBounds", "kind", "parentId", "modal"] : [])]);
++  object(options, "window options"); keys(options, [...common, ...(opening ? ["id", "component", "props", "size", "position", "show", "showBehind", "restoreBounds", "kind", "parentId", "modal"] : [])]);
+   flags(options, ["transparent", "hasShadow", "alwaysOnTop", "resizable", "closable", "minimizable", "show", "restoreBounds", "modal"]);
+   if (options.title !== undefined) text(options.title, "title");
+   enumValue(options.appearance, ["system", "light", "dark"], "appearance");
+@@ -84,6 +84,10 @@ export function validateOptions(options: WindowOpenOptions | WindowUpdateOptions
+       if (value.size.width < min.width || value.size.height < min.height || value.size.width > max.width || value.size.height > max.height) throw new SparkError("E_INVALID_ARGUMENT", "Window size is outside its constraints");
+     }
+     if (value.position !== undefined) position(value.position);
++    if (value.showBehind !== undefined) {
++      windowId(value.showBehind);
++      if (platform !== "macos") throw new SparkError("E_UNSUPPORTED_OPTION", "showBehind requires macOS");
++    }
+     if (value.props !== undefined) { object(value.props, "props"); jsonSnapshot(value.props); }
+   }
+ }
 diff --git a/vendor/node_modules/@legendapp/spark-desktop-config/native-patches.cjs b/vendor/node_modules/@legendapp/spark-desktop-config/native-patches.cjs
 index fb1939b..6a4c855 100644
 --- a/vendor/node_modules/@legendapp/spark-desktop-config/native-patches.cjs

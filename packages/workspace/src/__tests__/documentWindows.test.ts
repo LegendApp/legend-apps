@@ -73,6 +73,22 @@ describe("document windows", () => {
     expect(registry.active()).toBe("target-c");
   });
 
+  it("leaves focus with the front window when another opens behind it", async () => {
+    const registry = createDocumentWindowRegistry<string>();
+    const cleanups = [trackDocumentWindow("front")];
+    registry.register("front", "target-front");
+    await openDocumentWindow("back", {}, { showBehind: "front" });
+    expect(openWindow).toHaveBeenLastCalledWith(expect.objectContaining({ id: "back", showBehind: "front" }));
+    cleanups.push(trackDocumentWindow("back"));
+    registry.register("back", "target-back");
+    expect(registry.active()).toBe("target-front");
+
+    await Promise.resolve();
+    mockFocusListeners.get("back")?.({ focused: true });
+    expect(registry.active()).toBe("target-back");
+    cleanups.forEach(cleanup => cleanup());
+  });
+
   it("knows when another of the app's windows takes focus", async () => {
     const untrack = trackDocumentWindow("focus-a");
     await Promise.resolve();
