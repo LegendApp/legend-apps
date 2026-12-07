@@ -40,10 +40,21 @@ index fb1939b..6a4c855 100644
    fs.writeFileSync(temporary, patched);
    fs.renameSync(temporary, file);
 diff --git a/vendor/node_modules/@legendapp/spark-desktop-windows/macos/window-manager/RNWindowManager.mm b/vendor/node_modules/@legendapp/spark-desktop-windows/macos/window-manager/RNWindowManager.mm
-index 6247314..4eb1bec 100644
+index 6247314..e796008 100644
 --- a/vendor/node_modules/@legendapp/spark-desktop-windows/macos/window-manager/RNWindowManager.mm
 +++ b/vendor/node_modules/@legendapp/spark-desktop-windows/macos/window-manager/RNWindowManager.mm
-@@ -872,11 +872,11 @@ static void LegendSizeRootViewToWindow(RCTUIView *rootView, NSWindow *window)
+@@ -827,6 +827,10 @@ static void LegendSizeRootViewToWindow(RCTUIView *rootView, NSWindow *window)
+     NSUInteger styleMask = maskNumber
+       ? maskNumber.unsignedIntegerValue
+       : (NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskResizable | NSWindowStyleMaskMiniaturizable);
++    // Adding full-size content after creation lays the titlebar out a second time.
++    if (!maskNumber && [windowStyle[@"contentLayoutMode"] isEqual:@"fullSize"]) {
++      styleMask |= NSWindowStyleMaskFullSizeContentView;
++    }
+     NSWindow *window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, width, height)
+                                                    styleMask:styleMask
+                                                      backing:NSBackingStoreBuffered
+@@ -872,11 +876,11 @@ static void LegendSizeRootViewToWindow(RCTUIView *rootView, NSWindow *window)
        }
      }
  
@@ -58,7 +69,7 @@ index 6247314..4eb1bec 100644
        [window makeKeyAndOrderFront:nil];
        if (levelNumber) {
          [window orderFrontRegardless];
-@@ -2246,6 +2246,7 @@ - (void)openWindow:(NSString *)optionsJson resolve:(RCTPromiseResolveBlock)resol
+@@ -2246,6 +2250,7 @@ - (void)openWindow:(NSString *)optionsJson resolve:(RCTPromiseResolveBlock)resol
                                                       backing:NSBackingStoreBuffered
                                                         defer:NO];
      objc_setAssociatedObject(window, NSSelectorFromString(@"sparkWindowInstanceId"), NSUUID.UUID.UUIDString, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -66,7 +77,7 @@ index 6247314..4eb1bec 100644
      if ([options[@"sparkOverlay"] boolValue]) {
        ((NSPanel *)window).hidesOnDeactivate = NO;
        window.styleMask |= NSWindowStyleMaskNonactivatingPanel;
-@@ -2328,7 +2329,7 @@ - (void)openWindow:(NSString *)optionsJson resolve:(RCTPromiseResolveBlock)resol
+@@ -2328,7 +2333,7 @@ - (void)openWindow:(NSString *)optionsJson resolve:(RCTPromiseResolveBlock)resol
      if (!precreatedWindow && [options[@"restoreOnLaunch"] boolValue] && !LegendSafeMode() && !LegendTestDriverActive()) {
        [window setFrameAutosaveName:LegendManagedWindowFrameAutosaveName(identifier)];
      }
@@ -75,7 +86,7 @@ index 6247314..4eb1bec 100644
        LegendPrepareSidebarSplitViewStartup(window, windowStyle[@"startupSplitView"]);
      }
      BOOL presentedBeforeReactRoot = precreatedWindow != nil || !deferOrderFront;
-@@ -2341,7 +2342,11 @@ - (void)openWindow:(NSString *)optionsJson resolve:(RCTPromiseResolveBlock)resol
+@@ -2341,7 +2346,11 @@ - (void)openWindow:(NSString *)optionsJson resolve:(RCTPromiseResolveBlock)resol
        }
      }
  
