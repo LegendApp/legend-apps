@@ -1091,7 +1091,7 @@ describe("MarkdownEditorWindow e2e launch routing", () => {
     const view = await render(<MarkdownEditorWindow files={["/docs/a.md"]} />);
 
     const quit = mockRegisterMarkdownWindowQuitGuard.mock.lastCall?.[1];
-    expect(await quit?.prepare(new Set())).toBe(true);
+    expect(await quit?.prepare(new Map())).toBe(true);
     expect(mockSession.prepareCurrentDocumentForClose).toHaveBeenCalledWith(expect.objectContaining({ autosaveEnabled: true, reason: "quit" }));
     await view.unmount();
   });

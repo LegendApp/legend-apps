@@ -1,7 +1,10 @@
 import React from "react";
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from "react-test-renderer";
+import { showContextMenu } from "@legendapp/spark/context-menu";
 import { DocumentTabBar } from "../DocumentTabBar";
 import { withAlpha } from "../titleBar";
+
+jest.mock("@legendapp/spark/context-menu", () => ({ showContextMenu: jest.fn() }));
 
 jest.mock("@legendapp/spark/ui/symbol", () => ({ SFSymbol: () => null }));
 
@@ -44,6 +47,24 @@ describe("DocumentTabBar", () => {
     // Neither neighbour of the active tab draws a separator.
     expect(tabs().map(tab => tab.findAll(node => node.type === ("View" as never) && flat(node.props.style).position === "absolute" && flat(node.props.style).height === 16).length)).toEqual([0, 0, 0]);
     expect(flat(tabs()[1].props.style).backgroundColor).toBe(withAlpha(colors.foreground, 0.09));
+  });
+
+  it("opens the file menu on the inactive tab's right click and skips the draft", async () => {
+    const onAction = jest.fn();
+    const onSelect = jest.fn();
+    const onOpen = jest.fn(async (path: string) => {
+      expect(showContextMenu).not.toHaveBeenCalled();
+      return (action: string) => onAction(action, path);
+    });
+    const fileMenu = { windowId: "tab-window", onOpen, onError: jest.fn(), isFilePath: (path: string) => path !== paths[2] };
+    await render({ fileMenu, onSelect });
+    jest.mocked(showContextMenu).mockResolvedValueOnce({ canceled: false, itemId: "rename" });
+    await act(async () => tabs()[0].props.onTouchEnd({ nativeEvent: { button: 2, pageX: 20, pageY: 30 } }));
+    expect(showContextMenu).toHaveBeenCalledWith(expect.objectContaining({ windowId: "tab-window", position: { x: 20, y: 30 } }));
+    expect(onOpen).toHaveBeenCalledWith(paths[0]);
+    expect(onAction).toHaveBeenCalledWith("rename", paths[0]);
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(tabs()[2].props.onTouchEnd).toBeUndefined();
   });
 
   it("shows the sidebar toggle only when asked, after the traffic lights while the sidebar is hidden", async () => {

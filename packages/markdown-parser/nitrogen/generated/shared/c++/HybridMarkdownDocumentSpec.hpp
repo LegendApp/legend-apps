@@ -82,10 +82,10 @@ namespace margelo::nitro::legendapps::markdownparser {
       virtual MarkdownTransactionResult replaceDocument(const std::string& startBlockId, const std::string& endBlockId, const std::optional<std::shared_ptr<HybridMarkdownDocumentContentSpec>>& content) = 0;
       virtual std::shared_ptr<Promise<std::string>> getFileStatus() = 0;
       virtual void overwrite() = 0;
-      virtual void save() = 0;
+      virtual std::optional<std::string> save(const std::optional<std::string>& expectedIdentity) = 0;
       virtual void saveAs(const std::string& filePath) = 0;
       virtual void saveCopy(const std::string& filePath) = 0;
-      virtual void renameFile(const std::string& filePath, const std::string& openedPath) = 0;
+      virtual void renameFile(const std::string& filePath, const std::string& openedPath, const std::optional<std::string>& expectedIdentity) = 0;
 
     protected:
       // Hybrid Setup

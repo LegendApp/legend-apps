@@ -969,13 +969,16 @@ void HybridMarkdownDocument::overwrite() {
   savedSource_ = writeToFilePath(filePath_, false);
 }
 
-void HybridMarkdownDocument::save() {
+std::optional<std::string> HybridMarkdownDocument::save(const std::optional<std::string>& expectedIdentity) {
   std::lock_guard<std::mutex> lock(documentMutex_);
   if (filePath_.empty()) {
     throw std::runtime_error("Cannot save markdown document without a file path.");
   }
 
-  savedSource_ = writeToFilePath(filePath_);
+  std::string identity;
+  savedSource_ = writeToFilePath(filePath_, true, expectedIdentity, expectedIdentity ? &identity : nullptr);
+  if (expectedIdentity) return identity;
+  return std::nullopt;
 }
 
 void HybridMarkdownDocument::saveAs(const std::string& filePath) {
@@ -997,28 +1000,65 @@ void HybridMarkdownDocument::saveCopy(const std::string& filePath) {
   writeToFilePath(filePath);
 }
 
-void HybridMarkdownDocument::renameFile(const std::string& filePath, const std::string& openedPath) {
 #if defined(__APPLE__)
-  std::lock_guard<std::mutex> lock(documentMutex_);
-  if (filePath_.empty() || filePath.empty()) {
-    throw std::runtime_error("Cannot rename a Markdown document without a file path.");
+// Matches the opaque identity returned by Spark files.stat on macOS.
+static std::string fileIdentity(const struct stat& info) {
+  return std::to_string(info.st_dev) + ":" + std::to_string(info.st_ino) + ":" +
+      std::to_string(info.st_birthtimespec.tv_sec) + ":" + std::to_string(info.st_birthtimespec.tv_nsec);
+}
+#endif
+
+static void requireFileIdentity(const std::string& path, const std::string& expected) {
+#if defined(__APPLE__)
+  struct stat info;
+  if (lstat(path.c_str(), &info) != 0 || !S_ISREG(info.st_mode) || fileIdentity(info) != expected) {
+    throw std::runtime_error("The file changed while the action was pending. Try again.");
   }
-  if (std::filesystem::is_symlink(::legendapps::nativetextsource::normalizeTextFilePath(openedPath))) {
-    throw std::runtime_error("Open the original file to rename it.");
-  }
-  if (filePath == filePath_) return;
-  auto destination = filePath;
+#else
+  (void)path;
+  (void)expected;
+  throw std::runtime_error("File identity guards are unavailable on this platform.");
+#endif
+}
+
+void renameMarkdownPath(const std::string& from, const std::string& to, const std::optional<std::string>& expectedIdentity) {
+#if defined(__APPLE__)
+  if (expectedIdentity) requireFileIdentity(from, *expectedIdentity);
   // RENAME_EXCL allows a spelling change of the same directory entry on a case-insensitive volume.
-  if (renamex_np(filePath_.c_str(), destination.c_str(), RENAME_EXCL) != 0) {
+  if (renamex_np(from.c_str(), to.c_str(), RENAME_EXCL) != 0) {
     const int error = errno;
     if (error == EEXIST) throw std::runtime_error("That filename already exists. Choose another name.");
     if (error == ENOENT) throw std::runtime_error("The source file is missing.");
     throw std::system_error(error, std::system_category(), "Could not rename the file");
   }
+#else
+  (void)from;
+  (void)to;
+  (void)expectedIdentity;
+  throw std::runtime_error("Renaming Markdown files is unavailable on this platform.");
+#endif
+}
+
+void HybridMarkdownDocument::renameFile(const std::string& filePath, const std::string& openedPath,
+    const std::optional<std::string>& expectedIdentity) {
+#if defined(__APPLE__)
+  std::lock_guard<std::mutex> lock(documentMutex_);
+  if (filePath_.empty() || filePath.empty()) {
+    throw std::runtime_error("Cannot rename a Markdown document without a file path.");
+  }
+  const auto openedFile = ::legendapps::nativetextsource::normalizeTextFilePath(openedPath);
+  if (std::filesystem::is_symlink(openedFile)) {
+    throw std::runtime_error("Open the original file to rename it.");
+  }
+  if (filePath == filePath_) return;
+  auto destination = filePath;
+  if (expectedIdentity && openedFile != filePath_) requireFileIdentity(openedFile, *expectedIdentity);
+  renameMarkdownPath(filePath_, destination, expectedIdentity);
   filePath_.swap(destination);
 #else
   (void)filePath;
   (void)openedPath;
+  (void)expectedIdentity;
   throw std::runtime_error("Renaming Markdown files is unavailable on this platform.");
 #endif
 }
@@ -1037,7 +1077,8 @@ std::string HybridMarkdownDocument::markdownForBlockId(const std::string& blockI
   return blockSequence_->markdownForId(blockId);
 }
 
-std::shared_ptr<const std::string> HybridMarkdownDocument::writeToFilePath(const std::string& requestedPath, bool checkBaseline) {
+std::shared_ptr<const std::string> HybridMarkdownDocument::writeToFilePath(const std::string& requestedPath,
+    bool checkBaseline, const std::optional<std::string>& expectedIdentity, std::string* savedIdentity) {
   // Atomic replacement must replace the document, not a symbolic link used to open it.
   const std::string filePath = std::filesystem::is_symlink(requestedPath)
       ? std::filesystem::canonical(requestedPath).string()
@@ -1049,6 +1090,7 @@ std::shared_ptr<const std::string> HybridMarkdownDocument::writeToFilePath(const
       if (status != "unchanged") throw std::runtime_error("MARKDOWN_FILE_CONFLICT: " + status);
     }
   };
+  if (expectedIdentity) requireFileIdentity(requestedPath, *expectedIdentity);
   requireUnchanged();
   struct stat destinationInfo;
   const bool destinationExists = stat(filePath.c_str(), &destinationInfo) == 0;
@@ -1092,14 +1134,25 @@ std::shared_ptr<const std::string> HybridMarkdownDocument::writeToFilePath(const
     throw std::runtime_error("Failed to open temporary markdown file for save: " + filePath);
   }
   const bool written = std::fwrite(source.data(), 1, source.size(), output) == source.size();
+#if defined(__APPLE__)
+  struct stat stagedInfo;
+  const bool identified = !savedIdentity || fstat(descriptor, &stagedInfo) == 0;
+#else
+  (void)savedIdentity;
+  const bool identified = true;
+#endif
   const bool closed = std::fclose(output) == 0;
-  if (!written || !closed) {
+  if (!written || !closed || !identified) {
     std::remove(temporaryPath.c_str());
     throw std::runtime_error("Failed to write markdown file: " + filePath);
   }
 
   try {
     requireUnchanged();
+#if defined(__APPLE__)
+    if (savedIdentity) *savedIdentity = fileIdentity(stagedInfo);
+#endif
+    if (expectedIdentity) requireFileIdentity(requestedPath, *expectedIdentity);
   } catch (...) {
     std::remove(temporaryPath.c_str());
     throw;

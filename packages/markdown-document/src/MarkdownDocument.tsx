@@ -3015,7 +3015,7 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
       return () => clearTimeout(timeout);
     }, [keyboardBlockSelectionVersion, activeEditor$, documentRenderState$]);
 
-    const save = useCallback(() => backing.save(), [backing]);
+    const save = useCallback<MarkdownDocumentCommands["save"]>(guard => backing.save(undefined, false, false, guard), [backing]);
     const saveAs = useCallback((filename: string, requireDifferentFile = false) => (
       backing.save(filename, false, requireDifferentFile)
     ), [backing]);
@@ -3725,17 +3725,23 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
         },
         checkForExternalChanges,
         getCloseState() {
-          return viewRef.current && {
+          const view = viewRef.current;
+          if (!view) return;
+          const { editVersion } = backing;
+          const loadVersion = loadVersionRef.current;
+          return {
             document: backing,
-            view: viewRef.current,
+            view,
             views: backing.views,
+            isUnchanged: () => backing.views.has(view) && editVersion === backing.editVersion &&
+              loadVersion === loadVersionRef.current && backing.canMutateSynchronously,
           };
         },
         overwrite,
-        async renameFile(basename, prepareRename, persistRename) {
+        async renameFile(basename, prepareRename, persistRename, file) {
           const view = viewRef.current;
           if (!view) throw new Error("The document is closed.");
-          await backing.renameFile(basename, view, filename, prepareRename, persistRename);
+          await backing.renameFile(basename, view, filename, prepareRename, persistRename, file);
         },
         redo,
         reload,

@@ -20,6 +20,7 @@
 #include <sys/stat.h>
 #if defined(__APPLE__)
 #include <sys/xattr.h>
+#include <fcntl.h>
 #endif
 
 using namespace margelo::nitro::legendapps::markdownparser;
@@ -264,7 +265,7 @@ void testSavePreservesDocumentSymlinks() {
     HybridMarkdownParser parser;
     auto document = parser.loadMarkdownFile(saveAs ? target.path : link.path, 1000)->get().document;
     document->applyTransaction(updateBlock(document->getBlockKey(0), "Edited"));
-    if (saveAs) document->saveAs(link.path); else document->save();
+    if (saveAs) document->saveAs(link.path); else document->save(std::nullopt);
     struct stat info;
     expect(lstat(link.path.c_str(), &info) == 0 && S_ISLNK(info.st_mode), "saving must retain the document symlink");
     std::ifstream file(target.path);
@@ -310,7 +311,7 @@ void testSaveRejectsReadOnlyDestination() {
   for (bool saveAs : {false, true}) {
     bool rejected = false;
     try {
-      if (saveAs) loaded.document->saveAs(loaded.file.path); else loaded.document->save();
+      if (saveAs) loaded.document->saveAs(loaded.file.path); else loaded.document->save(std::nullopt);
     } catch (const std::exception& error) { rejected = std::string(error.what()).find("read-only") != std::string::npos; }
     expect(rejected, "read-only save must reject");
     std::ifstream input(loaded.file.path, std::ios::binary);
@@ -325,7 +326,7 @@ void testSavePreservesExtendedAttributes() {
   const std::string value = "retain metadata";
   expect(setxattr(loaded.file.path.c_str(), "com.legend.qa", value.data(), value.size(), 0, 0) == 0, "set fixture xattr");
   loaded.document->applyTransaction(updateBlock(loaded.document->getBlockKey(0), "Edited"));
-  loaded.document->save();
+  loaded.document->save(std::nullopt);
   char bytes[64];
   const auto size = getxattr(loaded.file.path.c_str(), "com.legend.qa", bytes, sizeof(bytes), 0, 0);
   expect(size >= 0, "saved xattr exists");
@@ -337,7 +338,7 @@ void testSavePreservesPermissions() {
   LoadedDocument loaded("Original");
   for (mode_t mode : {0600, 0640, 0644}) {
     expect(chmod(loaded.file.path.c_str(), mode) == 0, "set original permissions");
-    loaded.document->save();
+    loaded.document->save(std::nullopt);
     struct stat info;
     expect(stat(loaded.file.path.c_str(), &info) == 0, "read saved permissions");
     expectEqual(info.st_mode & 0777, mode, "save retains destination permissions");
@@ -354,7 +355,7 @@ void testSavePreservesTemporaryFileNeighbors() {
   LoadedDocument loaded("Document contents");
   const std::string neighbor = loaded.file.path + ".tmp";
   { std::ofstream file(neighbor); file << "Unrelated neighbor"; }
-  loaded.document->save();
+  loaded.document->save(std::nullopt);
   std::ifstream file(neighbor);
   const std::string contents((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
   std::remove(neighbor.c_str());
@@ -362,7 +363,7 @@ void testSavePreservesTemporaryFileNeighbors() {
 
   TempFile target("Unrelated symlink target");
   expect(symlink(target.path.c_str(), neighbor.c_str()) == 0, "create neighbor symlink");
-  loaded.document->save();
+  loaded.document->save(std::nullopt);
   std::ifstream targetFile(target.path);
   const std::string targetContents((std::istreambuf_iterator<char>(targetFile)), std::istreambuf_iterator<char>());
   std::remove(neighbor.c_str());
@@ -1343,7 +1344,7 @@ void testExternalFileConflicts() {
   const auto expectConflict = [&](bool saveAs) {
     bool rejected = false;
     try {
-      if (saveAs) document->saveAs(loaded.file.path); else document->save();
+      if (saveAs) document->saveAs(loaded.file.path); else document->save(std::nullopt);
     } catch (const std::exception& error) {
       rejected = std::string(error.what()).find("MARKDOWN_FILE_CONFLICT:") != std::string::npos;
     }
@@ -1364,7 +1365,7 @@ void testExternalFileConflicts() {
   expectEqual(readDisk(), "Local", "explicit overwrite");
   expectEqual(status(), "unchanged", "overwrite advances baseline");
   document->applyTransaction(updateBlock(document->getBlockKey(0), "Next"));
-  document->save();
+  document->save(std::nullopt);
   expectEqual(status(), "unchanged", "own save does not conflict");
   TempFile replacement("Replacement");
   std::rename(replacement.path.c_str(), loaded.file.path.c_str());
@@ -1377,7 +1378,7 @@ void testExternalFileConflicts() {
   std::remove(copy.path.c_str());
   expectEqual(status(), "missing", "deleted file");
   bool rejected = false;
-  try { document->save(); } catch (...) { rejected = true; }
+  try { document->save(std::nullopt); } catch (...) { rejected = true; }
   expect(rejected, "save must not silently recreate deleted file");
   document->overwrite();
   expectEqual(status(), "unchanged", "explicitly recreate deleted file");
@@ -1403,12 +1404,63 @@ void testSharedFileIdentityAndSaveCopy() {
   expectEqual(pathForRegisteredBlockId(original.document->getBlockKey(0)), original.file.path, "copy retains original resource path");
 
   original.document->applyTransaction(updateBlock(original.document->getBlockKey(0), "Edited again"));
-  original.document->save();
+  original.document->save(std::nullopt);
   expectEqual(parser.resolveFilePath(original.file.path), identity, "atomic save preserves document identity");
   expectEqual(separate->getFileStatus()->get(), "unchanged", "saving the original does not alter the copy");
 }
 
 #if defined(__APPLE__)
+void testFileIdentityGuardsRenameAndSave() {
+  LoadedDocument loaded("Original");
+  TempFile replacement("Original");
+  TempFile destination;
+  const auto readIdentity = [](const std::string& path, struct stat& info) {
+    expect(lstat(path.c_str(), &info) == 0, "stat fixture");
+    return std::to_string(info.st_dev) + ":" + std::to_string(info.st_ino) + ":" +
+        std::to_string(info.st_birthtimespec.tv_sec) + ":" + std::to_string(info.st_birthtimespec.tv_nsec);
+  };
+  struct stat originalInfo, currentInfo;
+  const auto original = readIdentity(loaded.file.path, originalInfo);
+  const struct timespec times[] = {originalInfo.st_atimespec, originalInfo.st_mtimespec};
+  expect(utimensat(AT_FDCWD, replacement.path.c_str(), times, 0) == 0, "copy source timestamps");
+  expect(std::rename(replacement.path.c_str(), loaded.file.path.c_str()) == 0, "publish byte-identical replacement");
+  const auto current = readIdentity(loaded.file.path, currentInfo);
+  expect(current != original && currentInfo.st_size == originalInfo.st_size &&
+      currentInfo.st_mtimespec.tv_sec == originalInfo.st_mtimespec.tv_sec &&
+      currentInfo.st_mtimespec.tv_nsec == originalInfo.st_mtimespec.tv_nsec, "same bytes and mtime, different file identity");
+
+  std::remove(destination.path.c_str());
+  const auto expectStale = [&](const auto& mutate) {
+    try {
+      mutate();
+    } catch (const std::exception& error) {
+      expect(std::string(error.what()).find("file changed") != std::string::npos, error.what());
+      return;
+    }
+    throw std::runtime_error("Stale identity unexpectedly accepted");
+  };
+  auto document = loaded.document;
+  document->applyTransaction(updateBlock(document->getBlockKey(0), "Edited"));
+  expectStale([&] { document->renameFile(destination.path, loaded.file.path, original); });
+  expectStale([&] { document->save(original); });
+  HybridMarkdownParser parser;
+  expectStale([&] { parser.renameFile(loaded.file.path, destination.path, original); });
+  expect(!std::filesystem::exists(destination.path), "stale Rename leaves destination absent");
+  expectEqual(document->getFileStatus()->get(), "unchanged", "stale Save preserves the replacement's bytes");
+
+  const auto published = document->save(current);
+  expect(published.has_value() && *published != current, "Save returns the staging file's new identity");
+  expectEqual(readIdentity(loaded.file.path, currentInfo), *published, "returned identity matches the published file");
+  document->renameFile(destination.path, loaded.file.path, *published);
+  expectEqual(readIdentity(destination.path, currentInfo), *published, "guarded Rename retains the saved object");
+  std::ifstream input(destination.path);
+  expectEqual(std::string(std::istreambuf_iterator<char>(input), {}), "Edited", "guarded Save publishes edited bytes");
+  expect(chmod(destination.path.c_str(), 0) == 0, "make source unreadable");
+  parser.renameFile(destination.path, loaded.file.path, *published);
+  expectEqual(readIdentity(loaded.file.path, currentInfo), *published, "standalone rename preserves an unreadable source");
+  expect(chmod(loaded.file.path.c_str(), 0600) == 0, "restore source permissions");
+}
+
 void testRenameFilePreservesBytesAndDocument() {
   LoadedDocument loaded("# Heading\n\nOriginal");
   TempFile destination("Other file");
@@ -1421,7 +1473,7 @@ void testRenameFilePreservesBytesAndDocument() {
   };
   const auto rejects = [&](const std::string& message) {
     try {
-      document->renameFile(destination.path, loaded.file.path);
+      document->renameFile(destination.path, loaded.file.path, std::nullopt);
     } catch (const std::exception& error) {
       expect(std::string(error.what()).find(message) != std::string::npos, error.what());
       return;
@@ -1431,7 +1483,7 @@ void testRenameFilePreservesBytesAndDocument() {
   rejects("already");
   expectEqual(read(loaded.file.path), "# Heading\n\nOriginal", "duplicate keeps source bytes");
   expectEqual(read(destination.path), "Other file", "duplicate keeps destination bytes");
-  document->save();
+  document->save(std::nullopt);
   expectEqual(read(loaded.file.path), "# Heading\n\nLocal edit", "failed rename still saves at the source");
 
   std::remove(destination.path.c_str());
@@ -1440,7 +1492,7 @@ void testRenameFilePreservesBytesAndDocument() {
   std::remove(destination.path.c_str());
   document->applyTransaction(updateBlock(blockId, "Pending edit"));
   std::ofstream(loaded.file.path) << "External version";
-  document->renameFile(destination.path, loaded.file.path);
+  document->renameFile(destination.path, loaded.file.path, std::nullopt);
   expect(access(loaded.file.path.c_str(), F_OK) != 0, "old path is gone");
   expectEqual(read(destination.path), "External version", "rename moves existing disk bytes");
   expectEqual(pathForRegisteredBlockId(blockId), destination.path, "registered blocks keep their IDs and use the new path");
@@ -1460,7 +1512,7 @@ void testRenameFileRejectsOpenedSymlink() {
   expect(symlink(loaded.file.path.c_str(), alias.path.c_str()) == 0, "create an opened file alias");
   bool rejected = false;
   try {
-    loaded.document->renameFile(destination.path, alias.path);
+    loaded.document->renameFile(destination.path, alias.path, std::nullopt);
   } catch (const std::exception& error) {
     rejected = std::string(error.what()).find("Open the original") != std::string::npos;
   }
@@ -1484,7 +1536,7 @@ void testRenameFileCaseOnly() {
     occupied.path = lower;
     bool rejected = false;
     try {
-      document->renameFile(lower, upper);
+      document->renameFile(lower, upper, std::nullopt);
     } catch (const std::exception& error) {
       rejected = std::string(error.what()).find("already") != std::string::npos;
     }
@@ -1493,7 +1545,7 @@ void testRenameFileCaseOnly() {
     std::ifstream input(lower);
     expectEqual(std::string(std::istreambuf_iterator<char>(input), {}), "Other file", "case-sensitive neighbor is unchanged");
   }
-  document->renameFile(lower, upper);
+  document->renameFile(lower, upper, std::nullopt);
   file.path = lower;
   expectEqual(document->getFileStatus()->get(), "unchanged", "case-only rename preserves baseline");
   const auto path = std::filesystem::path(lower);
@@ -1510,7 +1562,7 @@ void testRenameFileMissingSource() {
   std::remove(destination.path.c_str());
   std::remove(loaded.file.path.c_str());
   bool rejected = false;
-  try { loaded.document->renameFile(destination.path, loaded.file.path); } catch (const std::exception&) { rejected = true; }
+  try { loaded.document->renameFile(destination.path, loaded.file.path, std::nullopt); } catch (const std::exception&) { rejected = true; }
   expect(rejected, "a source deleted before commit must reject");
   expect(access(destination.path.c_str(), F_OK) != 0, "rename does not create a destination");
   expectEqual(pathForRegisteredBlockId(loaded.document->getBlockKey(0)), loaded.file.path, "failed rename keeps native path");
@@ -1530,6 +1582,7 @@ int main() {
   const TestCase tests[] = {
       {"external file conflicts", testExternalFileConflicts},
 #if defined(__APPLE__)
+      {"file identity guards rename and save", testFileIdentityGuardsRenameAndSave},
       {"rename preserves disk bytes and document", testRenameFilePreservesBytesAndDocument},
       {"rename rejects a missing source", testRenameFileMissingSource},
       {"rename through a file symlink rejects", testRenameFileRejectsOpenedSymlink},

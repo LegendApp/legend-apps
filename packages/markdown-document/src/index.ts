@@ -13,6 +13,7 @@ export type {
   MarkdownDocumentAdapter,
   MarkdownDocumentCommandState,
   MarkdownDocumentCommands,
+  MarkdownFileSaveGuard,
   MarkdownDocumentLayout,
   MarkdownDocumentLoadedInfo,
   MarkdownDocumentProps,

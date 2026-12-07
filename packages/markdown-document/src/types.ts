@@ -103,11 +103,11 @@ export type MarkdownDocumentAdapter = {
   getBlocks(documentId: string, startIndex: number, count: number): Promise<MarkdownBlockSnapshot[]>;
   getFileStatus?(documentId: string): Promise<string>;
   overwrite?(documentId: string): Promise<void>;
-  save(documentId: string): Promise<void>;
+  save(documentId: string, expectedIdentity?: string): Promise<string | void>;
   saveAs(documentId: string, filename: string): Promise<void>;
   saveAsSync?(documentId: string, filename: string): void;
   saveCopy?(documentId: string, filename: string): void;
-  renameFile?(documentId: string, filename: string, openedFilename: string): void;
+  renameFile?(documentId: string, filename: string, openedFilename: string, expectedIdentity?: string): void;
   resolveFilePath?(filename: string): string;
   close(documentId: string): Promise<void>;
   applyTransaction?: (
@@ -183,6 +183,11 @@ export type MarkdownPassageDocument = Readonly<{
 
 export type MarkdownPassageStatus = "ready" | "changed" | "missing" | "unavailable";
 
+export type MarkdownFileSaveGuard = {
+  expectedIdentity: string;
+  onSaved: (identity: string) => void;
+};
+
 export type MarkdownDocumentCommands = {
   capturePassage(onCapture: (reference: MarkdownPassageReference | null) => void): void;
   snapshotPassage(reference: MarkdownPassageReference): Promise<{ filename: string; passage: MarkdownSavedPassage; heading?: string } | null>;
@@ -193,11 +198,11 @@ export type MarkdownDocumentCommands = {
   clearPassage(previewOnly?: boolean): void;
   reload(): void;
   checkForExternalChanges(): Promise<void>;
-  getCloseState(): { document: object; view: object; views: Iterable<object> } | undefined;
+  getCloseState(): { document: object; view: object; views: Iterable<object>; isUnchanged: () => boolean } | undefined;
   overwrite(): Promise<void>;
-  save(): Promise<void>;
+  save(guard?: MarkdownFileSaveGuard): Promise<void>;
   saveAs(filename: string, requireDifferentFile?: boolean): Promise<void>;
-  renameFile(basename: string, prepareRename?: PrepareMarkdownFileRename, persistRename?: PersistMarkdownFileRename): Promise<void>;
+  renameFile(basename: string, prepareRename?: PrepareMarkdownFileRename, persistRename?: PersistMarkdownFileRename, file?: { path: string; identity: string }): Promise<void>;
   undo(): void;
   redo(): void;
   selectAll(): void;

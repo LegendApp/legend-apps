@@ -72,6 +72,10 @@ std::string HybridMarkdownParser::resolveFilePath(const std::string& filePath) {
   return error ? absolute.string() : resolved.string();
 }
 
+void HybridMarkdownParser::renameFile(const std::string& from, const std::string& to, const std::string& expectedIdentity) {
+  renameMarkdownPath(normalizeFilePath(from), normalizeFilePath(to), expectedIdentity);
+}
+
 std::shared_ptr<Promise<MarkdownFileLoadResult>> HybridMarkdownParser::createMarkdownDocument(
     const std::string& markdown,
     double initialBlockCount) {

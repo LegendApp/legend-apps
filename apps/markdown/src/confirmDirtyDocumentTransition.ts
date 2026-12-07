@@ -2,7 +2,7 @@ import { Alert } from "react-native";
 
 export type DirtyDocumentTransitionAction = "save" | "discard" | "cancel";
 
-type DirtyDocumentTransitionReason = "close" | "quit";
+export type DirtyDocumentTransitionReason = "close" | "quit" | "delete";
 
 type ConfirmDirtyDocumentTransitionOptions = {
   filename: string;
@@ -13,8 +13,9 @@ export function confirmDirtyDocumentTransition({
   filename,
   reason,
 }: ConfirmDirtyDocumentTransitionOptions): Promise<DirtyDocumentTransitionAction> {
+  const transition = reason === "quit" ? "quitting" : reason === "delete" ? "moving it to the Trash" : "closing";
   return new Promise((resolve) => {
-    Alert.alert("Unsaved Changes", `Save changes to ${filename} before ${reason === "quit" ? "quitting" : "closing"}?`, [
+    Alert.alert("Unsaved Changes", `Save changes to ${filename} before ${transition}?`, [
       {
         onPress: () => resolve("cancel"),
         style: "cancel",

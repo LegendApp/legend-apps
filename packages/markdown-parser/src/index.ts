@@ -18,6 +18,10 @@ export function resolveMarkdownFilePath(filePath: string) {
   return getMarkdownParser().resolveFilePath(filePath);
 }
 
+export function renameMarkdownFilePath(from: string, to: string, expectedIdentity: string) {
+  getMarkdownParser().renameFile(from, to, expectedIdentity);
+}
+
 export function loadMarkdownFile(filePath: string, options: MarkdownFileLoadOptions = {}) {
   return getMarkdownParser().loadMarkdownFile(filePath, options.initialBlockCount ?? DEFAULT_INITIAL_BLOCK_COUNT);
 }

@@ -1,10 +1,13 @@
 import { DragDropView, type DragOverEvent, type DragPayload } from "@legendapp/spark/drag-drop";
 import { SFSymbol } from "@legendapp/spark/ui/symbol";
 import { useEffect, useRef, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View, type LayoutChangeEvent } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, View, type GestureResponderEvent, type LayoutChangeEvent } from "react-native";
 import { getPathName } from "./fileTree";
+import { showFileActionMenu, type FileActionMenu } from "./fileActionMenu";
 import { SidebarToggle, trafficLightsWidth, withAlpha } from "./titleBar";
 import type { WorkspaceColors } from "./WorkspaceSidebar";
+
+export type { FileAction, FileActionMenu } from "./fileActionMenu";
 
 const gap = 6;
 const tabGap = 2;
@@ -17,6 +20,7 @@ const maxTabWidth = 220;
 export type DocumentTabBarProps = {
   activePath: string | null;
   colors: WorkspaceColors;
+  fileMenu?: FileActionMenu;
   /** False for a split pane that is not focused; its active tab is drawn quieter. */
   focused?: boolean;
   onClose: (path: string) => void;
@@ -38,7 +42,7 @@ export type DocumentTabBarProps = {
 
 export type TabDrag = { onDragStart: (path: string) => void; onDrop: (index: number) => void; type: string };
 
-export function DocumentTabBar({ activePath, colors, focused = true, onClose, onNewTab, onSelect, onToggleSidebar, sidebarOpen, paths, separated = true, tabDrag, title = getPathName, titleBarHeight }: DocumentTabBarProps) {
+export function DocumentTabBar({ activePath, colors, fileMenu, focused = true, onClose, onNewTab, onSelect, onToggleSidebar, sidebarOpen, paths, separated = true, tabDrag, title = getPathName, titleBarHeight }: DocumentTabBarProps) {
   const scroll = useRef<ScrollView>(null);
   const frames = useRef(new Map<string, { width: number; x: number }>());
   const [scrollWidth, setScrollWidth] = useState(0);
@@ -94,6 +98,9 @@ export function DocumentTabBar({ activePath, colors, focused = true, onClose, on
             drag={tabDrag && { onDragStart: () => tabDrag.onDragStart(path), payload: { data: { [tabDrag.type]: path } } }}
             key={path}
             onClose={() => onClose(path)}
+            onFileMenu={fileMenu && (fileMenu.isFilePath?.(path) ?? true)
+              ? position => { showFileActionMenu(fileMenu, path, position).catch(fileMenu.onError); }
+              : undefined}
             onLayout={event => {
               frames.current.set(path, event.nativeEvent.layout);
               if (path === activePath) revealRef.current();
@@ -150,13 +157,14 @@ function NewTabButton({ colors, onPress }: { colors: WorkspaceColors; onPress: (
   );
 }
 
-function DocumentTab({ active, colors, drag, focused, onClose, onLayout, onSelect, separated, title, width }: {
+function DocumentTab({ active, colors, drag, focused, onClose, onFileMenu, onLayout, onSelect, separated, title, width }: {
   active: boolean;
   focused: boolean;
   separated: boolean;
   colors: WorkspaceColors;
   drag?: { onDragStart: () => void; payload: DragPayload };
   onClose: () => void;
+  onFileMenu?: (position: { x: number; y: number }) => void;
   onLayout: (event: LayoutChangeEvent) => void;
   onSelect: () => void;
   title: string;
@@ -174,6 +182,10 @@ function DocumentTab({ active, colors, drag, focused, onClose, onLayout, onSelec
       onHoverOut={() => setHovered(false)}
       onLayout={drag ? undefined : onLayout}
       onPress={onSelect}
+      onTouchEnd={onFileMenu && ((event: GestureResponderEvent) => {
+        const { button, pageX, pageY } = event.nativeEvent as typeof event.nativeEvent & { button?: number };
+        if (button === 2) onFileMenu({ x: pageX, y: pageY });
+      })}
       style={[styles.tab, { width }, fill !== undefined && { backgroundColor: fill }]}
     >
       {separated && !hovered ? <View style={[styles.separator, { backgroundColor: colors.border }]} /> : null}

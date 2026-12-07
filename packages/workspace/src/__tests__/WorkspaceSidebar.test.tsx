@@ -3,7 +3,7 @@ import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { showContextMenu } from "@legendapp/spark/context-menu";
 import { list, mkdir, revealInFileManager, watch, writeChunks, writeText } from "@legendapp/spark/files";
 import { useWorkspaceWindow } from "../useWorkspaceWindow";
-import { WorkspaceSidebar } from "../WorkspaceSidebar";
+import { WorkspaceSidebar, type WorkspaceSidebarRef } from "../WorkspaceSidebar";
 import type { WorkspaceWindowProps } from "../workspaceState";
 
 let mockTree: Record<string, string | null>;
@@ -57,13 +57,14 @@ let workspace: ReturnType<typeof useWorkspaceWindow>;
 const onAddFolder = jest.fn();
 const onError = jest.fn((error: unknown): void => { throw error; });
 
-function Harness({ props, sidebarOpenSetting = true, sidebarColors = colors }: { props: WorkspaceWindowProps; sidebarOpenSetting?: boolean; sidebarColors?: typeof colors }) {
+function Harness({ props, sidebarOpenSetting = true, sidebarColors = colors, fileMenu }: { props: WorkspaceWindowProps; sidebarOpenSetting?: boolean; sidebarColors?: typeof colors; fileMenu?: React.ComponentProps<typeof WorkspaceSidebar>["fileMenu"] }) {
   workspace = useWorkspaceWindow(props, { sidebarOpenSetting });
   const { files, folders, tabs } = workspace.state;
   return (
     <WorkspaceSidebar
       activePath={tabs.active}
       colors={sidebarColors}
+      fileMenu={fileMenu}
       files={files}
       folderMenu={{ newFileName: "Untitled.md", onRemoveFolder: workspace.removeFolder, windowId: "w" }}
       folders={folders}
@@ -98,7 +99,40 @@ describe("WorkspaceSidebar", () => {
 
   const pressable = (label?: string) => renderer.root.find(node => node.type === ("Pressable" as never) && node.props.accessibilityLabel === label);
   const sidebarItem = (id: string) => renderer.root.find(node => node.type === ("SidebarItem" as never) && node.props.id === id);
+  it("refreshes a loaded directory after a file operation without a watch event", async () => {
+    const ref = React.createRef<WorkspaceSidebarRef>();
+    await act(async () => {
+      renderer = create(<WorkspaceSidebar activePath={null} colors={colors} files={[]} folders={["/repo"]}
+        onError={onError} onOpenFile={jest.fn()} ref={ref} titleBarHeight={36} />);
+    });
+    expect(sidebarItem("/repo/notes.md")).toBeTruthy();
+    delete mockTree["/repo/notes.md"];
+    await act(async () => {
+      ref.current!.refresh();
+      await new Promise(resolve => setTimeout(resolve, 150));
+    });
+    expect(renderer.root.findAll(node => node.props.id === "/repo/notes.md")).toHaveLength(0);
+  });
+
   const chooseMenuItem = (itemId: string) => jest.mocked(showContextMenu).mockResolvedValueOnce({ canceled: false, itemId });
+
+  it("dispatches the exact inactive sidebar document from the same native file actions", async () => {
+    const onAction = jest.fn();
+    await act(async () => {
+      renderer = create(<Harness props={{ files: ["/active.md", "/inactive.md"] }} fileMenu={{ onOpen: async path => action => onAction(action, path), onError, windowId: "sidebar-window" }} />);
+    });
+    chooseMenuItem("delete");
+    await act(async () => sidebarItem("/inactive.md").props.onContextMenu({ windowPosition: { x: 21, y: 42 } }));
+    const { items, position, windowId } = jest.mocked(showContextMenu).mock.lastCall![0];
+    expect(items.map(item => item.type === "action" && item.id)).toEqual(["rename", "reveal", "delete"]);
+    expect(windowId).toBe("sidebar-window");
+    expect(position).toEqual({ x: 21, y: 42 });
+    expect(onAction).toHaveBeenCalledWith("delete", "/inactive.md");
+    expect(workspace.getState().tabs.active).toBe("/active.md");
+    await act(async () => workspace.removeFile("/inactive.md"));
+    expect(workspace.getState().files).toEqual(["/active.md"]);
+    expect(workspace.getState().tabs.paths).toEqual(["/active.md"]);
+  });
 
   const listImplementation = jest.mocked(list).getMockImplementation()!;
   beforeEach(() => {

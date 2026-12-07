@@ -235,8 +235,8 @@ export const nativeMarkdownDocumentAdapter: NativeMarkdownDocumentAdapter = {
     getSession(documentId).nativeDocument.overwrite();
   },
 
-  async save(documentId: string): Promise<void> {
-    getSession(documentId).nativeDocument.save();
+  async save(documentId: string, expectedIdentity?: string) {
+    return getSession(documentId).nativeDocument.save(expectedIdentity);
   },
 
   async saveAs(documentId: string, filename: string): Promise<void> {
@@ -251,10 +251,10 @@ export const nativeMarkdownDocumentAdapter: NativeMarkdownDocumentAdapter = {
     getSession(documentId).nativeDocument.saveCopy(filename);
   },
 
-  renameFile(documentId: string, filename: string, openedFilename: string) {
+  renameFile(documentId: string, filename: string, openedFilename: string, expectedIdentity?: string) {
     const { nativeDocument } = getSession(documentId);
     try {
-      nativeDocument.renameFile(filename, openedFilename);
+      nativeDocument.renameFile(filename, openedFilename, expectedIdentity);
     } catch (error) {
       if (error instanceof Error) {
         const message = error.message.replace(/^MarkdownDocument\.renameFile\(\.\.\.\): /, "");

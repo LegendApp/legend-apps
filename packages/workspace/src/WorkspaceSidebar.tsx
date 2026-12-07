@@ -3,9 +3,10 @@ import { revealInFileManager, watch } from "@legendapp/spark/files";
 import { Button } from "@legendapp/spark/ui";
 import { Sidebar, SidebarItem, type SidebarListStyle } from "@legendapp/spark/ui/sidebar";
 import { SFSymbol } from "@legendapp/spark/ui/symbol";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { flattenWorkspaceTree, getPathName, isNotFoundError, isSameListing, listWorkspaceDirectory, type DirectoryListing, type WorkspaceTreeRow } from "./fileTree";
+import { showFileActionMenu, type FileActionMenu } from "./fileActionMenu";
 import type { IgnoreScope } from "./gitignore";
 import { SidebarToggle, trafficLightsWidth, withAlpha } from "./titleBar";
 import { createWorkspaceFile, createWorkspaceFolder } from "./workspaceFiles";
@@ -13,10 +14,13 @@ import { createWorkspaceFile, createWorkspaceFolder } from "./workspaceFiles";
 /** Concrete colors: SF Symbols do not take PlatformColor. `primary` tints folder symbols. */
 export type WorkspaceColors = { border: string; foreground: string; muted: string; primary?: string; selection: string };
 
+export type WorkspaceSidebarRef = { refresh: () => void };
+
 export type WorkspaceSidebarProps = {
   activePath: string | null;
   colors: WorkspaceColors;
   contextHighlightEnabled?: boolean;
+  fileMenu?: FileActionMenu;
   files: readonly string[];
   folders: readonly string[];
   /** Enables folder menus (right-click, and the section header's hover button). New File creates `newFileName`. */
@@ -28,6 +32,7 @@ export type WorkspaceSidebarProps = {
   onAddFolder?: () => void;
   onError: (error: unknown) => void;
   onOpenFile: (path: string) => void;
+  ref?: Ref<WorkspaceSidebarRef>;
   /** Shows the sidebar toggle beside the traffic lights, where the title bar's toggle sits while the sidebar is hidden. */
   onToggleSidebar?: () => void;
   /** The chrome theme's title bar height; the list starts below it. */
@@ -48,7 +53,7 @@ const folderMenuItems: MenuItem[] = [
 ];
 const rootFolderMenuItems: MenuItem[] = [...folderMenuItems, { type: "separator" }, { type: "action", id: "remove", label: "Remove Folder from Sidebar" }];
 
-export function WorkspaceSidebar({ activePath, colors, contextHighlightEnabled, files, folderMenu, folders, isDocumentPath, listStyle, onAddFolder, onError, onOpenFile, onToggleSidebar, titleBarHeight }: WorkspaceSidebarProps) {
+export function WorkspaceSidebar({ activePath, colors, contextHighlightEnabled, fileMenu, files, folderMenu, folders, isDocumentPath, listStyle, onAddFolder, onError, onOpenFile, onToggleSidebar, ref, titleBarHeight }: WorkspaceSidebarProps) {
   const [listings, setListings] = useState<ReadonlyMap<string, DirectoryListing>>(new Map());
   // Root folders start expanded and other directories collapsed; a toggle flips that.
   const [toggled, setToggled] = useState<ReadonlySet<string>>(new Set());
@@ -67,6 +72,7 @@ export function WorkspaceSidebar({ activePath, colors, contextHighlightEnabled, 
   latestListings.current = listings;
   /** Requests a background read of the loaded directories. */
   const refreshRef = useRef(() => {});
+  useImperativeHandle(ref, () => ({ refresh: () => refreshRef.current() }), []);
 
   useEffect(() => {
     for (const row of rows) {
@@ -195,7 +201,10 @@ export function WorkspaceSidebar({ activePath, colors, contextHighlightEnabled, 
             <SidebarItem
               id={row.path}
               key={row.path}
-              onContextMenu={onMenu && (event => onMenu(event.windowPosition))}
+              onContextMenu={onMenu ? event => onMenu(event.windowPosition)
+                : !row.isDirectory && fileMenu && (fileMenu.isFilePath?.(row.path) ?? true)
+                  ? event => { showFileActionMenu(fileMenu, row.path, event.windowPosition).catch(fileMenu.onError); }
+                  : undefined}
               rowHeight={header ? sectionHeight : rowHeight}
               selectable={!row.isDirectory && openable(row)}
             >

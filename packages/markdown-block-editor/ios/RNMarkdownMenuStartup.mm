@@ -1,5 +1,6 @@
 #if __has_include(<RNDesktopApp/SparkLifecycle.h>)
 #import <RNDesktopApp/SparkLifecycle.h>
+#import <React/RCTDefines.h>
 
 @interface RNMarkdownMenuStartup : NSObject <SparkStartupPlugin>
 @end
@@ -8,6 +9,14 @@
 
 - (void)prepareApplication
 {
+#if RCT_DEV
+  // AppKit's Debug popup consumes the right-mouse-up that opens file menus.
+  NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+  NSMutableDictionary *settings = [[defaults dictionaryForKey:@"RCTDevMenu"] mutableCopy] ?: [NSMutableDictionary new];
+  settings[@"secondClickToShow"] = @NO;
+  [defaults setObject:settings forKey:@"RCTDevMenu"];
+#endif
+
   for (NSMenuItem *root in NSApp.mainMenu.itemArray) {
     NSMenu *menu = root.submenu;
     if (!menu) continue;

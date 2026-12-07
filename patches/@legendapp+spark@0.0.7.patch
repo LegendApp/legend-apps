@@ -1190,3 +1190,153 @@ index ef0ee7e254d2ebdba2c511946a4ac17bb4a1c3de..388f9d002fb8e1b6d62f4dceeb9f0034
    if (key.length == 1 && [key characterAtIndex:0] < 0x20) {
      NSString *unmodified = event.charactersIgnoringModifiers;
      if (unmodified.length == 1) {
+diff --git a/vendor/node_modules/@legendapp/spark-file-system/macos/RNDesktopFileSystem.mm b/vendor/node_modules/@legendapp/spark-file-system/macos/RNDesktopFileSystem.mm
+index 0713871..4884fda 100644
+--- a/vendor/node_modules/@legendapp/spark-file-system/macos/RNDesktopFileSystem.mm
++++ b/vendor/node_modules/@legendapp/spark-file-system/macos/RNDesktopFileSystem.mm
+@@ -105,6 +105,10 @@ - (void)perform:(NSString *)method args:(NSDictionary *)args binary:(BOOL)binary
+     } else {
+       NSURL *url = FileURL(args[@"path"]);
+       if (!url || !url.isFileURL || (url.host.length && ![url.host isEqual:@"localhost"])) { SparkInvalid(reject, @"Expected an absolute local path or file URL"); return; }
++      NSString *expectedIdentity = args[@"expectedIdentity"];
++      if (expectedIdentity && (![expectedIdentity isKindOfClass:NSString.class] || !expectedIdentity.length)) {
++        SparkInvalid(reject, @"Expected a file identity from stat"); return;
++      }
+       if ([method isEqual:@"openFile"]) {
+         NSString *mode = args[@"mode"]; int flags;
+         if ([mode isEqual:@"read"]) flags = O_RDONLY;
+@@ -122,7 +126,7 @@ - (void)perform:(NSString *)method args:(NSDictionary *)args binary:(BOOL)binary
+           if (code) { close(fd); error = [NSError errorWithDomain:NSPOSIXErrorDomain code:code userInfo:nil]; }
+           else { SparkOpenFile *file = [SparkOpenFile new]; file.descriptor = fd; NSString *identifier = NSUUID.UUID.UUIDString; self.files[identifier] = file; result = identifier; }
+         }
+-      } else if ([method isEqual:@"trash"]) { [fm trashItemAtURL:url resultingItemURL:nil error:&error]; }
++      } else if ([method isEqual:@"trash"]) { SparkTrashFile(url, expectedIdentity, &error); }
+       else if ([method isEqual:@"readText"]) result = [NSString stringWithContentsOfURL:url encoding:NSUTF8StringEncoding error:&error];
+       else if ([method isEqual:@"readBytes"]) {
+         NSMutableData *data = [NSMutableData dataWithContentsOfURL:url options:0 error:&error];
+@@ -158,9 +162,16 @@ - (void)perform:(NSString *)method args:(NSDictionary *)args binary:(BOOL)binary
+         SparkTransferPath(url, to, [method isEqual:@"copy"] ? SparkTransferCopy : SparkTransferMove, [args[@"overwrite"] boolValue], &error);
+       }
+       else if ([method isEqual:@"stat"]) {
+-        NSDictionary *attrs = [fm attributesOfItemAtPath:url.path error:&error];
+-        if (attrs) result = @{ @"size": attrs[NSFileSize], @"modifiedAt": @([attrs[NSFileModificationDate] timeIntervalSince1970] * 1000),
+-          @"type": [attrs[NSFileType] isEqual:NSFileTypeDirectory] ? @"directory" : [attrs[NSFileType] isEqual:NSFileTypeSymbolicLink] ? @"symlink" : @"file" };
++        struct stat info;
++        if (lstat(url.fileSystemRepresentation, &info) != 0) {
++          error = [NSError errorWithDomain:NSPOSIXErrorDomain code:errno userInfo:nil];
++        } else {
++          NSMutableDictionary *entry = [@{ @"size": @(info.st_size),
++            @"modifiedAt": @(info.st_mtimespec.tv_sec * 1000.0 + info.st_mtimespec.tv_nsec / 1000000.0),
++            @"type": S_ISDIR(info.st_mode) ? @"directory" : S_ISLNK(info.st_mode) ? @"symlink" : @"file" } mutableCopy];
++          if (S_ISREG(info.st_mode)) entry[@"identity"] = SparkFileIdentity(&info);
++          result = entry;
++        }
+       }
+       else if ([method isEqual:@"list"]) {
+         NSArray *names = [fm contentsOfDirectoryAtPath:url.path error:&error];
+diff --git a/vendor/node_modules/@legendapp/spark-file-system/macos/SparkFileMutations.h b/vendor/node_modules/@legendapp/spark-file-system/macos/SparkFileMutations.h
+index 434405d..a78d37d 100644
+--- a/vendor/node_modules/@legendapp/spark-file-system/macos/SparkFileMutations.h
++++ b/vendor/node_modules/@legendapp/spark-file-system/macos/SparkFileMutations.h
+@@ -1,4 +1,8 @@
+ #import <Foundation/Foundation.h>
++#import <sys/stat.h>
++
++NSString *SparkFileIdentity(const struct stat *info);
++BOOL SparkTrashFile(NSURL *url, NSString *identity, NSError **error);
+
+ enum SparkTransferKind {
+   SparkTransferCopy,
+diff --git a/vendor/node_modules/@legendapp/spark-file-system/macos/SparkFileMutations.mm b/vendor/node_modules/@legendapp/spark-file-system/macos/SparkFileMutations.mm
+index be5441e..06bb5cb 100644
+--- a/vendor/node_modules/@legendapp/spark-file-system/macos/SparkFileMutations.mm
++++ b/vendor/node_modules/@legendapp/spark-file-system/macos/SparkFileMutations.mm
+@@ -66,6 +66,26 @@ static BOOL SparkRejectUnsafeRelationship(NSURL *from, NSURL *to, NSError **erro
+   return YES;
+ }
+
++NSString *SparkFileIdentity(const struct stat *info) {
++  return [NSString stringWithFormat:@"%lld:%llu:%lld:%ld", (long long)info->st_dev, (unsigned long long)info->st_ino,
++    (long long)info->st_birthtimespec.tv_sec, info->st_birthtimespec.tv_nsec];
++}
++
++static BOOL SparkFileIdentityMatches(NSURL *url, NSString *identity, NSError **error) {
++  struct stat info;
++  if (lstat(url.fileSystemRepresentation, &info) == 0 && S_ISREG(info.st_mode) &&
++      [SparkFileIdentity(&info) isEqualToString:identity]) return YES;
++  if (error) *error = [NSError errorWithDomain:NSPOSIXErrorDomain code:ESTALE userInfo:@{
++    NSLocalizedDescriptionKey: @"The file changed while the action was pending. Try again.",
++  }];
++  return NO;
++}
++
++BOOL SparkTrashFile(NSURL *url, NSString *identity, NSError **error) {
++  if (identity && !SparkFileIdentityMatches(url, identity, error)) return NO;
++  return [NSFileManager.defaultManager trashItemAtURL:url resultingItemURL:nil error:error];
++}
++
+ BOOL SparkWriteTextIfUnchanged(NSURL *url, NSString *expected, NSString *text, NSError **error) {
+   NSString *current = [NSString stringWithContentsOfURL:url encoding:NSUTF8StringEncoding error:error];
+   if (!current || ![current isEqualToString:expected]) return NO;
+diff --git a/vendor/node_modules/@legendapp/spark-file-system/src/index.ts b/vendor/node_modules/@legendapp/spark-file-system/src/index.ts
+index 62898a3..01e37b8 100644
+--- a/vendor/node_modules/@legendapp/spark-file-system/src/index.ts
++++ b/vendor/node_modules/@legendapp/spark-file-system/src/index.ts
+@@ -7,11 +7,12 @@ import Native from "./NativeDesktopFileSystem";
+ import { createFileHandle, iterateFile, writeFileChunks, type FileMode, type ReadChunksOptions } from "./handles";
+ export { FileCleanupError } from "./handles";
+ export type { FileHandle, FileMode, ReadChunksOptions } from "./handles";
+-export interface FileInfo { type: "file" | "directory" | "symlink"; size: number; modifiedAt: number }
++export interface FileInfo { type: "file" | "directory" | "symlink"; size: number; modifiedAt: number; identity?: string }
+ export interface DirectoryEntry { name: string; path: string }
+ export interface CreateDirectoryOptions { recursive?: boolean }
+ export interface RemoveOptions { recursive?: boolean }
+ export interface CopyMoveOptions { overwrite?: boolean }
++export interface TrashOptions { expectedIdentity?: string }
+ export interface WatchOptions { recursive?: boolean }
+ export interface OpenFileOptions { mode?: FileMode }
+ export interface WriteChunksOptions { mode?: "write" | "createNew"; signal?: AbortSignal }
+@@ -34,7 +35,8 @@ function validResponse(method: string, value: unknown): boolean {
+   if (method === "stat") {
+     if (!value || typeof value !== "object") return false;
+     const info = value as FileInfo;
+-    return ["file", "directory", "symlink"].includes(info.type) && Number.isSafeInteger(info.size) && info.size >= 0 && typeof info.modifiedAt === "number" && Number.isFinite(info.modifiedAt);
++    return ["file", "directory", "symlink"].includes(info.type) && Number.isSafeInteger(info.size) && info.size >= 0 && typeof info.modifiedAt === "number" &&
++      Number.isFinite(info.modifiedAt) && (info.identity === undefined || (isString(info.identity) && info.identity.length > 0));
+   }
+   if (method === "writeChunk") return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+   if (method === "remove" || method === "writeTextIfUnchanged") return typeof value === "boolean";
+@@ -62,6 +64,12 @@ function overwriteOption(options: CopyMoveOptions): boolean {
+   if (value.overwrite !== undefined && typeof value.overwrite !== "boolean") throw new SparkError("E_INVALID_ARGUMENT", "overwrite must be a boolean");
+   return value.overwrite ?? false;
+ }
++function mutationIdentity(expected: string | undefined): string | undefined {
++  if (expected === undefined) return;
++  if (!isString(expected) || expected.length === 0) throw new SparkError("E_INVALID_ARGUMENT", "Expected a file identity from stat");
++  if (Platform.OS !== "macos") throw new SparkError("E_UNSUPPORTED_OPTION", "File identity guards require macOS");
++  return expected;
++}
+ export async function getDirectory(kind: "data" | "cache" | "temp"): Promise<string> {
+   if (!["data", "cache", "temp"].includes(kind)) throw new SparkError("E_INVALID_ARGUMENT", "Invalid directory kind");
+   const path = await call<string>("directory", { kind });
+@@ -78,7 +86,7 @@ export async function writeBytes(path: string, bytes: Uint8Array): Promise<void>
+   if (!(bytes instanceof Uint8Array)) throw new SparkError("E_INVALID_ARGUMENT", "Expected Uint8Array");
+   await call("writeBytes", { path: absolute(path), bytes });
+ }
+-/** Describes the link itself, without following it. modifiedAt is Unix milliseconds. */
++/** Describes the link itself, without following it. modifiedAt is Unix milliseconds. On macOS regular files include an opaque identity for guarded mutations. */
+ export async function stat(path: string): Promise<FileInfo> { return call("stat", { path: absolute(path) }); }
+ export async function exists(path: string): Promise<boolean> {
+   try { await stat(path); return true; } catch (error) {
+@@ -136,7 +144,10 @@ export async function writeChunks(path: string, chunks: AsyncIterable<Uint8Array
+   return writeFileChunks(() => openFile(path, { mode: options.mode ?? "write" }), chunks, options.signal);
+ }
+ /** Move to the OS Trash/Recycle Bin. Never falls back to permanent deletion. */
+-export async function trash(path: string): Promise<void> { await call("trash", { path: absolute(path) }); }
++export async function trash(path: string, options: TrashOptions = {}): Promise<void> {
++  const { expectedIdentity } = checkedOptions(options, ["expectedIdentity"], "trash");
++  await call("trash", { path: absolute(path), expectedIdentity: mutationIdentity(expectedIdentity) });
++}
+
+ /** Reveal an existing path in Finder or Explorer. */
+ export async function revealInFileManager(path: string): Promise<void> { await call("reveal", { path: absolute(path) }); }

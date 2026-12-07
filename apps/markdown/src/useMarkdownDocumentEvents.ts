@@ -17,7 +17,7 @@ export function useRecentMarkdownDocumentOpener({
 }
 
 type WindowQuitGuard = {
-  prepare: (approvedDocuments: Set<object>) => Promise<boolean>;
+  prepare: (approvedDocuments: Map<object, () => boolean>) => Promise<boolean>;
   snapshot: () => MarkdownWindowSession;
   draftPaths: () => string[];
 };
@@ -85,7 +85,7 @@ export function useMarkdownAppExit(
         guards.set(id, guard);
       }
 
-      const approvedDocuments = new Set<object>();
+      const approvedDocuments = new Map<object, () => boolean>();
       for (const guard of guards.values()) {
         if (!isCurrent() || !await guard.prepare(approvedDocuments)) return false;
       }

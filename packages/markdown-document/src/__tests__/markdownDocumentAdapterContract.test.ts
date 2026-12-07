@@ -311,7 +311,7 @@ it("gives a native rename collision a short error suitable for the filename fiel
   try {
     expect(() => nativeMarkdownDocumentAdapter.renameFile!(documentId, "/docs/Existing.md", "/docs/Original.md"))
       .toThrow(/^That filename already exists\. Choose another name\.$/);
-    expect(renameFile).toHaveBeenCalledWith("/docs/Existing.md", "/docs/Original.md");
+    expect(renameFile).toHaveBeenCalledWith("/docs/Existing.md", "/docs/Original.md", undefined);
   } finally {
     await nativeMarkdownDocumentAdapter.close(documentId);
   }

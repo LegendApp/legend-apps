@@ -9,6 +9,7 @@ public:
   HybridMarkdownParser();
 
   std::string resolveFilePath(const std::string& filePath) override;
+  void renameFile(const std::string& from, const std::string& to, const std::string& expectedIdentity) override;
 
   std::shared_ptr<Promise<MarkdownFileLoadResult>> createMarkdownDocument(
       const std::string& markdown,

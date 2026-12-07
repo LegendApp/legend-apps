@@ -41,9 +41,11 @@ import {
   WorkspaceSidebar,
   type DocumentTabBarProps,
   type DocumentTabs,
+  type FileActionMenu,
   type PaneAxis,
   type PaneFrame,
   type PaneLayout,
+  type WorkspaceSidebarRef,
 } from "@legend-apps/workspace";
 import { closeWindow } from "@legendapp/spark/windows";
 import { getPaneCardColor, MarkdownPaneArea, MarkdownPaneChrome, PaneTabDropTarget, useAssistantDock, type TabDropZone } from "./MarkdownPaneArea";
@@ -113,6 +115,12 @@ import { createMarkdownDraft, getMarkdownDraftRelativePath, isMarkdownDraft, rem
 import { createEmptyTab, getMarkdownTabTitle, isEmptyTab, MarkdownEmptyState } from "./MarkdownEmptyTab";
 import { MarkdownOpenFilePanel, openFilePanelMinHeight } from "./MarkdownOpenFilePanel";
 import { refreshMarkdownEditorMenuState, registerMarkdownFileRenameHandler } from "./markdownEditorActions";
+import {
+  registerMarkdownFileActionWindow,
+  resolveMarkdownFileActionPath,
+  prepareMarkdownFileAction,
+  type PrepareMarkdownTabForClose as PrepareTabForClose,
+} from "./markdownFileActions";
 import { createMarkdownAssistant } from "./markdownAssistant";
 import { MarkdownAssistantPanel } from "./MarkdownAssistantPanel";
 import { MarkdownWindowTheme, useMarkdownWindowTheme } from "./markdownWindowTheme";
@@ -160,10 +168,6 @@ type PaneCommands = Omit<Parameters<typeof useMarkdownMenus>[0]["paneCommands"],
 type PaneCommandState = Parameters<typeof useMarkdownMenus>[0]["paneCommandState"];
 
 type CloseReason = "close" | "quit";
-type PrepareTabForClose = {
-  view: () => object | undefined;
-  prepare: (reason: CloseReason, group?: MarkdownCloseGroup) => Promise<string | null>;
-};
 
 type PaneActions = {
   /** Whether the tab being dragged in this window can drop on that part of the pane. */
@@ -249,6 +253,7 @@ export function MarkdownEditorWindow({ files, folders, launchArguments, session,
     addFolders,
     getState: getWorkspaceState,
     openTab: openWorkspaceTab,
+    removeFile: removeWorkspaceFile,
     renameFile: renameWorkspaceFile,
     renameTab: renameWorkspaceTab,
   } = workspace;
@@ -326,11 +331,11 @@ export function MarkdownEditorWindow({ files, folders, launchArguments, session,
 
   const paneClosers = useRef(new Map<string, (path?: string) => PrepareTabForClose[]>());
   const preparePanes = useCallback(async (ids: string[], reason: CloseReason = "close", path?: string,
-    approvedDocuments = new Set<object>()) => {
+    approvedDocuments = new Map<object, () => boolean>()) => {
     const closers = ids.flatMap(id => paneClosers.current.get(id)?.(path) ?? []);
     const views = new Set<object>();
     for (const closer of closers) {
-      const view = closer.view();
+      const view = closer.commands()?.getCloseState?.()?.view;
       if (view) views.add(view);
     }
     for (const closer of closers) {
@@ -431,18 +436,57 @@ export function MarkdownEditorWindow({ files, folders, launchArguments, session,
       reportNewFileError,
     };
   }, [openWorkspaceTab, paneMinHeight, preparePanes, renameWorkspaceTab, reportError, reportNewFileError, setLayout]);
+  const sidebar = useRef<WorkspaceSidebarRef>(null);
+  const filePaths = useCallback(() => [...new Set([
+    ...getWorkspaceState().files,
+    ...Object.values(layoutStateRef.current.layout.panes).flatMap(tabs => tabs.paths.filter(isFileTab)),
+  ])], [getWorkspaceState]);
+  useEffect(() => registerMarkdownFileActionWindow({
+    paths: filePaths,
+    refreshSidebar: () => sidebar.current?.refresh(),
+    tabs: paths => {
+      const { layout, editorKeys } = layoutStateRef.current;
+      return Object.entries(layout.panes).flatMap(([paneId, pane]) => pane.paths.filter(path => paths.includes(path)).map(path => ({
+        path,
+        key: editorKeys[paneId].get(path) ?? pane,
+        editor: paneClosers.current.get(paneId)?.(path)[0],
+      })));
+    },
+    remove: paths => {
+      if (!paths.length) return;
+      for (const path of paths) removeWorkspaceFile(path);
+      setLayout(current => {
+        let next = current;
+        for (const [paneId, tabs] of Object.entries(current.panes)) {
+          for (const path of paths) {
+            if (tabs.paths.includes(path)) next = closePaneTab(next, paneId, path);
+          }
+        }
+        return next;
+      }, false);
+    },
+  }), [filePaths, removeWorkspaceFile, setLayout]);
+  const fileMenu = useMemo<FileActionMenu>(() => ({
+    windowId,
+    isFilePath: isFileTab,
+    onOpen: path => prepareMarkdownFileAction(path, windowId),
+    onError: error => {
+      void showMessage({
+        windowId, kind: "error", title: "Could Not Complete File Action",
+        message: error instanceof Error ? error.message : String(error),
+      }).catch(reportError);
+    },
+  }), [reportError, windowId]);
   useEffect(() => registerMarkdownFileRenameHandler((from, to) => {
-    const resolvePath = nativeMarkdownDocumentAdapter.resolveFilePath;
-    const paths = new Set(Object.values(layoutStateRef.current.layout.panes).flatMap(tabs => tabs.paths));
     // Resolve aliases and filename casing while the old directory entry still exists.
-    const matchingPaths = [...paths].filter(path => isFileTab(path) && (path === from || resolvePath?.(path) === from));
+    const matchingPaths = filePaths().filter(path => path === from || resolveMarkdownFileActionPath(path) === from);
     if (!matchingPaths.length) return;
     const newName = getFilename(to);
     return () => {
-      const target = resolvePath?.(to) ?? to;
+      const target = resolveMarkdownFileActionPath(to);
       for (const path of matchingPaths) {
         const sibling = path.slice(0, path.lastIndexOf("/") + 1) + newName;
-        const destination = resolvePath?.(sibling) === target ? sibling : to;
+        const destination = resolveMarkdownFileActionPath(sibling) === target ? sibling : to;
         if (destination === path) continue;
         const panes = Object.entries(layoutStateRef.current.layout.panes)
           .filter(([, tabs]) => tabs.paths.includes(path));
@@ -451,7 +495,7 @@ export function MarkdownEditorWindow({ files, folders, launchArguments, session,
           false, { from: path, to: destination });
       }
     };
-  }), [renameWorkspaceFile, setLayout]);
+  }), [filePaths, renameWorkspaceFile, setLayout]);
   const resize = useCallback((splitId: string, fraction: number, animated: boolean) => {
     setLayout(current => setSplitFraction(current, splitId, fraction), animated);
   }, [setLayout]);
@@ -623,6 +667,7 @@ export function MarkdownEditorWindow({ files, folders, launchArguments, session,
             commands={paneCommands}
             dangerColor={displayTheme.colors.danger}
             editorKeys={editorKeys[frame.id]}
+            fileMenu={fileMenu}
             focused={frame.id === layout.focused}
             folders={workspaceFolders}
             formattingToolbarMode={formattingToolbarMode}
@@ -667,6 +712,7 @@ export function MarkdownEditorWindow({ files, folders, launchArguments, session,
             activePath={currentFile}
             colors={workspaceColors}
             contextHighlightEnabled={false}
+            fileMenu={fileMenu}
             files={workspace.state.files}
             folderMenu={{ newFileName: newMarkdownFileName, onNewFileError: reportNewFileError, onRemoveFolder: workspace.removeFolder, windowId }}
             folders={workspaceFolders}
@@ -676,6 +722,7 @@ export function MarkdownEditorWindow({ files, folders, launchArguments, session,
             onError={reportError}
             onOpenFile={openInFocusedPane}
             onToggleSidebar={workspace.toggleSidebar}
+            ref={sidebar}
             titleBarHeight={titleBarHeight}
           />
         )}
@@ -704,6 +751,7 @@ type MarkdownPaneProps = {
   commands: PaneCommands;
   dangerColor: string;
   editorKeys: ReadonlyMap<string, number>;
+  fileMenu: FileActionMenu;
   focused: boolean;
   /** The window's root folders, which Open File searches. */
   folders: readonly string[];
@@ -733,6 +781,7 @@ function MarkdownPane({
   commands,
   dangerColor,
   editorKeys,
+  fileMenu,
   focused,
   folders,
   formattingToolbarMode,
@@ -808,10 +857,14 @@ function MarkdownPane({
       cardColor={backgroundStyle.backgroundColor}
       hairlineColor={colors.border}
       tabBar={(
-        <View onStartShouldSetResponderCapture={() => { actions.focus(paneId); return false; }} style={styles.root}>
+        <View onStartShouldSetResponderCapture={event => {
+          if ((event.nativeEvent as typeof event.nativeEvent & { button?: number }).button !== 2) actions.focus(paneId);
+          return false;
+        }} style={styles.root}>
           <DocumentTabBar
             activePath={tabs.active}
             colors={colors}
+            fileMenu={fileMenu}
             focused={focused}
             onClose={path => { actions.focus(paneId); closeTab(path).catch(reportError); }}
             onNewTab={() => { actions.focus(paneId); openTab(createEmptyTab()); }}
@@ -939,7 +992,7 @@ function MarkdownTabEditor({
   useEffect(() => {
     if (!documentPath) return;
     return registerTab(documentPath, {
-      view: () => documentCommandsRef.current?.getCloseState?.()?.view,
+      commands: () => documentCommandsRef.current,
       prepare: async (reason, group) => {
         const ready = await prepareCurrentDocumentForClose({ autosaveEnabled, reason, group });
         return ready ? sessionState$.filename.peek() : null;

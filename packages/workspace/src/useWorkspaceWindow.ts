@@ -39,6 +39,11 @@ export function useWorkspaceWindow(props: WorkspaceWindowProps, { onSidebarOpenC
     tabs: renameDocumentTab(tabs, from, to),
   })), [update]);
 
+  const removeFile = useCallback((path: string) => update(({ files, tabs }) => ({
+    files: files.filter(file => file !== path),
+    tabs: closeDocumentTab(tabs, path),
+  })), [update]);
+
   const setSidebarOpen = useCallback((open: boolean) => {
     const { folders, sidebarOpen, workspacePath } = stateRef.current;
     if (open === sidebarOpen) return;
@@ -72,6 +77,7 @@ export function useWorkspaceWindow(props: WorkspaceWindowProps, { onSidebarOpenC
     closeTab,
     getState,
     openTab,
+    removeFile,
     removeFolder,
     renameTab,
     renameFile,

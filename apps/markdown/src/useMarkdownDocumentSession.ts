@@ -4,6 +4,7 @@ import {
   nativeMarkdownDocumentAdapter,
   type MarkdownDocumentCommandState,
   type MarkdownDocumentCommands,
+  type MarkdownFileSaveGuard,
   type MarkdownSaveState,
 } from "@legend-apps/markdown-document";
 import { noteRecentDocument } from "@legendapp/spark/app/documents";
@@ -12,15 +13,19 @@ import { useObservable } from "@legendapp/state/react";
 import { useCallback, useRef } from "react";
 import { markdownFileTypes } from "./appConstants";
 import { addRecentMarkdownFile, removeRecentMarkdownFile } from "./appMetadata";
-import { confirmDirtyDocumentTransition } from "./confirmDirtyDocumentTransition";
+import { confirmDirtyDocumentTransition, type DirtyDocumentTransitionReason } from "./confirmDirtyDocumentTransition";
 import { prepareMarkdownFileRename } from "./markdownEditorActions";
 import { markdownComments } from "./markdownComments";
-import { getDirectory, getFilename, getMarkdownFilenameParts, isMarkdownPath } from "./markdownFiles";
+import { getDirectory, getFilename, getMarkdownFilenameParts, isMarkdownPath, validateMarkdownTitle } from "./markdownFiles";
 import { isMarkdownDraft, removeMarkdownDraft } from "./markdownDrafts";
 
 export type MarkdownCloseGroup = {
   views: ReadonlySet<object>;
-  approvedDocuments: Set<object>;
+  approvedDocuments: Map<object, () => boolean>;
+  file?: {
+    verify: (phase: "check" | "afterSave") => Promise<string>;
+    saveGuard: () => MarkdownFileSaveGuard;
+  };
 };
 
 export type DocumentSource = "file" | "draft";
@@ -176,10 +181,7 @@ export function useMarkdownDocumentSession({ onOpenFile, onFileSavedAs, windowId
       }
       return;
     }
-    if (!newTitle) throw new Error("Enter a filename.");
-    if (newTitle === "." || newTitle === ".." || /[/:\x00-\x1f\x7f]/.test(title)) {
-      throw new Error("Choose a valid filename without slashes, colons, or control characters.");
-    }
+    validateMarkdownTitle(title);
     if (documentSource === "draft") {
       sessionState$.draftTitle.set(newTitle);
     } else {
@@ -245,17 +247,17 @@ export function useMarkdownDocumentSession({ onOpenFile, onFileSavedAs, windowId
     }
   }, [completeSaveAs, handleError, sessionState$]);
 
-  const saveCurrentDocument = useCallback(async () => {
+  const saveCurrentDocument = useCallback(async (guard?: MarkdownFileSaveGuard) => {
     if (!documentCommandsRef.current) {
       return false;
     }
 
     if (sessionState$.documentSource.peek() === "draft") {
-      return saveCurrentDocumentAs();
+      return guard ? false : saveCurrentDocumentAs();
     }
 
     try {
-      await documentCommandsRef.current.save();
+      await documentCommandsRef.current.save(guard);
       return true;
     } catch (error) {
       handleError(error);
@@ -269,39 +271,50 @@ export function useMarkdownDocumentSession({ onOpenFile, onFileSavedAs, windowId
     group,
   }: {
     autosaveEnabled: boolean;
-    reason?: "close" | "quit";
+    reason?: DirtyDocumentTransitionReason;
     group?: MarkdownCloseGroup;
   }) => {
     const state = sessionState$.peek();
-    if (!state.filename || (!state.isDirty && !state.conflict)) {
+    const closing = documentCommandsRef.current?.getCloseState?.();
+    if (closing && group?.approvedDocuments.has(closing.document)) return true;
+
+    const approve = (snapshot = closing) => {
+      if (snapshot) group?.approvedDocuments.set(snapshot.document, snapshot.isUnchanged);
       return true;
+    };
+    if (!state.filename || (!state.isDirty && !state.conflict)) {
+      return reason === "delete" ? approve() : true;
     }
 
-    const closing = documentCommandsRef.current?.getCloseState?.();
-    if (closing) {
-      if (group?.approvedDocuments.has(closing.document)) return true;
-      if (reason !== "quit") {
-        for (const view of closing.views) {
-          if (view !== closing.view && !group?.views.has(view)) return true;
-        }
+    if (closing && reason === "close") {
+      for (const view of closing.views) {
+        if (view !== closing.view && !group?.views.has(view)) return true;
       }
     }
-    const approve = (approved: boolean) => {
-      if (approved && closing) group?.approvedDocuments.add(closing.document);
-      return approved;
-    };
 
-    if (state.documentSource !== "draft" && autosaveEnabled && !state.conflict) {
-      return approve(await saveCurrentDocument());
-    }
+    const save = async () => {
+      const file = group?.file;
+      if (file) {
+        await file.verify("check");
+        const current = documentCommandsRef.current?.getCloseState?.();
+        if (current?.view !== closing?.view || (closing && !closing.isUnchanged())) return false;
+      }
+      if (!await saveCurrentDocument(file?.saveGuard())) return false;
+      if (!file) return approve();
+      const saved = documentCommandsRef.current?.getCloseState?.();
+      if (saved?.view !== closing?.view || sessionState$.isDirty.peek()) return false;
+      await file.verify("afterSave");
+      return approve(saved);
+    };
+    if (state.documentSource !== "draft" && autosaveEnabled && !state.conflict) return save();
 
     const action = await confirmDirtyDocumentTransition({
       filename: getFilename(state.filename),
       reason,
     });
 
-    if (action === "discard") return approve(true);
-    if (action === "save") return approve(await saveCurrentDocument());
+    if (action === "discard") return approve();
+    if (action === "save") return save();
 
     return false;
   }, [saveCurrentDocument, sessionState$]);

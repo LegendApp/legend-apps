@@ -17,6 +17,7 @@ namespace margelo::nitro::legendapps::markdownparser {
 class HybridMarkdownDocument;
 class MarkdownBlockSequence;
 
+void renameMarkdownPath(const std::string& from, const std::string& to, const std::optional<std::string>& expectedIdentity);
 void registerMarkdownDocument(std::shared_ptr<HybridMarkdownDocument> document);
 
 using MarkdownSource = ::legendapps::nativetextsource::NativeTextSource;
@@ -81,10 +82,11 @@ public:
       const std::optional<std::shared_ptr<HybridMarkdownDocumentContentSpec>>& content) override;
   std::shared_ptr<Promise<std::string>> getFileStatus() override;
   void overwrite() override;
-  void save() override;
+  std::optional<std::string> save(const std::optional<std::string>& expectedIdentity = std::nullopt) override;
   void saveAs(const std::string& filePath) override;
   void saveCopy(const std::string& filePath) override;
-  void renameFile(const std::string& filePath, const std::string& openedPath) override;
+  void renameFile(const std::string& filePath, const std::string& openedPath,
+                  const std::optional<std::string>& expectedIdentity = std::nullopt) override;
   std::string filePath() const;
   const std::string& documentId() const noexcept;
   std::string markdownForBlockId(const std::string& blockId) const;
@@ -112,7 +114,8 @@ private:
       const std::vector<size_t>& changedBlockIndices,
       std::vector<std::string> retiredBlockIds = {},
       bool retainsFirstChangedBlock = false) const;
-  std::shared_ptr<const std::string> writeToFilePath(const std::string& filePath, bool checkBaseline = true);
+  std::shared_ptr<const std::string> writeToFilePath(const std::string& filePath, bool checkBaseline = true,
+      const std::optional<std::string>& expectedIdentity = std::nullopt, std::string* savedIdentity = nullptr);
   void resetDocument(std::string source, std::vector<MarkdownBlockRange> blocks);
   std::string nextBlockId();
 

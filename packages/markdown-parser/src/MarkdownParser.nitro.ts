@@ -96,10 +96,10 @@ export interface MarkdownDocument
   replaceDocument(startBlockId: string, endBlockId: string, content?: MarkdownDocumentContent): MarkdownTransactionResult;
   getFileStatus(): Promise<string>;
   overwrite(): void;
-  save(): void;
+  save(expectedIdentity?: string): string | undefined;
   saveAs(filePath: string): void;
   saveCopy(filePath: string): void;
-  renameFile(filePath: string, openedPath: string): void;
+  renameFile(filePath: string, openedPath: string, expectedIdentity?: string): void;
 }
 
 export interface MarkdownParser
@@ -107,6 +107,7 @@ export interface MarkdownParser
     ios: "c++";
   }> {
   resolveFilePath(filePath: string): string;
+  renameFile(from: string, to: string, expectedIdentity: string): void;
   createMarkdownDocument(markdown: string, initialBlockCount: number): Promise<MarkdownFileLoadResult>;
   loadMarkdownFile(filePath: string, initialBlockCount: number): Promise<MarkdownFileLoadResult>;
 }

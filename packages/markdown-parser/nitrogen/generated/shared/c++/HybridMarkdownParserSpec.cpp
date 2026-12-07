@@ -15,6 +15,7 @@ namespace margelo::nitro::legendapps::markdownparser {
     // load custom methods/properties
     registerHybrids(this, [](Prototype& prototype) {
       prototype.registerHybridMethod("resolveFilePath", &HybridMarkdownParserSpec::resolveFilePath);
+      prototype.registerHybridMethod("renameFile", &HybridMarkdownParserSpec::renameFile);
       prototype.registerHybridMethod("createMarkdownDocument", &HybridMarkdownParserSpec::createMarkdownDocument);
       prototype.registerHybridMethod("loadMarkdownFile", &HybridMarkdownParserSpec::loadMarkdownFile);
     });

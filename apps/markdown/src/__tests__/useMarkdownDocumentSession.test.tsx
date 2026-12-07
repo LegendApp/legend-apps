@@ -564,9 +564,9 @@ describe("useMarkdownDocumentSession", () => {
     const document = {};
     const view = {};
     const other = {};
-    const group = { views: new Set([view, other]), approvedDocuments: new Set<object>() };
+    const group = { views: new Set([view, other]), approvedDocuments: new Map<object, () => boolean>() };
     session.documentCommandsRef.current = {
-      getCloseState: () => ({ document, view, views: group.views }),
+      getCloseState: () => ({ document, view, views: group.views, isUnchanged: () => true }),
     } as unknown as MarkdownDocumentCommands;
 
     const close = (options = {}) => session.prepareCurrentDocumentForClose({ autosaveEnabled: false, ...options });
@@ -579,6 +579,35 @@ describe("useMarkdownDocumentSession", () => {
     expect(await close({ group })).toBe(true);
     expect(await close({ group })).toBe(true);
     expect(mockConfirmDirtyDocumentTransition).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(["discard", "save"] as const)("tracks the document version that Delete approves after %s", async action => {
+    const session = await openSession();
+    const document = {}, view = {};
+    let version = 0;
+    const save = jest.fn(async () => {
+      version++;
+      session.setIsDirty(false);
+    });
+    session.documentCommandsRef.current = {
+      getCloseState: () => {
+        const expected = version;
+        return { document, view, views: [view], isUnchanged: () => version === expected };
+      },
+      save,
+    } as unknown as MarkdownDocumentCommands;
+    const file = { verify: jest.fn(async (_phase: string) => "original"), saveGuard: () => ({ expectedIdentity: "original", onSaved: jest.fn() }) };
+    const group = { views: new Set([view]), approvedDocuments: new Map<object, () => boolean>(), file };
+    mockConfirmDirtyDocumentTransition.mockResolvedValueOnce(action);
+    const run = () => session.prepareCurrentDocumentForClose({ autosaveEnabled: false, reason: "delete", group });
+
+    expect(await run()).toBe(true);
+    expect(group.approvedDocuments.get(document)?.()).toBe(true);
+    version++;
+    expect(await run()).toBe(true);
+    expect(group.approvedDocuments.get(document)?.()).toBe(false);
+    expect(mockConfirmDirtyDocumentTransition).toHaveBeenCalledTimes(1);
+    expect(file.verify.mock.calls).toEqual(action === "save" ? [["check"], ["afterSave"]] : []);
   });
 
   it.each(["close", "quit"] as const)("preserves unsaved work when %s is canceled", async (transition) => {

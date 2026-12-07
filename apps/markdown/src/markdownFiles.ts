@@ -29,6 +29,15 @@ export function getFilename(path: string) {
   return separatorIndex >= 0 ? path.slice(separatorIndex + 1) : path;
 }
 
+export function validateMarkdownTitle(title: string) {
+  const trimmed = title.trim();
+  if (!trimmed) throw new Error("Enter a filename.");
+  if (trimmed === "." || trimmed === ".." || /[/:\x00-\x1f\x7f]/.test(title)) {
+    throw new Error("Choose a valid filename without slashes, colons, or control characters.");
+  }
+  return trimmed;
+}
+
 export function getMarkdownFilenameParts(path: string) {
   const name = getFilename(path);
   const separator = name.lastIndexOf(".");

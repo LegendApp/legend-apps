@@ -5,6 +5,7 @@ import { isMarkdownFileConflictError } from "./fileConflict";
 import type { DocumentState, HistoryEntry, UpdateBlockHistoryEntry } from "./internalTypes";
 import type {
   MarkdownDocumentAdapter,
+  MarkdownFileSaveGuard,
   MarkdownSavePolicy,
   MarkdownSaveState,
   MarkdownTransactionResult,
@@ -39,6 +40,7 @@ export class MarkdownDocumentBacking {
   readonly suppressHistoryRef = { current: false };
   readonly loadVersionRef = { current: 0 };
   readonly currentRevisionRef = { current: 0 };
+  editVersion = 0;
   private queue: Promise<unknown> = Promise.resolve();
   private leases = 0;
   private disposed = false;
@@ -253,6 +255,7 @@ export class MarkdownDocumentBacking {
   }
 
   markDirty = () => {
+    this.editVersion += 1;
     this.autosavePaused = false;
     this.status$.dirty.set(true);
     this.scheduleAutosave();
@@ -267,9 +270,9 @@ export class MarkdownDocumentBacking {
     for (const view of this.views) await view.flushDraft();
   }
 
-  save = (saveFilename?: string, overwrite = false, requireDifferentFile = false): Promise<void> => {
+  save = (saveFilename?: string, overwrite = false, requireDifferentFile = false, guard?: MarkdownFileSaveGuard): Promise<void> => {
     const previousSave = this.saveInFlight;
-    const ordinary = !saveFilename && !overwrite;
+    const ordinary = !saveFilename && !overwrite && !guard;
     if (this.isShared && previousSave?.ordinary && ordinary) {
       return previousSave.promise.then(() => {
         if (this.status$.dirty.peek()) return this.save();
@@ -304,6 +307,7 @@ export class MarkdownDocumentBacking {
       this.status$.save.set("saving");
       try {
         let savingRevision = this.currentRevisionRef.current;
+        let identity = guard?.expectedIdentity;
         if (!changesPath) {
           do {
             await this.flushDrafts();
@@ -315,7 +319,11 @@ export class MarkdownDocumentBacking {
             } else if (saveFilename && !this.isShared) {
               await this.adapter.saveAs(documentId, saveFilename);
             } else {
-              await this.adapter.save(documentId);
+              const saved = await this.adapter.save(documentId, identity);
+              if (guard) {
+                if (!saved) throw new Error("The saved file's identity could not be verified.");
+                identity = saved;
+              }
             }
             if (generation !== this.loadVersionRef.current) return;
           } while (this.currentRevisionRef.current !== savingRevision || [...this.views].some(view => view.getDraft()));
@@ -333,6 +341,7 @@ export class MarkdownDocumentBacking {
         if (lastUndo) lastUndo.savedAfter = true;
         if (lastRedo) lastRedo.savedAfter = true;
         this.markClean();
+        if (guard && identity) guard.onSaved(identity);
       } catch (error: unknown) {
         const nextError = error instanceof Error ? error : new Error(String(error));
         if (generation === this.loadVersionRef.current) {
@@ -371,6 +380,7 @@ export class MarkdownDocumentBacking {
   async renameFile(
     basename: string, view: DocumentView, openedFilename: string,
     prepareRename?: PrepareMarkdownFileRename, persistRename?: PersistMarkdownFileRename,
+    file?: { path: string; identity: string },
   ) {
     const from = this.filename;
     const renamed = await this.mutate(() => {
@@ -378,18 +388,21 @@ export class MarkdownDocumentBacking {
       if (!this.views.has(view) || this.filename !== from || state.status !== "loaded") return false;
       const rename = this.adapter.renameFile?.bind(this.adapter);
       if (!rename) throw new Error("Renaming is unavailable for this document.");
+      if (file && (this.adapter.resolveFilePath?.(file.path) ?? file.path) !== from) return false;
       const destination = from.slice(0, from.lastIndexOf("/") + 1) + basename;
       if (destination !== from && this.files?.has(destination)) throw new Error("That filename is open. Choose another name.");
       const finishRename = destination === from ? undefined : prepareRename?.(from, destination);
       const { documentId } = state.snapshot;
-      rename(documentId, destination, openedFilename);
+      if (file) rename(documentId, destination, file.path, file.identity);
+      else rename(documentId, destination, openedFilename);
       if (destination === from) return true;
       this.fileOperationGeneration += 1;
       batch(() => {
         let restored = false;
         try {
           persistRename?.(from, destination, () => {
-            rename(documentId, from, destination);
+            if (file) rename(documentId, from, destination, file.identity);
+            else rename(documentId, from, destination);
             restored = true;
           });
         } finally {
