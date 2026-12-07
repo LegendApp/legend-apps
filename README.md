@@ -4,6 +4,9 @@ Legend Apps is a collection of focused, local-first apps for working with code,
 documents, and media. The apps are designed around files you control, native
 platform behavior, and responsive handling of large libraries and documents.
 
+See the [Legend Apps design system](packages/design-system/README.md) for shared
+controls, interaction patterns, and examples from the apps.
+
 ## Apps
 
 ### App-specific Babel plugins
