@@ -49,6 +49,7 @@ export type MarkdownInstalledPlugin = { enabled: boolean; manifest: MarkdownPlug
 
 type MarkdownSettingsFile = {
   autosave: MarkdownAutosaveSetting;
+  backlinksOpen: boolean;
   chrome: LegendChromeTheme;
   contentWidth: MarkdownContentWidthSetting;
   density: MarkdownDocumentDensitySetting;
@@ -81,6 +82,7 @@ type MarkdownSettingsFile = {
 
 const initialMarkdownSettings: MarkdownSettingsFile = {
   autosave: preferenceSpecs.autosave.defaultValue,
+  backlinksOpen: false,
   chrome: defaultLegendChromeTheme,
   contentWidth: preferenceSpecs.contentWidth.defaultValue,
   density: preferenceSpecs.density.defaultValue,
@@ -161,6 +163,14 @@ export function getMarkdownSidebarFoldersSetting(): string[] {
 
 export function getMarkdownPaneLayoutSetting(): PaneLayout | undefined {
   return parsePaneLayout(markdownSettings$.paneLayout.get());
+}
+
+export function useMarkdownBacklinksOpenSetting() {
+  return useValue(markdownSettings$.backlinksOpen) === true;
+}
+
+export function toggleMarkdownBacklinksOpenSetting() {
+  markdownSettings$.backlinksOpen.set(open => open !== true);
 }
 
 export function getMarkdownAutosaveSetting(): MarkdownAutosaveSetting {

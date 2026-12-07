@@ -4167,6 +4167,21 @@ describe("MarkdownDocument mounted editing", () => {
     await act(async () => { expect(await commandsRef.current?.find("absent")).toBe(false); });
   });
 
+  it("reveals a heading or block anchor without matching an earlier paragraph", async () => {
+    const adapter = new MountedEditorAdapter(snapshot([
+      block("d1:b0", 0, "Section preface with ^ref in the middle"),
+      { ...block("d1:b1", 1, "## Section"), headingLevel: 2, type: "heading" },
+      block("d1:b2", 2, "Referenced text ^ref"),
+    ]));
+    const { commandsRef, renderer } = await renderDocument({ adapter });
+    await act(async () => { expect(await commandsRef.current?.find("Section", false, true, "heading")).toBe(true); });
+    await flushPromises();
+    expect(editorInput(renderer).props.defaultValue).toBe("## Section");
+    await act(async () => { expect(await commandsRef.current?.find("^ref", false, true, "block")).toBe(true); });
+    await flushPromises();
+    expect(editorInput(renderer).props.defaultValue).toBe("Referenced text ^ref");
+  });
+
   it("keeps an editable row after Select All/Delete and preserves earlier history", async () => {
     const adapter = new MountedEditorAdapter(snapshot([
       block("d1:b0", 0, "First"), block("d1:b1", 1, ""), block("d1:b2", 2, "Tail"),

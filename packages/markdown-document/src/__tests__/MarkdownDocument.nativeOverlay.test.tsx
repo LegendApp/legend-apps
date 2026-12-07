@@ -1,7 +1,7 @@
 import { MarkdownBlockRenderer, MarkdownEditorHost, MarkdownEditorHostCommands } from "@legend-apps/markdown-block-editor";
 import React from "react";
 import TestRenderer, { act } from "react-test-renderer";
-import { Image, Modal, Platform, Pressable, Text, TextInput, View } from "react-native";
+import { Image, Linking, Modal, Platform, Pressable, Text, TextInput, View } from "react-native";
 import { EnrichedMarkdownText } from "react-native-enriched-markdown";
 import { MarkdownDocument, MarkdownDocumentView } from "../MarkdownDocument";
 import { MarkdownBlockRow, MarkdownRowEditorInput } from "../MarkdownBlockRow";
@@ -2776,6 +2776,139 @@ describe("MarkdownDocument native row editor", () => {
     }
   });
 
+  it.each([
+    ["quote", "> [!NOTE] Note\n> Details", true],
+    ["codeBlock", "```question\nid: choice\nprompt: Pick\noptions: [One, Two]\n```", true],
+    ["codeBlock", "```mermaid\ngraph TD; A-->B\n```", true],
+    ["codeBlock", '```chart\n{"type":"bar","x":["Mon"],"series":[{"name":"a","data":[1]}]}\n```', true],
+    ["codeBlock", "```chart\n{}\n```", false],
+    ["codeBlock", "```unknown\nhello\n```", false],
+  ] as const)("navigates to %s source %s with the matching editor mode", async (type, markdown, rich) => {
+    const adapter = new NativeOverlayAdapter(snapshot([
+      block("d1:b0", 0, "Before"),
+      { ...block("d1:b1", 1, markdown), type },
+      block("d1:b2", 2, "After"),
+    ]));
+    let renderer!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = TestRenderer.create(<MarkdownDocument adapter={adapter} filename="test.md" autoFocusFirstBlock />);
+    });
+    await act(async () => {
+      editorInput(renderer).props.onVerticalNavigationOutside({ direction: "down", preferredX: 15 });
+    });
+    if (rich) {
+      expect(renderer.root.findAllByProps({ testID: "markdown-editor-input" })).toHaveLength(0);
+      expect(renderer.root.findAllByProps({ testID: "markdown-block-selection-overlay-d1:b1" })).not.toHaveLength(0);
+      await act(async () => {
+        renderer.root.findAllByProps({ nativeID: "markdown-block-selection-input" })[0]!.props.onKeyDown({ nativeEvent: { key: "ArrowDown" } });
+      });
+      expect(editorInput(renderer).props.defaultValue).toBe("After");
+    } else {
+      expect(editorInput(renderer).props.defaultValue).toBe(markdown);
+    }
+    await act(async () => renderer.unmount());
+  });
+
+  it("saves a question answer in shared source and restores it through history", async () => {
+    const source = "```question\nid: date\nprompt: Pick\noptions: [Today, Tomorrow]\nanswer: # pending\n```";
+    const adapter = new NativeOverlayAdapter(snapshot([{ ...block("d1:b0", 0, source), type: "codeBlock" }]));
+    const save = jest.spyOn(adapter, "save");
+    const commands = React.createRef<MarkdownDocumentCommands>();
+    let renderer!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = TestRenderer.create(<MarkdownDocument ref={commands} adapter={adapter} filename="test.md" shareFile savePolicy={{ autosave: false }} />);
+    });
+    const answer = renderer.root.findByType(MarkdownBlockRenderer).props.onQuestionAnswer;
+    await act(async () => { await answer("date", "Tomorrow"); });
+    expect(adapter.sourceMarkdown).toContain('answer: "Tomorrow" # pending');
+    expect(adapter.sourceMarkdown).toContain("answeredAt:");
+    expect(save).toHaveBeenCalledTimes(1);
+    await act(async () => commands.current!.undo());
+    expect(adapter.sourceMarkdown).toBe(source);
+    await act(async () => commands.current!.redo());
+    expect(adapter.sourceMarkdown).toContain('answer: "Tomorrow" # pending');
+    await act(async () => renderer.unmount());
+  });
+
+  it("relocates a question answer after a shared document changes on disk", async () => {
+    const source = "```question\nid: date\nprompt: Pick\noptions: [Today, Tomorrow]\n```";
+    const original = snapshot([{ ...block("d1:b0", 0, source), type: "codeBlock" }]);
+    const adapter = new NativeOverlayAdapter(original);
+    const status = jest.spyOn(adapter, "getFileStatus").mockResolvedValueOnce("changed");
+    let renderer!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = TestRenderer.create(<MarkdownDocument adapter={adapter} filename="test.md" shareFile savePolicy={{ autosave: false }} />);
+    });
+    const answer = renderer.root.findByType(MarkdownBlockRenderer).props.onQuestionAnswer;
+    original.initialBlocks = [block("d1:new", 0, "External introduction"), { ...block("d1:updated", 1, source), type: "codeBlock" }];
+    original.blockCount = original.initialBlocks.length;
+    await act(async () => { await answer("date", "Tomorrow"); });
+    expect(status).toHaveBeenCalledTimes(2);
+    expect(adapter.sourceMarkdown).toMatch(/^External introduction/);
+    expect(adapter.applyTransactions).toEqual([expect.objectContaining({ blockId: "d1:updated", type: "updateBlockMarkdown" })]);
+    await act(async () => renderer.unmount());
+  });
+
+  it("preserves a peer draft when disk changes during a question answer", async () => {
+    const source = "```question\nid: date\nprompt: Pick\noptions: [Today, Tomorrow]\n```";
+    const adapter = new NativeOverlayAdapter(snapshot([
+      block("d1:b0", 0, "Before"),
+      { ...block("d1:b1", 1, source), type: "codeBlock" },
+    ]));
+    const load = jest.spyOn(adapter, "load");
+    const checked = Promise.withResolvers<void>();
+    const disk = Promise.withResolvers<string>();
+    jest.spyOn(adapter, "getFileStatus").mockImplementationOnce(() => {
+      checked.resolve();
+      return disk.promise;
+    });
+    const commands = React.createRef<MarkdownDocumentCommands>();
+    let renderer!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = TestRenderer.create(<>
+        <View testID="question-answer-pane"><MarkdownDocument adapter={adapter} filename="test.md" shareFile savePolicy={{ autosave: false }} /></View>
+        <View testID="question-draft-pane"><MarkdownDocument ref={commands} adapter={adapter} filename="test.md" shareFile autoFocusFirstBlock savePolicy={{ autosave: false }} /></View>
+      </>);
+    });
+    const answerPane = renderer.root.findAllByProps({ testID: "question-answer-pane" }).at(-1)!;
+    const draftPane = renderer.root.findAllByProps({ testID: "question-draft-pane" }).at(-1)!;
+    const answer = answerPane.findAllByType(MarkdownBlockRenderer).find(row => row.props.blockId === "d1:b1")!.props.onQuestionAnswer;
+    let pending!: Promise<unknown>;
+    await act(async () => {
+      pending = answer("date", "Tomorrow").catch((error: unknown) => error);
+      await checked.promise;
+      editorInput(draftPane).props.onChangeMarkdown("Concurrent peer edit");
+    });
+    await act(async () => {
+      disk.resolve("changed");
+      expect(String(await pending)).toContain("Resolve the conflict");
+    });
+    expect(load).toHaveBeenCalledTimes(1);
+    await act(async () => { await commands.current!.save(); });
+    expect(adapter.sourceMarkdown).toBe(`Concurrent peer edit\n\n${source}`);
+    await act(async () => renderer.unmount());
+  });
+
+  it("keeps both copies of a duplicate question id in the editable fallback", async () => {
+    const question = "```question\nid: date\nprompt: Pick\noptions: [Today, Tomorrow]\n```";
+    const invalidDuplicate = "```question\nid: date\nprompt: Missing options\n```";
+    const adapter = new NativeOverlayAdapter(snapshot([
+      { ...block("d1:b0", 0, question), type: "codeBlock" },
+      { ...block("d1:b1", 1, invalidDuplicate), type: "codeBlock" },
+    ]));
+    let renderer!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = TestRenderer.create(<MarkdownDocument adapter={adapter} filename="test.md" />);
+    });
+    const rows = renderer.root.findAllByType(MarkdownBlockRenderer);
+    expect(rows[0]!.props.getQuestionError("date")).toContain("must be unique");
+    await act(async () => {
+      await expect(rows[0]!.props.onQuestionAnswer("date", "Tomorrow")).rejects.toThrow("must be unique");
+    });
+    expect(adapter.applyTransactions).toHaveLength(0);
+    await act(async () => renderer.unmount());
+  });
+
   it.each([false, true])("persists rendered task checkbox changes with undo and redo (shared: %s)", async (shareFile) => {
     const original = "- [ ] First\n- [x] Second";
     const adapter = new NativeOverlayAdapter(snapshot([{ ...block("d1:b0", 0, original), markdownLength: original.length }]), { metadataOnlySyncBlocks: true });
@@ -2793,6 +2926,34 @@ describe("MarkdownDocument native row editor", () => {
     expect(adapter.sourceMarkdown).toBe(original);
     await act(async () => commands.current!.redo());
     expect(adapter.sourceMarkdown).toBe("- [x] First\n- [x] Second");
+    await act(async () => renderer.unmount());
+  });
+
+  it("lets onLinkPress claim a pressed link before it opens as a URL", async () => {
+    const adapter = new NativeOverlayAdapter(snapshot([block("d1:b0", 0, "[a](Note.md) [b](https://x.dev)")]));
+    const onLinkPress = jest.fn((url: string) => !url.startsWith("https:"));
+    let renderer!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = TestRenderer.create(<MarkdownDocument adapter={adapter} filename="test.md" onLinkPress={onLinkPress} savePolicy={{ autosave: false }} />);
+    });
+    jest.mocked(Linking.openURL).mockClear();
+    const press = (url: string) => activationView(renderer, "d1:b0").findByType(EnrichedMarkdownText).props.onLinkPress({ url });
+    await act(async () => press("Note.md"));
+    expect(Linking.openURL).not.toHaveBeenCalled();
+    await act(async () => press("https://x.dev"));
+    expect(onLinkPress.mock.calls).toEqual([["Note.md"], ["https://x.dev"]]);
+    expect(Linking.openURL).toHaveBeenCalledWith("https://x.dev");
+    await act(async () => renderer.unmount());
+  });
+
+  it("passes md4cFlags to rendered blocks", async () => {
+    const adapter = new NativeOverlayAdapter(snapshot([block("d1:b0", 0, "[[Note]]")]));
+    const md4cFlags = { wikilinks: true };
+    let renderer!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = TestRenderer.create(<MarkdownDocument adapter={adapter} filename="test.md" md4cFlags={md4cFlags} savePolicy={{ autosave: false }} />);
+    });
+    expect(activationView(renderer, "d1:b0").findByType(EnrichedMarkdownText).props.md4cFlags).toBe(md4cFlags);
     await act(async () => renderer.unmount());
   });
 
