@@ -486,6 +486,30 @@ static NSString *const LEPaneSelectionDidBeginNotification = @"LEPaneSelectionDi
   }
   return sourceCodeSelection(block.markdown, newline, range);
 }
+- (NSDictionary *)shiftClickAnchorForBlock:(LEMarkdownSelectionBlock *)target point:(NSPoint)point {
+  NSResponder *responder = _host.window.firstResponder;
+  if (![responder isKindOfClass:NSView.class] || ![(NSView *)responder isDescendantOf:_host]) return nil;
+  if (_selecting) return _anchor;
+  for (LEMarkdownSelectionBlock *block in [self currentBlocks]) {
+    NSUInteger base = 0;
+    for (NSTextView *view in block.textViews) {
+      if (view == responder) {
+        if (!view.editable || view.hasMarkedText) return nil;
+        NSRange range = view.selectedRange;
+        NSUInteger start = base + range.location, end = base + NSMaxRange(range);
+        BOOL before = block.index == target.index ? hitOffset(target, point) < start : target.index < block.index;
+        NSUInteger offset = before ? end : start;
+        if ([_anchor[@"blockId"] isEqual:block.blockId]) {
+          NSUInteger previous = [_anchor[@"offset"] unsignedIntegerValue];
+          if (previous == start || previous == end) offset = previous;
+        }
+        return endpoint(block, offset);
+      }
+      base += view.string.length;
+    }
+  }
+  return nil;
+}
 - (NSEvent *)handleEvent:(NSEvent *)event {
   NSWindow *hostWindow = _host.window;
   NSWindow *eventWindow = event.window ?: self.testEventWindow;
@@ -503,17 +527,37 @@ static NSString *const LEPaneSelectionDidBeginNotification = @"LEPaneSelectionDi
     NSPoint rootPoint = root.superview ? [root.superview convertPoint:event.locationInWindow fromView:nil] : [root convertPoint:event.locationInWindow fromView:nil];
     NSView *target = [root hitTest:rootPoint];
     if (target != block.view && ![target isDescendantOf:block.view]) return event;
+    NSEventModifierFlags modifiers = event.modifierFlags & (NSEventModifierFlagShift | NSEventModifierFlagCommand | NSEventModifierFlagOption | NSEventModifierFlagControl);
+    NSDictionary *shiftAnchor = nil;
+    if (modifiers == NSEventModifierFlagShift && !_paintsSelectAll) {
+      shiftAnchor = [self shiftClickAnchorForBlock:block point:event.locationInWindow];
+      if (shiftAnchor && (_selecting || ![shiftAnchor[@"blockId"] isEqual:block.blockId])) {
+        NSDictionary *focus = block.textViews.count
+            ? endpoint(block, hitOffset(block, event.locationInWindow))
+            : blockEdge(block, block.index > [shiftAnchor[@"index"] integerValue]);
+        if ([shiftAnchor[@"blockId"] isEqual:focus[@"blockId"]] && [shiftAnchor[@"offset"] isEqual:focus[@"offset"]]) {
+          [self collapseToEndpoint:focus];
+        } else {
+          _anchor = shiftAnchor; _focus = focus; _selecting = YES;
+          _pendingDirection = 0; _preferredWindowX = NAN;
+          [self observeScroll:block.view.enclosingScrollView];
+          [self clearNativeSelectionInBlocks:[self currentBlocks]];
+          [self publish];
+        }
+        return nil;
+      }
+    }
     BOOL hadSelection = _selecting || _paintsSelectAll;
     if (hadSelection) [self clearSelectionAndPublish];
     else [self setSelectionJSON:@""];
     if (!block.textViews.count && ![block.type isEqual:@"codeBlock"]) return event;
-    _anchor = endpoint(block, hitOffset(block, event.locationInWindow)); _focus = _anchor;
+    _anchor = shiftAnchor ?: endpoint(block, hitOffset(block, event.locationInWindow)); _focus = _anchor;
     _selecting = NO; _dragging = YES; _moved = NO; _pendingDirection = 0; _preferredWindowX = NAN;
     [self observeScroll:block.view.enclosingScrollView]; _pointer = event.locationInWindow;
     _anchorPoint = [block.view convertPoint:event.locationInWindow fromView:nil];
     _pointerActivationEvent = event;
     [self watchNativeSelectionIn:block.view event:event];
-    _anchorResolved = block.input != nil;
+    _anchorResolved = shiftAnchor != nil || block.input != nil;
     _extendsByBlock = event.clickCount == 2;
     if (_extendsByBlock) {
       _dragOriginStart = blockEdge(block, NO);

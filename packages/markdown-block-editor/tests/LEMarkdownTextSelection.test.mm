@@ -51,8 +51,56 @@ static NSPoint pointAt(LEMarkdownSelectionBlock *block, NSUInteger offset) {
   point.y = NSMidY(line) + view.textContainerOrigin.y;
   return [view convertPoint:point toView:nil];
 }
-static NSEvent *mouse(NSWindow *window, NSEventType type, NSPoint point, NSInteger clickCount = 1) {
-  return [NSEvent mouseEventWithType:type location:point modifierFlags:0 timestamp:0 windowNumber:window.windowNumber context:nil eventNumber:0 clickCount:clickCount pressure:1];
+static NSEvent *mouse(NSWindow *window, NSEventType type, NSPoint point, NSInteger clickCount = 1, NSEventModifierFlags modifiers = 0) {
+  return [NSEvent mouseEventWithType:type location:point modifierFlags:modifiers timestamp:0 windowNumber:window.windowNumber context:nil eventNumber:0 clickCount:clickCount pressure:1];
+}
+static void testShiftClickSelection() {
+  NSWindow *window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 400, 360)
+      styleMask:NSWindowStyleMaskBorderless backing:NSBackingStoreBuffered defer:NO];
+  NSView *host = [[TestMarkdownCanvas alloc] initWithFrame:window.contentView.bounds];
+  window.contentView = host;
+  LEMarkdownSelectionBlock *above = makeBlock(host, 0, @"first words", 10);
+  LEMarkdownSelectionBlock *origin = makeBlock(host, 1, @"anchor words", 100);
+  LEMarkdownSelectionBlock *below = makeBlock(host, 2, @"last words", 190);
+  NSTextView *editor = origin.textViews.firstObject;
+  assert([window makeFirstResponder:editor]);
+  editor.selectedRange = NSMakeRange(6, 0);
+
+  LEMarkdownTextSelection *controller = [[LEMarkdownTextSelection alloc] initWithHost:host];
+  controller.testEventWindow = window;
+  controller.blocks = ^NSArray *(BOOL includeNonText) { return @[above, origin, below]; };
+  __block NSDictionary *selection = nil;
+  controller.onChange = ^(NSString *json, BOOL dragging, NSUInteger clearedSelectAllVersion) {
+    assert(!dragging);
+    selection = json.length ? [NSJSONSerialization JSONObjectWithData:[json dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil] : nil;
+  };
+
+  NSEvent *(^shiftDown)(LEMarkdownSelectionBlock *, NSUInteger) = ^NSEvent *(LEMarkdownSelectionBlock *block, NSUInteger offset) {
+    return mouse(window, NSEventTypeLeftMouseDown, pointAt(block, offset), 1, NSEventModifierFlagShift);
+  };
+  NSEvent *sameRow = shiftDown(origin, 2);
+  assert([controller handleEvent:sameRow] == sameRow && !selection);
+  editor.selectedRange = NSMakeRange(2, 4);
+  [controller handleEvent:mouse(window, NSEventTypeLeftMouseUp, sameRow.locationInWindow)];
+
+  void (^extend)(LEMarkdownSelectionBlock *, NSUInteger) = ^(LEMarkdownSelectionBlock *block, NSUInteger offset) {
+    NSEvent *down = shiftDown(block, offset);
+    assert([controller handleEvent:down] == nil);
+    NSEvent *release = mouse(window, NSEventTypeLeftMouseUp, down.locationInWindow);
+    assert([controller handleEvent:release] == release);
+    assert([selection[@"anchor"][@"blockId"] isEqual:origin.blockId]);
+    assert([selection[@"anchor"][@"offset"] unsignedIntegerValue] == 6);
+    assert([selection[@"focus"][@"blockId"] isEqual:block.blockId]);
+    assert([selection[@"focus"][@"offset"] unsignedIntegerValue] == offset);
+    assert([controller canFocusSelectionForRevision:controller.revision]);
+  };
+  extend(below, 5);
+  extend(above, 2);
+  extend(origin, 3);
+  assert([selection[@"sameBlockMarkdown"] isEqual:@"hor"]);
+  assert([controller handleEvent:shiftDown(origin, 6)] == nil);
+  assert(!selection && !controller.hasSelection);
+  [controller invalidate];
 }
 static void testRichDrag() {
   TestMarkdownWindow *window = [[TestMarkdownWindow alloc] initWithContentRect:NSMakeRect(0, 0, 400, 360)
@@ -459,6 +507,7 @@ static void testMouseSelectionTakeover() {
 int main() {
   @autoreleasepool {
     [NSApplication sharedApplication];
+    testShiftClickSelection();
     testSelectAllPaint();
     testMouseSelectionTakeover();
     testRichDrag();
