@@ -1,0 +1,28 @@
+diff --git a/react-native.js b/react-native.js
+index bd3455f157a6642d7180d58673b0facc54739f28..7828c0f9a0746281018e84e305ffb97a6f5da3b2 100644
+--- a/react-native.js
++++ b/react-native.js
+@@ -7955,7 +7955,8 @@ function updateItemSizesBatch(ctx, measurements) {
+   try {
+     for (const measurement of measurements) {
+       const { height, width } = measurement.size;
+-      if (measurement.containerId !== void 0 && (!Number.isFinite(height) || !Number.isFinite(width)))
++      // Fabric measures a view inside a display: none subtree as 0×0. It has no layout, so keep its last size.
++      if (measurement.containerId !== void 0 && (!Number.isFinite(height) || !Number.isFinite(width) || height === 0 && width === 0))
+         continue;
+       const ownsMeasuredItem = measurement.containerId === void 0 || isContainerItemCurrent(ctx, measurement.containerId, measurement.itemKey) && (measurement.generation === void 0 || ((_a3 = state.containerItemGenerations[measurement.containerId]) != null ? _a3 : 0) === measurement.generation);
+       if (ownsMeasuredItem) {
+diff --git a/react-native.mjs b/react-native.mjs
+index 00e96a96d1065e015f1ecd85626240f575ab5e70..9e0c02d6032963816108d505e3850ad4e562dbf8 100644
+--- a/react-native.mjs
++++ b/react-native.mjs
+@@ -7934,7 +7934,8 @@ function updateItemSizesBatch(ctx, measurements) {
+   try {
+     for (const measurement of measurements) {
+       const { height, width } = measurement.size;
+-      if (measurement.containerId !== void 0 && (!Number.isFinite(height) || !Number.isFinite(width)))
++      // Fabric measures a view inside a display: none subtree as 0×0. It has no layout, so keep its last size.
++      if (measurement.containerId !== void 0 && (!Number.isFinite(height) || !Number.isFinite(width) || height === 0 && width === 0))
+         continue;
+       const ownsMeasuredItem = measurement.containerId === void 0 || isContainerItemCurrent(ctx, measurement.containerId, measurement.itemKey) && (measurement.generation === void 0 || ((_a3 = state.containerItemGenerations[measurement.containerId]) != null ? _a3 : 0) === measurement.generation);
+       if (ownsMeasuredItem) {
