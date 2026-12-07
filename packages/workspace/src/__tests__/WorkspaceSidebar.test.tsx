@@ -185,14 +185,14 @@ describe("WorkspaceSidebar", () => {
     mockTree["/repo/src/a.md"] = "";
     await act(async () => { renderer = create(<Harness props={{ folders: ["/repo"] }} />); });
     const disclosure = () => disclosures("src")[0]!;
-    expect(disclosure().props).toMatchObject({ variant: "borderless", symbol: "chevron.right", accessibilityLabel: "Expand src" });
+    expect(disclosure().props).toMatchObject({ variant: "borderless", accessibilityLabel: "Expand src" });
     expect(list).not.toHaveBeenCalledWith("/repo/src");
     await act(async () => disclosure().props.onPress());
-    expect(disclosure().props).toMatchObject({ symbol: "chevron.down", accessibilityLabel: "Collapse src" });
+    expect(disclosure().props.accessibilityLabel).toBe("Collapse src");
     await press("a.md");
     expect(workspace.state.tabs.active).toBe("/repo/src/a.md");
     await act(async () => disclosure().props.onPress());
-    expect(disclosure().props).toMatchObject({ symbol: "chevron.right", accessibilityLabel: "Expand src" });
+    expect(disclosure().props.accessibilityLabel).toBe("Expand src");
     expect(names()).not.toContain("a.md");
   });
 

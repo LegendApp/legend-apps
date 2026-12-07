@@ -266,18 +266,9 @@ function SectionHeader({ colors, inset, onMenu, onPress, row }: {
 function TreeRow({ colors, inset, onToggle, openable, row }: { colors: WorkspaceColors; inset: boolean; onToggle: () => void; openable: boolean; row: WorkspaceTreeRow }) {
   const content = (
     <>
-      {row.isDirectory ? (
-        <Button
-          accessibilityLabel={`${row.expanded ? "Collapse" : "Expand"} ${row.name}`}
-          onPress={onToggle}
-          size="small"
-          style={[styles.disclosure, inset && styles.insetDisclosure]}
-          symbol={row.expanded ? "chevron.down" : "chevron.right"}
-          variant="borderless"
-        >
-          {" "}
-        </Button>
-      ) : <View style={[styles.disclosure, inset && styles.insetDisclosure]} />}
+      <View style={[styles.disclosure, inset && styles.insetDisclosure]}>
+        {row.isDirectory ? <SFSymbol color={colors.muted} name={row.expanded ? "chevron.down" : "chevron.right"} size={10} /> : null}
+      </View>
       <View style={styles.icon}>
         <SFSymbol
           color={row.isDirectory ? colors.primary ?? colors.muted : withAlpha(colors.muted, openable ? 1 : 0.6)}
@@ -291,7 +282,20 @@ function TreeRow({ colors, inset, onToggle, openable, row }: { colors: Workspace
   // Roots of a folder section sit at depth 1; loose files sit at depth 0 beside them.
   const style = [styles.row, inset && styles.insetRow, { paddingLeft: Math.max(0, row.depth - 1) * indentation }];
   return row.isDirectory
-    ? <View style={style}>{content}</View>
+    ? (
+      <View style={style}>
+        {content}
+        <Button
+          accessibilityLabel={`${row.expanded ? "Collapse" : "Expand"} ${row.name}`}
+          onPress={onToggle}
+          size="small"
+          style={styles.folderButton}
+          variant="borderless"
+        >
+          {" "}
+        </Button>
+      </View>
+    )
     : <View accessibilityLabel={row.name} accessibilityState={{ disabled: !openable }} accessible style={style}>{content}</View>;
 }
 
@@ -310,6 +314,13 @@ const styles = StyleSheet.create({
     height: rowHeight,
     justifyContent: "center",
     width: 14,
+  },
+  folderButton: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    width: "100%",
+    height: "100%",
   },
   header: {
     flexDirection: "row",
