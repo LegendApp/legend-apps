@@ -32,6 +32,7 @@ jest.mock("react-native", () => {
     Text: createComponent("Text"),
     TextInput: createComponent("TextInput"),
     View: createComponent("View"),
+    useColorScheme: () => "light",
   };
 });
 
@@ -139,6 +140,9 @@ jest.mock("@legend-apps/markdown-block-editor", () => {
   const { EnrichedMarkdownText } = require("react-native-enriched-markdown");
 
   return {
+    ...require("../markdown-block-editor/src/richQuestions"),
+    ...require("../markdown-block-editor/src/richQuestionAnswers"),
+    ...require("../markdown-block-editor/src/richBlockSyntax"),
     MarkdownImageViewer: require("../markdown-block-editor/src/MarkdownImageViewer").MarkdownImageViewer,
     MarkdownEditorHostCommands: { capturePassage: jest.fn(), showPassage: jest.fn(), focusTextSelection: jest.fn(), beginKeyboardHandoff: jest.fn(), cancelKeyboardHandoff: jest.fn(), completeKeyboardHandoff: jest.fn(), writeSelectionClipboard: jest.fn(), writeSelectAllClipboard: jest.fn(), setSelectionAfterMarkdown: jest.fn(), synchronizeActiveBlock: jest.fn() },
     MarkdownBlockActivationView: React.forwardRef(({ children, ...props }, ref) => (

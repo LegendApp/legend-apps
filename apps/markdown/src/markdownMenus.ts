@@ -130,6 +130,7 @@ export const markdownMenuConfig: MenuRootItem[] = [
     placement: { after: { id: "format" } },
     items: [
       { type: "separator" },
+      { id: "toggleBacklinks", type: "action", label: "Toggle Backlinks", shortcut: "Cmd+Shift+b", placement: { before: { role: "toggleFullscreen" } } },
       { id: "toggleSidebar", type: "action", label: "Show Sidebar", shortcut: "Cmd+Ctrl+s", disabled: true, placement: { before: { role: "toggleFullscreen" } } },
       { id: "splitRight", type: "action", label: "Split Right", shortcut: "Cmd+d", disabled: true },
       { id: "splitDown", type: "action", label: "Split Down", shortcut: "Cmd+Shift+d", disabled: true },

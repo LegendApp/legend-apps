@@ -1399,6 +1399,7 @@ static void installSelectAllCopyTarget(void) {
   NSString *_registeredBlockId;
   __weak RNMarkdownEditorHost *_registeredHost;
   BOOL _contentsHidden;
+  BOOL _interactiveContents;
   RCTUIView<RCTComponentViewProtocol> *_editorInput;
   NSEvent *_pendingActivationEvent;
 }
@@ -1676,6 +1677,7 @@ static void installSelectAllCopyTarget(void) {
   const auto &newViewProps = *std::static_pointer_cast<MarkdownBlockActivationViewProps const>(props);
 
   NSString *nextBlockId = [NSString stringWithUTF8String:newViewProps.blockId.c_str()];
+  _interactiveContents = newViewProps.interactiveContents;
   self.blockIndex = (NSInteger)newViewProps.blockIndex;
   if (![_blockId isEqualToString:nextBlockId]) {
     [self setContentsHidden:NO];
@@ -1696,6 +1698,10 @@ static void installSelectAllCopyTarget(void) {
 
 - (void)mouseDown:(NSEvent *)event
 {
+  if (_interactiveContents) {
+    [super mouseDown:event];
+    return;
+  }
   RNMarkdownEditorHost *host = [self editorHost];
   // A click on a view drawn over this row, such as the floating toolbar, reaches
   // here through the responder chain; it must not activate the row underneath.
@@ -1714,7 +1720,7 @@ static void installSelectAllCopyTarget(void) {
   if (hitView == nil) {
     return nil;
   }
-  if (_contentsHidden && _editorInput != nil && !_editorInput.hidden) {
+  if (_interactiveContents || (_contentsHidden && _editorInput != nil && !_editorInput.hidden)) {
     return hitView;
   }
   for (NSView *view = hitView; view != nil && view != self; view = view.superview) {
@@ -1735,6 +1741,7 @@ static void installSelectAllCopyTarget(void) {
 
 - (void)prepareForRecycle
 {
+  _interactiveContents = NO;
   [self unregisterFromHost];
   [super prepareForRecycle];
   [self setContentsHidden:NO];
