@@ -308,6 +308,7 @@ const styles = StyleSheet.create({
     width: 8,
   },
   insetSection: {
+    marginLeft: -9,
     paddingLeft: 0,
   },
   list: {
