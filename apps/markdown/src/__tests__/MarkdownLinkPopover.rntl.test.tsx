@@ -6,7 +6,7 @@ describe("MarkdownLinkPopover", () => {
   it("submits a trimmed link URL", async () => {
     const onCancel = jest.fn();
     const onSubmit = jest.fn();
-    const view = await render(<MarkdownLinkPopover onCancel={onCancel} onSubmit={onSubmit} />);
+    const view = await render(<MarkdownLinkPopover onCancel={onCancel} onFocusChange={jest.fn()} onSubmit={onSubmit} />);
 
     await fireEvent.changeText(view.getByLabelText("Link URL"), " https://legendapp.com ");
     await fireEvent.press(view.getByLabelText("Apply"));
@@ -21,7 +21,7 @@ describe("MarkdownLinkPopover", () => {
     ["https://example.com", "   ", undefined],
   ])("submits the native input text instead of stale rendered state", async (renderedURL, nativeText, expected) => {
     const onSubmit = jest.fn();
-    const view = await render(<MarkdownLinkPopover onCancel={jest.fn()} onSubmit={onSubmit} />);
+    const view = await render(<MarkdownLinkPopover onCancel={jest.fn()} onFocusChange={jest.fn()} onSubmit={onSubmit} />);
     const input = view.getByLabelText("Link URL");
     await fireEvent.changeText(input, renderedURL);
     await fireEvent(input, "submitEditing", { nativeEvent: { text: nativeText } });
@@ -36,7 +36,7 @@ describe("MarkdownLinkPopover", () => {
   it("cancels without submitting", async () => {
     const onCancel = jest.fn();
     const onSubmit = jest.fn();
-    const view = await render(<MarkdownLinkPopover onCancel={onCancel} onSubmit={onSubmit} />);
+    const view = await render(<MarkdownLinkPopover onCancel={onCancel} onFocusChange={jest.fn()} onSubmit={onSubmit} />);
 
     await fireEvent.press(view.getByLabelText("Cancel"));
 
