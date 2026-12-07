@@ -110,6 +110,7 @@ type InstallOptions = {
   repoRoot?: string;
   offline?: boolean;
   force?: boolean;
+  requiredOptionalPackage?: string;
   env?: Record<string, string | undefined>;
 };
 
@@ -239,12 +240,17 @@ function installUnlocked(options: InstallOptions, execute: typeof runInstall): "
   const hash = sparkInstallHash(project, options.repoRoot);
   const nodeModules = path.join(project, "node_modules");
   const stamp = path.join(nodeModules, ".legend-install-stamp");
-  if (!options.force && fs.existsSync(stamp) && fs.readFileSync(stamp, "utf8").trim() === hash &&
+  const optionalPackage = options.requiredOptionalPackage;
+  const missingOptionalPackage = optionalPackage && !fs.existsSync(path.join(nodeModules, optionalPackage));
+  if (!missingOptionalPackage && !options.force && fs.existsSync(stamp) && fs.readFileSync(stamp, "utf8").trim() === hash &&
     !catalogInstallMismatches(project).length && !sparkNestedDependencyMismatches(project).length) {
     console.log(`${appId}: dependencies unchanged; skipping Bun install.`);
     return "skipped";
   }
   if (options.offline) {
+    if (missingOptionalPackage) {
+      throw new SparkInstallError(`${appId}: missing ${optionalPackage}. Rerun the same build with LEGEND_OFFLINE=0 and without --offline to prepare the target architecture.`);
+    }
     const retry = options.force ? appId === "shared Spark" ? "spark:warm --reinstall" : `spark ${appId} install --reinstall` : "spark:warm";
     throw new SparkInstallError(`${appId}: ${options.force ? "cannot reinstall offline" : "dependencies changed or install stamp missing"}; Bun has no offline install. Reconnect and run LEGEND_OFFLINE=0 bun run ${retry} (without --offline).`);
   }
@@ -260,7 +266,12 @@ function installUnlocked(options: InstallOptions, execute: typeof runInstall): "
     // dependencies that cannot hoist (Spark's typescript and ws) out of its node_modules.
     // A package that is already gone is linked anew together with them.
     fs.rmSync(path.join(nodeModules, "@legendapp/spark"), { recursive: true, force: true });
-    execute(["install", "--linker", "hoisted", "--prefer-offline"], options);
+    const args = ["install", "--linker", "hoisted", "--prefer-offline"];
+    if (optionalPackage) args.push("--cpu=*");
+    execute(args, options);
+    if (optionalPackage && !fs.existsSync(path.join(nodeModules, optionalPackage))) {
+      throw new SparkInstallError(`Bun did not install ${optionalPackage}.`);
+    }
     const mismatches = catalogInstallMismatches(project);
     if (mismatches.length) throw new SparkInstallError(`${appId}: catalog dependencies still resolve incorrectly: ${mismatches.map(link => path.relative(project, link)).join(", ")}.`);
     const nestedMismatches = sparkNestedDependencyMismatches(project);

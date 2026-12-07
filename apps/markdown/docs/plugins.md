@@ -1,13 +1,23 @@
 # Markdown plugins
 
-Every plugin runs through one typed contract, plugin API version 1 ([`markdownPluginApi.ts`](../src/markdownPluginApi.ts)). Two kinds of plugin use it:
+Built-in commands and declarative manifests run through plugin API version 1 ([`markdownPluginApi.ts`](../src/markdownPluginApi.ts)). Two kinds of plugin use it:
 
 - **Built-in plugins** are TypeScript modules that ship with the app and are activated by it. [Heading Check](../src/headingCheckPlugin.ts) is the reference.
 - **Installed plugins** are declarative JSON manifests (schema version 1). The app adapts each one to the same contract with its own code; an installed plugin never executes JavaScript. The example in [`examples/house-style`](../examples/house-style) flags “log in” and offers “sign in”.
 
 Opening or viewing a file never installs a plugin or imports a preset. Both happen only from **Settings → General → Plugins**.
 
-That Settings section and the **Plugins** menu appear only in DEV builds. Stored plugins and settings are kept in every build.
+Built-in plugin commands and declarative manifests are available in DEV builds. Personal plugins are available in the macOS release. Stored plugins and settings are kept in every build.
+
+## Personal React Native plugins
+
+In the macOS release, open **Settings → General → Plugins → Create with Assistant**. Describe a tool that should act on selected text. Legend uses the signed-in Claude CLI to draft one TSX module, then compiles it with the app’s bundled compiler. The review shows the exact TSX and a fictional example. **Install and Enable** approves that source and its compiled output together.
+
+Select text within one block, then choose the action from the **Plugins** menu. You can also pin it in Settings to add its button to the floating selection toolbar. The component opens in a sidebar in the current editor pane. Its selectionText prop is the captured quote. Call revealSelection() to jump to the passage or proposeEdit(replacement) to send a replacement to Legend’s Suggested Edits panel. Enable Suggested Edits in Plugins settings to review a replacement. The first version accepts reviewed replacements in plain paragraphs. Legend checks the original passage before Apply, and the change is undoable.
+
+The plugin module exports a default function component and uses the host’s React, JSX runtime, and React Native imports. Plugins run on explicit invocation after approval and have Legend’s app privileges. The Assistant receives your request and, for revisions, the current plugin source. Plugin packages stay local to this app. The review sample is static.
+
+**Revise** creates a new draft for approval. If a revised plugin fails to open, Legend restores the previous working revision when available. Each plugin can be disabled, unpinned, or removed in Settings. Launch Legend with --spark-safe-mode to open Settings with executable plugins paused.
 
 ## Plugin API (version 1)
 

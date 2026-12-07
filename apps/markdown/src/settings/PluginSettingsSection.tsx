@@ -3,6 +3,7 @@ import { Platform, Pressable, Text } from "react-native";
 import { openFileDialog } from "@legendapp/spark/dialogs";
 import { readText } from "@legendapp/spark/files";
 import { SettingsRow, SettingsSection, SettingsSwitchRow } from "@legendapp/spark/ui/settings";
+import { MarkdownPersonalPluginSettings } from "./MarkdownPersonalPluginSettings";
 import { getActivatedMarkdownPlugins } from "../markdownPluginApi";
 import {
   markdownCommentsPluginId,
@@ -59,6 +60,7 @@ export function PluginSettingsSection() {
 
   return (
     <SettingsSection title="Plugins">
+      {Platform.OS === "macos" ? <MarkdownPersonalPluginSettings /> : null}
       {__DEV__ ? <SettingsRow
         description={status ?? "Install a local plugin manifest, then import a preset that configures its rules and toolbar."}
         label="Local Plugins"

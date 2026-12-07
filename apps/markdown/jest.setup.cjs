@@ -64,6 +64,7 @@ jest.mock("@legend-apps/storage", () => {
 
   return {
     createObservableFile: ({ initialValue }) => observable(initialValue),
+    createStorage: () => ({ read: jest.fn(), write: jest.fn() }),
   };
 });
 

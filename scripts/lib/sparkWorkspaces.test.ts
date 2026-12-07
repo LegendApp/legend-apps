@@ -191,6 +191,23 @@ test("Slides Release declares its built-in compiler helper; Debug uses the check
   assert.equal(sparkConfig(manifest, "dev").helpers, undefined);
 });
 
+test("Markdown Release bundles the native plugin compiler for each Mac architecture", async () => {
+  const manifest = await loadAppManifest("markdown");
+  const original = process.env.SPARK_MACOS_ARCH;
+  try {
+    for (const arch of ["arm64", "x64"]) {
+      process.env.SPARK_MACOS_ARCH = arch;
+      const release = sparkConfig(manifest, "release");
+      assert.equal(release.helpers?.["markdown-plugin-compiler"], `.spark/plugin-compiler-${arch}.bin`);
+      assert.match(release.macos.infoPlist.LegendMarkdownPluginCompilerLicense!, /MIT License/);
+    }
+    assert.equal(sparkConfig(manifest, "dev").helpers, undefined);
+  } finally {
+    if (original === undefined) delete process.env.SPARK_MACOS_ARCH;
+    else process.env.SPARK_MACOS_ARCH = original;
+  }
+});
+
 test("unknown declared native modules cannot be silently excluded", async () => {
   const manifest = await loadAppManifest("hello-world");
   const invalid = { ...manifest, nativeModules: { ...manifest.nativeModules, macos: ["@legend-apps/missing-native-module"] } };

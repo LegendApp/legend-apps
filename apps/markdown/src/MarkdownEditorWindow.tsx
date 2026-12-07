@@ -72,6 +72,8 @@ import { MarkdownEditProposalsPanel } from "./MarkdownEditProposalsPanel";
 import { MarkdownDockButton } from "./MarkdownDocumentDock";
 import { MarkdownEditorialReviewPanel } from "./MarkdownEditorialReviewPanel";
 import { MarkdownPluginReviewBar } from "./MarkdownPluginReviewBar";
+import { useMarkdownPersonalPluginPanel } from "./MarkdownPersonalPluginPanel";
+import { isPersonalPluginId } from "./markdownPersonalPlugins";
 import {
   registerMarkdownWindowQuitGuard,
   useMarkdownWindowCloseRequest,
@@ -1029,6 +1031,21 @@ function MarkdownTabEditor({
   }, [documentCommandsRef, findQuery, handleError]);
   const insertLink = useCallback(() => setIsLinkPopoverOpen(true), []);
   const [pluginReview] = useState(() => createMarkdownPluginReview(documentCommandsRef));
+  const openPersonalEditReview = useCallback(() => {
+    if (!editsEnabled) {
+      handleError(new Error("Enable Suggested Edits in Settings → General → Plugins to review plugin edits."));
+      return false;
+    }
+    if (!editsFile || !focused || !visible) return false;
+    openWritingDock("edits");
+    return true;
+  }, [editsEnabled, editsFile, focused, handleError, openWritingDock, visible]);
+  const { open: openPersonalPlugin, render: renderPersonalPlugin, isOpen: personalPluginOpen } =
+    useMarkdownPersonalPluginPanel(documentCommandsRef, editProposals, openPersonalEditReview, visible, documentPath, handleError);
+  const runPlugin = useCallback((id: string) => {
+    if (isPersonalPluginId(id)) openPersonalPlugin(id);
+    else void pluginReview.run(id);
+  }, [openPersonalPlugin, pluginReview]);
   const applyLink = useCallback((url: string) => {
     documentCommandsRef.current?.insertLink({ url });
     setIsLinkPopoverOpen(false);
@@ -1060,19 +1077,20 @@ function MarkdownTabEditor({
     });
   }, [commentDraft, commentsEnabled, commentsFilename, documentCommandsRef, handleError, visible]);
   const renderSelectionToolbar = useCallback(
-    (anchor: MarkdownSelectionAnchor) => (
+    (anchor: MarkdownSelectionAnchor) => personalPluginOpen ? null : (
       <MarkdownFloatingSurface anchor={anchor} coordinateSpace="content">
         <MarkdownFormattingToolbar
           commandsRef={documentCommandsRef}
           floating
           onInsertLink={insertLink}
           onAddComment={commentsEnabled && commentsFilename && anchor.kind === "textSelection" ? captureComment : undefined}
+          onOpenPersonalPlugin={anchor.kind === "textSelection" ? openPersonalPlugin : undefined}
           onAskAI={chatFilename && anchor.kind === "textSelection" ? attachSelection : undefined}
           onSuggestEdit={editsFile && anchor.kind === "textSelection" ? suggestSelection : undefined}
         />
       </MarkdownFloatingSurface>
     ),
-    [attachSelection, captureComment, chatFilename, commentsEnabled, commentsFilename, documentCommandsRef, editsFile, insertLink, suggestSelection],
+    [attachSelection, captureComment, chatFilename, commentsEnabled, commentsFilename, documentCommandsRef, editsFile, insertLink, openPersonalPlugin, personalPluginOpen, suggestSelection],
   );
 
   useEffect(() => {
@@ -1096,7 +1114,7 @@ function MarkdownTabEditor({
           nativeWindowAppearance={nativeWindowAppearance}
           onFind={() => setFindVisible(true)}
           onInsertLink={insertLink}
-          onRunPluginCommand={pluginReview.run}
+          onRunPluginCommand={runPlugin}
           onOpenDocument={openDocument}
           session={session}
           windowId={windowId}
@@ -1157,25 +1175,28 @@ function MarkdownTabEditor({
         </View>
       ) : (
         <View style={compactDock ? styles.root : styles.row}>
-          <MarkdownEditorSessionContent
-            autosaveEnabled={autosaveEnabled}
-            focused={focused}
-            backgroundStyle={backgroundStyle}
-            dangerColor={dangerColor}
-            foregroundColor={foregroundColor}
-            formattingToolbarMode={formattingToolbarMode}
-            isLinkPopoverOpen={isLinkPopoverOpen}
-            markdownLayout={markdownLayout}
-            markdownStyle={markdownStyle}
-            onApplyLink={applyLink}
-            onCancelLink={() => setIsLinkPopoverOpen(false)}
-            onInsertLink={insertLink}
-            pluginReview={pluginReview}
-            preserveAssistantFocus={focused && (windowMenus.assistantOpen || (dock === "chat" && !!chatFilename))}
-            renderSelectionToolbar={renderSelectionToolbar}
-            session={session}
-            theme={theme}
-          />
+          <View style={styles.row}>
+            <MarkdownEditorSessionContent
+              autosaveEnabled={autosaveEnabled}
+              focused={focused}
+              backgroundStyle={backgroundStyle}
+              dangerColor={dangerColor}
+              foregroundColor={foregroundColor}
+              formattingToolbarMode={formattingToolbarMode}
+              isLinkPopoverOpen={isLinkPopoverOpen}
+              markdownLayout={markdownLayout}
+              markdownStyle={markdownStyle}
+              onApplyLink={applyLink}
+              onCancelLink={() => setIsLinkPopoverOpen(false)}
+              onInsertLink={insertLink}
+              pluginReview={pluginReview}
+              preserveAssistantFocus={focused && (windowMenus.assistantOpen || (dock === "chat" && !!chatFilename))}
+              renderSelectionToolbar={renderSelectionToolbar}
+              session={session}
+              theme={theme}
+            />
+            {renderPersonalPlugin()}
+          </View>
           {dock === "comments" && commentsFilename ? (
             <MarkdownCommentsPanel
               key={commentsFilename}

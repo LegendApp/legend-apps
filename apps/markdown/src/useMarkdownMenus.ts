@@ -5,8 +5,9 @@ import { revealInFileManager } from "@legendapp/spark/files";
 import type { MarkdownMenuHandlers } from "./markdownEditorActions";
 import { markdownMenuState$ } from "./markdownMenus";
 import { useMarkdownPluginCommands } from "./markdownPluginHost";
+import { personalPlugins } from "./markdownPersonalPlugins";
 import type { Observable } from "@legendapp/state";
-import { useObserveEffect } from "@legendapp/state/react";
+import { useObserveEffect, useValue } from "@legendapp/state/react";
 import { useCallback, useEffect, useMemo, type RefObject } from "react";
 import { refreshMarkdownEditorMenuState, registerMarkdownEditorMenuHandlers } from "./markdownEditorActions";
 import {
@@ -100,7 +101,9 @@ export function useMarkdownMenus({
   sessionState$,
   windowId,
 }: MarkdownMenuOptions) {
-  const pluginCommands = useMarkdownPluginCommands();
+  const builtInCommands = useMarkdownPluginCommands();
+  const personalCommands = useValue(personalPlugins.commands$);
+  const pluginCommands = useMemo(() => [...builtInCommands, ...personalCommands], [builtInCommands, personalCommands]);
   const menuHandlers = useMemo<MarkdownMenuHandlers>(() => ({
     ...Object.fromEntries(pluginCommands.map(({ id }) => [id, () => onRunPluginCommand(id)])),
     ...paneCommands,

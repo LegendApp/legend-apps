@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { useValue } from "@legendapp/state/react";
 import type { RefObject } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
 import { SFSymbol } from "@legendapp/spark/ui/symbol";
@@ -8,6 +9,7 @@ import {
   useMarkdownToolbarLayoutSetting,
 } from "./markdownSettings";
 import { useMarkdownPluginToolbarCommands } from "./markdownPluginHost";
+import { personalPlugins } from "./markdownPersonalPlugins";
 import { markdownToolbarItemMap } from "./markdownToolbarItems";
 import { useMarkdownWindowTheme } from "./markdownWindowTheme";
 
@@ -28,6 +30,7 @@ export function MarkdownFormattingToolbar({
   onAskAI,
   onSuggestEdit,
   onRunPluginCommand,
+  onOpenPersonalPlugin,
   placement = "top",
   style,
 }: {
@@ -39,6 +42,7 @@ export function MarkdownFormattingToolbar({
   onAskAI?: () => void;
   onSuggestEdit?: () => void;
   onRunPluginCommand?: (commandId: string) => void;
+  onOpenPersonalPlugin?: (id: string) => void;
   placement?: MarkdownFormattingToolbarPlacement;
   style?: StyleProp<ViewStyle>;
 }) {
@@ -114,6 +118,16 @@ export function MarkdownFormattingToolbar({
         </Pressable>,
       );
     }
+  }
+
+  const pinned = useValue(() => onOpenPersonalPlugin ? personalPlugins.pinnedCommands$.get() : []);
+  if (onOpenPersonalPlugin) for (const command of pinned) {
+    toolbarButtons.push(
+      <Pressable accessibilityLabel={command.title} accessibilityRole="button" key={command.id}
+        onPress={() => onOpenPersonalPlugin(command.id)} style={[styles.button, buttonStyle]} tooltip={command.title}>
+        <Text style={[styles.buttonText, foreground]}>{command.title}</Text>
+      </Pressable>,
+    );
   }
 
   if (toolbarButtons.length === 0) {

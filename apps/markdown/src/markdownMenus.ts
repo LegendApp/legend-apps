@@ -151,9 +151,11 @@ export const markdownMenuConfig: MenuRootItem[] = [
   },
 ];
 
-/** The menu bar, with a Plugins menu for the enabled plugins' commands in DEV. */
-export function getMarkdownMenuConfig(pluginCommands: readonly { id: string; title: string; pluginName: string }[]): MenuRootItem[] {
-  if (!__DEV__ || pluginCommands.length === 0) return markdownMenuConfig;
+type PluginMenuCommand = { id: string; title: string; pluginName: string };
+
+export function getMarkdownMenuConfig(builtInCommands: readonly PluginMenuCommand[], personalCommands: readonly PluginMenuCommand[] = []): MenuRootItem[] {
+  const pluginCommands = [...(__DEV__ ? builtInCommands : []), ...personalCommands];
+  if (pluginCommands.length === 0) return markdownMenuConfig;
   return [...markdownMenuConfig, {
     type: "submenu",
     id: "plugins",

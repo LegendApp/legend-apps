@@ -10,6 +10,7 @@ module.exports = require("../../scripts/jest/spark.cjs")({
     "^@gorhom/portal$": "<rootDir>/apps/markdown/jest/gorhomPortalMock.cjs",
     "^@legend-apps/workspace/file-search$": "<rootDir>/packages/workspace/src/WorkspaceFileSearch.tsx",
     "^@legend-apps/workspace/menu-items$": "<rootDir>/packages/workspace/src/menuItems.ts",
+    "^@legend-apps/runtime-utils/src/sha256$": "<rootDir>/packages/runtime-utils/src/sha256.ts",
     "^@legend-apps/(.*)$": "<rootDir>/packages/$1/src",
     "^react-native$": "<rootDir>/apps/markdown/jest/reactNativeMock.cjs",
     "^uniwind$": "<rootDir>/apps/markdown/jest/uniwindMock.cjs",

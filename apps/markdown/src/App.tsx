@@ -21,6 +21,7 @@ import { getLaunchMarkdownFile, isMarkdownPath, newMarkdownDocumentLaunchArgumen
 import { getMarkdownE2ERunFromLaunchArguments } from "./MarkdownE2ERunner";
 import { getMarkdownMenuConfig, markdownMenuState$ } from "./markdownMenus";
 import { getMarkdownPluginCommands, useMarkdownPluginCommands } from "./markdownPluginHost";
+import { personalPlugins } from "./markdownPersonalPlugins";
 import { applyMarkdownThemeSetting } from "./markdownSettings";
 import { isMarkdownEditorWindowId, readMarkdownWindowSession, stageMarkdownWindowSession, unadoptedMarkdownWindows, type MarkdownWindowSession } from "./markdownWindowSession";
 import { unregisterMarkdownWindowQuitGuard, useMarkdownAppExit, whileOpeningMarkdownEditors } from "./useMarkdownDocumentEvents";
@@ -73,7 +74,7 @@ function createMarkdownMenuHandlers(controller: DocumentAppController): MenuHand
   }, reportMarkdownAppControllerError);
   return {
     ...workspaceHandlers,
-    ...Object.fromEntries(getMarkdownPluginCommands().map(({ id }) => [id, dispatchMarkdownEditorMenuAction])),
+    ...Object.fromEntries([...getMarkdownPluginCommands(), ...personalPlugins.getCommands()].map(({ id }) => [id, dispatchMarkdownEditorMenuAction])),
     assistant: dispatchMarkdownEditorMenuAction,
     // Without an editor window, Add Folder opens one on the chosen folders.
     addFolder: (action: MenuAction) => {
@@ -146,6 +147,8 @@ function createMarkdownStartup() {
   async function restore(launchArguments: string[] | undefined) {
     applyMarkdownThemeSetting();
     const { launch } = await getAppContext();
+    try { personalPlugins.initialize({ safeMode: !!launch.safeMode, primary: launch.instance === "primary" }); }
+    catch (error) { reportMarkdownAppControllerError(error); }
     const restoresSession = !launch.safeMode && launch.instance === "primary" && !getMarkdownE2ERunFromLaunchArguments(launchArguments);
     const launchFile = getLaunchMarkdownFile(launchArguments);
     const files = [...new Set([...(launchFile ? [launchFile] : []), ...startupFiles])];
@@ -217,7 +220,8 @@ export function App({ launchArguments }: MarkdownAppProps) {
   const [startup] = useState(createMarkdownStartup);
   useMarkdownAppExit(reportMarkdownAppControllerError, startup.stage);
   const menuState = useValue(markdownMenuState$);
-  const menus = withMenuState(getMarkdownMenuConfig(useMarkdownPluginCommands()), menuState);
+  const personalCommands = useValue(personalPlugins.commands$);
+  const menus = withMenuState(getMarkdownMenuConfig(useMarkdownPluginCommands(), personalCommands), menuState);
   useDocumentAppController({
     onMenuAction: (action, controller) => { if (action.type === "action") createMarkdownMenuHandlers(controller)[action.itemId]?.(action); },
     launchArguments,
