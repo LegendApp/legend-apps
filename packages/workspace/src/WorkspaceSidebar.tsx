@@ -199,8 +199,8 @@ export function WorkspaceSidebar({ activePath, colors, contextHighlightEnabled, 
               selectable={!row.isDirectory && openable(row)}
             >
               {header
-                ? <SectionHeader colors={colors} onMenu={onMenu} row={row} onPress={() => toggle(row.path)} />
-                : <TreeRow colors={colors} openable={openable(row)} row={row} onToggle={() => toggle(row.path)} />}
+                ? <SectionHeader colors={colors} inset={listStyle === "inset"} onMenu={onMenu} row={row} onPress={() => toggle(row.path)} />
+                : <TreeRow colors={colors} inset={listStyle === "inset"} openable={openable(row)} row={row} onToggle={() => toggle(row.path)} />}
             </SidebarItem>
           );
         })}
@@ -210,8 +210,9 @@ export function WorkspaceSidebar({ activePath, colors, contextHighlightEnabled, 
 }
 
 /** A root folder, as a sidebar section whose chevron and menu button show on hover; the chevron also shows while collapsed. */
-function SectionHeader({ colors, onMenu, onPress, row }: {
+function SectionHeader({ colors, inset, onMenu, onPress, row }: {
   colors: WorkspaceColors;
+  inset: boolean;
   onMenu?: (position: { x: number; y: number }) => void;
   onPress: () => void;
   row: WorkspaceTreeRow;
@@ -226,7 +227,7 @@ function SectionHeader({ colors, onMenu, onPress, row }: {
       onHoverIn={() => setHovered(true)}
       onHoverOut={() => setHovered(false)}
       onPress={onPress}
-      style={styles.section}
+      style={[styles.section, inset && styles.insetSection]}
     >
       <Text numberOfLines={1} style={[styles.sectionTitle, { color: colors.muted }]}>{row.name}</Text>
       <View style={styles.sectionAccessories}>
@@ -252,10 +253,10 @@ function SectionHeader({ colors, onMenu, onPress, row }: {
   );
 }
 
-function TreeRow({ colors, onToggle, openable, row }: { colors: WorkspaceColors; onToggle: () => void; openable: boolean; row: WorkspaceTreeRow }) {
+function TreeRow({ colors, inset, onToggle, openable, row }: { colors: WorkspaceColors; inset: boolean; onToggle: () => void; openable: boolean; row: WorkspaceTreeRow }) {
   const content = (
     <>
-      <View style={styles.disclosure}>
+      <View style={[styles.disclosure, inset && styles.insetDisclosure]}>
         {row.isDirectory ? <SFSymbol color={colors.muted} name={row.expanded ? "chevron.down" : "chevron.right"} size={10} /> : null}
       </View>
       <View style={styles.icon}>
@@ -302,6 +303,12 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     marginRight: 5,
     width: 16,
+  },
+  insetDisclosure: {
+    width: 8,
+  },
+  insetSection: {
+    paddingLeft: 0,
   },
   list: {
     flex: 1,
