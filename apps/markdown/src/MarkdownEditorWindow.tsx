@@ -1103,7 +1103,9 @@ function MarkdownTabEditor({
   const [pluginReview] = useState(() => createMarkdownPluginReview(documentCommandsRef));
   const openPersonalEditReview = useCallback(() => {
     if (!editsEnabled) {
-      handleError(new Error("Enable Suggested Edits in Settings → General → Plugins to review plugin edits."));
+      handleError(new Error(__DEV__
+        ? "Enable Suggested Edits in Settings → General → Plugins to review plugin edits."
+        : "Plugin edit review is available in development builds."));
       return false;
     }
     if (!editsFile || !focused || !visible) return false;

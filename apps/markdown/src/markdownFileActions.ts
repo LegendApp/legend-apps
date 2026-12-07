@@ -66,7 +66,7 @@ async function renameMarkdownFile(path: string, source: string, windowId: string
   const destination = source.slice(0, source.lastIndexOf("/") + 1) + name;
   const identity = await verify();
   if (name === getFilename(path)) {
-    markdownComments.retryRename(source);
+    if (__DEV__) markdownComments.retryRename(source);
     return;
   }
 
@@ -84,16 +84,18 @@ async function renameMarkdownFile(path: string, source: string, windowId: string
     .map(tab => tab.editor?.commands()).find(Boolean);
   try {
     if (commands) {
-      await commands.renameFile(name, prepareMarkdownFileRename, markdownComments.rename, { path, identity });
+      await commands.renameFile(name, prepareMarkdownFileRename, __DEV__ ? markdownComments.rename : undefined, { path, identity });
     } else {
       const finishRename = prepareMarkdownFileRename(source, destination);
       renameMarkdownFilePath(path, destination, identity);
       let restored = false;
       try {
-        markdownComments.rename(source, destination, () => {
-          renameMarkdownFilePath(destination, source, identity);
-          restored = true;
-        });
+        if (__DEV__) {
+          markdownComments.rename(source, destination, () => {
+            renameMarkdownFilePath(destination, source, identity);
+            restored = true;
+          });
+        }
       } finally {
         if (!restored) {
           finishRename();

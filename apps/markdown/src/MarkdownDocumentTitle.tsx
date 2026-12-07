@@ -33,7 +33,7 @@ export function MarkdownDocumentTitle({
 }) {
   const { cancelTitleEditRef, titleFocused$ } = session;
   const title = useValue(session.sessionState$.draftTitle) ?? getMarkdownFilenameParts(filename).basename;
-  const pendingCommentRename = useValue(() => session.sessionState$.documentSource.get() === "file" &&
+  const pendingCommentRename = useValue(() => __DEV__ && session.sessionState$.documentSource.get() === "file" &&
     markdownComments.hasPendingRename(nativeMarkdownDocumentAdapter.resolveFilePath?.(filename) ?? filename));
   const { horizontalPadding, maxWidth } = inScrollContent ? {} : { ...defaultMarkdownLayout.content, ...layout?.content };
   const edit = useRef<TitleEdit | null>(null);

@@ -45,17 +45,18 @@ describe("GeneralSettingsContent", () => {
     mockSetMarkdownFormattingToolbarModeSetting.mockClear();
   });
 
-  it.each([["DEV", true], ["production", false]])("offers writing plugins in both builds and keeps experimental plugins in DEV (%s)", async (_mode, dev) => {
+  it.each([["DEV", true], ["production", false]])("offers writing and experimental plugins only in DEV (%s)", async (_mode, dev) => {
     const globals = globalThis as typeof globalThis & { __DEV__: boolean };
     const original = globals.__DEV__;
     const platform = jest.replaceProperty(Platform, "OS", "macos" as typeof Platform.OS);
     globals.__DEV__ = dev;
     try {
       const view = await render(<GeneralSettingsContent />);
-      expect(view.getByLabelText("Comments").props.accessibilityState?.checked).toBe(false);
-      expect(view.getByLabelText("Document Chat").props.accessibilityState?.checked).toBe(false);
-      expect(view.getByLabelText("Suggested Edits").props.accessibilityState?.checked).toBe(false);
-      expect(view.getByLabelText("Editorial Review").props.accessibilityState?.checked).toBe(false);
+      for (const label of ["Comments", "Document Chat", "Suggested Edits", "Editorial Review"]) {
+        const plugin = view.queryByLabelText(label);
+        if (dev) expect(plugin?.props.accessibilityState?.checked).toBe(false);
+        else expect(plugin).toBeNull();
+      }
       expect(view.queryByText("Heading Check") !== null).toBe(dev);
       expect(view.queryByText("Local Plugins") !== null).toBe(dev);
       expect(view.queryByText("Top and Bottom Toolbars")).toBeNull();

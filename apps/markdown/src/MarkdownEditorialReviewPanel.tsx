@@ -42,7 +42,7 @@ export function MarkdownEditorialReviewPanel({ active, commandsRef, compact, fil
   }
 
   async function run(existing?: Review) {
-    const enabled = () => getMarkdownPluginState().builtInEnabled?.[markdownEditorialReviewPluginId] === true;
+    const enabled = () => __DEV__ && getMarkdownPluginState().builtInEnabled?.[markdownEditorialReviewPluginId] === true;
     if (!active || !enabled() || requestRef.current) return;
     const commands = commandsRef.current;
     const identity = commands?.getPassageDocumentIdentity();

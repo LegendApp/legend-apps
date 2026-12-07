@@ -51,7 +51,7 @@ const writingPlugins = new Map([
 export function PluginSettingsSection() {
   const plugins = useMarkdownInstalledPlugins();
   const builtInPlugins = useMarkdownBuiltInPlugins().filter(({ plugin }) =>
-    writingPlugins.has(plugin.id) ? Platform.OS === "macos" : __DEV__,
+    __DEV__ && (!writingPlugins.has(plugin.id) || Platform.OS === "macos"),
   );
   const [status, setStatus] = useState<string>();
   const run = (action: () => Promise<string | undefined>) => {

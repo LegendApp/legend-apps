@@ -70,19 +70,19 @@ const editorialReviewPlugin = {
 activateMarkdownPlugin(editorialReviewPlugin);
 
 export function useMarkdownEditorialReviewEnabled() {
-  return useMarkdownBuiltInPluginEnabled(editorialReviewPlugin.id, editorialReviewPlugin.defaultEnabled);
+  return useMarkdownBuiltInPluginEnabled(editorialReviewPlugin.id, editorialReviewPlugin.defaultEnabled) && __DEV__;
 }
 
 export function useMarkdownSuggestedEditsEnabled() {
-  return useMarkdownBuiltInPluginEnabled(suggestedEditsPlugin.id, suggestedEditsPlugin.defaultEnabled);
+  return useMarkdownBuiltInPluginEnabled(suggestedEditsPlugin.id, suggestedEditsPlugin.defaultEnabled) && __DEV__;
 }
 
 export function useMarkdownDocumentChatEnabled() {
-  return useMarkdownBuiltInPluginEnabled(documentChatPlugin.id, documentChatPlugin.defaultEnabled);
+  return useMarkdownBuiltInPluginEnabled(documentChatPlugin.id, documentChatPlugin.defaultEnabled) && __DEV__;
 }
 
 export function useMarkdownCommentsEnabled() {
-  return useMarkdownBuiltInPluginEnabled(commentsPlugin.id, commentsPlugin.defaultEnabled);
+  return useMarkdownBuiltInPluginEnabled(commentsPlugin.id, commentsPlugin.defaultEnabled) && __DEV__;
 }
 
 /** A command of an enabled plugin, with that plugin's current setting values. */
