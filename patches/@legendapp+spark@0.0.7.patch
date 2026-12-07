@@ -156,7 +156,7 @@ index 6247314..e796008 100644
      if (!rootView) {
        if (presentedBeforeReactRoot) {
 diff --git a/vendor/node_modules/@legendapp/spark-ui/macos/sidebar/RNSidebar.mm b/vendor/node_modules/@legendapp/spark-ui/macos/sidebar/RNSidebar.mm
-index 3a00ed7..05c56be 100644
+index 3a00ed7..b062153 100644
 --- a/vendor/node_modules/@legendapp/spark-ui/macos/sidebar/RNSidebar.mm
 +++ b/vendor/node_modules/@legendapp/spark-ui/macos/sidebar/RNSidebar.mm
 @@ -145,3 +145,3 @@ - (void)drawRect:(NSRect)dirtyRect
@@ -188,10 +188,22 @@ index 3a00ed7..05c56be 100644
 -  if (_tableView.rightMouseDown) {
 +  if (_tableView.handlingRightClick) {
      return NO;
-@@ -959,5 +962,20 @@ - (void)updateProps:(Props::Shared const &)props oldProps:(Props::Shared const &
+@@ -946,3 +949,2 @@ - (void)updateProps:(Props::Shared const &)props oldProps:(Props::Shared const &
+ #if TARGET_OS_OSX
+-  _contentInsetTop = newProps.contentInsetTop;
+   _defaultRowHeight = newProps.defaultRowHeight > 0 ? newProps.defaultRowHeight : 28;
+@@ -959,5 +961,27 @@ - (void)updateProps:(Props::Shared const &)props oldProps:(Props::Shared const &
    _tableView.allowsMultipleSelection = newProps.allowsMultipleSelection;
+-  _scrollView.contentInsets = NSEdgeInsetsMake(_contentInsetTop, 0, 0, 0);
 +  if (!newProps.contextHighlightEnabled && _contextHighlightedItem) [self setContextHighlightedItem:nil];
-   _scrollView.contentInsets = NSEdgeInsetsMake(_contentInsetTop, 0, 0, 0);
++  // The inset is compared with the last applied value, since oldProps is null when a moved view is re-inserted;
++  // reapplying it would move every row. Without one, AppKit fits the inset to the window; an explicit one holds.
++  if (newProps.contentInsetTop != _contentInsetTop) {
++    _contentInsetTop = newProps.contentInsetTop;
++    _scrollView.automaticallyAdjustsContentInsets = _contentInsetTop == 0;
++    _scrollView.contentInsets = NSEdgeInsetsMake(_contentInsetTop, 0, 0, 0);
++    [self setNeedsLayout:YES];
++  }
    if (!previous || newProps.listStyle != previous->listStyle) {
 -    _tableView.style = newProps.listStyle == SidebarListStyle::Plain ? NSTableViewStylePlain : NSTableViewStyleSourceList;
 +    switch (newProps.listStyle) {
@@ -210,6 +222,14 @@ index 3a00ed7..05c56be 100644
 +        break;
 +    }
      [self setNeedsLayout:YES];
+@@ -967,3 +991,2 @@ - (void)updateProps:(Props::Shared const &)props oldProps:(Props::Shared const &
+            newProps.allowsMultipleSelection != previous->allowsMultipleSelection) [self updateSelection];
+-  if (!previous || newProps.contentInsetTop != previous->contentInsetTop) [self setNeedsLayout:YES];
+ #endif
+@@ -1033,2 +1056,3 @@ - (void)prepareForRecycle
+   _tableView.allowsMultipleSelection = NO;
++  _scrollView.automaticallyAdjustsContentInsets = YES;
+   _scrollView.contentInsets = NSEdgeInsetsZero;
 diff --git a/vendor/node_modules/@legendapp/spark-ui/macos/appkit-split-view/RNSidebarSplitViewComponent.mm b/vendor/node_modules/@legendapp/spark-ui/macos/appkit-split-view/RNSidebarSplitViewComponent.mm
 index d122726..b7c7880 100644
 --- a/vendor/node_modules/@legendapp/spark-ui/macos/appkit-split-view/RNSidebarSplitViewComponent.mm
