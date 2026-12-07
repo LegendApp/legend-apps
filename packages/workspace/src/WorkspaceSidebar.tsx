@@ -54,7 +54,8 @@ const folderMenuItems: MenuItem[] = [
 const rootFolderMenuItems: MenuItem[] = [...folderMenuItems, { type: "separator" }, { type: "action", id: "remove", label: "Remove Folder from Sidebar" }];
 
 export function WorkspaceSidebar({ activePath, colors, fileMenu, files, folderMenu, folders, isDocumentPath, listStyle, onAddFolder, onError, onOpenFile, onToggleSidebar, outlineContextMenuTarget, ref, titleBarHeight }: WorkspaceSidebarProps) {
-  const [contextMenuTarget, setContextMenuTarget] = useState<{ path: string } | null>(null);
+  const [contextMenuPath, setContextMenuPath] = useState<string | null>(null);
+  const contextMenuOpen = useRef(false);
   const [listings, setListings] = useState<ReadonlyMap<string, DirectoryListing>>(new Map());
   // Root folders start expanded and other directories collapsed; a toggle flips that.
   const [toggled, setToggled] = useState<ReadonlySet<string>>(new Set());
@@ -146,16 +147,18 @@ export function WorkspaceSidebar({ activePath, colors, fileMenu, files, folderMe
 
   const toggle = (path: string) => setToggled(current => { const next = new Set(current); if (!next.delete(path)) next.add(path); return next; });
   const expand = (path: string) => { if (!expanded.has(path)) toggle(path); };
-  async function presentContextMenu(path: string, options: Parameters<typeof showContextMenu>[0]) {
+  async function presentContextMenu(path: string, options: Parameters<typeof showContextMenu>[0]): ReturnType<typeof showContextMenu> {
     if (!outlineContextMenuTarget) return showContextMenu(options);
-    const target = { path };
-    setContextMenuTarget(target);
+    if (contextMenuOpen.current) return { canceled: true };
+    contextMenuOpen.current = true;
+    setContextMenuPath(path);
     try {
       // Let the row paint before AppKit enters its menu tracking loop.
       await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
       return await showContextMenu(options);
     } finally {
-      setContextMenuTarget(current => current === target ? null : current);
+      contextMenuOpen.current = false;
+      setContextMenuPath(null);
     }
   }
 
@@ -225,7 +228,7 @@ export function WorkspaceSidebar({ activePath, colors, fileMenu, files, folderMe
               {header
                 ? <SectionHeader colors={colors} inset={listStyle === "inset"} onMenu={onMenu} row={row} onPress={() => toggle(row.path)} />
                 : <TreeRow colors={colors} inset={listStyle === "inset"} openable={openable(row)} row={row} onToggle={() => toggle(row.path)} />}
-              {contextMenuTarget?.path === row.path ? <View pointerEvents="none" style={styles.contextMenuOutline} /> : null}
+              {contextMenuPath === row.path ? <View pointerEvents="none" style={styles.contextMenuOutline} /> : null}
             </SidebarItem>
           );
         })}

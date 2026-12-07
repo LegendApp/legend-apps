@@ -99,6 +99,29 @@ describe("WorkspaceSidebar", () => {
 
   const pressable = (label?: string) => renderer.root.find(node => node.type === ("Pressable" as never) && node.props.accessibilityLabel === label);
   const sidebarItem = (id: string) => renderer.root.find(node => node.type === ("SidebarItem" as never) && node.props.id === id);
+  it("keeps the current menu target outlined until its menu closes", async () => {
+    let dismiss!: (result: { canceled: true }) => void;
+    jest.mocked(showContextMenu).mockImplementationOnce(() => new Promise(resolve => { dismiss = resolve; }));
+    const frame = jest.spyOn(global, "requestAnimationFrame").mockImplementation(callback => { callback(0); return 0; });
+    try {
+      await act(async () => {
+        renderer = create(<WorkspaceSidebar activePath="/repo/notes.md" colors={colors} files={[]} folders={["/repo"]}
+          folderMenu={{ newFileName: "Untitled.md", onRemoveFolder: jest.fn(), windowId: "w" }}
+          onError={onError} onOpenFile={jest.fn()} outlineContextMenuTarget titleBarHeight={36} />);
+      });
+      const overlay = () => sidebarItem("/repo").findAll(node => node.type === ("View" as never) && node.props.pointerEvents === "none");
+      const openMenu = () => sidebarItem("/repo").props.onContextMenu({ windowPosition: { x: 20, y: 40 } });
+      await act(async () => { openMenu(); openMenu(); });
+      expect(showContextMenu).toHaveBeenCalledTimes(1);
+      expect(overlay()).toHaveLength(1);
+      expect(renderer.root.findByType("Sidebar" as never).props.selectedId).toBe("/repo/notes.md");
+      await act(async () => { dismiss({ canceled: true }); });
+      expect(overlay()).toHaveLength(0);
+    } finally {
+      frame.mockRestore();
+    }
+  });
+
   it("refreshes a loaded directory after a file operation without a watch event", async () => {
     const ref = React.createRef<WorkspaceSidebarRef>();
     await act(async () => {
