@@ -62,12 +62,15 @@ function createMarkdownWindowsNavigator() {
     } satisfies WindowsConfig;
     return createWindowsNavigator(markdownWindowsConfig);
 }
-let MarkdownWindowsNavigator: ReturnType<typeof createMarkdownWindowsNavigator>;
+// Fast Refresh can re-evaluate this module while Spark retains its registered window IDs.
+const markdownWindowRuntime = globalThis as typeof globalThis & {
+    __legendMarkdownWindowsNavigator?: ReturnType<typeof createMarkdownWindowsNavigator>;
+};
 export function registerMarkdownWindows() {
-    MarkdownWindowsNavigator ??= createMarkdownWindowsNavigator();
+    return markdownWindowRuntime.__legendMarkdownWindowsNavigator ??= createMarkdownWindowsNavigator();
 }
 export function openMarkdownSettingsWindow() {
-    return openOrShowWindow(settingsWindowIdentifier, () => MarkdownWindowsNavigator.open(settingsWindowModuleName));
+    return openOrShowWindow(settingsWindowIdentifier, () => registerMarkdownWindows().open(settingsWindowModuleName));
 }
 export type MarkdownEditorWindowProps = WorkspaceWindowProps & { launchArguments?: string[]; session?: MarkdownWindowSession };
 /** Opens a new editor window; the first takes the restorable base ID and later ones are numbered. */
