@@ -1,7 +1,6 @@
-import { SelectControl } from "@legend-apps/design-system";
 import { setTitleAnimationSpeedSetting, useTitleAnimationSpeedSetting } from "./slidesSettings";
 import { builtinTransitionSources } from "@legend-apps/presentation";
-import { SettingsRow, SettingsSection } from "@legendapp/spark/ui/settings";
+import { SettingsRow, SettingsSection, SettingsSelectRow } from "@legendapp/spark/ui/settings";
 import { useEffect, useState } from "react";
 import { Linking, Pressable, Text, View } from "react-native";
 import { watch } from "@legendapp/spark/files";
@@ -14,10 +13,9 @@ function Action({ title, run }: { title: string; run(): void }) {
 }
 function TitleAnimationSpeedRow() {
   const speed = useTitleAnimationSpeedSetting();
-  return <SettingsRow label="Title Animation Speed" description="Playback speed for animated title entrances.">
-    <SelectControl accessibilityLabel="Title animation speed" value={speed} onChange={setTitleAnimationSpeedSetting}
-    options={[0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3].map(value => ({ value, label: `${value}×` }))} />
-  </SettingsRow>;
+  return <SettingsSelectRow label="Title Animation Speed" description="Playback speed for animated title entrances."
+    value={String(speed)} onValueChange={value => setTitleAnimationSpeedSetting(Number(value))}
+    options={Array.from(new Set([0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, speed]), value => ({ value: String(value), label: `${value}×` }))} />;
 }
 
 export function TransitionSettingsPage() {

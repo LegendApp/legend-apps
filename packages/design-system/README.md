@@ -37,7 +37,7 @@ Use Spark's settings window, pages, sections, and rows. Give each setting a labe
 | Setting | Use | Example |
 | --- | --- | --- |
 | On or off | `SettingsSwitchRow` with a label that describes the enabled state. | [Slides timer settings](../../apps/slides/src/SettingsWindow.tsx) |
-| One value from a list | `SelectControl` for a compact labeled picker. Use `SegmentedOptions` when a short set of options should stay visible. | [Slides notes width](../../apps/slides/src/SettingsWindow.tsx) · [Shared controls](src/index.tsx) |
+| One value from a list | Use Spark's `SettingsSelectRow` for a compact macOS picker or `SettingsSegmentedRow` when a short set of supported options should stay visible. | [Slides notes width](../../apps/slides/src/SettingsWindow.tsx) · [Slides title animation speed](../../apps/slides/src/TransitionSettingsPage.tsx) |
 | Editable color | `ColorValueInput` for a color value with a swatch. For a palette of preset colors, give each swatch a name and show selection with a mark as well as color. | [Shared background appearance settings](../appearance-settings/src/index.tsx) |
 
 ## Verify a UI change
