@@ -1,3 +1,44 @@
+diff --git a/vendor/node_modules/@legendapp/spark-desktop-config/native-patches.cjs b/vendor/node_modules/@legendapp/spark-desktop-config/native-patches.cjs
+index fb1939b..6a4c855 100644
+--- a/vendor/node_modules/@legendapp/spark-desktop-config/native-patches.cjs
++++ b/vendor/node_modules/@legendapp/spark-desktop-config/native-patches.cjs
+@@ -385,15 +385,34 @@ function removeExpoApplicationAlias(rn, expo) {
+   fs.renameSync(temporary, file); // Preserve package-manager cache hardlinks.
+ }
+ 
++// NSFontManager takes ~30 ms to list font families on the main thread at launch.
++// CoreText returns the same families faster and is thread-safe.
++const mainThreadFonts = `    let (statusBarHeight, deviceName, systemFonts) = performSynchronouslyOnMainActor {
++      return (
++        getStatusBarHeight(),
++        getDeviceName(),
++        getSystemFontNames()
++      )
++    }
++`;
++const callerThreadFonts = `    #if os(macOS)
++    let systemFonts = (CTFontManagerCopyAvailableFontFamilyNames() as? [String] ?? []).sorted()
++    let (statusBarHeight, deviceName) = performSynchronouslyOnMainActor {
++      return (getStatusBarHeight(), getDeviceName())
++    }
++    #else
++${mainThreadFonts}    #endif
++`;
+ function patchExpoComputerName(expo) {
+   const file = path.join(expo, "ios/Utilities/ConstantsProvider.swift");
+   if (!fs.existsSync(file)) return;
+   const source = fs.readFileSync(file, "utf8");
+   const lookup = "#elseif os(macOS)\n  return ProcessInfo.processInfo.hostName";
+-  if (!source.includes(lookup)) return;
+-  const patched = source
++  let patched = source.includes(callerThreadFonts) ? source : source.replace(mainThreadFonts, callerThreadFonts);
++  if (patched.includes(lookup)) patched = patched
+     .replace("internal final class ConstantsProvider", "#if os(macOS)\nimport SystemConfiguration\n#endif\n\ninternal final class ConstantsProvider")
+     .replace(lookup, '#elseif os(macOS)\n  return SCDynamicStoreCopyComputerName(nil, nil) as String? ?? ""');
++  if (patched === source) return;
+   const temporary = `${file}.spark-${process.pid}.tmp`;
+   fs.writeFileSync(temporary, patched);
+   fs.renameSync(temporary, file);
 diff --git a/vendor/node_modules/@legendapp/spark-desktop-windows/macos/window-manager/RNWindowManager.mm b/vendor/node_modules/@legendapp/spark-desktop-windows/macos/window-manager/RNWindowManager.mm
 index 6247314..4eb1bec 100644
 --- a/vendor/node_modules/@legendapp/spark-desktop-windows/macos/window-manager/RNWindowManager.mm
