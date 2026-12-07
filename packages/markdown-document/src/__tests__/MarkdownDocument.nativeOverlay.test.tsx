@@ -415,6 +415,24 @@ describe("shared Markdown files", () => {
     }
   });
 
+  it("opens a preloaded file in its first render without loading it again", async () => {
+    const adapter = new NativeOverlayAdapter(snapshot([block("first", 0, "Original"), block("second", 1, "Next")]));
+    const preloaded = await adapter.load();
+    Object.assign(adapter, { takeLoaded: jest.fn(() => preloaded) });
+    const load = jest.spyOn(adapter, "load");
+    const onLoaded = jest.fn();
+    let renderer!: TestRenderer.ReactTestRenderer;
+    // A synchronous pass: no awaited load can finish before the assertions.
+    act(() => { renderer = TestRenderer.create(<MarkdownDocument adapter={adapter} filename="test.md" shareFile onLoaded={onLoaded} />); });
+    try {
+      expect(renderer.root.findAllByType(EnrichedMarkdownText)).toHaveLength(2);
+      expect(onLoaded).toHaveBeenCalledTimes(1);
+      expect(load).not.toHaveBeenCalled();
+    } finally {
+      await act(async () => renderer.unmount());
+    }
+  });
+
   it("merges rapid native input from two views and does not replay a peer update", async () => {
     const adapter = new NativeOverlayAdapter(snapshot([block("first", 0, "Original"), block("next", 1, "Next")]));
     const left = React.createRef<MarkdownDocumentCommands>();

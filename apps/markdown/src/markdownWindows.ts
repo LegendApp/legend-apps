@@ -54,6 +54,7 @@ function createMarkdownEditorWindowOptions(sidebarOpen = false) {
                 sidebarMinWidth: 180,
                 sidebarCollapsed: !sidebarOpen,
                 contentMinWidth: markdownContentMinWidth,
+                waitsForReady: true,
             },
         }
     };

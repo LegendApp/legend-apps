@@ -49,6 +49,7 @@ jest.mock("@legendapp/spark/windows", () => ({
 jest.mock("../MarkdownE2ERunner", () => ({ getMarkdownE2ERunFromLaunchArguments: () => null }));
 jest.mock("../markdownQuitChanges", () => ({ clearMarkdownQuitChanges: jest.fn(async () => {}) }));
 jest.mock("../markdownStorage", () => ({ markdownStorage: { read: jest.fn(), write: jest.fn() } }));
+jest.mock("@legend-apps/markdown-document", () => ({ nativeMarkdownDocumentAdapter: { preload: jest.fn() } }));
 jest.mock("../markdownWindowSession", () => ({
     ...jest.requireActual("../markdownWindowSession"),
     readMarkdownWindowSession: jest.fn(() => []),

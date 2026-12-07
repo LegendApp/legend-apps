@@ -23,7 +23,7 @@ import { getMarkdownMenuConfig, markdownMenuState$, markdownNativeTextFocused$, 
 import { getMarkdownPluginCommands, useMarkdownPluginCommands } from "./markdownPluginHost";
 import { personalPlugins } from "./markdownPersonalPlugins";
 import { applyMarkdownThemeSetting, toggleMarkdownBacklinksOpenSetting } from "./markdownSettings";
-import { isMarkdownEditorWindowId, readMarkdownWindowSession, stageMarkdownWindowSession, unadoptedMarkdownWindows, type MarkdownWindowSession } from "./markdownWindowSession";
+import { isMarkdownEditorWindowId, preloadMarkdownWindow, readMarkdownWindowSession, stageMarkdownWindowSession, unadoptedMarkdownWindows, type MarkdownWindowSession } from "./markdownWindowSession";
 import { unregisterMarkdownWindowQuitGuard, useMarkdownAppExit, whileOpeningMarkdownEditors } from "./useMarkdownDocumentEvents";
 import { loadMarkdownUserThemesSync } from "./userThemes";
 import {
@@ -185,6 +185,7 @@ function createMarkdownStartup() {
         // The session lists the focused window last. It opens first; the rest open behind it in saved order.
         // Sessions stay unadopted until their window opens, so a window opened meanwhile cannot take their IDs.
         const sessions = readMarkdownWindowSession();
+        sessions.forEach(preloadMarkdownWindow);
         const focused = sessions.pop();
         if (focused) sessions.unshift(focused);
         for (const session of sessions) unadoptedMarkdownWindows.set(session.id, session);

@@ -51,7 +51,7 @@ import { closeWindow } from "@legendapp/spark/windows";
 import { getPaneCardColor, MarkdownPaneArea, MarkdownPaneChrome, PaneTabDropTarget, useAssistantDock, type TabDropZone } from "./MarkdownPaneArea";
 import type { Observable } from "@legendapp/state";
 import { useObservable, useValue } from "@legendapp/state/react";
-import { memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Animated, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import {
   MarkdownE2EEditorSmoke,
@@ -219,6 +219,10 @@ function updateLayoutState(layout: PaneLayout, animate: boolean, previous?: Layo
   return { animate, layout, editorKeys, nextEditorKey };
 }
 
+/** Reports that a document a pane shows at startup has loaded or failed to. */
+const SettleStartupDocument = createContext<(path: string) => void>(() => {});
+const startupSidebarWait = "sidebar";
+
 /** Drafts and empty tabs are not files the workspace or the restored panes keep. */
 function isFileTab(path: string) {
   return !isMarkdownDraft(path) && !isEmptyTab(path);
@@ -272,6 +276,14 @@ export function MarkdownEditorWindow({ files, folders, launchArguments, session,
     const path = initialPanes.panes[initialPanes.focused].active;
     if (path && isFileTab(path)) openWorkspaceTab(path);
   }, [initialPanes, openWorkspaceTab]);
+  // The startup shell covers the window until the panes' documents and the sidebar's folders have loaded.
+  const [startupWaits] = useState(() => new Set([startupSidebarWait,
+    ...Object.values(initialPanes.panes).flatMap(({ active }) => active && isFileTab(active) ? [active] : [])]));
+  const [startupPending, setStartupPending] = useState(true);
+  const settleStartup = useCallback((wait: string) => {
+    if (startupWaits.delete(wait) && startupWaits.size === 0) setStartupPending(false);
+  }, [startupWaits]);
+  const settleStartupSidebar = useCallback(() => settleStartup(startupSidebarWait), [settleStartup]);
   const [layoutState, setLayoutState] = useState(() => updateLayoutState(initialPanes, false));
   const { animate, layout, editorKeys } = layoutState;
   // Actions read the ref so consecutive calls see each other's changes before rendering.
@@ -752,17 +764,19 @@ export function MarkdownEditorWindow({ files, folders, launchArguments, session,
         content={(
           <MarkdownWindowTheme.Provider value={displayTheme}>
             <MarkdownNoteNavigation.Provider value={backlinks.navigation}>
-              <View style={styles.row}>
-                {content}
-                {backlinks.open ? (
-                  <BacklinksPanel
-                    onLinkMention={linkMention}
-                    onOpenMention={backlinks.openMention}
-                    target={currentFile}
-                    vault={backlinks.vault}
-                  />
-                ) : null}
-              </View>
+              <SettleStartupDocument.Provider value={settleStartup}>
+                <View style={styles.row}>
+                  {content}
+                  {backlinks.open ? (
+                    <BacklinksPanel
+                      onLinkMention={linkMention}
+                      onOpenMention={backlinks.openMention}
+                      target={currentFile}
+                      vault={backlinks.vault}
+                    />
+                  ) : null}
+                </View>
+              </SettleStartupDocument.Provider>
             </MarkdownNoteNavigation.Provider>
           </MarkdownWindowTheme.Provider>
         )}
@@ -780,6 +794,7 @@ export function MarkdownEditorWindow({ files, folders, launchArguments, session,
             listStyle="inset"
             onAddFolder={addFolder}
             onError={reportError}
+            onListingsReady={settleStartupSidebar}
             onOpenFile={openInFocusedPane}
             outlineContextMenuTarget
             onToggleSidebar={workspace.toggleSidebar}
@@ -796,6 +811,7 @@ export function MarkdownEditorWindow({ files, folders, launchArguments, session,
         sidebarCollapsed={!sidebarOpen}
         contentMinWidth={markdownContentMinWidth}
         initialPaneMetrics={initialPaneMetrics}
+        startupPending={startupPending}
         sidebarWidth={markdownSidebarWidth}
         style={styles.root}
       />
@@ -1711,6 +1727,7 @@ const MarkdownDocumentSurface = memo(function MarkdownDocumentSurface({
   theme,
 }: MarkdownDocumentSurfaceProps) {
   const documentStyle = useMemo(() => [styles.document, backgroundStyle], [backgroundStyle]);
+  const settleStartup = useContext(SettleStartupDocument);
   const savePolicy = useMemo(
     () => ({ autosave: !isDraft && autosaveEnabled }),
     [autosaveEnabled, isDraft],
@@ -1754,8 +1771,12 @@ const MarkdownDocumentSurface = memo(function MarkdownDocumentSurface({
         onCommandStateChange={session.setCommandState}
         onDirtyChange={session.setIsDirty}
         onError={session.handleError}
-        onLoadError={session.handleDocumentLoadError}
+        onLoadError={error => {
+          settleStartup(filename);
+          session.handleDocumentLoadError(error);
+        }}
         onLoaded={({ filename, sourceSize }) => {
+          settleStartup(filename);
           session.handleDocumentLoaded(filename);
           if (sourceSize === 0 && focused) session.documentCommandsRef.current?.focusFirstBlock();
         }}

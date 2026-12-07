@@ -30,6 +30,8 @@ export type WorkspaceSidebarProps = {
   /** Shows an Add Folder… button while there are no folders. */
   onAddFolder?: () => void;
   onError: (error: unknown) => void;
+  /** Called when every expanded folder has its listing, at first after the root folders load. */
+  onListingsReady?: () => void;
   onOpenFile: (path: string) => void;
   outlineContextMenuTarget?: boolean;
   ref?: Ref<WorkspaceSidebarRef>;
@@ -53,7 +55,7 @@ const folderMenuItems: MenuItem[] = [
 ];
 const rootFolderMenuItems: MenuItem[] = [...folderMenuItems, { type: "separator" }, { type: "action", id: "remove", label: "Remove Folder from Sidebar" }];
 
-export function WorkspaceSidebar({ activePath, colors, fileMenu, files, folderMenu, folders, isDocumentPath, listStyle, onAddFolder, onError, onOpenFile, onToggleSidebar, outlineContextMenuTarget, ref, titleBarHeight }: WorkspaceSidebarProps) {
+export function WorkspaceSidebar({ activePath, colors, fileMenu, files, folderMenu, folders, isDocumentPath, listStyle, onAddFolder, onError, onListingsReady, onOpenFile, onToggleSidebar, outlineContextMenuTarget, ref, titleBarHeight }: WorkspaceSidebarProps) {
   const [contextMenuPath, setContextMenuPath] = useState<string | null>(null);
   const contextMenuOpen = useRef(false);
   const [listings, setListings] = useState<ReadonlyMap<string, DirectoryListing>>(new Map());
@@ -75,6 +77,11 @@ export function WorkspaceSidebar({ activePath, colors, fileMenu, files, folderMe
   /** Requests a background read of the loaded directories. */
   const refreshRef = useRef(() => {});
   useImperativeHandle(ref, () => ({ refresh: () => refreshRef.current() }), []);
+
+  const listingsReady = rows.every(row => !row.expanded || listings.has(row.path));
+  useEffect(() => {
+    if (listingsReady) onListingsReady?.();
+  }, [listingsReady, onListingsReady]);
 
   useEffect(() => {
     for (const row of rows) {

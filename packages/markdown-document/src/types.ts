@@ -93,6 +93,8 @@ export type MarkdownReplaceDocumentResult = MarkdownTransactionResult & { remove
 
 export type MarkdownDocumentAdapter = {
   load(filename: string): Promise<MarkdownDocumentSnapshot>;
+  /** Returns a document whose preload has already finished, so it can open without an asynchronous load. */
+  takeLoaded?: (filename: string) => MarkdownDocumentSnapshot | undefined;
   getBlock(documentId: string, blockId: string): Promise<MarkdownBlockSnapshot>;
   getBlockSync?: (documentId: string, blockId: string) => MarkdownBlockSnapshot | undefined;
   getBlockIdAtIndexSync?: (documentId: string, index: number) => string | undefined;

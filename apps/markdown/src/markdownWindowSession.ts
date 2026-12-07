@@ -1,4 +1,5 @@
 import { createPaneLayout, parsePaneLayout, type PaneLayout, type WorkspaceWindowState } from "@legend-apps/workspace";
+import { nativeMarkdownDocumentAdapter } from "@legend-apps/markdown-document";
 import { pathExists } from "@legend-apps/storage";
 import { editorWindowIdentifier } from "./appConstants";
 import { createEmptyTab, isEmptyTab } from "./MarkdownEmptyTab";
@@ -92,4 +93,11 @@ export function captureMarkdownWindow(id: string, state: WorkspaceWindowState, l
 export function restoreMarkdownPanes(session: MarkdownWindowSession) {
   const saved = session.layout ?? createPaneLayout({ active: session.files[0] ?? null, paths: session.files });
   return mapTabs(saved, path => isEmptyTab(path) || isMarkdownDraft(path) ? createEmptyTab() : path);
+}
+
+/** Starts reading the documents a restored window shows first while the window opens. */
+export function preloadMarkdownWindow(session: MarkdownWindowSession) {
+  for (const { active } of Object.values(restoreMarkdownPanes(session).panes)) {
+    if (active && !isEmptyTab(active)) nativeMarkdownDocumentAdapter.preload(active);
+  }
 }

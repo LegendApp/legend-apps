@@ -204,6 +204,22 @@ describe("WorkspaceSidebar", () => {
     expect(list).not.toHaveBeenCalledWith("/repo/node_modules");
   });
 
+  it("reports its listings ready only once the root folder's listing has loaded", async () => {
+    let finishListing!: () => void;
+    jest.mocked(list).mockImplementationOnce(directory => new Promise(resolve => {
+      finishListing = () => resolve([{ name: "notes.md", path: `${directory}/notes.md` }]);
+    }));
+    const onListingsReady = jest.fn();
+    await act(async () => {
+      renderer = create(<WorkspaceSidebar activePath={null} colors={colors} files={[]} folders={["/repo"]} isDocumentPath={path => path.endsWith(".md")}
+        onError={onError} onListingsReady={onListingsReady} onOpenFile={jest.fn()} titleBarHeight={36} />);
+    });
+    expect(onListingsReady).not.toHaveBeenCalled();
+    await act(async () => finishListing());
+    expect(labels()).toEqual([["repo", true], ["notes.md", true]]);
+    expect(onListingsReady).toHaveBeenCalledTimes(1);
+  });
+
   it("toggles the folder from its native disclosure and opens its child", async () => {
     mockTree["/repo/src/a.md"] = "";
     await act(async () => { renderer = create(<Harness props={{ folders: ["/repo"] }} />); });

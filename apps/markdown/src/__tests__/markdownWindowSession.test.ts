@@ -1,7 +1,8 @@
 import { pathExists } from "@legend-apps/storage";
 import { stageMarkdownQuitChanges } from "../markdownQuitChanges";
 import { createPaneLayout, openPaneTab, splitPane } from "@legend-apps/workspace";
-import { captureMarkdownWindow, readMarkdownWindowSession, restoreMarkdownPanes, stageMarkdownWindowSession } from "../markdownWindowSession";
+import { nativeMarkdownDocumentAdapter } from "@legend-apps/markdown-document";
+import { captureMarkdownWindow, preloadMarkdownWindow, readMarkdownWindowSession, restoreMarkdownPanes, stageMarkdownWindowSession } from "../markdownWindowSession";
 import { isEmptyTab } from "../MarkdownEmptyTab";
 import { markdownStorage } from "../markdownStorage";
 import { getLastMarkdownDocumentPath, getMarkdownPaneLayoutSetting, getMarkdownSidebarFoldersSetting } from "../markdownSettings";
@@ -14,6 +15,7 @@ jest.mock("../markdownSettings", () => ({
   getMarkdownSidebarFoldersSetting: jest.fn(() => []), getMarkdownSidebarOpenSetting: () => true,
 }));
 jest.mock("../markdownDrafts", () => ({ isMarkdownDraft: (path: string) => path.startsWith("/drafts/") }));
+jest.mock("@legend-apps/markdown-document", () => ({ nativeMarkdownDocumentAdapter: { preload: jest.fn() } }));
 
 const firstId = "markdown-editor";
 const secondId = "markdown-editor-2";
@@ -52,6 +54,12 @@ it("round trips split panes, missing tabs, active blank tabs, workspace and last
   expect(panes.panes[layout.focused].paths.slice(0, 2)).toEqual([diskFile, missing]);
   expect(isEmptyTab(panes.panes[layout.focused].active)).toBe(true);
   expect(restoreMarkdownPanes(saved[0]!)).toEqual(createPaneLayout());
+});
+
+it("preloads the file each restored pane shows first, and nothing for a pane that restores empty", () => {
+  const split = splitPane(createPaneLayout(workspace.tabs), "horizontal");
+  preloadMarkdownWindow({ id: firstId, layout: openPaneTab(split, split.focused, draft), files: [], folders: [], sidebarOpen: false, workspacePath: null });
+  expect(jest.mocked(nativeMarkdownDocumentAdapter.preload).mock.calls).toEqual([[diskFile]]);
 });
 
 it("opens the original legacy last file when no layout exists and respects a saved empty layout", () => {

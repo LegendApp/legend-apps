@@ -5,6 +5,7 @@ import { isMarkdownFileConflictError } from "./fileConflict";
 import type { DocumentState, HistoryEntry, UpdateBlockHistoryEntry } from "./internalTypes";
 import type {
   MarkdownDocumentAdapter,
+  MarkdownDocumentSnapshot,
   MarkdownFileSaveGuard,
   MarkdownSavePolicy,
   MarkdownSaveState,
@@ -165,6 +166,29 @@ export class MarkdownDocumentBacking {
       this.state$.set({ status: "loading" });
       this.views.forEach(view => view.onLoad());
     });
+    const publish = (state: DocumentState) => batch(() => {
+      this.state$.set(state);
+      this.views.forEach(view => view.onLoad());
+    });
+    const open = (snapshot: MarkdownDocumentSnapshot, ids?: string[]) => {
+      this.dataSource = new MarkdownBlockDataSource(this.adapter, snapshot.documentId, snapshot, ids);
+      this.nativeSessions.set(this.dataSource, { documentId: snapshot.documentId, refs: 1 });
+    };
+    const fail = (error: unknown) => {
+      if (generation !== this.loadVersionRef.current) return;
+      publish({ status: "error", error: error instanceof Error ? error : new Error(String(error)) });
+    };
+    // A finished preload opens in this pass, so the first render shows the document instead of a loading state.
+    const preloaded = this.adapter.takeLoaded?.(this.filename);
+    if (preloaded) {
+      try {
+        open(preloaded);
+        publish({ status: "loaded", snapshot: preloaded });
+      } catch (error) {
+        fail(error);
+      }
+      return Promise.resolve();
+    }
     return this.adapter.load(this.filename).then(async snapshot => {
       try {
         const indexed = !!this.adapter.getBlockIdAtIndexSync && !!this.adapter.getBlockIndexForIdSync;
@@ -178,25 +202,13 @@ export class MarkdownDocumentBacking {
         if (ids && ids.length !== snapshot.blockCount) {
           throw new Error(`Markdown adapter returned ${ids.length} block ids for ${snapshot.blockCount} blocks.`);
         }
-        this.dataSource = new MarkdownBlockDataSource(this.adapter, snapshot.documentId, snapshot, ids);
-        this.nativeSessions.set(this.dataSource, { documentId: snapshot.documentId, refs: 1 });
+        open(snapshot, ids);
       } catch (error) {
         if (generation === this.loadVersionRef.current) await this.adapter.close(snapshot.documentId);
         throw error;
       }
-      batch(() => {
-        this.state$.set({ status: "loaded", snapshot });
-        this.views.forEach(view => view.onLoad());
-      });
-    }).catch((error: unknown) => {
-      if (generation !== this.loadVersionRef.current) return;
-      const nextError = error instanceof Error ? error : new Error(String(error));
-      batch(() => {
-        this.state$.set({ status: "error", error: nextError });
-        this.views.forEach(view => view.onLoad());
-      });
-    });
-
+      publish({ status: "loaded", snapshot });
+    }).catch(fail);
   };
 
   get canMutateSynchronously() {

@@ -1861,6 +1861,19 @@ describe("MarkdownEditorWindow e2e launch routing", () => {
       await other.unmount();
     });
 
+    it("keeps the startup shell until every pane's first document has loaded or failed", async () => {
+      const { createPaneLayout, openPaneTab, splitPane } = jest.requireActual("@legend-apps/workspace");
+      mockSavedPaneLayout = JSON.parse(JSON.stringify(openPaneTab(splitPane(createPaneLayout({ active: "/docs/a.md", paths: ["/docs/a.md"] }), "horizontal"), "p1", "/docs/c.md")));
+      const view = await render(<MarkdownEditorWindow />);
+      const startupPending = () => (view.root!.children[0] as TestInstance).props.startupPending;
+      const documentProps = (filename: string) => mockMarkdownDocument.mock.calls.filter(([props]) => props.filename === filename).at(-1)![0];
+      expect(startupPending()).toBe(true);
+      await act(async () => documentProps("/docs/a.md").onLoaded?.({ filename: "/docs/a.md", sourceSize: 10 } as never));
+      expect(startupPending()).toBe(true);
+      await act(async () => documentProps("/docs/c.md").onLoadError?.(new Error("missing")));
+      expect(startupPending()).toBe(false);
+    });
+
     it("drags tabs between panes: onto a bar slot, onto an edge to split, closing an emptied pane", async () => {
       jest.useFakeTimers();
       const { createPaneLayout, openPaneTab, splitPane } = jest.requireActual("@legend-apps/workspace");

@@ -21,6 +21,10 @@ import type {
 const initialBlockCount = 64;
 
 let nextDocumentNumber = 1;
+type Preload = { promise: Promise<MarkdownFileLoadResult>; result?: MarkdownFileLoadResult };
+const preloads = new Map<string, Preload>();
+// Covers a window's startup, like the native startup shell's fallback. A preload nobody opened by then could go stale.
+const preloadLifetimeMs = 5000;
 
 type NativeDocumentSession = {
   nativeDocument: NativeMarkdownDocument;
@@ -131,9 +135,24 @@ function applyTransactionSync(documentId: string, transaction: MarkdownTransacti
   return toTransactionResult(session.nativeDocument.applyTransaction(nativeTransaction));
 }
 
+function openLoadedDocument(filename: string, result: MarkdownFileLoadResult): MarkdownDocumentSnapshot {
+  const documentId = nextDocumentId();
+  sessions.set(documentId, { nativeDocument: result.document });
+  return {
+    documentId,
+    filename,
+    sourceSize: result.document.sourceSize,
+    blockCount: result.document.blockCount,
+    initialBlocks: result.initialBlocks.map(toBlockMetadata),
+    timing: result.document.getTiming(),
+  };
+}
+
 type NativeMarkdownDocumentAdapter = MarkdownDocumentAdapter & {
   loadDocument(filename: string, result: MarkdownFileLoadResult): Promise<MarkdownDocumentSnapshot>;
   loadMarkdown(filename: string, markdown: string): Promise<MarkdownDocumentSnapshot>;
+  /** Starts reading a file that is about to open, so its first render can skip the loading pass. */
+  preload(filename: string): void;
 };
 
 export const nativeMarkdownDocumentAdapter: NativeMarkdownDocumentAdapter = {
@@ -144,27 +163,29 @@ export const nativeMarkdownDocumentAdapter: NativeMarkdownDocumentAdapter = {
   },
 
   async loadDocument(filename: string, result: MarkdownFileLoadResult): Promise<MarkdownDocumentSnapshot> {
-    const documentId = nextDocumentId();
-    const timing = result.document.getTiming();
-    const initialBlocks = result.initialBlocks.map(toBlockMetadata);
-    const session: NativeDocumentSession = {
-      nativeDocument: result.document,
-    };
-
-    sessions.set(documentId, session);
-
-    return {
-      documentId,
-      filename,
-      sourceSize: result.document.sourceSize,
-      blockCount: result.document.blockCount,
-      initialBlocks,
-      timing,
-    };
+    return openLoadedDocument(filename, result);
   },
 
   async load(filename: string): Promise<MarkdownDocumentSnapshot> {
-    return nativeMarkdownDocumentAdapter.loadDocument(filename, await loadMarkdownFile(filename, { initialBlockCount }));
+    const preload = preloads.get(filename);
+    preloads.delete(filename);
+    return openLoadedDocument(filename, await (preload?.promise ?? loadMarkdownFile(filename, { initialBlockCount })));
+  },
+
+  preload(filename: string) {
+    if (preloads.has(filename)) return;
+    const preload: Preload = { promise: loadMarkdownFile(filename, { initialBlockCount }) };
+    preloads.set(filename, preload);
+    const discard = () => { if (preloads.get(filename) === preload) preloads.delete(filename); };
+    preload.promise.then(result => { preload.result = result; }, discard);
+    setTimeout(discard, preloadLifetimeMs);
+  },
+
+  takeLoaded(filename: string): MarkdownDocumentSnapshot | undefined {
+    const result = preloads.get(filename)?.result;
+    if (!result) return undefined;
+    preloads.delete(filename);
+    return openLoadedDocument(filename, result);
   },
 
   async loadMarkdown(filename: string, markdown: string): Promise<MarkdownDocumentSnapshot> {
