@@ -1779,7 +1779,8 @@ const MarkdownDocumentSurface = memo(function MarkdownDocumentSurface({
           // The loaded name is the resolved path, which differs from the pane's for a symlinked file.
           settleStartup(filename);
           session.handleDocumentLoaded(loadedFilename);
-          if (sourceSize === 0 && focused) session.documentCommandsRef.current?.focusFirstBlock();
+          // A preloaded document loads as it mounts, before its commands are attached.
+          if (sourceSize === 0 && focused) queueMicrotask(() => session.documentCommandsRef.current?.focusFirstBlock());
         }}
         onFileRenamed={session.handleDocumentRenamed}
         onConflictChange={session.setConflict}

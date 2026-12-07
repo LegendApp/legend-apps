@@ -1875,6 +1875,22 @@ describe("MarkdownEditorWindow e2e launch routing", () => {
       expect(startupPending()).toBe(false);
     });
 
+    it("focuses an empty document whose commands attach after it reports loaded", async () => {
+      const view = await render(<MarkdownEditorWindow files={["/docs/empty.md"]} />);
+      const props = mockMarkdownDocument.mock.calls.filter(([props]) => props.filename === "/docs/empty.md").at(-1)![0];
+      const commands = mockSession.documentCommandsRef.current;
+      const focusFirstBlock = jest.fn();
+      // A preloaded document loads as it mounts, before React attaches its commands.
+      await act(async () => {
+        mockSession.documentCommandsRef.current = undefined as never;
+        props.onLoaded?.({ filename: "/docs/empty.md", sourceSize: 0 } as never);
+        mockSession.documentCommandsRef.current = { ...commands, focusFirstBlock } as never;
+      });
+      mockSession.documentCommandsRef.current = commands;
+      expect(focusFirstBlock).toHaveBeenCalledTimes(1);
+      await view.unmount();
+    });
+
     it("drags tabs between panes: onto a bar slot, onto an edge to split, closing an emptied pane", async () => {
       jest.useFakeTimers();
       const { createPaneLayout, openPaneTab, splitPane } = jest.requireActual("@legend-apps/workspace");

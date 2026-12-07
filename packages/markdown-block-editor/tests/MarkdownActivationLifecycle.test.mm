@@ -43,6 +43,7 @@ static void callSetSelectionForWindowPoint(NSTextView *input, NSPoint point, NSI
   __weak RNMarkdownEditorHost *_registeredHost;
   NSTextView *_editorInput;
   NSEvent *_pendingActivationEvent;
+  BOOL _focusesInWindow;
 }
 @property NSString *blockId;
 @property NSValue *pendingCodeSelection;

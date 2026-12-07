@@ -692,3 +692,22 @@ index 7cbb72a..34452a0 100644
      markdownStyle(convertRawProp(context, rawProps, "markdownStyle", sourceProps.markdownStyle, {})),
      enableImagePress(convertRawProp(context, rawProps, "enableImagePress", sourceProps.enableImagePress, {false})),
      enableTaskListItemToggle(convertRawProp(context, rawProps, "enableTaskListItemToggle", sourceProps.enableTaskListItemToggle, {true})),
+diff --git a/ios/input/EnrichedMarkdownTextInput.mm b/ios/input/EnrichedMarkdownTextInput.mm
+index e701d8f..6e4b89f 100644
+--- a/ios/input/EnrichedMarkdownTextInput.mm
++++ b/ios/input/EnrichedMarkdownTextInput.mm
+@@ -704,7 +704,14 @@ - (void)didMoveToWindow
+ 
+     const auto &viewProps = *std::static_pointer_cast<EnrichedMarkdownTextInputProps const>(_props);
+     if (viewProps.autoFocus) {
++#if TARGET_OS_OSX
++      // After the call that attached the view, which may restore the window's previous responder.
++      dispatch_async(dispatch_get_main_queue(), ^{
++        if (self.window) ENRMFocusTextView(self->_textView);
++      });
++#else
+       ENRMFocusTextView(_textView);
++#endif
+     }
+   }
+ }

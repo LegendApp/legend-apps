@@ -1402,6 +1402,7 @@ static void installSelectAllCopyTarget(void) {
   BOOL _interactiveContents;
   RCTUIView<RCTComponentViewProtocol> *_editorInput;
   NSEvent *_pendingActivationEvent;
+  BOOL _focusesInWindow;
 }
 
 - (instancetype)init
@@ -1502,7 +1503,9 @@ static void installSelectAllCopyTarget(void) {
 
   [self configureEditorInput];
   _editorInput.hidden = NO;
-  callFocus(_editorInput);
+  // An editor activated off-window, such as in a window's startup tree, focuses after it joins a window.
+  if (self.window == nil || _focusesInWindow) _focusesInWindow = YES;
+  else callFocus(_editorInput);
   [host applyPendingPasteSelection];
 
   if (pointerEvent == nil) return;
@@ -1659,6 +1662,13 @@ static void installSelectAllCopyTarget(void) {
   // another superview callback when their ancestor finally reaches the host.
   if (self.window != nil) {
     [self registerWithHostIfNeeded];
+    if (_focusesInWindow) {
+      _focusesInWindow = NO;
+      // After the call that attached the view, which may restore the window's previous responder.
+      dispatch_async(dispatch_get_main_queue(), ^{
+        if (self.window) callFocus(self->_editorInput);
+      });
+    }
   } else {
     [self unregisterFromHost];
   }
@@ -1750,6 +1760,7 @@ static void installSelectAllCopyTarget(void) {
   _nextBlockId = @"";
   _previousBlockId = @"";
   _editorInput = nil;
+  _focusesInWindow = NO;
 }
 
 + (ComponentDescriptorProvider)componentDescriptorProvider
