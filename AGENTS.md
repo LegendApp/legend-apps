@@ -23,6 +23,8 @@ TypeScript is strict, ESM-based, and uses React JSX (`react-jsx`). Follow the ex
 
 ## UI Styling
 
+Use the [Legend app UI patterns](packages/design-system/README.md) for controls, navigation, and common interaction layouts.
+
 Prefer Uniwind `className` for static layout, spacing, borders, colors, typography, and app chrome. Use `StyleSheet` or inline style objects when they are clearer or more appropriate for hot render paths, highly dynamic values, native/platform-specific behavior, measured layout, `StyleSheet.hairlineWidth`, or APIs that require stable style objects.
 
 When converting existing `StyleSheet` values to Uniwind, favor whole-number Tailwind spacing steps and standard text sizes. Do not preserve odd pixel values by moving them to fractional classes unless there is a specific visual, native, or measured-layout reason.
