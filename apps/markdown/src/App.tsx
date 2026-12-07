@@ -178,11 +178,12 @@ function createMarkdownStartup() {
           try {
             await openMarkdownEditorWindow({ windowId: session.id, session }, session === focused ? undefined : focused?.id);
             unadoptedMarkdownWindows.delete(session.id);
-            lastWindowId ??= session.id;
           } catch (error) {
             reportMarkdownAppControllerError(error);
           }
         }
+        // The user may have closed the focused window or picked another one while the rest opened.
+        lastWindowId = (await findOpenEditor())?.id;
       }
       if (!lastWindowId || shouldLaunchNewMarkdownDocument(launchArguments)) {
         await openMarkdownEditorWindow({ launchArguments, files });

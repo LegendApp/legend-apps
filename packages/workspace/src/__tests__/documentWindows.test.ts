@@ -1,4 +1,4 @@
-import { addWindowListener, openWindow } from "@legendapp/spark/windows";
+import { addWindowListener, getWindow, openWindow } from "@legendapp/spark/windows";
 import { createElement } from "react";
 import { act, create } from "react-test-renderer";
 import { createDocumentWindowRegistry, isDocumentWindowFocused, openDocumentWindow, trackDocumentWindow, useFocusedDocumentWindowId } from "../documentWindows";
@@ -10,6 +10,7 @@ jest.mock("@legendapp/spark/windows", () => ({
     mockFocusListeners.set(id, listener);
     return { remove: jest.fn(async () => {}) };
   }),
+  getWindow: jest.fn(async (id: string) => ({ id, focused: false })),
   openWindow: jest.fn(async ({ id }: { id: string }) => ({ id })),
 }));
 
@@ -85,6 +86,22 @@ describe("document windows", () => {
 
     await Promise.resolve();
     mockFocusListeners.get("back")?.({ focused: true });
+    expect(registry.active()).toBe("target-back");
+    cleanups.forEach(cleanup => cleanup());
+  });
+
+  it("records focus on a window behind that was clicked before its listener registered", async () => {
+    const registry = createDocumentWindowRegistry<string>();
+    const cleanups = [trackDocumentWindow("clicked-front")];
+    registry.register("clicked-front", "target-front");
+    await openDocumentWindow("clicked-back", {}, { showBehind: "clicked-front" });
+    jest.mocked(getWindow).mockResolvedValueOnce({ id: "clicked-back", focused: true } as any);
+    cleanups.push(trackDocumentWindow("clicked-back"));
+    registry.register("clicked-back", "target-back");
+    expect(registry.active()).toBe("target-front");
+
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(getWindow).toHaveBeenCalledWith("clicked-back");
     expect(registry.active()).toBe("target-back");
     cleanups.forEach(cleanup => cleanup());
   });

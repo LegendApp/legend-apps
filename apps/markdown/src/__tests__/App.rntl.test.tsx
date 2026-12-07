@@ -77,7 +77,7 @@ describe("App markdown shell actions", () => {
         mockAddWindowClosedListener.mockReset();
         mockOpenMarkdownEditorWindow.mockReset();
         mockOpenMarkdownEditorWindow.mockResolvedValue(undefined as any);
-        jest.mocked(showWindow).mockClear();
+        jest.mocked(showWindow).mockReset().mockResolvedValue(undefined);
         mockListWindows.mockReset();
         mockListWindows.mockResolvedValue([]);
         jest.mocked(readMarkdownWindowSession).mockClear();
@@ -134,10 +134,24 @@ describe("App markdown shell actions", () => {
         await waitFor(() => expect(finishWindowRestoration).toHaveBeenCalled());
         expect(mockOpenMarkdownEditorWindow.mock.calls).toEqual([[{ launchArguments, files: ["/tmp/recent.md"] }]]);
     });
+    /** Lists the windows that opened as native windows, the first one key, and rejects showing any other. */
+    function trackOpenedWindows() {
+        const opened: { id: string, focused: boolean }[] = [];
+        mockOpenMarkdownEditorWindow.mockImplementation(async props => {
+            if (props?.windowId) opened.push({ id: props.windowId, focused: opened.length === 0 });
+            return undefined as any;
+        });
+        mockListWindows.mockImplementation(async () => opened.map(window => ({ ...window })) as any);
+        jest.mocked(showWindow).mockImplementation(async id => {
+            if (!opened.some(window => window.id === id)) throw new Error("E_NOT_FOUND");
+        });
+        return opened;
+    }
     it("adopts the focused session first, then the rest behind it, before routing a launch file and a live reopen", async () => {
         const first = { id: "markdown-editor-2", layout: null, files: [], folders: ["/team"], sidebarOpen: true, workspacePath: null };
         const second = { ...first, id: "markdown-editor-4", folders: [], sidebarOpen: false };
         jest.mocked(readMarkdownWindowSession).mockReturnValueOnce([first, second]);
+        const opened = trackOpenedWindows();
         await render(<App launchArguments={["/tmp/requested.md"]} />);
         await waitFor(() => expect(finishWindowRestoration).toHaveBeenCalledTimes(1));
         expect(mockOpenMarkdownEditorWindow.mock.calls).toEqual([
@@ -147,6 +161,7 @@ describe("App markdown shell actions", () => {
         const unregister = registerMarkdownEditorRecentDocumentHandler(second.id, opener);
         expect(opener).toHaveBeenCalledWith("/tmp/requested.md");
         // Dock reopen after both intentional closes opens a fresh editor without reading saved windows again.
+        opened.length = 0;
         for (const [type, callback] of mockAddWindowClosedListener.mock.calls) {
             if (type === "reopen") await act(async () => callback({ type: "reopen", hasVisibleWindows: false, mainWindowWasVisible: false }));
         }
@@ -164,6 +179,63 @@ describe("App markdown shell actions", () => {
             await waitFor(() => expect(finishWindowRestoration).toHaveBeenCalledTimes(1));
             expect(await jest.mocked(beforeQuit).mock.lastCall![0]()).toBe(true);
             expect(stageMarkdownWindowSession).toHaveBeenCalledWith([failed], undefined, []);
+        } finally {
+            await view.unmount();
+            error.mockRestore();
+        }
+    });
+    it("shows a remaining window and keeps saving when the focused window closes while the rest open", async () => {
+        const behind = { id: "markdown-editor-2", layout: null, files: [], folders: [], sidebarOpen: false, workspacePath: null };
+        const focused = { ...behind, id: editorWindowIdentifier };
+        jest.mocked(readMarkdownWindowSession).mockReturnValueOnce([behind, focused]);
+        const opened = trackOpenedWindows();
+        const openBehind = mockOpenMarkdownEditorWindow.getMockImplementation()!;
+        mockOpenMarkdownEditorWindow.mockImplementationOnce(openBehind).mockImplementationOnce(async (...args) => {
+            opened.length = 0;
+            return openBehind(...args);
+        });
+        const view = await render(<App />);
+        try {
+            await waitFor(() => expect(finishWindowRestoration).toHaveBeenCalledTimes(1));
+            expect(showWindow).toHaveBeenLastCalledWith(behind.id);
+            expect(mockOpenMarkdownEditorWindow).toHaveBeenCalledTimes(2);
+            // Mounted windows register quit guards; these mocked ones do not, so quit with none listed.
+            mockListWindows.mockResolvedValue([]);
+            expect(await jest.mocked(beforeQuit).mock.lastCall![0]()).toBe(true);
+            expect(stageMarkdownWindowSession).toHaveBeenCalled();
+        } finally {
+            await view.unmount();
+        }
+    });
+    it("leaves focus on a restored window the user picked while the rest opened", async () => {
+        const behind = { id: "markdown-editor-2", layout: null, files: [], folders: [], sidebarOpen: false, workspacePath: null };
+        const focused = { ...behind, id: editorWindowIdentifier };
+        jest.mocked(readMarkdownWindowSession).mockReturnValueOnce([behind, focused]);
+        const opened = trackOpenedWindows();
+        const openWindow = mockOpenMarkdownEditorWindow.getMockImplementation()!;
+        mockOpenMarkdownEditorWindow.mockImplementationOnce(openWindow).mockImplementationOnce(async (...args) => {
+            const result = await openWindow(...args);
+            opened.forEach(window => { window.focused = window.id === behind.id; });
+            return result;
+        });
+        await render(<App />);
+        await waitFor(() => expect(finishWindowRestoration).toHaveBeenCalledTimes(1));
+        expect(showWindow).toHaveBeenLastCalledWith(behind.id);
+    });
+    it("shows the remaining windows when the focused window fails to open", async () => {
+        const behind = { id: "markdown-editor-2", layout: null, files: [], folders: [], sidebarOpen: false, workspacePath: null };
+        const focused = { ...behind, id: editorWindowIdentifier };
+        jest.mocked(readMarkdownWindowSession).mockReturnValueOnce([behind, focused]);
+        trackOpenedWindows();
+        mockOpenMarkdownEditorWindow.mockRejectedValueOnce(new Error("adoption failed"));
+        const error = jest.spyOn(console, "error").mockImplementation(() => {});
+        const view = await render(<App />);
+        try {
+            await waitFor(() => expect(finishWindowRestoration).toHaveBeenCalledTimes(1));
+            expect(showWindow).toHaveBeenLastCalledWith(behind.id);
+            mockListWindows.mockResolvedValue([]);
+            expect(await jest.mocked(beforeQuit).mock.lastCall![0]()).toBe(true);
+            expect(stageMarkdownWindowSession).toHaveBeenCalledWith([focused], undefined, []);
         } finally {
             await view.unmount();
             error.mockRestore();

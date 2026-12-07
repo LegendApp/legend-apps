@@ -1,4 +1,4 @@
-import { addWindowListener, openWindow, type AsyncRegistration, type NavigatorWindowOptions, type WindowOpenOptions } from "@legendapp/spark/windows";
+import { addWindowListener, getWindow, openWindow, type AsyncRegistration, type NavigatorWindowOptions, type WindowOpenOptions } from "@legendapp/spark/windows";
 import { useEffect, useSyncExternalStore } from "react";
 import { createHotkeyRouter, useRoutedHotkeys } from "@legendapp/spark/shortcuts/commands";
 import type { WorkspaceWindowProps } from "./workspaceState";
@@ -75,20 +75,31 @@ export async function openDocumentWindow(
 /** Marks a mounted window live and tracks its focus until the returned cleanup runs. */
 export function trackDocumentWindow(windowId: string, onFocus?: () => void) {
   liveWindowIds.add(windowId);
-  if (!openedBehind.delete(windowId)) noteFocus(windowId);
+  const behind = openedBehind.delete(windowId);
+  if (!behind) noteFocus(windowId);
   let disposed = false;
+  let sawFocusEvent = false;
   let registration: AsyncRegistration | undefined;
-  void addWindowListener(windowId, "focusChanged", event => {
+  const focusChanged = (focused: boolean) => {
     if (disposed) return;
-    if (event.focused) {
+    if (focused) {
       noteFocus(windowId);
       onFocus?.();
     } else if (focusedWindowId === windowId) {
       setFocusedWindow(null);
     }
-  }).then(value => {
-    if (disposed) void value.remove().catch(console.error);
-    else registration = value;
+  };
+  void addWindowListener(windowId, "focusChanged", event => {
+    sawFocusEvent = true;
+    focusChanged(event.focused);
+  }).then(async value => {
+    if (disposed) return void value.remove().catch(console.error);
+    registration = value;
+    // A window shown behind may have been clicked before the listener existed; later events take precedence.
+    if (behind) {
+      const { focused } = await getWindow(windowId);
+      if (focused && !sawFocusEvent) focusChanged(true);
+    }
   }).catch(console.error);
   return () => {
     disposed = true;

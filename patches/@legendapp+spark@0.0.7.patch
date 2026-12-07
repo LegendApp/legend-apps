@@ -1,14 +1,18 @@
 diff --git a/vendor/node_modules/@legendapp/spark-desktop-windows/macos/RNDesktopWindows.mm b/vendor/node_modules/@legendapp/spark-desktop-windows/macos/RNDesktopWindows.mm
-index 884b30bd..89e6845f 100644
+index 884b30b..a5cb1ad 100644
 --- a/vendor/node_modules/@legendapp/spark-desktop-windows/macos/RNDesktopWindows.mm
 +++ b/vendor/node_modules/@legendapp/spark-desktop-windows/macos/RNDesktopWindows.mm
-@@ -278,7 +278,9 @@ - (void)call:(NSString *)method args:(NSString *)json resolve:(RCTPromiseResolve
+@@ -278,7 +278,13 @@ - (void)call:(NSString *)method args:(NSString *)json resolve:(RCTPromiseResolve
        if (parent && ![args[@"modal"] boolValue]) [parent addChildWindow:window ordered:NSWindowAbove];
        objc_setAssociatedObject(window, @selector(call:args:resolve:reject:), [args copy], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
        if (![args[@"show"] isEqual:@NO]) {
 -        if ([args[@"modal"] boolValue]) [parent beginSheet:window completionHandler:nil]; else Show(window);
 +        if ([args[@"modal"] boolValue]) [parent beginSheet:window completionHandler:nil];
-+        else if (args[@"showBehind"]) [window orderWindow:NSWindowBelow relativeTo:Window(args[@"showBehind"]).windowNumber];
++        else if (args[@"showBehind"]) {
++          // Without a visible window to go behind, order front but leave the key window as it is.
++          NSWindow *front = Window(args[@"showBehind"]);
++          if (front.visible) [window orderWindow:NSWindowBelow relativeTo:front.windowNumber]; else [window orderFront:nil];
++        }
 +        else Show(window);
        } else [window orderOut:nil];
        Event(@"opened", key); Event(@"visibilityChanged", key); resolve(SparkJSON(Info(key, window))); return;
@@ -21,7 +25,7 @@ index e4ee2271..1f5679f4 100644
    size?: Size;
    position?: { displayId: DisplayId; x: number; y: number };
    show?: boolean;
-+  /** macOS: show the window directly behind this window without focusing it, or behind all windows once that one has closed. */
++  /** macOS: show the window directly behind this window without focusing it, or in front without focusing it while that window is not visible. */
 +  showBehind?: WindowId;
    restoreBounds?: boolean;
    macos?: MacOSWindowOptions;
