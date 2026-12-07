@@ -6,7 +6,7 @@ import { addAppListener, beforeQuit, finishWindowRestoration } from "@legendapp/
 import { editorWindowIdentifier } from "../appConstants";
 import { App } from "../App";
 import { registerMarkdownEditorMenuHandlers, registerMarkdownEditorRecentDocumentHandler } from "../markdownEditorActions";
-import { markdownMenuConfig } from "../markdownMenus";
+import { markdownMenuConfig, markdownNativeTextFocused$ } from "../markdownMenus";
 import { newMarkdownDocumentLaunchArgument } from "../markdownFiles";
 import { addWindowListener, listWindows, showWindow } from "@legendapp/spark/windows";
 import { trackDocumentWindow } from "@legend-apps/workspace";
@@ -254,21 +254,37 @@ describe("App markdown shell actions", () => {
     });
     it("routes the native Select All menu action to the document", async () => {
         const selectAll = jest.fn();
-        const unregister = registerMarkdownEditorMenuHandlers("markdown-editor", { selectAll }, jest.fn());
-        await render(<App />);
-        await waitFor(() => expect(mockUseNativeMenu).toHaveBeenCalled());
-        await act(async () => mockUseNativeMenu.mock.lastCall![0].onAction?.({ type: "action", itemId: "selectAll" }));
-        expect(selectAll).toHaveBeenCalledTimes(1);
-        unregister();
+        const stopTracking = trackDocumentWindow(editorWindowIdentifier);
+        const unregister = registerMarkdownEditorMenuHandlers(editorWindowIdentifier, { selectAll }, jest.fn());
+        const view = await render(<App />);
+        try {
+            await waitFor(() => expect(mockUseNativeMenu).toHaveBeenCalled());
+            await act(async () => dispatchCreation("selectAll"));
+            expect(selectAll).toHaveBeenCalledTimes(1);
+            await act(async () => markdownNativeTextFocused$.set(true));
+            await act(async () => dispatchCreation("selectAll"));
+            expect(selectAll).toHaveBeenCalledTimes(1);
+        } finally {
+            await view.unmount();
+            markdownNativeTextFocused$.set(false);
+            unregister();
+            stopTracking();
+        }
     });
-    it("routes the native Find menu action to the document", async () => {
+    it.each(["find", "findNext", "findPrevious"])("routes %s from the menu to the focused document", async (itemId) => {
         const find = jest.fn();
-        const unregister = registerMarkdownEditorMenuHandlers("markdown-editor", { find }, jest.fn());
-        await render(<App />);
-        await waitFor(() => expect(mockUseNativeMenu).toHaveBeenCalled());
-        await act(async () => mockUseNativeMenu.mock.lastCall![0].onAction?.({ type: "action", itemId: "find" }));
-        expect(find).toHaveBeenCalledTimes(1);
-        unregister();
+        const stopTracking = trackDocumentWindow(editorWindowIdentifier);
+        const unregister = registerMarkdownEditorMenuHandlers(editorWindowIdentifier, { [itemId]: find }, jest.fn());
+        const view = await render(<App />);
+        try {
+            await waitFor(() => expect(mockUseNativeMenu).toHaveBeenCalled());
+            await act(async () => dispatchCreation(itemId));
+            expect(find).toHaveBeenCalledTimes(1);
+        } finally {
+            await view.unmount();
+            unregister();
+            stopTracking();
+        }
     });
     it("opens a fresh untitled window for New File after the editor closes", async () => {
         const staleNewHandler = jest.fn();

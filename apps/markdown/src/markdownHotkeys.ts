@@ -20,18 +20,6 @@ export const markdownHotkeyDefinitions = [
     title: "Move Block Down",
   },
   {
-    defaultBindings: ["Shift+Up"],
-    description: "Extend the block selection upward when the text selection is at the start of a block.",
-    id: "extendBlockSelectionUp",
-    title: "Extend Block Selection Up",
-  },
-  {
-    defaultBindings: ["Shift+Down"],
-    description: "Extend the block selection downward when the text selection is at the end of a block.",
-    id: "extendBlockSelectionDown",
-    title: "Extend Block Selection Down",
-  },
-  {
     defaultBindings: ["Cmd+Up"],
     description: "Focus the first markdown block.",
     id: "focusFirstBlock",

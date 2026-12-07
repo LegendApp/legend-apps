@@ -31,7 +31,7 @@ export function MarkdownDocumentTitle({
   layout?: MarkdownDocumentLayout;
   session: ReturnType<typeof useMarkdownDocumentSession>;
 }) {
-  const { cancelTitleEditRef } = session;
+  const { cancelTitleEditRef, titleFocused$ } = session;
   const title = useValue(session.sessionState$.draftTitle) ?? getMarkdownFilenameParts(filename).basename;
   const pendingCommentRename = useValue(() => session.sessionState$.documentSource.get() === "file" &&
     markdownComments.hasPendingRename(nativeMarkdownDocumentAdapter.resolveFilePath?.(filename) ?? filename));
@@ -44,7 +44,10 @@ export function MarkdownDocumentTitle({
     ? "Restore access to markdown-comments.json, then press Enter in this filename field before quitting to save its comments."
     : undefined);
 
-  useLayoutEffect(() => () => { cancelTitleEditRef.current = null; }, [cancelTitleEditRef]);
+  useLayoutEffect(() => () => {
+    cancelTitleEditRef.current = null;
+    titleFocused$.set(false);
+  }, [cancelTitleEditRef, titleFocused$]);
 
   function revert() {
     edit.current = null;
@@ -94,6 +97,7 @@ export function MarkdownDocumentTitle({
           submitBehavior="submit"
           value={value ?? title}
           onFocus={() => {
+            titleFocused$.set(true);
             cancelTitleEditRef.current = cancel;
             setError(undefined);
           }}
@@ -104,6 +108,7 @@ export function MarkdownDocumentTitle({
             setError(undefined);
           }}
           onBlur={() => {
+            titleFocused$.set(false);
             cancelTitleEditRef.current = null;
             void commit(true);
           }}

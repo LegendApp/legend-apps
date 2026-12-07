@@ -3,7 +3,6 @@ import type { Observable } from "@legendapp/state";
 import { useRoutedHotkeys } from "@legendapp/spark/shortcuts/commands";
 import { useValue } from "@legendapp/state/react";
 import { useMemo, type RefObject } from "react";
-import { Platform } from "react-native";
 import { markdownHotkeyDefinitions, markdownHotkeyRouter } from "./markdownHotkeys";
 import { getMarkdownPluginHotkeyDefinitions, useMarkdownPluginCommands } from "./markdownPluginHost";
 import type { MarkdownDocumentSessionState$ } from "./useMarkdownDocumentSession";
@@ -36,11 +35,6 @@ export function useMarkdownKeyboardShortcuts({ composerFocused$, documentCommand
   const canCommitAndBlur = useValue(sessionState$.commandState.canCommitAndBlur);
   const composerFocused = useValue(composerFocused$);
   const hotkeyHandlers = useMemo(() => ({
-    // AppKit owns visual-line selection, including the handoff between blocks.
-    ...(Platform.OS !== "macos" ? {
-      extendBlockSelectionDown: () => documentCommandsRef.current?.extendBlockSelectionDown(),
-      extendBlockSelectionUp: () => documentCommandsRef.current?.extendBlockSelectionUp(),
-    } : {}),
     focusFirstBlock: () => documentCommandsRef.current?.focusFirstBlock(),
     focusLastBlock: () => documentCommandsRef.current?.focusLastBlock(),
     moveBlockDown: () => documentCommandsRef.current?.moveActiveBlockDown(),

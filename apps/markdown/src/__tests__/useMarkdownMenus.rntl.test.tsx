@@ -51,6 +51,8 @@ function MenuOwner({ composerFocused$ = observable(false), hasFolders = false, o
   useMarkdownMenus({
     assistantEnabled: true,
     composerFocused$,
+    nativeTextFocused$: composerFocused$,
+    openFileSearchOpen: false,
     hasFolders,
     onAddFolder: noop,
     onNewFile,

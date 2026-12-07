@@ -852,6 +852,7 @@ function MarkdownPane({
               nativeWindowAppearance={nativeWindowAppearance}
               newDocument={newDocument}
               openInPlace={openInPlace}
+              openFileSearchOpen={!!openFileCurrent}
               registerTab={registerTab}
               renameTab={renameTab}
               showOpenFile={showOpenFile}
@@ -897,6 +898,7 @@ function MarkdownTabEditor({
   nativeWindowAppearance,
   newDocument,
   openInPlace,
+  openFileSearchOpen,
   registerTab,
   renameTab,
   showOpenFile,
@@ -913,6 +915,7 @@ function MarkdownTabEditor({
   closeActiveTab: () => void;
   newDocument: (from: string | null) => Promise<void>;
   openInPlace: (from: string | null, file: string) => void;
+  openFileSearchOpen: boolean;
   registerTab: (path: string, prepare: PrepareTabForClose) => () => void;
   renameTab: (from: string, to: string) => void;
   showOpenFile: (from: string | null, browse: () => Promise<void>) => Promise<void>;
@@ -1020,10 +1023,13 @@ function MarkdownTabEditor({
   const cancelComment = useCallback(() => setCommentDraft(undefined), []);
 
   const { colors } = useMarkdownWindowTheme();
+  const findInput = useRef<TextInput>(null);
+  const findFocused$ = useObservable(false);
   const [findVisible, setFindVisible] = useState(false);
   const [findQuery, setFindQuery] = useState("");
   const [findStatus, setFindStatus] = useState("");
   const [isLinkPopoverOpen, setIsLinkPopoverOpen] = useState(false);
+  const linkFocused$ = useObservable(false);
   const hasObservedLayoutInputsRef = useRef(false);
   const find = useCallback(async (backwards = false) => {
     try {
@@ -1031,6 +1037,15 @@ function MarkdownTabEditor({
       setFindStatus(found ? "Match selected" : "No matches");
     } catch (error) { handleError(error); }
   }, [documentCommandsRef, findQuery, handleError]);
+  const onFind = useCallback((direction?: "next" | "previous") => {
+    if (openFileSearchOpen) return;
+    if (!direction || !findQuery.trim()) {
+      setFindVisible(true);
+      findInput.current?.focus();
+    } else {
+      void find(direction === "previous");
+    }
+  }, [find, findQuery, openFileSearchOpen]);
   const insertLink = useCallback(() => setIsLinkPopoverOpen(true), []);
   const [pluginReview] = useState(() => createMarkdownPluginReview(documentCommandsRef));
   const openPersonalEditReview = useCallback(() => {
@@ -1110,11 +1125,14 @@ function MarkdownTabEditor({
           chat={chat}
           commentComposerFocused$={commentComposerFocused$}
           editProposals={editProposals}
+          findFocused$={findFocused$}
+          linkFocused$={linkFocused$}
+          openFileSearchOpen={openFileSearchOpen}
           closeActiveTab={closeActiveTab}
           commandState={commandState}
           commands={commands}
           nativeWindowAppearance={nativeWindowAppearance}
-          onFind={() => setFindVisible(true)}
+          onFind={onFind}
           onInsertLink={insertLink}
           onRunPluginCommand={runPlugin}
           onOpenDocument={openDocument}
@@ -1125,12 +1143,13 @@ function MarkdownTabEditor({
       ) : null}
       <MarkdownFileWatcher session={session} />
       {findVisible && <View className="flex-row items-center gap-3 border-b px-4 py-2" style={{ backgroundColor: colors.background, borderColor: colors.border }}>
-        <TextInput accessibilityLabel="Find in document" autoFocus className="flex-1" placeholderTextColor={colors.muted} style={{ color: colors.foreground }}
+        <TextInput ref={findInput} accessibilityLabel="Find in document" autoFocus className="flex-1" placeholderTextColor={colors.muted} style={{ color: colors.foreground }}
+          onFocus={() => findFocused$.set(true)} onBlur={() => findFocused$.set(false)}
           value={findQuery} onChangeText={setFindQuery} onSubmitEditing={() => { void find(); }} placeholder="Find…" />
         <Pressable accessibilityRole="button" accessibilityLabel="Previous match" onPress={() => { void find(true); }}><Text style={{ color: colors.foreground }}>Previous</Text></Pressable>
         <Pressable accessibilityRole="button" accessibilityLabel="Next match" onPress={() => { void find(); }}><Text style={{ color: colors.foreground }}>Next</Text></Pressable>
         <Text style={{ color: colors.muted }}>{findStatus}</Text>
-        <Pressable accessibilityRole="button" accessibilityLabel="Close Find" onPress={() => setFindVisible(false)}><Text style={{ color: colors.foreground }}>Done</Text></Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel="Close Find" onPress={() => { findFocused$.set(false); setFindVisible(false); }}><Text style={{ color: colors.foreground }}>Done</Text></Pressable>
       </View>}
       {documentPath && visible && (commentsFilename || chatFilename || editsFile) ? (
         <View className="flex-row flex-wrap items-center justify-end gap-3 border-b border-border bg-surface px-4 py-2">
@@ -1191,6 +1210,7 @@ function MarkdownTabEditor({
               onApplyLink={applyLink}
               onCancelLink={() => setIsLinkPopoverOpen(false)}
               onInsertLink={insertLink}
+              onLinkFocusChange={linkFocused$.set}
               pluginReview={pluginReview}
               preserveAssistantFocus={focused && (windowMenus.assistantOpen || (dock === "chat" && !!chatFilename))}
               renderSelectionToolbar={renderSelectionToolbar}
@@ -1263,7 +1283,7 @@ function MarkdownTabEditor({
   );
 }
 
-function FocusedPaneBindings({ chat, commentComposerFocused$, editProposals, closeActiveTab, commandState, commands, nativeWindowAppearance, onFind, onInsertLink, onOpenDocument, onRunPluginCommand, session, windowId, windowMenus }: {
+function FocusedPaneBindings({ chat, commentComposerFocused$, editProposals, findFocused$, linkFocused$, openFileSearchOpen, closeActiveTab, commandState, commands, nativeWindowAppearance, onFind, onInsertLink, onOpenDocument, onRunPluginCommand, session, windowId, windowMenus }: {
   chat: MarkdownDocumentChat;
   commentComposerFocused$: Observable<boolean>;
   editProposals: MarkdownEditProposals;
@@ -1271,7 +1291,10 @@ function FocusedPaneBindings({ chat, commentComposerFocused$, editProposals, clo
   commandState: PaneCommandState;
   commands: PaneCommands;
   nativeWindowAppearance: "dark" | "light";
-  onFind: () => void;
+  findFocused$: Observable<boolean>;
+  linkFocused$: Observable<boolean>;
+  openFileSearchOpen: boolean;
+  onFind: Parameters<typeof useMarkdownMenus>[0]["onFind"];
   onInsertLink: () => void;
   onOpenDocument: () => Promise<void>;
   onRunPluginCommand: (commandId: string) => void;
@@ -1282,6 +1305,8 @@ function FocusedPaneBindings({ chat, commentComposerFocused$, editProposals, clo
   const { focusedDocument } = windowMenus;
   const composerFocused$ = useObservable(() => windowMenus.composerFocused$.get() || chat.state$.composerFocused.get() ||
     editProposals.state$.composerFocused.get() || commentComposerFocused$.get());
+  const nativeTextFocused$ = useObservable(() =>
+    composerFocused$.get() || findFocused$.get() || session.titleFocused$.get() || linkFocused$.get() || openFileSearchOpen, [openFileSearchOpen]);
   useLayoutEffect(() => {
     const commands = session.documentCommandsRef;
     // The editor may register its commands after this binding mounts.
@@ -1299,6 +1324,8 @@ function FocusedPaneBindings({ chat, commentComposerFocused$, editProposals, clo
   useMarkdownMenus({
     ...windowMenus,
     composerFocused$,
+    nativeTextFocused$,
+    openFileSearchOpen,
     documentCommandsRef: session.documentCommandsRef,
     onError: session.handleError,
     onFind,
@@ -1365,6 +1392,7 @@ type MarkdownEditorSessionContentProps = {
   onApplyLink: (url: string) => void;
   onCancelLink: () => void;
   onInsertLink: () => void;
+  onLinkFocusChange: (focused: boolean) => void;
   pluginReview: MarkdownPluginReview;
   preserveAssistantFocus: boolean;
   renderSelectionToolbar: NonNullable<MarkdownDocumentProps["renderSelectionToolbar"]>;
@@ -1385,6 +1413,7 @@ function MarkdownEditorSessionContent({
   onApplyLink,
   onCancelLink,
   onInsertLink,
+  onLinkFocusChange,
   pluginReview,
   preserveAssistantFocus,
   renderSelectionToolbar,
@@ -1428,6 +1457,7 @@ function MarkdownEditorSessionContent({
         {isLinkPopoverOpen ? (
           <MarkdownLinkPopover
             onCancel={onCancelLink}
+            onFocusChange={onLinkFocusChange}
             onSubmit={onApplyLink}
           />
         ) : null}

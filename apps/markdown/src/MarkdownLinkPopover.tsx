@@ -13,9 +13,11 @@ const defaultLinkURL = "https://";
 
 export function MarkdownLinkPopover({
   onCancel,
+  onFocusChange,
   onSubmit,
 }: {
   onCancel: () => void;
+  onFocusChange: (focused: boolean) => void;
   onSubmit: (url: string) => void;
 }) {
   const [url, setUrl] = useState(defaultLinkURL);
@@ -24,9 +26,7 @@ export function MarkdownLinkPopover({
   const trimmedURL = url.trim();
   const canSubmit = trimmedURL.length > 0;
 
-  useEffect(() => {
-    setUrl(defaultLinkURL);
-  }, []);
+  useEffect(() => () => onFocusChange(false), [onFocusChange]);
 
   return (
     <View pointerEvents="box-none" style={styles.container}>
@@ -42,6 +42,8 @@ export function MarkdownLinkPopover({
           autoFocus
           className="border"
           onChangeText={setUrl}
+          onFocus={() => onFocusChange(true)}
+          onBlur={() => onFocusChange(false)}
           onSubmitEditing={(event) => {
             const submittedURL = event.nativeEvent.text.trim();
             if (submittedURL.length > 0) {

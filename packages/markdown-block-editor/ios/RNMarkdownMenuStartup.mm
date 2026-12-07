@@ -10,18 +10,16 @@
 {
   for (NSMenuItem *root in NSApp.mainMenu.itemArray) {
     NSMenu *menu = root.submenu;
-    if (!menu || [menu indexOfItemWithTarget:nil andAction:@selector(toggleFullScreen:)] < 0) continue;
-
+    if (!menu) continue;
+    BOOL isViewMenu = [menu indexOfItemWithTarget:nil andAction:@selector(toggleFullScreen:)] >= 0;
+    BOOL isEditMenu = [menu indexOfItemWithTarget:nil andAction:NSSelectorFromString(@"undo:")] >= 0;
     for (NSMenuItem *item in menu.itemArray) {
       SEL action = item.action;
-      if (action == @selector(toggleToolbarShown:) ||
-          action == @selector(runToolbarCustomizationPalette:) ||
-          action == @selector(toggleSidebar:) ||
-          item.isSeparatorItem) {
-        [menu removeItem:item];
-      }
+      BOOL viewCommand = isViewMenu && (action == @selector(toggleToolbarShown:) ||
+          action == @selector(runToolbarCustomizationPalette:) || action == @selector(toggleSidebar:) || item.isSeparatorItem);
+      BOOL nativeFind = isEditMenu && item.submenu && [item.submenu indexOfItemWithTarget:nil andAction:@selector(performFindPanelAction:)] >= 0;
+      if (viewCommand || nativeFind) [menu removeItem:item];
     }
-    break;
   }
 }
 

@@ -62,6 +62,7 @@ export function useMarkdownDocumentSession({ onOpenFile, onFileSavedAs, windowId
     saveState: "idle",
     watchedFilename: null,
   });
+  const titleFocused$ = useObservable(false);
   const cancelTitleEditRef = useRef<(() => void) | null>(null);
   const documentCommandsRef = useRef<MarkdownDocumentCommands | null>(null);
   const openDialogInFlight = useRef(false);
@@ -370,5 +371,6 @@ export function useMarkdownDocumentSession({ onOpenFile, onFileSavedAs, windowId
     setIsDirty,
     setSaveState,
     cancelTitleEditRef,
+    titleFocused$,
   };
 }

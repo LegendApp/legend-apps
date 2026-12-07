@@ -19,7 +19,7 @@ import {
 } from "./markdownEditorActions";
 import { getLaunchMarkdownFile, isMarkdownPath, newMarkdownDocumentLaunchArgument, shouldLaunchNewMarkdownDocument } from "./markdownFiles";
 import { getMarkdownE2ERunFromLaunchArguments } from "./MarkdownE2ERunner";
-import { getMarkdownMenuConfig, markdownMenuState$ } from "./markdownMenus";
+import { getMarkdownMenuConfig, markdownMenuState$, markdownNativeTextFocused$, withNativeTextEditCommands } from "./markdownMenus";
 import { getMarkdownPluginCommands, useMarkdownPluginCommands } from "./markdownPluginHost";
 import { personalPlugins } from "./markdownPersonalPlugins";
 import { applyMarkdownThemeSetting } from "./markdownSettings";
@@ -67,6 +67,14 @@ async function openNewMarkdownEditorWindow(controller: DocumentAppController) {
   controller.setDocumentWindowOpen(true);
 }
 
+function dispatchFocusedEditorMenuAction(action: MenuAction) {
+  if (isDocumentWindowFocused()) dispatchMarkdownEditorMenuAction(action);
+}
+
+function dispatchDocumentTextEditCommand(action: MenuAction) {
+  if (!markdownNativeTextFocused$.peek()) dispatchFocusedEditorMenuAction(action);
+}
+
 function createMarkdownMenuHandlers(controller: DocumentAppController): MenuHandlers {
   const workspaceHandlers = createWorkspaceMenuHandlers(async (props) => {
     await openMarkdownEditorWindow(props);
@@ -76,9 +84,7 @@ function createMarkdownMenuHandlers(controller: DocumentAppController): MenuHand
     ...workspaceHandlers,
     ...Object.fromEntries([...getMarkdownPluginCommands(), ...personalPlugins.getCommands()].map(({ id }) => [id, dispatchMarkdownEditorMenuAction])),
     assistant: dispatchMarkdownEditorMenuAction,
-    toggleSidebar: (action: MenuAction) => {
-      if (isDocumentWindowFocused()) dispatchMarkdownEditorMenuAction(action);
-    },
+    toggleSidebar: dispatchFocusedEditorMenuAction,
     // Without an editor window, Add Folder opens one on the chosen folders.
     addFolder: (action: MenuAction) => {
       if (!dispatchMarkdownEditorMenuAction(action)) workspaceHandlers.openFolder();
@@ -106,10 +112,12 @@ function createMarkdownMenuHandlers(controller: DocumentAppController): MenuHand
     saveAs: dispatchMarkdownEditorMenuAction,
     saveWorkspace: dispatchMarkdownEditorMenuAction,
     revealInFinder: dispatchMarkdownEditorMenuAction,
-    undo: dispatchMarkdownEditorMenuAction,
-    redo: dispatchMarkdownEditorMenuAction,
-    selectAll: dispatchMarkdownEditorMenuAction,
-    find: dispatchMarkdownEditorMenuAction,
+    undo: dispatchDocumentTextEditCommand,
+    redo: dispatchDocumentTextEditCommand,
+    selectAll: dispatchDocumentTextEditCommand,
+    find: dispatchFocusedEditorMenuAction,
+    findNext: dispatchFocusedEditorMenuAction,
+    findPrevious: dispatchFocusedEditorMenuAction,
     bold: dispatchMarkdownEditorMenuAction,
     italic: dispatchMarkdownEditorMenuAction,
     underline: dispatchMarkdownEditorMenuAction,
@@ -224,15 +232,21 @@ export function App({ launchArguments }: MarkdownAppProps) {
   useMarkdownAppExit(reportMarkdownAppControllerError, startup.stage);
   const menuState = useValue(markdownMenuState$);
   const editorFocused = useFocusedDocumentWindowId() !== null;
+  const nativeTextFocused = useValue(markdownNativeTextFocused$);
   const personalCommands = useValue(personalPlugins.commands$);
   const menus = withMenuState(getMarkdownMenuConfig(useMarkdownPluginCommands(), personalCommands), {
     ...menuState,
     toggleSidebar: { ...menuState.toggleSidebar, disabled: !editorFocused },
+    ...(!editorFocused && {
+      find: { disabled: true },
+      findNext: { disabled: true },
+      findPrevious: { disabled: true },
+    }),
   });
   useDocumentAppController({
     onMenuAction: (action, controller) => { if (action.type === "action") createMarkdownMenuHandlers(controller)[action.itemId]?.(action); },
     launchArguments,
-    menus,
+    menus: !editorFocused || nativeTextFocused ? withNativeTextEditCommands(menus) : menus,
     onInitialOpen: startup.onInitialOpen,
     onOpenDocument: startup.onOpenDocument,
     onReopenRequested: startup.onReopenRequested,

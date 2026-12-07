@@ -1,6 +1,7 @@
 import { observable } from "@legendapp/state";
 import type { MenuState } from "@legend-apps/runtime-utils";
 export const markdownMenuState$ = observable<Record<string, MenuState>>({});
+export const markdownNativeTextFocused$ = observable(false);
 import {
   type MenuRootItem,
 } from "@legendapp/spark/menus";
@@ -75,7 +76,11 @@ export const markdownMenuConfig: MenuRootItem[] = [
         id: "redo",
         type: "action", target: { role: "redo" }, label: "Redo", disabled: true,
       },
-      { id: "find", type: "action", label: "Find…", shortcut: "Cmd+f", placement: { before: { role: "selectAll" } }, disabled: true },
+      { id: "findMenu", type: "submenu", label: "Find", placement: { after: { role: "selectAll" } }, items: [
+        { id: "find", type: "action", label: "Find…", shortcut: "Cmd+f", disabled: true },
+        { id: "findNext", type: "action", label: "Find Next", shortcut: "Cmd+g", disabled: true },
+        { id: "findPrevious", type: "action", label: "Find Previous", shortcut: "Cmd+Shift+g", disabled: true },
+      ] },
       { id: "selectAll", type: "action", target: { role: "selectAll" }, label: "Select All", shortcut: "Cmd+a", disabled: true },
     ],
   },
@@ -151,6 +156,16 @@ export const markdownMenuConfig: MenuRootItem[] = [
     ],
   },
 ];
+
+export function withNativeTextEditCommands(items: MenuRootItem[]): MenuRootItem[] {
+  return items.map(menu => menu.type === "submenu" && menu.id === "edit" ? {
+    ...menu,
+    items: menu.items.map(item => {
+      if (item.type !== "action" || (item.id !== "undo" && item.id !== "redo" && item.id !== "selectAll")) return item;
+      return { ...item, type: "role", role: item.id, disabled: false };
+    }),
+  } : menu);
+}
 
 type PluginMenuCommand = { id: string; title: string; pluginName: string };
 

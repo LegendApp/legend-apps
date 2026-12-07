@@ -75,6 +75,7 @@ const mockSession = {
       showPassage: mockShowPassage,
       clearPassage: mockClearPassage,
       focus: jest.fn(),
+      find: jest.fn(async () => true),
       checkForExternalChanges: mockCheckForExternalChanges,
       commitAndBlurActiveBlock: jest.fn(),
     },
@@ -98,6 +99,7 @@ const mockSession = {
   setIsDirty: jest.fn(),
   setSaveState: jest.fn(),
   cancelTitleEditRef: { current: null as (() => void) | null },
+  titleFocused$: observable(false),
 };
 
 jest.mock("@legendapp/spark/windows", () => ({
@@ -1045,6 +1047,12 @@ describe("MarkdownEditorWindow e2e launch routing", () => {
     await act(async () => useMarkdownMenus.mock.calls.at(-1)[0].onInsertLink());
     expect(documentProps().preserveEditingOnBlur).toBe(true);
     expect(view.getByTestId("markdown-document-input-surface").props.pointerEvents).toBe("none");
+    const nativeTextFocused$ = useMarkdownMenus.mock.lastCall[0].nativeTextFocused$;
+    expect(nativeTextFocused$.peek()).toBe(false);
+    await fireEvent(view.getByLabelText("Link URL"), "focus");
+    expect(nativeTextFocused$.peek()).toBe(true);
+    await fireEvent(view.getByLabelText("Link URL"), "blur");
+    expect(nativeTextFocused$.peek()).toBe(false);
     await fireEvent.press(view.getByLabelText("Cancel"));
     expect(documentProps().preserveEditingOnBlur).toBe(false);
     expect(view.getByTestId("markdown-document-input-surface").props.pointerEvents).toBe("auto");
@@ -1085,6 +1093,21 @@ describe("MarkdownEditorWindow e2e launch routing", () => {
     const quit = mockRegisterMarkdownWindowQuitGuard.mock.lastCall?.[1];
     expect(await quit?.prepare(new Set())).toBe(true);
     expect(mockSession.prepareCurrentDocumentForClose).toHaveBeenCalledWith(expect.objectContaining({ autosaveEnabled: true, reason: "quit" }));
+    await view.unmount();
+  });
+
+  it("opens Find without a query and navigates the pane's document in both directions", async () => {
+    const { useMarkdownMenus } = jest.requireMock("../useMarkdownMenus");
+    const view = await render(<MarkdownEditorWindow files={["/docs/a.md"]} />);
+    const findFromMenu = (direction?: "next" | "previous") => useMarkdownMenus.mock.lastCall[0].onFind(direction);
+
+    await act(async () => findFromMenu("next"));
+    const input = view.getByLabelText("Find in document");
+    await act(async () => fireEvent.changeText(input, "needle"));
+    await act(async () => findFromMenu("next"));
+    expect(mockSession.documentCommandsRef.current.find).toHaveBeenLastCalledWith("needle", false);
+    await act(async () => findFromMenu("previous"));
+    expect(mockSession.documentCommandsRef.current.find).toHaveBeenLastCalledWith("needle", true);
     await view.unmount();
   });
 
@@ -1286,7 +1309,11 @@ describe("MarkdownEditorWindow e2e launch routing", () => {
       await act(async () => fireEvent.press(button(view, "New Tab")));
       let panel = await showPanel(view);
       expect(panel.folders).toEqual(["/notes", "/work"]);
+      expect(menus().nativeTextFocused$.peek()).toBe(true);
+      await act(async () => menus().onFind());
+      expect(view.queryByLabelText("Find in document")).toBeNull();
       await act(async () => panel.onDismiss());
+      expect(menus().nativeTextFocused$.peek()).toBe(false);
       mockOpenFilePanel = null;
       expect(tabs(view)).toEqual(["New Tab*"]);
 

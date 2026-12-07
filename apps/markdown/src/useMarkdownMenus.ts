@@ -3,10 +3,10 @@ import type {
 } from "@legend-apps/markdown-document";
 import { revealInFileManager } from "@legendapp/spark/files";
 import type { MarkdownMenuHandlers } from "./markdownEditorActions";
-import { markdownMenuState$ } from "./markdownMenus";
+import { markdownMenuState$, markdownNativeTextFocused$ } from "./markdownMenus";
 import { useMarkdownPluginCommands } from "./markdownPluginHost";
 import { personalPlugins } from "./markdownPersonalPlugins";
-import type { Observable } from "@legendapp/state";
+import { batch, type Observable } from "@legendapp/state";
 import { useObserveEffect, useValue } from "@legendapp/state/react";
 import { useCallback, useEffect, useMemo, type RefObject } from "react";
 import { refreshMarkdownEditorMenuState, registerMarkdownEditorMenuHandlers } from "./markdownEditorActions";
@@ -21,6 +21,8 @@ type MarkdownMenuOptions = {
   assistantEnabled: boolean;
   /** While the Assistant composer has keyboard focus, document editing commands are disabled. */
   composerFocused$: Observable<boolean>;
+  nativeTextFocused$: Observable<boolean>;
+  openFileSearchOpen: boolean;
   /** Whether the window has root folders, which New Folder needs. */
   hasFolders: boolean;
   onAddFolder: () => void;
@@ -33,7 +35,7 @@ type MarkdownMenuOptions = {
   onOpenSettings: () => void;
   onInsertLink: () => void;
   onRunPluginCommand: (commandId: string) => void;
-  onFind: () => void;
+  onFind: (direction?: "next" | "previous") => void;
   onSaveDocument: () => Promise<boolean>;
   onSaveDocumentAs: () => Promise<boolean>;
   onSaveWorkspace: () => Promise<void>;
@@ -64,6 +66,8 @@ const disabledDocumentMenuItems = [
   "redo",
   "selectAll",
   "find",
+  "findNext",
+  "findPrevious",
   "bold",
   "italic",
   "underline",
@@ -82,6 +86,8 @@ function disableDocumentMenuItems() {
 export function useMarkdownMenus({
   assistantEnabled,
   composerFocused$,
+  nativeTextFocused$,
+  openFileSearchOpen,
   hasFolders,
   onAddFolder,
   onNewFile,
@@ -129,7 +135,9 @@ export function useMarkdownMenus({
     },
     redo: () => documentCommandsRef.current?.redo(),
     selectAll: () => documentCommandsRef.current?.selectAll(),
-    find: onFind,
+    find: () => onFind(),
+    findNext: () => onFind("next"),
+    findPrevious: () => onFind("previous"),
     revealInFinder: () => {
       const currentFilePath = getCurrentFilePath(sessionState$.peek());
       if (currentFilePath) {
@@ -178,6 +186,7 @@ export function useMarkdownMenus({
     const state = sessionState$.peek();
     const hasDocument = state.filename !== null;
     const canEdit = hasDocument && !composerFocused$.peek();
+    const canFind = canEdit && !openFileSearchOpen;
     const currentFilePath = getCurrentFilePath(state);
 
     const stateByCommand = Object.fromEntries([
@@ -188,7 +197,9 @@ export function useMarkdownMenus({
       { id: "undo", enabled: canEdit && state.commandState.canUndo },
       { id: "redo", enabled: canEdit && state.commandState.canRedo },
       { id: "selectAll", enabled: canEdit },
-      { id: "find", enabled: canEdit },
+      { id: "find", enabled: canFind },
+      { id: "findNext", enabled: canFind },
+      { id: "findPrevious", enabled: canFind },
       { id: "bold", enabled: canEdit },
       { id: "italic", enabled: canEdit },
       { id: "underline", enabled: canEdit },
@@ -207,24 +218,33 @@ export function useMarkdownMenus({
       { id: "focusPreviousPane", enabled: paneCommandState.hasOtherPanes },
       ...pluginCommands.map(({ id }) => ({ id, enabled: canEdit })),
     ].map(({ id, enabled }) => [id, { disabled: !enabled }]));
-    markdownMenuState$.set({
-      ...stateByCommand,
-      toggleSidebar: { label: sidebarOpen ? "Hide Sidebar" : "Show Sidebar" },
+    batch(() => {
+      markdownNativeTextFocused$.set(nativeTextFocused$.peek());
+      markdownMenuState$.set({
+        ...stateByCommand,
+        toggleSidebar: { label: sidebarOpen ? "Hide Sidebar" : "Show Sidebar" },
+      });
     });
-  }, [assistantEnabled, composerFocused$, hasFolders, paneCommandState, pluginCommands, sessionState$, sidebarOpen]);
+  }, [assistantEnabled, composerFocused$, hasFolders, nativeTextFocused$, openFileSearchOpen, paneCommandState, pluginCommands, sessionState$, sidebarOpen]);
 
   useEffect(() => {
     const unregister = registerMarkdownEditorMenuHandlers(windowId, menuHandlers, refreshMenuState);
     refreshMarkdownEditorMenuState();
     return () => {
       unregister();
-      if (!refreshMarkdownEditorMenuState()) disableDocumentMenuItems();
+      if (!refreshMarkdownEditorMenuState()) {
+        batch(() => {
+          markdownNativeTextFocused$.set(false);
+          disableDocumentMenuItems();
+        });
+      }
     };
   }, [menuHandlers, refreshMenuState, windowId]);
 
   useObserveEffect(() => {
     sessionState$.get();
     composerFocused$.get();
+    nativeTextFocused$.get();
     refreshMarkdownEditorMenuState();
-  }, [composerFocused$, sessionState$]);
+  }, [composerFocused$, nativeTextFocused$, sessionState$]);
 }
