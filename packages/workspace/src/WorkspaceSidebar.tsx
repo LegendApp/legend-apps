@@ -4,7 +4,7 @@ import { Button } from "@legendapp/spark/ui";
 import { Sidebar, SidebarItem, type SidebarListStyle } from "@legendapp/spark/ui/sidebar";
 import { SFSymbol } from "@legendapp/spark/ui/symbol";
 import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { PlatformColor, Pressable, StyleSheet, Text, View } from "react-native";
 import { flattenWorkspaceTree, getPathName, isNotFoundError, isSameListing, listWorkspaceDirectory, type DirectoryListing, type WorkspaceTreeRow } from "./fileTree";
 import { showFileActionMenu, type FileActionMenu } from "./fileActionMenu";
 import type { IgnoreScope } from "./gitignore";
@@ -19,7 +19,6 @@ export type WorkspaceSidebarRef = { refresh: () => void };
 export type WorkspaceSidebarProps = {
   activePath: string | null;
   colors: WorkspaceColors;
-  contextHighlightEnabled?: boolean;
   fileMenu?: FileActionMenu;
   files: readonly string[];
   folders: readonly string[];
@@ -32,6 +31,7 @@ export type WorkspaceSidebarProps = {
   onAddFolder?: () => void;
   onError: (error: unknown) => void;
   onOpenFile: (path: string) => void;
+  outlineContextMenuTarget?: boolean;
   ref?: Ref<WorkspaceSidebarRef>;
   /** Shows the sidebar toggle beside the traffic lights, where the title bar's toggle sits while the sidebar is hidden. */
   onToggleSidebar?: () => void;
@@ -53,7 +53,9 @@ const folderMenuItems: MenuItem[] = [
 ];
 const rootFolderMenuItems: MenuItem[] = [...folderMenuItems, { type: "separator" }, { type: "action", id: "remove", label: "Remove Folder from Sidebar" }];
 
-export function WorkspaceSidebar({ activePath, colors, contextHighlightEnabled, fileMenu, files, folderMenu, folders, isDocumentPath, listStyle, onAddFolder, onError, onOpenFile, onToggleSidebar, ref, titleBarHeight }: WorkspaceSidebarProps) {
+export function WorkspaceSidebar({ activePath, colors, fileMenu, files, folderMenu, folders, isDocumentPath, listStyle, onAddFolder, onError, onOpenFile, onToggleSidebar, outlineContextMenuTarget, ref, titleBarHeight }: WorkspaceSidebarProps) {
+  const [contextMenuPath, setContextMenuPath] = useState<string | null>(null);
+  const contextMenuOpen = useRef(false);
   const [listings, setListings] = useState<ReadonlyMap<string, DirectoryListing>>(new Map());
   // Root folders start expanded and other directories collapsed; a toggle flips that.
   const [toggled, setToggled] = useState<ReadonlySet<string>>(new Set());
@@ -145,8 +147,23 @@ export function WorkspaceSidebar({ activePath, colors, contextHighlightEnabled, 
 
   const toggle = (path: string) => setToggled(current => { const next = new Set(current); if (!next.delete(path)) next.add(path); return next; });
   const expand = (path: string) => { if (!expanded.has(path)) toggle(path); };
+  async function presentContextMenu(path: string, options: Parameters<typeof showContextMenu>[0]): ReturnType<typeof showContextMenu> {
+    if (!outlineContextMenuTarget) return showContextMenu(options);
+    if (contextMenuOpen.current) return { canceled: true };
+    contextMenuOpen.current = true;
+    setContextMenuPath(path);
+    try {
+      // Let the row paint before AppKit enters its menu tracking loop.
+      await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+      return await showContextMenu(options);
+    } finally {
+      contextMenuOpen.current = false;
+      setContextMenuPath(null);
+    }
+  }
+
   const openFolderMenu = folderMenu && (async (path: string, position: { x: number; y: number }) => {
-    const selection = await showContextMenu({ items: folders.includes(path) ? rootFolderMenuItems : folderMenuItems, position, windowId: folderMenu.windowId });
+    const selection = await presentContextMenu(path, { items: folders.includes(path) ? rootFolderMenuItems : folderMenuItems, position, windowId: folderMenu.windowId });
     if (selection.canceled) return;
     switch (selection.itemId) {
       case "newFile": {
@@ -184,7 +201,7 @@ export function WorkspaceSidebar({ activePath, colors, contextHighlightEnabled, 
         )
         : null}
       <Sidebar
-        contextHighlightEnabled={contextHighlightEnabled}
+        contextHighlightEnabled={!outlineContextMenuTarget}
         defaultRowHeight={rowHeight}
         listStyle={listStyle}
         onSelectionChange={({ id }) => { if (id && id !== activePath) onOpenFile(id); }}
@@ -203,7 +220,7 @@ export function WorkspaceSidebar({ activePath, colors, contextHighlightEnabled, 
               key={row.path}
               onContextMenu={onMenu ? event => onMenu(event.windowPosition)
                 : !row.isDirectory && fileMenu && (fileMenu.isFilePath?.(row.path) ?? true)
-                  ? event => { showFileActionMenu(fileMenu, row.path, event.windowPosition).catch(fileMenu.onError); }
+                  ? event => { showFileActionMenu(fileMenu, row.path, event.windowPosition, options => presentContextMenu(row.path, options)).catch(fileMenu.onError); }
                   : undefined}
               rowHeight={header ? sectionHeight : rowHeight}
               selectable={!row.isDirectory && openable(row)}
@@ -211,6 +228,7 @@ export function WorkspaceSidebar({ activePath, colors, contextHighlightEnabled, 
               {header
                 ? <SectionHeader colors={colors} inset={listStyle === "inset"} onMenu={onMenu} row={row} onPress={() => toggle(row.path)} />
                 : <TreeRow colors={colors} inset={listStyle === "inset"} openable={openable(row)} row={row} onToggle={() => toggle(row.path)} />}
+              {contextMenuPath === row.path ? <View pointerEvents="none" style={styles.contextMenuOutline} /> : null}
             </SidebarItem>
           );
         })}
@@ -308,6 +326,16 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     marginHorizontal: 12,
     marginTop: 8,
+  },
+  contextMenuOutline: {
+    position: "absolute",
+    top: 1,
+    right: 2,
+    bottom: 1,
+    left: 2,
+    borderColor: PlatformColor("controlAccentColor"),
+    borderRadius: 6,
+    borderWidth: 2,
   },
   disclosure: {
     alignItems: "center",
