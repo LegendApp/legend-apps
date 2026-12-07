@@ -1391,10 +1391,10 @@ index a683be8..0680211 100644
  export async function updateMacOSWindow(id: string, options: WindowUpdateOptions): Promise<void> {
    const native = macosNative(), json = JSON.stringify(macosOptions(options));
 diff --git a/vendor/node_modules/@legendapp/spark-native-menu/ios/RNNativeMenu.mm b/vendor/node_modules/@legendapp/spark-native-menu/ios/RNNativeMenu.mm
-index a5134e6..17ab8d0 100644
+index a5134e6..bfaf33e 100644
 --- a/vendor/node_modules/@legendapp/spark-native-menu/ios/RNNativeMenu.mm
 +++ b/vendor/node_modules/@legendapp/spark-native-menu/ios/RNNativeMenu.mm
-@@ -71,195 +71,221 @@ @interface RNNativeMenu ()
+@@ -71,195 +71,224 @@ @interface RNNativeMenu ()
  @property BOOL observing;
  @property NSHashTable<NSMenuItem *> *configured;
  @property NSHashTable<NSMenuItem *> *created;
@@ -1418,12 +1418,15 @@ index a5134e6..17ab8d0 100644
 +    NSDictionary *previous = self.published[i], *next = configs[i];
 +    if (![next isKindOfClass:NSDictionary.class]) return nil;
 +    if (![[previous dictionaryWithValuesForKeys:keys] isEqual:[next dictionaryWithValuesForKeys:keys]]) return nil;
-+    if (!previous[@"items"] || !next[@"items"] || !next[@"id"]) continue;
++    if (!next[@"id"]) continue;
++    NSMenuItem *item = Find(NSApp.mainMenu, @{ @"id": next[@"id"] }, NO);
++    if (!item || ![self.created containsObject:item]) continue;
++    if (!previous[@"items"] || !next[@"items"]) return nil;
 +    NSMutableDictionary *before = previous.mutableCopy, *after = next.mutableCopy;
 +    [before removeObjectForKey:@"items"]; [after removeObjectForKey:@"items"];
-+    if (![before isEqual:after]) continue;
-+    NSMenuItem *item = Find(NSApp.mainMenu, @{ @"id": next[@"id"] }, NO);
-+    if (item && [self.created containsObject:item]) [roots addObject:item];
++    // Reinstall all custom roots if one needs replacement so placement runs in order.
++    if (![before isEqual:after]) return nil;
++    [roots addObject:item];
 +  }
 +  return roots;
 +}
