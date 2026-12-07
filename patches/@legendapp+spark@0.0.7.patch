@@ -197,83 +197,8 @@ index 6247314..455e5bd 100644
        }
        LegendApplyWindowBackgroundColor(targetWindow, backgroundColor);
        LegendSizeRootViewToWindow(rootView, targetWindow);
-diff --git a/vendor/node_modules/@legendapp/spark-ui/macos/sidebar/RNSidebar.mm b/vendor/node_modules/@legendapp/spark-ui/macos/sidebar/RNSidebar.mm
-index 3a00ed7..b062153 100644
---- a/vendor/node_modules/@legendapp/spark-ui/macos/sidebar/RNSidebar.mm
-+++ b/vendor/node_modules/@legendapp/spark-ui/macos/sidebar/RNSidebar.mm
-@@ -145,3 +145,3 @@ - (void)drawRect:(NSRect)dirtyRect
- @interface RNSidebarTableView : NSOutlineView
--@property (nonatomic, assign) BOOL rightMouseDown;
-+@property (nonatomic, readonly) BOOL handlingRightClick;
- @end
-@@ -156,5 +156,6 @@ - (void)rightMouseDown:(NSEvent *)event
- {
--  _rightMouseDown = YES;
-+  _handlingRightClick = YES;
-   [self.window makeFirstResponder:self];
-   [super rightMouseDown:event];
-+  _handlingRightClick = NO;
- }
-@@ -163,4 +164,5 @@ - (void)rightMouseUp:(NSEvent *)event
- {
-+  _handlingRightClick = YES;
-   [super rightMouseUp:event];
--  _rightMouseDown = NO;
-+  _handlingRightClick = NO;
- }
-@@ -628,2 +630,3 @@ - (void)setContextHighlightedItem:(RNSidebarItem *)item
- {
-+  if (item && !std::static_pointer_cast<const SidebarProps>(_props)->contextHighlightEnabled) return;
-   RNSidebarItem *previous = _contextHighlightedItem;
-@@ -829,3 +832,3 @@ - (BOOL)outlineView:(NSOutlineView *)outlineView shouldSelectItem:(id)item
- {
--  if (_tableView.rightMouseDown) {
-+  if (_tableView.handlingRightClick) {
-     return NO;
-@@ -946,3 +949,2 @@ - (void)updateProps:(Props::Shared const &)props oldProps:(Props::Shared const &
- #if TARGET_OS_OSX
--  _contentInsetTop = newProps.contentInsetTop;
-   _defaultRowHeight = newProps.defaultRowHeight > 0 ? newProps.defaultRowHeight : 28;
-@@ -959,5 +961,27 @@ - (void)updateProps:(Props::Shared const &)props oldProps:(Props::Shared const &
-   _tableView.allowsMultipleSelection = newProps.allowsMultipleSelection;
--  _scrollView.contentInsets = NSEdgeInsetsMake(_contentInsetTop, 0, 0, 0);
-+  if (!newProps.contextHighlightEnabled && _contextHighlightedItem) [self setContextHighlightedItem:nil];
-+  // The inset is compared with the last applied value, since oldProps is null when a moved view is re-inserted;
-+  // reapplying it would move every row. Without one, AppKit fits the inset to the window; an explicit one holds.
-+  if (newProps.contentInsetTop != _contentInsetTop) {
-+    _contentInsetTop = newProps.contentInsetTop;
-+    _scrollView.automaticallyAdjustsContentInsets = _contentInsetTop == 0;
-+    _scrollView.contentInsets = NSEdgeInsetsMake(_contentInsetTop, 0, 0, 0);
-+    [self setNeedsLayout:YES];
-+  }
-   if (!previous || newProps.listStyle != previous->listStyle) {
--    _tableView.style = newProps.listStyle == SidebarListStyle::Plain ? NSTableViewStylePlain : NSTableViewStyleSourceList;
-+    switch (newProps.listStyle) {
-+      case SidebarListStyle::Plain:
-+        if (_tableView.style == NSTableViewStyleInset) {
-+          _tableView.backgroundColor = NSColor.controlBackgroundColor;
-+        }
-+        _tableView.style = NSTableViewStylePlain;
-+        break;
-+      case SidebarListStyle::Inset:
-+        _tableView.style = NSTableViewStyleInset;
-+        _tableView.backgroundColor = NSColor.clearColor;
-+        break;
-+      case SidebarListStyle::Sidebar:
-+        _tableView.style = NSTableViewStyleSourceList;
-+        break;
-+    }
-     [self setNeedsLayout:YES];
-@@ -967,3 +991,2 @@ - (void)updateProps:(Props::Shared const &)props oldProps:(Props::Shared const &
-            newProps.allowsMultipleSelection != previous->allowsMultipleSelection) [self updateSelection];
--  if (!previous || newProps.contentInsetTop != previous->contentInsetTop) [self setNeedsLayout:YES];
- #endif
-@@ -1033,2 +1056,3 @@ - (void)prepareForRecycle
-   _tableView.allowsMultipleSelection = NO;
-+  _scrollView.automaticallyAdjustsContentInsets = YES;
-   _scrollView.contentInsets = NSEdgeInsetsZero;
 diff --git a/vendor/node_modules/@legendapp/spark-ui/macos/appkit-split-view/RNSidebarSplitViewComponent.mm b/vendor/node_modules/@legendapp/spark-ui/macos/appkit-split-view/RNSidebarSplitViewComponent.mm
-index d122726..144c07a 100644
+index d122726..7c5d796 100644
 --- a/vendor/node_modules/@legendapp/spark-ui/macos/appkit-split-view/RNSidebarSplitViewComponent.mm
 +++ b/vendor/node_modules/@legendapp/spark-ui/macos/appkit-split-view/RNSidebarSplitViewComponent.mm
 @@ -10,6 +10,8 @@
@@ -708,7 +633,7 @@ index d122726..144c07a 100644
    [self layoutContentTitlebarMaterial];
    _layingOutSplitView = NO;
    [self publishSplitViewLayoutAllowEstimatedReady:YES];
-@@ -1505,13 +1743,31 @@ - (void)unmountChildComponentView:(RCTUIView<RCTComponentViewProtocol> *)childCo
+@@ -1505,13 +1743,34 @@ - (void)unmountChildComponentView:(RCTUIView<RCTComponentViewProtocol> *)childCo
    [super unmountChildComponentView:childComponentView index:index];
  }
  
@@ -731,17 +656,20 @@ index d122726..144c07a 100644
  #if TARGET_OS_OSX
 -  if (_splitViewPropsScheduled) return;
    const auto &next = *std::static_pointer_cast<const SidebarSplitViewProps>(props);
-+  if (_startupPending != next.startupPending) {
++  if (_startupPending != next.startupPending || !oldProps) {
 +    _startupPending = next.startupPending;
 +    // A waiting startup shell holds the tree outside its window until this posts. AppKit lays out
 +    // the panes only in a window, so there the estimated layout the panes mounted with is enough.
-+    if (!_startupPending && !self.window && [self hasPanes]) [self publishMountIfReady];
++    if (!_startupPending && !self.window && [self hasPanes]) {
++      // Content ready at the first mount: the shell finds this view under its root only after this transaction.
++      if (oldProps) [self publishMountIfReady]; else dispatch_async(dispatch_get_main_queue(), ^{ [self publishMountIfReady]; });
++    }
 +  }
 +  if (_splitViewPropsScheduled) return;
    BOOL widthChanged = oldProps && self.window && (fabs(_sidebarWidth - next.sidebarWidth) >= 0.5
      || fabs(_listWidth - next.listWidth) >= 0.5 || fabs(_inspectorWidth - next.inspectorWidth) >= 0.5);
    RNSidebarSplitViewNativeSplitView *split = (RNSidebarSplitViewNativeSplitView *)_splitViewController.splitView;
-@@ -1527,6 +1783,20 @@ - (void)updateProps:(Props::Shared const &)props oldProps:(Props::Shared const &
+@@ -1527,6 +1786,20 @@ - (void)updateProps:(Props::Shared const &)props oldProps:(Props::Shared const &
  }
  
  #if TARGET_OS_OSX
@@ -762,7 +690,7 @@ index d122726..144c07a 100644
  - (void)flushSplitViewProps
  {
    if (_splitViewPropsScheduled) [self applySplitViewProps];
-@@ -1625,6 +1895,17 @@ - (void)applySplitViewProps
+@@ -1625,6 +1898,17 @@ - (void)applySplitViewProps
    if (collapsedPropChanged) {
      _sidebarCollapsed = newProps.sidebarCollapsed;
    }
@@ -780,7 +708,7 @@ index d122726..144c07a 100644
    // Apply the winning prop before accessory/list mutations can trigger resize observers. A prop can match the
    // adopted effective state while overriding a newer, unobserved native toggle; that still needs final metrics.
    shouldRelayout = shouldRelayout || _sidebarItem.collapsed != _sidebarCollapsed || _inspectorItem.collapsed != _inspectorCollapsed;
-@@ -1639,6 +1920,12 @@ - (void)applySplitViewProps
+@@ -1639,6 +1923,12 @@ - (void)applySplitViewProps
    _contentTitlebarOverlayOpacity = nextContentTitlebarOverlayOpacity;
    _sidebarTitlebarOverlayColorValue = nextSidebarTitlebarOverlayColorValue;
    _sidebarTitlebarOverlayOpacity = nextSidebarTitlebarOverlayOpacity;
@@ -793,7 +721,7 @@ index d122726..144c07a 100644
    if (shouldRecreateContentTitlebarMaterial) {
      [self removeContentTitlebarMaterial];
    }
-@@ -1649,6 +1936,11 @@ - (void)applySplitViewProps
+@@ -1649,6 +1939,11 @@ - (void)applySplitViewProps
      _appearanceName = nextAppearanceName;
      [self applyAppearance];
    }
@@ -805,7 +733,7 @@ index d122726..144c07a 100644
    _layingOutSplitView = wasLayingOutSplitView;
    if (shouldRelayout || shouldRecreateContentTitlebarMaterial || shouldRecreateSidebarTitlebarMaterial) {
      [self invalidatePublishedLayout];
-@@ -1697,6 +1989,9 @@ - (void)viewDidMoveToWindow
+@@ -1697,6 +1992,9 @@ - (void)viewDidMoveToWindow
  {
    [super viewDidMoveToWindow];
  
@@ -815,7 +743,7 @@ index d122726..144c07a 100644
    if (self.window) {
      dispatch_async(dispatch_get_main_queue(), ^{
        if (self.window) {
-@@ -1762,12 +2057,24 @@ - (void)prepareForRecycle
+@@ -1762,12 +2060,24 @@ - (void)prepareForRecycle
    _lastLayoutReady = NO;
    _appearanceName = @"system";
    _didPublishMount = NO;
@@ -840,7 +768,7 @@ index d122726..144c07a 100644
    [self removeContentTitlebarMaterial];
    [self removeSidebarTitlebarMaterial];
    [self applyAppearance];
-@@ -1826,7 +2133,11 @@ + (ComponentDescriptorProvider)componentDescriptorProvider
+@@ -1826,7 +2136,11 @@ + (ComponentDescriptorProvider)componentDescriptorProvider
    if (!view) {
      return NO;
    }
@@ -852,7 +780,7 @@ index d122726..144c07a 100644
    // The split panes own their backgrounds. Do not carry the host's temporary
    // solid startup fill underneath AppKit's floating sidebar after the swap.
    if ([rootView respondsToSelector:@selector(setBackgroundColor:)]) {
-@@ -1834,7 +2145,13 @@ + (ComponentDescriptorProvider)componentDescriptorProvider
+@@ -1834,7 +2148,13 @@ + (ComponentDescriptorProvider)componentDescriptorProvider
    }
    rootView.layer.backgroundColor = NSColor.clearColor.CGColor;
    rootView.frame = window.contentView.bounds;
@@ -867,6 +795,81 @@ index d122726..144c07a 100644
    return YES;
  }
  
+diff --git a/vendor/node_modules/@legendapp/spark-ui/macos/sidebar/RNSidebar.mm b/vendor/node_modules/@legendapp/spark-ui/macos/sidebar/RNSidebar.mm
+index 3a00ed7..b062153 100644
+--- a/vendor/node_modules/@legendapp/spark-ui/macos/sidebar/RNSidebar.mm
++++ b/vendor/node_modules/@legendapp/spark-ui/macos/sidebar/RNSidebar.mm
+@@ -145,3 +145,3 @@ - (void)drawRect:(NSRect)dirtyRect
+ @interface RNSidebarTableView : NSOutlineView
+-@property (nonatomic, assign) BOOL rightMouseDown;
++@property (nonatomic, readonly) BOOL handlingRightClick;
+ @end
+@@ -156,5 +156,6 @@ - (void)rightMouseDown:(NSEvent *)event
+ {
+-  _rightMouseDown = YES;
++  _handlingRightClick = YES;
+   [self.window makeFirstResponder:self];
+   [super rightMouseDown:event];
++  _handlingRightClick = NO;
+ }
+@@ -163,4 +164,5 @@ - (void)rightMouseUp:(NSEvent *)event
+ {
++  _handlingRightClick = YES;
+   [super rightMouseUp:event];
+-  _rightMouseDown = NO;
++  _handlingRightClick = NO;
+ }
+@@ -628,2 +630,3 @@ - (void)setContextHighlightedItem:(RNSidebarItem *)item
+ {
++  if (item && !std::static_pointer_cast<const SidebarProps>(_props)->contextHighlightEnabled) return;
+   RNSidebarItem *previous = _contextHighlightedItem;
+@@ -829,3 +832,3 @@ - (BOOL)outlineView:(NSOutlineView *)outlineView shouldSelectItem:(id)item
+ {
+-  if (_tableView.rightMouseDown) {
++  if (_tableView.handlingRightClick) {
+     return NO;
+@@ -946,3 +949,2 @@ - (void)updateProps:(Props::Shared const &)props oldProps:(Props::Shared const &
+ #if TARGET_OS_OSX
+-  _contentInsetTop = newProps.contentInsetTop;
+   _defaultRowHeight = newProps.defaultRowHeight > 0 ? newProps.defaultRowHeight : 28;
+@@ -959,5 +961,27 @@ - (void)updateProps:(Props::Shared const &)props oldProps:(Props::Shared const &
+   _tableView.allowsMultipleSelection = newProps.allowsMultipleSelection;
+-  _scrollView.contentInsets = NSEdgeInsetsMake(_contentInsetTop, 0, 0, 0);
++  if (!newProps.contextHighlightEnabled && _contextHighlightedItem) [self setContextHighlightedItem:nil];
++  // The inset is compared with the last applied value, since oldProps is null when a moved view is re-inserted;
++  // reapplying it would move every row. Without one, AppKit fits the inset to the window; an explicit one holds.
++  if (newProps.contentInsetTop != _contentInsetTop) {
++    _contentInsetTop = newProps.contentInsetTop;
++    _scrollView.automaticallyAdjustsContentInsets = _contentInsetTop == 0;
++    _scrollView.contentInsets = NSEdgeInsetsMake(_contentInsetTop, 0, 0, 0);
++    [self setNeedsLayout:YES];
++  }
+   if (!previous || newProps.listStyle != previous->listStyle) {
+-    _tableView.style = newProps.listStyle == SidebarListStyle::Plain ? NSTableViewStylePlain : NSTableViewStyleSourceList;
++    switch (newProps.listStyle) {
++      case SidebarListStyle::Plain:
++        if (_tableView.style == NSTableViewStyleInset) {
++          _tableView.backgroundColor = NSColor.controlBackgroundColor;
++        }
++        _tableView.style = NSTableViewStylePlain;
++        break;
++      case SidebarListStyle::Inset:
++        _tableView.style = NSTableViewStyleInset;
++        _tableView.backgroundColor = NSColor.clearColor;
++        break;
++      case SidebarListStyle::Sidebar:
++        _tableView.style = NSTableViewStyleSourceList;
++        break;
++    }
+     [self setNeedsLayout:YES];
+@@ -967,3 +991,2 @@ - (void)updateProps:(Props::Shared const &)props oldProps:(Props::Shared const &
+            newProps.allowsMultipleSelection != previous->allowsMultipleSelection) [self updateSelection];
+-  if (!previous || newProps.contentInsetTop != previous->contentInsetTop) [self setNeedsLayout:YES];
+ #endif
+@@ -1033,2 +1056,3 @@ - (void)prepareForRecycle
+   _tableView.allowsMultipleSelection = NO;
++  _scrollView.automaticallyAdjustsContentInsets = YES;
+   _scrollView.contentInsets = NSEdgeInsetsZero;
 diff --git a/vendor/node_modules/@legendapp/spark-ui/src/appkit-split-view/SidebarSplitViewNativeComponent.ts b/vendor/node_modules/@legendapp/spark-ui/src/appkit-split-view/SidebarSplitViewNativeComponent.ts
 index dcfcd48..539fc2e 100644
 --- a/vendor/node_modules/@legendapp/spark-ui/src/appkit-split-view/SidebarSplitViewNativeComponent.ts
