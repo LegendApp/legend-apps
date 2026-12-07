@@ -100,6 +100,7 @@ export function sparkConfig(manifest: AppManifest, mode: "dev" | "release" = "de
         plugins: [
           ...(manifest.nativeModules.macos.includes("@legendapp/spark-desktop-windows") ? ["RNWindowManagerStartup"] : []),
           ...(manifest.recentDocuments?.macos ? ["RNRecentDocumentsStartup"] : []),
+          ...(manifest.id === "markdown" ? ["RNMarkdownMenuStartup"] : []),
         ],
         mainWindow: {
           hidden: manifest.hostWindow?.macos?.hidden ?? false,

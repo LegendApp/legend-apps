@@ -8,7 +8,8 @@ import { App } from "../App";
 import { registerMarkdownEditorMenuHandlers, registerMarkdownEditorRecentDocumentHandler } from "../markdownEditorActions";
 import { markdownMenuConfig } from "../markdownMenus";
 import { newMarkdownDocumentLaunchArgument } from "../markdownFiles";
-import { listWindows, showWindow } from "@legendapp/spark/windows";
+import { addWindowListener, listWindows, showWindow } from "@legendapp/spark/windows";
+import { trackDocumentWindow } from "@legend-apps/workspace";
 import { readMarkdownWindowSession, stageMarkdownWindowSession, unadoptedMarkdownWindows } from "../markdownWindowSession";
 import { openMarkdownEditorWindow } from "../markdownWindows";
 const mockAddRecentDocumentOpenListener = subscribeToOpenRequests as jest.MockedFunction<typeof subscribeToOpenRequests>;
@@ -41,6 +42,7 @@ jest.mock("@legendapp/spark/app", () => ({
     beforeQuit: jest.fn(async () => ({ remove: jest.fn(async () => {}) })),
 }));
 jest.mock("@legendapp/spark/windows", () => ({
+    addWindowListener: jest.fn(async () => ({ remove: jest.fn(async () => {}) })),
     listWindows: jest.fn(),
     showWindow: jest.fn(async () => {}),
 }));
@@ -84,6 +86,25 @@ describe("App markdown shell actions", () => {
         mockUseNativeMenu.mockResolvedValue({ id: "markdown", update: jest.fn(async () => {}), remove: jest.fn(async () => {}) });
         mockAddRecentDocumentOpenListener.mockResolvedValue({ remove: jest.fn() });
         mockAddWindowClosedListener.mockReturnValue({ remove: jest.fn() });
+    });
+    it("ignores a sidebar menu action delivered after the editor loses focus", async () => {
+        const stopTracking = trackDocumentWindow(editorWindowIdentifier);
+        const toggleSidebar = jest.fn();
+        const unregister = registerMarkdownEditorMenuHandlers(editorWindowIdentifier, { toggleSidebar }, () => {});
+        try {
+            await render(<App />);
+            await waitFor(() => expect(mockUseNativeMenu).toHaveBeenCalled());
+            await act(async () => dispatchCreation("toggleSidebar"));
+            expect(toggleSidebar).toHaveBeenCalledTimes(1);
+
+            const focusListener = jest.mocked(addWindowListener).mock.lastCall![2];
+            await act(async () => focusListener({ focused: false, windowId: editorWindowIdentifier }));
+            await act(async () => dispatchCreation("toggleSidebar"));
+            expect(toggleSidebar).toHaveBeenCalledTimes(1);
+        } finally {
+            unregister();
+            await act(async () => stopTracking());
+        }
     });
     it("reuses an editor window retained across a host reload", async () => {
         mockListWindows.mockResolvedValue([{ id: editorWindowIdentifier, focused: true } as any]);

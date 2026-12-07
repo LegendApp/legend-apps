@@ -37,11 +37,13 @@ function state(filename: string) {
   });
 }
 
-function MenuOwner({ composerFocused$ = observable(false), hasFolders = false, onError = noop, onNewFile = transition, split = false, windowId, sessionState$ }: {
+function MenuOwner({ composerFocused$ = observable(false), hasFolders = false, onError = noop, onNewFile = transition, onToggleSidebar = noop, sidebarOpen = false, split = false, windowId, sessionState$ }: {
   composerFocused$?: ReturnType<typeof observable<boolean>>;
   hasFolders?: boolean;
   onError?: (error: unknown) => void;
   onNewFile?: () => Promise<void>;
+  onToggleSidebar?: () => void;
+  sidebarOpen?: boolean;
   split?: boolean;
   windowId: string;
   sessionState$: ReturnType<typeof state>;
@@ -65,6 +67,8 @@ function MenuOwner({ composerFocused$ = observable(false), hasFolders = false, o
     onSaveDocumentAs: save,
     onSaveWorkspace: transition,
     onToggleAssistant: noop,
+    onToggleSidebar,
+    sidebarOpen,
     paneCommands,
     paneCommandState: { canSplitDown: false, canSplitRight: true, hasOtherPanes: split },
     sessionState$,
@@ -134,4 +138,27 @@ it("disables document editing commands while the Assistant composer has focus", 
   expect(markdownMenuState$.selectAll.disabled.peek()).toBe(false);
   await view.unmount();
   untrack();
+});
+
+it("uses each focused window's sidebar label and toggle", async () => {
+  const first = state("/first.md"), second = state("/second.md");
+  const untrackFirst = trackDocumentWindow("first", refreshMarkdownEditorMenuState);
+  const untrackSecond = trackDocumentWindow("second", refreshMarkdownEditorMenuState);
+  const toggleFirst = jest.fn(), toggleSecond = jest.fn();
+  const view = await render(<>
+    <MenuOwner sidebarOpen windowId="first" sessionState$={first} onToggleSidebar={toggleFirst} />
+    <MenuOwner windowId="second" sessionState$={second} onToggleSidebar={toggleSecond} />
+  </>);
+  const action = { type: "action", itemId: "toggleSidebar" } as const;
+  expect(markdownMenuState$.toggleSidebar.label.peek()).toBe("Show Sidebar");
+  dispatchMarkdownEditorMenuAction(action);
+  expect(toggleSecond).toHaveBeenCalledTimes(1);
+
+  await act(async () => mockFocusListeners.get("first")?.({ focused: true }));
+  expect(markdownMenuState$.toggleSidebar.label.peek()).toBe("Hide Sidebar");
+  dispatchMarkdownEditorMenuAction(action);
+  expect(toggleFirst).toHaveBeenCalledTimes(1);
+  await view.unmount();
+  untrackFirst();
+  untrackSecond();
 });

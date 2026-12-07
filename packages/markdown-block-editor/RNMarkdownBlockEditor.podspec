@@ -15,6 +15,7 @@ Pod::Spec.new do |s|
   s.pod_target_xcconfig = {
     "HEADER_SEARCH_PATHS" => "\"$(PODS_ROOT)/Headers/Private/Yoga\" \"$(PODS_ROOT)/Headers/Private/ReactNativeEnrichedMarkdown\""
   }
+  s.dependency "RNDesktopApp" if ENV["SPARK_DESKTOP_AUTOLINK"] == "macos"
   s.dependency "React-Core"
   s.dependency "React-RCTFabric"
   s.dependency "ReactCodegen"

@@ -38,6 +38,8 @@ type MarkdownMenuOptions = {
   onSaveDocumentAs: () => Promise<boolean>;
   onSaveWorkspace: () => Promise<void>;
   onToggleAssistant: () => void;
+  onToggleSidebar: () => void;
+  sidebarOpen: boolean;
   /** Close Tab, Close Window and the split pane commands of the window. */
   paneCommands: Record<MarkdownPaneMenuItem, () => void>;
   paneCommandState: { canSplitDown: boolean; canSplitRight: boolean; hasOtherPanes: boolean };
@@ -96,6 +98,8 @@ export function useMarkdownMenus({
   onSaveDocumentAs,
   onSaveWorkspace,
   onToggleAssistant,
+  onToggleSidebar,
+  sidebarOpen,
   paneCommands,
   paneCommandState,
   sessionState$,
@@ -109,6 +113,7 @@ export function useMarkdownMenus({
     ...paneCommands,
     addFolder: onAddFolder,
     assistant: onToggleAssistant,
+    toggleSidebar: onToggleSidebar,
     newFile: () => {
       onNewFile().catch(onError);
     },
@@ -162,6 +167,7 @@ export function useMarkdownMenus({
     onSaveDocumentAs,
     onSaveWorkspace,
     onToggleAssistant,
+    onToggleSidebar,
     onRunPluginCommand,
     paneCommands,
     pluginCommands,
@@ -174,7 +180,7 @@ export function useMarkdownMenus({
     const canEdit = hasDocument && !composerFocused$.peek();
     const currentFilePath = getCurrentFilePath(state);
 
-    markdownMenuState$.set(Object.fromEntries([
+    const stateByCommand = Object.fromEntries([
       { id: "save", enabled: hasDocument && (state.isDirty || state.documentSource === "draft") && state.saveState !== "saving" },
       { id: "saveAs", enabled: hasDocument && state.saveState !== "saving" },
       { id: "revealInFinder", enabled: currentFilePath !== null },
@@ -200,8 +206,12 @@ export function useMarkdownMenus({
       { id: "focusNextPane", enabled: paneCommandState.hasOtherPanes },
       { id: "focusPreviousPane", enabled: paneCommandState.hasOtherPanes },
       ...pluginCommands.map(({ id }) => ({ id, enabled: canEdit })),
-    ].map(({ id, enabled }) => [id, { disabled: !enabled }])));
-  }, [assistantEnabled, composerFocused$, hasFolders, paneCommandState, pluginCommands, sessionState$]);
+    ].map(({ id, enabled }) => [id, { disabled: !enabled }]));
+    markdownMenuState$.set({
+      ...stateByCommand,
+      toggleSidebar: { label: sidebarOpen ? "Hide Sidebar" : "Show Sidebar" },
+    });
+  }, [assistantEnabled, composerFocused$, hasFolders, paneCommandState, pluginCommands, sessionState$, sidebarOpen]);
 
   useEffect(() => {
     const unregister = registerMarkdownEditorMenuHandlers(windowId, menuHandlers, refreshMenuState);

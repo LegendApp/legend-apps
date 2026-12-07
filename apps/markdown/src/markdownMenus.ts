@@ -125,6 +125,7 @@ export const markdownMenuConfig: MenuRootItem[] = [
     placement: { after: { id: "format" } },
     items: [
       { type: "separator" },
+      { id: "toggleSidebar", type: "action", label: "Show Sidebar", shortcut: "Cmd+Ctrl+s", disabled: true, placement: { before: { role: "toggleFullscreen" } } },
       { id: "splitRight", type: "action", label: "Split Right", shortcut: "Cmd+d", disabled: true },
       { id: "splitDown", type: "action", label: "Split Down", shortcut: "Cmd+Shift+d", disabled: true },
       { id: "closePane", type: "action", label: "Close Pane", shortcut: "Cmd+Ctrl+w", disabled: true },

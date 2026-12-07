@@ -36,7 +36,7 @@ import {
   setSplitFraction,
   splitPane,
   splitPaneWithTab,
-  useDocumentWindow,
+  trackDocumentWindow,
   useWorkspaceWindow,
   WorkspaceSidebar,
   type DocumentTabBarProps,
@@ -253,7 +253,7 @@ export function MarkdownEditorWindow({ files, folders, launchArguments, session,
     renameTab: renameWorkspaceTab,
   } = workspace;
   const workspaceFolders = workspace.state.folders;
-  useDocumentWindow(windowId, workspace.toggleSidebar, refreshMarkdownEditorMenuState);
+  useEffect(() => trackDocumentWindow(windowId, refreshMarkdownEditorMenuState), [windowId]);
   const reportError = useCallback((error: unknown) => console.error(error), []);
   const reportNewFileError = useCallback((error: unknown) => {
     void showMessage({ windowId, kind: "error", title: "Could Not Create File", message: error instanceof Error ? error.message : String(error) }).catch(reportError);
@@ -540,9 +540,11 @@ export function MarkdownEditorWindow({ files, folders, launchArguments, session,
     onOpenSettings: openSettingsWindow,
     onSaveWorkspace: workspace.saveWorkspace,
     onToggleAssistant: toggleAssistant,
+    onToggleSidebar: workspace.toggleSidebar,
+    sidebarOpen,
     composerFocused$: assistant.state$.composerFocused,
     focusedDocument,
-  }), [addFolder, assistant, assistantFits, assistantOpen, newFile, newFolder, openInFocusedPane, openSettingsWindow, toggleAssistant, workspace.saveWorkspace, workspaceFolders.length]);
+  }), [addFolder, assistant, assistantFits, assistantOpen, newFile, newFolder, openInFocusedPane, openSettingsWindow, sidebarOpen, toggleAssistant, workspace.saveWorkspace, workspace.toggleSidebar, workspaceFolders.length]);
 
   const e2eRun = getMarkdownE2ERunFromLaunchArguments(launchArguments);
   const newOnLaunch = useRef(shouldLaunchNewMarkdownDocument(launchArguments));
@@ -691,7 +693,7 @@ export function MarkdownEditorWindow({ files, folders, launchArguments, session,
   );
 }
 
-type WindowMenuOptions = { assistantOpen: boolean; focusedDocument: RefObject<RefObject<MarkdownDocumentCommands | null> | null> } & Pick<Parameters<typeof useMarkdownMenus>[0], "assistantEnabled" | "composerFocused$" | "hasFolders" | "onAddFolder" | "onNewFile" | "onNewFolder" | "onNewTab" | "onOpenSettings" | "onSaveWorkspace" | "onToggleAssistant">;
+type WindowMenuOptions = { assistantOpen: boolean; focusedDocument: RefObject<RefObject<MarkdownDocumentCommands | null> | null> } & Pick<Parameters<typeof useMarkdownMenus>[0], "assistantEnabled" | "composerFocused$" | "hasFolders" | "onAddFolder" | "onNewFile" | "onNewFolder" | "onNewTab" | "onOpenSettings" | "onSaveWorkspace" | "onToggleAssistant" | "onToggleSidebar" | "sidebarOpen">;
 
 type MarkdownPaneProps = {
   actions: PaneActions;

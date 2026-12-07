@@ -7,7 +7,7 @@ import { addAppListener, finishWindowRestoration, getAppContext } from "@legenda
 import type { MenuAction } from "@legendapp/spark/menus";
 import { useValue } from "@legendapp/state/react";
 import { withMenuState } from "@legend-apps/runtime-utils";
-import { createWorkspaceMenuHandlers, getLastFocusedDocumentWindowId, isDocumentWindowFocused } from "@legend-apps/workspace";
+import { createWorkspaceMenuHandlers, getLastFocusedDocumentWindowId, isDocumentWindowFocused, useFocusedDocumentWindowId } from "@legend-apps/workspace";
 import { closeWindow, listWindows, showWindow } from "@legendapp/spark/windows";
 import { markdownPaneMenuItems } from "./useMarkdownMenus";
 import { useEffect, useState } from "react";
@@ -76,6 +76,9 @@ function createMarkdownMenuHandlers(controller: DocumentAppController): MenuHand
     ...workspaceHandlers,
     ...Object.fromEntries([...getMarkdownPluginCommands(), ...personalPlugins.getCommands()].map(({ id }) => [id, dispatchMarkdownEditorMenuAction])),
     assistant: dispatchMarkdownEditorMenuAction,
+    toggleSidebar: (action: MenuAction) => {
+      if (isDocumentWindowFocused()) dispatchMarkdownEditorMenuAction(action);
+    },
     // Without an editor window, Add Folder opens one on the chosen folders.
     addFolder: (action: MenuAction) => {
       if (!dispatchMarkdownEditorMenuAction(action)) workspaceHandlers.openFolder();
@@ -220,8 +223,12 @@ export function App({ launchArguments }: MarkdownAppProps) {
   const [startup] = useState(createMarkdownStartup);
   useMarkdownAppExit(reportMarkdownAppControllerError, startup.stage);
   const menuState = useValue(markdownMenuState$);
+  const editorFocused = useFocusedDocumentWindowId() !== null;
   const personalCommands = useValue(personalPlugins.commands$);
-  const menus = withMenuState(getMarkdownMenuConfig(useMarkdownPluginCommands(), personalCommands), menuState);
+  const menus = withMenuState(getMarkdownMenuConfig(useMarkdownPluginCommands(), personalCommands), {
+    ...menuState,
+    toggleSidebar: { ...menuState.toggleSidebar, disabled: !editorFocused },
+  });
   useDocumentAppController({
     onMenuAction: (action, controller) => { if (action.type === "action") createMarkdownMenuHandlers(controller)[action.itemId]?.(action); },
     launchArguments,
