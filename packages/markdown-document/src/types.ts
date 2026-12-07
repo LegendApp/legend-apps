@@ -1,7 +1,7 @@
 import type { Observable } from "@legendapp/state";
 import type { ReactNode, Ref } from "react";
 import type { StyleProp, ViewStyle } from "react-native";
-import type { MarkdownStyle } from "react-native-enriched-markdown";
+import type { MarkdownStyle, Md4cFlags } from "react-native-enriched-markdown";
 
 export type MarkdownBlockMetadata = {
   id: string;
@@ -206,7 +206,8 @@ export type MarkdownDocumentCommands = {
   undo(): void;
   redo(): void;
   selectAll(): void;
-  find(query: string, backwards?: boolean): Promise<boolean>;
+  /** Selects the next case-insensitive match, or the first one when `fromStart` is set. */
+  find(query: string, backwards?: boolean, fromStart?: boolean, anchor?: "heading" | "block"): Promise<boolean>;
   commitAndBlurActiveBlock(): boolean;
   extendBlockSelectionDown(): boolean;
   extendBlockSelectionUp(): boolean;
@@ -322,6 +323,8 @@ export type MarkdownDocumentProps = {
   style?: StyleProp<ViewStyle>;
   contentContainerStyle?: StyleProp<ViewStyle>;
   markdownStyle?: MarkdownStyle;
+  /** Parser options for rendered blocks, such as `{ wikilinks: true }`. */
+  md4cFlags?: Md4cFlags;
   markdownLayout?: MarkdownDocumentLayout;
   theme?: MarkdownDocumentTheme;
   commandsRef?: Ref<MarkdownDocumentCommands>;
@@ -329,6 +332,8 @@ export type MarkdownDocumentProps = {
   onLoadError?: (error: Error) => void;
   onLoaded?: (info: MarkdownDocumentLoadedInfo) => void;
   onFileRenamed?: (filename: string) => void;
+  /** Handles a pressed link; return true to keep it from opening as a URL. */
+  onLinkPress?: (url: string) => boolean;
   onDirtyChange?: (isDirty: boolean) => void;
   onConflictChange?: (status: "changed" | "missing" | null) => void;
   onSaveStateChange?: (state: MarkdownSaveState) => void;

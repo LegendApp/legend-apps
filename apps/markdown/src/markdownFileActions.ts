@@ -11,6 +11,7 @@ import type { MarkdownCloseGroup } from "./useMarkdownDocumentSession";
 
 export type PrepareMarkdownTabForClose = {
   commands: () => MarkdownDocumentCommands | null;
+  isDirty: () => boolean;
   prepare: (reason: "close" | "quit" | "delete", group?: MarkdownCloseGroup) => Promise<string | null>;
 };
 
@@ -44,6 +45,11 @@ function matchingWindows(source: string) {
     window,
     paths: window.paths().filter(path => path === source || resolveMarkdownFileActionPath(path) === source),
   }));
+}
+
+export function hasUnsavedMarkdownDocument(path: string) {
+  return matchingWindows(resolveMarkdownFileActionPath(path)).some(({ window, paths }) =>
+    window.tabs(paths).some(tab => tab.editor?.isDirty()));
 }
 
 function refreshSidebars() {

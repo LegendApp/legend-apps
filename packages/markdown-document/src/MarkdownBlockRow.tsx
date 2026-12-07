@@ -1,7 +1,7 @@
 import type { LegendListDataSourceRenderItemProps } from "@legendapp/list/react-native";
 import type { Observable } from "@legendapp/state";
 import { useObservable, useValue } from "@legendapp/state/react";
-import { MarkdownBlockActivationView, MarkdownBlockRenderer } from "@legend-apps/markdown-block-editor";
+import { MarkdownBlockActivationView, MarkdownBlockRenderer, parseRichBlock } from "@legend-apps/markdown-block-editor";
 import { memo, useEffect, useRef, type ReactNode, type RefObject } from "react";
 import {
   EnrichedMarkdownText,
@@ -9,7 +9,7 @@ import {
   type EnrichedMarkdownTextInputInstance,
   type ImagePressEvent,
 } from "react-native-enriched-markdown";
-import { Linking, Pressable, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
+import { Pressable, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
 import { markdownDocumentStyles as styles } from "./MarkdownDocument.styles";
 import { usesNativeEditorOverlay } from "./constants";
 import type {
@@ -257,8 +257,12 @@ export const MarkdownBlockRow = memo(function MarkdownBlockRow({
   getBlockIdAtIndex,
   getBlockMetadata,
   onActivate,
+  onSelect,
   onImagePress,
+  onLinkPress,
   onTaskListItemPress,
+  onQuestionAnswer,
+  getQuestionError,
   onEditorReady,
   onBlurRef,
   onChangeMarkdownRef,
@@ -268,6 +272,7 @@ export const MarkdownBlockRow = memo(function MarkdownBlockRow({
   documentRenderState$,
   markdownLayout,
   markdownStyle,
+  md4cFlags,
   renderCommentBubble,
   selectionOverlayStyle,
   item: blockId,
@@ -280,9 +285,14 @@ export const MarkdownBlockRow = memo(function MarkdownBlockRow({
   documentRenderState$: Observable<MarkdownDocumentRenderState>;
   markdownLayout: MarkdownDocumentLayout;
   markdownStyle: NonNullable<MarkdownDocumentProps["markdownStyle"]>;
+  md4cFlags: MarkdownDocumentProps["md4cFlags"];
   onActivate: (block: MarkdownBlockSnapshot, selection: number) => void;
+  onSelect: (blockId: string) => void;
   onImagePress: (image: ImagePressEvent) => void;
+  onLinkPress: (url: string) => void;
   onTaskListItemPress: (blockId: string, index: number, checked: boolean) => void;
+  onQuestionAnswer?: (id: string, answer: string | string[]) => Promise<void>;
+  getQuestionError?: (id: string) => string | undefined;
   onEditorReady?: (blockId: string) => void;
   onBlurRef: RefObject<(blockId: string) => void>;
   onChangeMarkdownRef: RefObject<ChangeMarkdownHandler>;
@@ -364,6 +374,9 @@ export const MarkdownBlockRow = memo(function MarkdownBlockRow({
   const isEmptyParagraph = block.type === "paragraph" && markdownLength === 0;
   const renderRevision = block.textRevision * 1000000 + (rowState?.renderRevision ?? 0);
   const markdown = isMarkdownBlockSnapshot(block) ? block.markdown : "";
+  const rich = parseRichBlock(markdown, getQuestionError);
+  const interactiveRichBlock = rich !== null && rich.type !== "error" &&
+    (rich.type !== "question" || onQuestionAnswer !== undefined) && rowState?.failedRichSource !== markdown;
   const renderedMarkdown = isEmptyParagraph ? (
     <View style={[styles.emptyParagraphPlaceholder, emptyParagraphPlaceholderStyle(markdownStyle)]} />
   ) : usesNativeEditorOverlay ? (
@@ -373,13 +386,24 @@ export const MarkdownBlockRow = memo(function MarkdownBlockRow({
       blockId={block.id}
       containerStyle={styles.renderedText}
       markdownStyle={markdownStyle}
+      md4cFlags={md4cFlags}
       onImagePress={onImagePress}
       onTaskListItemPress={(event) => onTaskListItemPress(block.id, event.index, event.checked)}
-      onLinkPress={(event) => {
-        Linking.openURL(event.url).catch(() => {});
-      }}
+      onLinkPress={(event) => onLinkPress(event.url)}
       onSelectionDragOutside={(event) => onSelectionDragOutsideRef.current(block.id, normalizeSelectionDragOutsideEvent(event))}
       renderRevision={renderRevision}
+      sourceMarkdown={markdown}
+      onQuestionAnswer={onQuestionAnswer}
+      getQuestionError={getQuestionError}
+      selected={isBlockSelected}
+      onSelect={() => onSelect(block.id)}
+      onRenderError={() => {
+        documentRenderState$.rowStatesById.get(blockId).set({
+          ...(documentRenderState$.rowStatesById.get(blockId).peek() ?? { commentAnchor: null, renderRevision: 0 }),
+          failedRichSource: markdown,
+        });
+      }}
+      onEditSource={() => { if (isMarkdownBlockSnapshot(block)) onActivate(block, 0); }}
       selectable
     />
   ) : (
@@ -389,11 +413,10 @@ export const MarkdownBlockRow = memo(function MarkdownBlockRow({
       flavor="github"
       markdown={markdown}
       markdownStyle={markdownStyle}
+      md4cFlags={md4cFlags}
       onImagePress={onImagePress}
       onTaskListItemPress={(event) => onTaskListItemPress(block.id, event.index, event.checked)}
-      onLinkPress={(event) => {
-        Linking.openURL(event.url).catch(() => {});
-      }}
+      onLinkPress={(event) => onLinkPress(event.url)}
       onSelectionDragOutside={(event) => onSelectionDragOutsideRef.current(block.id, normalizeSelectionDragOutsideEvent(event))}
       selectable
     />
@@ -423,6 +446,7 @@ export const MarkdownBlockRow = memo(function MarkdownBlockRow({
           blockId={block.id}
           blockIndex={index}
           contentsHidden={isActive}
+          interactiveContents={!isActive && interactiveRichBlock}
           nextBlockId={nextBlockId ?? ""}
           onLayout={(event) => {
             rowWidth$.set(event.nativeEvent.layout.width);

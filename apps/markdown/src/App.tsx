@@ -22,7 +22,7 @@ import { getMarkdownE2ERunFromLaunchArguments } from "./MarkdownE2ERunner";
 import { getMarkdownMenuConfig, markdownMenuState$, markdownNativeTextFocused$, withNativeTextEditCommands } from "./markdownMenus";
 import { getMarkdownPluginCommands, useMarkdownPluginCommands } from "./markdownPluginHost";
 import { personalPlugins } from "./markdownPersonalPlugins";
-import { applyMarkdownThemeSetting } from "./markdownSettings";
+import { applyMarkdownThemeSetting, toggleMarkdownBacklinksOpenSetting } from "./markdownSettings";
 import { isMarkdownEditorWindowId, readMarkdownWindowSession, stageMarkdownWindowSession, unadoptedMarkdownWindows, type MarkdownWindowSession } from "./markdownWindowSession";
 import { unregisterMarkdownWindowQuitGuard, useMarkdownAppExit, whileOpeningMarkdownEditors } from "./useMarkdownDocumentEvents";
 import { loadMarkdownUserThemesSync } from "./userThemes";
@@ -85,6 +85,7 @@ function createMarkdownMenuHandlers(controller: DocumentAppController): MenuHand
     ...Object.fromEntries([...getMarkdownPluginCommands(), ...personalPlugins.getCommands()].map(({ id }) => [id, dispatchMarkdownEditorMenuAction])),
     assistant: dispatchMarkdownEditorMenuAction,
     toggleSidebar: dispatchFocusedEditorMenuAction,
+    toggleBacklinks: toggleMarkdownBacklinksOpenSetting,
     // Without an editor window, Add Folder opens one on the chosen folders.
     addFolder: (action: MenuAction) => {
       if (!dispatchMarkdownEditorMenuAction(action)) workspaceHandlers.openFolder();
