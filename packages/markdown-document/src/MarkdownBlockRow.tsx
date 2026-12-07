@@ -9,7 +9,7 @@ import {
   type EnrichedMarkdownTextInputInstance,
   type ImagePressEvent,
 } from "react-native-enriched-markdown";
-import { Linking, Pressable, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
+import { Pressable, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
 import { markdownDocumentStyles as styles } from "./MarkdownDocument.styles";
 import { usesNativeEditorOverlay } from "./constants";
 import type {
@@ -258,6 +258,7 @@ export const MarkdownBlockRow = memo(function MarkdownBlockRow({
   getBlockMetadata,
   onActivate,
   onImagePress,
+  onLinkPress,
   onTaskListItemPress,
   onEditorReady,
   onBlurRef,
@@ -268,6 +269,7 @@ export const MarkdownBlockRow = memo(function MarkdownBlockRow({
   documentRenderState$,
   markdownLayout,
   markdownStyle,
+  md4cFlags,
   renderCommentBubble,
   selectionOverlayStyle,
   item: blockId,
@@ -280,8 +282,10 @@ export const MarkdownBlockRow = memo(function MarkdownBlockRow({
   documentRenderState$: Observable<MarkdownDocumentRenderState>;
   markdownLayout: MarkdownDocumentLayout;
   markdownStyle: NonNullable<MarkdownDocumentProps["markdownStyle"]>;
+  md4cFlags: MarkdownDocumentProps["md4cFlags"];
   onActivate: (block: MarkdownBlockSnapshot, selection: number) => void;
   onImagePress: (image: ImagePressEvent) => void;
+  onLinkPress: (url: string) => void;
   onTaskListItemPress: (blockId: string, index: number, checked: boolean) => void;
   onEditorReady?: (blockId: string) => void;
   onBlurRef: RefObject<(blockId: string) => void>;
@@ -373,11 +377,10 @@ export const MarkdownBlockRow = memo(function MarkdownBlockRow({
       blockId={block.id}
       containerStyle={styles.renderedText}
       markdownStyle={markdownStyle}
+      md4cFlags={md4cFlags}
       onImagePress={onImagePress}
       onTaskListItemPress={(event) => onTaskListItemPress(block.id, event.index, event.checked)}
-      onLinkPress={(event) => {
-        Linking.openURL(event.url).catch(() => {});
-      }}
+      onLinkPress={(event) => onLinkPress(event.url)}
       onSelectionDragOutside={(event) => onSelectionDragOutsideRef.current(block.id, normalizeSelectionDragOutsideEvent(event))}
       renderRevision={renderRevision}
       selectable
@@ -389,11 +392,10 @@ export const MarkdownBlockRow = memo(function MarkdownBlockRow({
       flavor="github"
       markdown={markdown}
       markdownStyle={markdownStyle}
+      md4cFlags={md4cFlags}
       onImagePress={onImagePress}
       onTaskListItemPress={(event) => onTaskListItemPress(block.id, event.index, event.checked)}
-      onLinkPress={(event) => {
-        Linking.openURL(event.url).catch(() => {});
-      }}
+      onLinkPress={(event) => onLinkPress(event.url)}
       onSelectionDragOutside={(event) => onSelectionDragOutsideRef.current(block.id, normalizeSelectionDragOutsideEvent(event))}
       selectable
     />

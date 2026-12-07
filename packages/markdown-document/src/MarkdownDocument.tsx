@@ -15,6 +15,7 @@ import {
 } from "react-native-enriched-markdown";
 import {
   Platform,
+  Linking,
   Text,
   TextInput,
   View,
@@ -572,12 +573,14 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
       contentContainerStyle,
       markdownLayout,
       markdownStyle,
+      md4cFlags,
       onDirtyChange,
       onCommandStateChange,
       onError,
       onLoadError,
       onLoaded,
       onFileRenamed,
+      onLinkPress,
       onConflictChange,
       onSaveStateChange,
       onSelectionAnchorChange,
@@ -693,6 +696,10 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
     const onErrorRef = useLatestRef(onError);
     const onConflictChangeRef = useLatestRef(onConflictChange);
     const onLoadErrorRef = useLatestRef(onLoadError);
+    const onLinkPressRef = useLatestRef(onLinkPress);
+    const handleLinkPress = useCallback((url: string) => {
+      if (!onLinkPressRef.current?.(url)) Linking.openURL(url).catch(() => {});
+    }, [onLinkPressRef]);
     const onLoadedRef = useLatestRef(onLoaded);
     const onFileRenamedRef = useLatestRef(onFileRenamed);
     const onSaveStateChangeRef = useLatestRef(onSaveStateChange);
@@ -3372,13 +3379,13 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
       return true;
     }, [adapter, activeEditor$, applyTransactionResult, backing, documentState$, draftMarkdown$, markDirty, pushUpdateBlockHistoryEntry, setActiveBlock, validateTransactionResult]);
 
-    const find = useCallback(async (query: string, backwards = false) => {
+    const find = useCallback(async (query: string, backwards = false, fromStart = false) => {
       if (!query) return false;
       await commitActiveBlock({ updateReactState: true });
       const count = getBlockCount();
       if (count === 0) return false;
       const previous = findMatchRef.current;
-      const continuing = previous?.query === query && getBlockIndexById(previous.blockId) >= 0;
+      const continuing = !fromStart && previous?.query === query && getBlockIndexById(previous.blockId) >= 0;
       const firstIndex = continuing ? getBlockIndexById(previous.blockId) : 0;
       for (let step = 0; step <= count; step += 1) {
         const index = (firstIndex + (backwards ? -step : step) + count) % count;
@@ -3980,8 +3987,10 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
           getBlockMetadata={getBlockAtIndexForRender}
           markdownLayout={resolvedMarkdownLayout}
           markdownStyle={resolvedMarkdownStyle}
+          md4cFlags={md4cFlags}
           onActivate={activateBlock}
           onImagePress={setViewerImage}
+          onLinkPress={handleLinkPress}
           onTaskListItemPress={handleTaskListItemPress}
           onEditorReady={handleEditorReady}
           onBlurRef={handleEditorBlurRef}
@@ -3997,6 +4006,7 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
         activateBlock,
         handleEditorReady,
         handleTaskListItemPress,
+        handleLinkPress,
         documentRenderState$,
         getBlockIdAtIndex,
         getBlockAtIndexForRender,
@@ -4008,6 +4018,7 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
         renderCommentBubble,
         resolvedMarkdownLayout,
         resolvedMarkdownStyle,
+        md4cFlags,
         blockSelectionOverlayStyle,
       ],
     );

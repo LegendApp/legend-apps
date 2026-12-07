@@ -1,8 +1,60 @@
+diff --git a/cpp/parser/MD4CParser.cpp b/cpp/parser/MD4CParser.cpp
+index ac3d858..89d2994 100644
+--- a/cpp/parser/MD4CParser.cpp
++++ b/cpp/parser/MD4CParser.cpp
+@@ -299,11 +299,14 @@ public:
+     auto *impl = static_cast<Impl *>(userdata);
+
+     switch (type) {
+-      case MD_SPAN_A: {
++      case MD_SPAN_A:
++      case MD_SPAN_WIKILINK: {
++        // A wikilink becomes a link whose URL is its raw target (`Note#Heading`), so it presses like any link.
+         auto node = std::make_shared<MarkdownASTNode>(NodeType::Link);
+         if (detail) {
+-          auto *linkDetail = static_cast<MD_SPAN_A_DETAIL *>(detail);
+-          std::string url = impl->getAttributeText(&linkDetail->href);
++          const MD_ATTRIBUTE *href = type == MD_SPAN_A ? &static_cast<MD_SPAN_A_DETAIL *>(detail)->href
++                                                       : &static_cast<MD_SPAN_WIKILINK_DETAIL *>(detail)->target;
++          std::string url = impl->getAttributeText(href);
+           if (!url.empty()) {
+             node->setAttribute(ATTR_URL, url);
+           }
+@@ -856,6 +859,9 @@ std::shared_ptr<MarkdownASTNode> MD4CParser::parse(const std::string &markdown,
+   if (md4cFlags.admonitions) {
+     flags |= MD_FLAG_ADMONITIONS;
+   }
++  if (md4cFlags.wikilinks) {
++    flags |= MD_FLAG_WIKILINKS;
++  }
+
+   // Configure MD4C parser with callbacks
+   MD_PARSER parser = {
+diff --git a/cpp/parser/MD4CParser.hpp b/cpp/parser/MD4CParser.hpp
+index 10f1afb..3bd5545 100644
+--- a/cpp/parser/MD4CParser.hpp
++++ b/cpp/parser/MD4CParser.hpp
+@@ -16,6 +16,7 @@ struct Md4cFlags {
+     bool hardSoftBreaks = false;
+     bool preserveBlankLines = false;
+     bool admonitions = true;
++    bool wikilinks = false;
+ };
+
+ class MD4CParser {
 diff --git a/ios/EnrichedMarkdown.mm b/ios/EnrichedMarkdown.mm
-index b7edde7..d63466b 100644
+index 5981086..638c97c 100644
 --- a/ios/EnrichedMarkdown.mm
 +++ b/ios/EnrichedMarkdown.mm
-@@ -835,6 +835,21 @@
+@@ -204,6 +204,7 @@ + (ENRMMd4cFlags *)flagsFromProps:(const EnrichedMarkdownMd4cFlagsStruct &)props
+   flags.hardSoftBreaks = props.hardSoftBreaks;
+   flags.preserveBlankLines = props.preserveBlankLines;
+   flags.admonitions = props.admonitions;
++  flags.wikilinks = props.wikilinks;
+   return flags;
+ }
+
+@@ -880,6 +881,21 @@ - (void)applyRenderedSegments:(NSArray *)renderedSegments
               renderedMarkdown:(NSString *)renderedMarkdown
        endsInsideOpenCodeFence:(BOOL)endsInsideOpenCodeFence
  {
@@ -24,7 +76,7 @@ index b7edde7..d63466b 100644
    _renderedMarkdown = [renderedMarkdown copy];
    [self updatePendingCodeBlockSegment:endsInsideOpenCodeFence segments:renderedSegments];
    BOOL segmentTopologyChanged = _streamingAnimation && [self renderedSegmentsChangeTopology:renderedSegments];
-@@ -842,7 +857,7 @@
+@@ -887,7 +903,7 @@ - (void)applyRenderedSegments:(NSArray *)renderedSegments
    ENRMSegmentReconciliationResult *result = [ENRMSegmentReconciler reconcileCurrentViews:_segmentViews
        currentSignatures:_segmentSignatures
        renderedSegments:renderedSegments
@@ -33,16 +85,84 @@ index b7edde7..d63466b 100644
        createView:^RCTUIView *(ENRMRenderedSegment *segment) {
          return [self->_segmentViewRegistry createViewForSegment:segment];
        }
+diff --git a/ios/EnrichedMarkdownText.mm b/ios/EnrichedMarkdownText.mm
+index 7b89665..19c10b4 100644
+--- a/ios/EnrichedMarkdownText.mm
++++ b/ios/EnrichedMarkdownText.mm
+@@ -156,6 +156,7 @@ + (ENRMMd4cFlags *)flagsFromProps:(const EnrichedMarkdownTextMd4cFlagsStruct &)p
+   flags.hardSoftBreaks = props.hardSoftBreaks;
+   flags.preserveBlankLines = props.preserveBlankLines;
+   flags.admonitions = props.admonitions;
++  flags.wikilinks = props.wikilinks;
+   return flags;
+ }
+
+diff --git a/ios/generated/ReactCodegen/EnrichedMarkdownTextSpec/Props.h b/ios/generated/ReactCodegen/EnrichedMarkdownTextSpec/Props.h
+index 129e6be..3c68d88 100644
+--- a/ios/generated/ReactCodegen/EnrichedMarkdownTextSpec/Props.h
++++ b/ios/generated/ReactCodegen/EnrichedMarkdownTextSpec/Props.h
+@@ -2575,6 +2575,7 @@ struct EnrichedMarkdownMd4cFlagsStruct {
+   bool hardSoftBreaks{false};
+   bool preserveBlankLines{false};
+   bool admonitions{false};
++  bool wikilinks{false};
+
+
+ #ifdef RN_SERIALIZABLE_STATE
+@@ -2590,6 +2591,7 @@ struct EnrichedMarkdownMd4cFlagsStruct {
+     result["hardSoftBreaks"] = hardSoftBreaks;
+     result["preserveBlankLines"] = preserveBlankLines;
+     result["admonitions"] = admonitions;
++    result["wikilinks"] = wikilinks;
+     return result;
+   }
+ #endif
+@@ -2630,6 +2632,10 @@ static inline void fromRawValue(const PropsParserContext& context, const RawValu
+   if (tmp_admonitions != map.end()) {
+     fromRawValue(context, tmp_admonitions->second, result.admonitions);
+   }
++  auto tmp_wikilinks = map.find("wikilinks");
++  if (tmp_wikilinks != map.end()) {
++    fromRawValue(context, tmp_wikilinks->second, result.wikilinks);
++  }
+ }
+
+ static inline std::string toString(const EnrichedMarkdownMd4cFlagsStruct &value) {
+@@ -7030,6 +7036,7 @@ struct EnrichedMarkdownTextMd4cFlagsStruct {
+   bool hardSoftBreaks{false};
+   bool preserveBlankLines{false};
+   bool admonitions{false};
++  bool wikilinks{false};
+
+
+ #ifdef RN_SERIALIZABLE_STATE
+@@ -7045,6 +7052,7 @@ struct EnrichedMarkdownTextMd4cFlagsStruct {
+     result["hardSoftBreaks"] = hardSoftBreaks;
+     result["preserveBlankLines"] = preserveBlankLines;
+     result["admonitions"] = admonitions;
++    result["wikilinks"] = wikilinks;
+     return result;
+   }
+ #endif
+@@ -7085,6 +7093,10 @@ static inline void fromRawValue(const PropsParserContext& context, const RawValu
+   if (tmp_admonitions != map.end()) {
+     fromRawValue(context, tmp_admonitions->second, result.admonitions);
+   }
++  auto tmp_wikilinks = map.find("wikilinks");
++  if (tmp_wikilinks != map.end()) {
++    fromRawValue(context, tmp_wikilinks->second, result.wikilinks);
++  }
+ }
+
+ static inline std::string toString(const EnrichedMarkdownTextMd4cFlagsStruct &value) {
 diff --git a/ios/input/ENRMInputTextView.mm b/ios/input/ENRMInputTextView.mm
+index 941a15f..9dd097e 100644
 --- a/ios/input/ENRMInputTextView.mm
 +++ b/ios/input/ENRMInputTextView.mm
-@@ -244,8 +244,29 @@
-       [(ENRMInputLayoutManager *)lm drawEmptyEditorDecorationsWithInset:insets];
-     }
+@@ -455,6 +455,27 @@ - (void)drawRect:(NSRect)rect
    }
  }
--
-+
+
 +- (void)setSelectedRange:(NSRange)selection
 +{
 +  if (selection.location == NSNotFound) {
@@ -65,13 +185,158 @@ diff --git a/ios/input/ENRMInputTextView.mm b/ios/input/ENRMInputTextView.mm
 +}
 +
  @end
--
-+
+
  #endif
+diff --git a/ios/internals/ENRMViewFreeMeasurement.h b/ios/internals/ENRMViewFreeMeasurement.h
+index a4a730a..aecb2e0 100644
+--- a/ios/internals/ENRMViewFreeMeasurement.h
++++ b/ios/internals/ENRMViewFreeMeasurement.h
+@@ -95,6 +95,7 @@ template <typename Md4cFlagsT> static inline ENRMMd4cFlags *ENRMMd4cFlagsFromPro
+   flags.hardSoftBreaks = props.hardSoftBreaks;
+   flags.preserveBlankLines = props.preserveBlankLines;
+   flags.admonitions = props.admonitions;
++  flags.wikilinks = props.wikilinks;
+   return flags;
+ }
+
+diff --git a/ios/parser/ENRMMarkdownParser.h b/ios/parser/ENRMMarkdownParser.h
+index 7bcba9f..4be0f3c 100644
+--- a/ios/parser/ENRMMarkdownParser.h
++++ b/ios/parser/ENRMMarkdownParser.h
+@@ -11,6 +11,7 @@
+ @property (nonatomic, assign) BOOL hardSoftBreaks;
+ @property (nonatomic, assign) BOOL preserveBlankLines;
+ @property (nonatomic, assign) BOOL admonitions;
++@property (nonatomic, assign) BOOL wikilinks;
+
+ + (instancetype)defaultFlags;
+
+diff --git a/ios/parser/ENRMMarkdownParser.mm b/ios/parser/ENRMMarkdownParser.mm
+index a4a0022..cf47547 100644
+--- a/ios/parser/ENRMMarkdownParser.mm
++++ b/ios/parser/ENRMMarkdownParser.mm
+@@ -16,6 +16,7 @@ - (instancetype)init
+     _hardSoftBreaks = NO;
+     _preserveBlankLines = NO;
+     _admonitions = YES;
++    _wikilinks = NO;
+   }
+   return self;
+ }
+@@ -36,6 +37,7 @@ - (id)copyWithZone:(NSZone *)zone
+   copy.hardSoftBreaks = self.hardSoftBreaks;
+   copy.preserveBlankLines = self.preserveBlankLines;
+   copy.admonitions = self.admonitions;
++  copy.wikilinks = self.wikilinks;
+   return copy;
+ }
+
+diff --git a/ios/parser/MarkdownParserBridge.mm b/ios/parser/MarkdownParserBridge.mm
+index e517812..0198448 100644
+--- a/ios/parser/MarkdownParserBridge.mm
++++ b/ios/parser/MarkdownParserBridge.mm
+@@ -180,6 +180,7 @@
+   cppFlags.hardSoftBreaks = flags.hardSoftBreaks;
+   cppFlags.preserveBlankLines = flags.preserveBlankLines;
+   cppFlags.admonitions = flags.admonitions;
++  cppFlags.wikilinks = flags.wikilinks;
+
+   Markdown::MD4CParser parser;
+   auto cppAST = parser.parse(cppMarkdown, cppFlags, isGFM);
+diff --git a/ios/segments/ENRMCodeBlockContainerView.m b/ios/segments/ENRMCodeBlockContainerView.m
+index bb3d7cd..27bf9c7 100644
+--- a/ios/segments/ENRMCodeBlockContainerView.m
++++ b/ios/segments/ENRMCodeBlockContainerView.m
+@@ -146,6 +146,7 @@ @interface ENRMCodeBlockContentView : RCTUIView
+ #if TARGET_OS_OSX
+ @property (nonatomic, copy, nullable) NSMenu * (^menuProvider)(void);
+ @property (nonatomic, strong) ENRMCodeBlockLineLayout *lineLayout;
++@property (nonatomic) NSRange enrmDocumentSelectionRange;
+ #endif
+ @end
+
+@@ -161,6 +162,12 @@ - (BOOL)isFlipped
+   return YES;
+ }
+
++- (void)setEnrmDocumentSelectionRange:(NSRange)range
++{
++  _enrmDocumentSelectionRange = range;
++  self.needsDisplay = YES;
++}
++
+ - (NSMenu *)menuForEvent:(NSEvent *)event
+ {
+   return self.menuProvider ? self.menuProvider() : [super menuForEvent:event];
+@@ -203,7 +210,20 @@ - (void)drawRect:(CGRect)rect
+ {
+ #if TARGET_OS_OSX
+   if (self.attributedCode.length > 0) {
+-    [self.lineLayout drawInRect:CGRectIntersection(rect, self.visibleRect) atPoint:self.textOrigin];
++    // AppKit may update retained backing beyond the ancestor viewport.
++    NSColor *foreground = nil;
++    if (_enrmDocumentSelectionRange.length) {
++      BOOL emphasized = self.window.isKeyWindow;
++      foreground = emphasized ? NSColor.selectedTextColor : NSColor.unemphasizedSelectedTextColor;
++      NSRect code = {self.textOrigin, self.lineLayout.size};
++      NSColor *color = emphasized
++          ? NSColor.selectedTextBackgroundColor : NSColor.unemphasizedSelectedTextBackgroundColor;
++      [NSGraphicsContext saveGraphicsState];
++      [color setFill];
++      NSRectFill(NSIntersectionRect(rect, code));
++      [NSGraphicsContext restoreGraphicsState];
++    }
++    [self.lineLayout drawInRect:rect atPoint:self.textOrigin foregroundColor:foreground];
+   }
+   return;
+ #endif
+diff --git a/ios/utils/ENRMCodeBlockLineLayout.h b/ios/utils/ENRMCodeBlockLineLayout.h
+index 49dad4e..459039b 100644
+--- a/ios/utils/ENRMCodeBlockLineLayout.h
++++ b/ios/utils/ENRMCodeBlockLineLayout.h
+@@ -11,5 +11,6 @@
+ + (CGFloat)heightForAttributedCode:(NSAttributedString *)code;
+ - (NSRange)lineRangeIntersectingRect:(CGRect)rect;
+ - (void)drawInRect:(CGRect)rect atPoint:(CGPoint)origin;
++- (void)drawInRect:(CGRect)rect atPoint:(CGPoint)origin foregroundColor:(nullable NSColor *)foregroundColor;
+ @end
+ #endif
+diff --git a/ios/utils/ENRMCodeBlockLineLayout.m b/ios/utils/ENRMCodeBlockLineLayout.m
+index f185deb..be6d3a1 100644
+--- a/ios/utils/ENRMCodeBlockLineLayout.m
++++ b/ios/utils/ENRMCodeBlockLineLayout.m
+@@ -82,6 +82,11 @@ - (NSRange)lineRangeIntersectingRect:(CGRect)rect
+ }
+
+ - (void)drawInRect:(CGRect)rect atPoint:(CGPoint)origin
++{
++  [self drawInRect:rect atPoint:origin foregroundColor:nil];
++}
++
++- (void)drawInRect:(CGRect)rect atPoint:(CGPoint)origin foregroundColor:(nullable NSColor *)foregroundColor
+ {
+   // Include one line of glyph overhang beyond the dirty rectangle.
+   NSRange range = [self lineRangeIntersectingRect:CGRectOffset(rect, -origin.x, -origin.y)];
+@@ -89,7 +94,13 @@ - (void)drawInRect:(CGRect)rect atPoint:(CGPoint)origin
+   NSUInteger start = range.location > 0 ? range.location - 1 : 0;
+   NSUInteger end = MIN(NSMaxRange(range) + 1, _lines.count);
+   for (NSUInteger index = start; index < end; index++) {
+-    [_lines[index] drawAtPoint:CGPointMake(origin.x, origin.y + _lineOffsets[index].doubleValue)];
++    NSAttributedString *line = _lines[index];
++    if (foregroundColor) {
++      NSMutableAttributedString *selected = [line mutableCopy];
++      [selected addAttribute:NSForegroundColorAttributeName value:foregroundColor range:NSMakeRange(0, selected.length)];
++      line = selected;
++    }
++    [line drawAtPoint:CGPointMake(origin.x, origin.y + _lineOffsets[index].doubleValue)];
+   }
+ }
+ @end
 diff --git a/ios/utils/ENRMTextViewSetup.h b/ios/utils/ENRMTextViewSetup.h
+index 8dd2398..7042fe4 100644
 --- a/ios/utils/ENRMTextViewSetup.h
 +++ b/ios/utils/ENRMTextViewSetup.h
-@@ -25,6 +25,9 @@
+@@ -25,6 +25,9 @@ static inline void ENRMDetachLayoutManager(ENRMPlatformTextView *textView)
  {
    NSLayoutManager *layoutManager = textView.layoutManager;
    if (layoutManager != nil && [object_getClass(layoutManager) isEqual:[TextViewLayoutManager class]]) {
@@ -82,9 +347,10 @@ diff --git a/ios/utils/ENRMTextViewSetup.h b/ios/utils/ENRMTextViewSetup.h
      object_setClass(layoutManager, [NSLayoutManager class]);
    }
 diff --git a/ios/utils/TextViewLayoutManager.h b/ios/utils/TextViewLayoutManager.h
+index 392ca24..00d1d5a 100644
 --- a/ios/utils/TextViewLayoutManager.h
 +++ b/ios/utils/TextViewLayoutManager.h
-@@ -9,6 +9,10 @@
+@@ -9,6 +9,10 @@ NS_ASSUME_NONNULL_BEGIN
 
  @property (nonatomic, strong) StyleConfig *config;
 
@@ -96,6 +362,7 @@ diff --git a/ios/utils/TextViewLayoutManager.h b/ios/utils/TextViewLayoutManager
 
  NS_ASSUME_NONNULL_END
 diff --git a/ios/utils/TextViewLayoutManager.mm b/ios/utils/TextViewLayoutManager.mm
+index fbacc17..d3c385a 100644
 --- a/ios/utils/TextViewLayoutManager.mm
 +++ b/ios/utils/TextViewLayoutManager.mm
 @@ -9,6 +9,46 @@
@@ -145,97 +412,158 @@ diff --git a/ios/utils/TextViewLayoutManager.mm b/ios/utils/TextViewLayoutManage
  - (void)drawBackgroundForGlyphRange:(NSRange)glyphsToShow atPoint:(CGPoint)origin
  {
    // 1. UIKit standard background drawing
-diff --git a/ios/segments/ENRMCodeBlockContainerView.m b/ios/segments/ENRMCodeBlockContainerView.m
---- a/ios/segments/ENRMCodeBlockContainerView.m
-+++ b/ios/segments/ENRMCodeBlockContainerView.m
-@@ -145,8 +145,9 @@
- @property (nonatomic, readonly) CGFloat usedWidth;
- #if TARGET_OS_OSX
- @property (nonatomic, copy, nullable) NSMenu * (^menuProvider)(void);
- @property (nonatomic, strong) ENRMCodeBlockLineLayout *lineLayout;
-+@property (nonatomic) NSRange enrmDocumentSelectionRange;
- #endif
- @end
-
- @implementation ENRMCodeBlockContentView {
-@@ -160,8 +161,14 @@
- {
-   return YES;
+diff --git a/lib/module/EnrichedMarkdownNativeComponent.ts b/lib/module/EnrichedMarkdownNativeComponent.ts
+index 23ff3bc..bbc5990 100644
+--- a/lib/module/EnrichedMarkdownNativeComponent.ts
++++ b/lib/module/EnrichedMarkdownNativeComponent.ts
+@@ -406,6 +406,11 @@ export interface Md4cFlagsInternal {
+    * @default true
+    */
+   admonitions: boolean;
++  /**
++   * Render `[[Note]]`, `[[Note|alias]]` and `[[Note#Heading]]` as links whose URL is the target.
++   * @default false
++   */
++  wikilinks: boolean;
  }
 
-+- (void)setEnrmDocumentSelectionRange:(NSRange)range
-+{
-+  _enrmDocumentSelectionRange = range;
-+  self.needsDisplay = YES;
-+}
-+
- - (NSMenu *)menuForEvent:(NSEvent *)event
- {
-   return self.menuProvider ? self.menuProvider() : [super menuForEvent:event];
- }
-@@ -202,9 +209,22 @@
- - (void)drawRect:(CGRect)rect
- {
- #if TARGET_OS_OSX
-   if (self.attributedCode.length > 0) {
--    [self.lineLayout drawInRect:CGRectIntersection(rect, self.visibleRect) atPoint:self.textOrigin];
-+    // AppKit may update retained backing beyond the ancestor viewport.
-+    NSColor *foreground = nil;
-+    if (_enrmDocumentSelectionRange.length) {
-+      BOOL emphasized = self.window.isKeyWindow;
-+      foreground = emphasized ? NSColor.selectedTextColor : NSColor.unemphasizedSelectedTextColor;
-+      NSRect code = {self.textOrigin, self.lineLayout.size};
-+      NSColor *color = emphasized
-+          ? NSColor.selectedTextBackgroundColor : NSColor.unemphasizedSelectedTextBackgroundColor;
-+      [NSGraphicsContext saveGraphicsState];
-+      [color setFill];
-+      NSRectFill(NSIntersectionRect(rect, code));
-+      [NSGraphicsContext restoreGraphicsState];
-+    }
-+    [self.lineLayout drawInRect:rect atPoint:self.textOrigin foregroundColor:foreground];
-   }
-   return;
- #endif
-   if (!_layoutManager) {
-diff --git a/ios/utils/ENRMCodeBlockLineLayout.h b/ios/utils/ENRMCodeBlockLineLayout.h
---- a/ios/utils/ENRMCodeBlockLineLayout.h
-+++ b/ios/utils/ENRMCodeBlockLineLayout.h
-@@ -10,6 +10,7 @@
- - (instancetype)initWithAttributedCode:(NSAttributedString *)code;
- + (CGFloat)heightForAttributedCode:(NSAttributedString *)code;
- - (NSRange)lineRangeIntersectingRect:(CGRect)rect;
- - (void)drawInRect:(CGRect)rect atPoint:(CGPoint)origin;
-+- (void)drawInRect:(CGRect)rect atPoint:(CGPoint)origin foregroundColor:(nullable NSColor *)foregroundColor;
- @end
- #endif
-diff --git a/ios/utils/ENRMCodeBlockLineLayout.m b/ios/utils/ENRMCodeBlockLineLayout.m
---- a/ios/utils/ENRMCodeBlockLineLayout.m
-+++ b/ios/utils/ENRMCodeBlockLineLayout.m
-@@ -82,15 +82,26 @@
+ interface StreamingConfigInternal {
+diff --git a/lib/module/EnrichedMarkdownTextNativeComponent.ts b/lib/module/EnrichedMarkdownTextNativeComponent.ts
+index 97163b0..8ddb071 100644
+--- a/lib/module/EnrichedMarkdownTextNativeComponent.ts
++++ b/lib/module/EnrichedMarkdownTextNativeComponent.ts
+@@ -407,6 +407,11 @@ export interface Md4cFlagsInternal {
+    * @default true
+    */
+   admonitions: boolean;
++  /**
++   * Render `[[Note]]`, `[[Note|alias]]` and `[[Note#Heading]]` as links whose URL is the target.
++   * @default false
++   */
++  wikilinks: boolean;
  }
 
- - (void)drawInRect:(CGRect)rect atPoint:(CGPoint)origin
- {
-+  [self drawInRect:rect atPoint:origin foregroundColor:nil];
-+}
-+
-+- (void)drawInRect:(CGRect)rect atPoint:(CGPoint)origin foregroundColor:(nullable NSColor *)foregroundColor
-+{
-   // Include one line of glyph overhang beyond the dirty rectangle.
-   NSRange range = [self lineRangeIntersectingRect:CGRectOffset(rect, -origin.x, -origin.y)];
-   if (range.length == 0) return;
-   NSUInteger start = range.location > 0 ? range.location - 1 : 0;
-   NSUInteger end = MIN(NSMaxRange(range) + 1, _lines.count);
-   for (NSUInteger index = start; index < end; index++) {
--    [_lines[index] drawAtPoint:CGPointMake(origin.x, origin.y + _lineOffsets[index].doubleValue)];
-+    NSAttributedString *line = _lines[index];
-+    if (foregroundColor) {
-+      NSMutableAttributedString *selected = [line mutableCopy];
-+      [selected addAttribute:NSForegroundColorAttributeName value:foregroundColor range:NSMakeRange(0, selected.length)];
-+      line = selected;
-+    }
-+    [line drawAtPoint:CGPointMake(origin.x, origin.y + _lineOffsets[index].doubleValue)];
-   }
+ interface StreamingConfigInternal {
+diff --git a/lib/module/native/EnrichedMarkdownText.js b/lib/module/native/EnrichedMarkdownText.js
+index 0b35b76..ad53106 100644
+--- a/lib/module/native/EnrichedMarkdownText.js
++++ b/lib/module/native/EnrichedMarkdownText.js
+@@ -123,7 +123,8 @@ export const EnrichedMarkdownText = ({
+     preserveBlankLines: md4cFlags.preserveBlankLines ?? false,
+     // Admonitions are a GitHub-flavor feature; force them off in commonmark so
+     // `> [!NOTE]` renders as a plain blockquote.
+-    admonitions: flavor === 'github' ? md4cFlags.admonitions ?? true : false
++    admonitions: flavor === 'github' ? md4cFlags.admonitions ?? true : false,
++    wikilinks: md4cFlags.wikilinks ?? false
+   }), [md4cFlags, flavor]);
+   const contextMenuCallbacksRef = useRef(new Map());
+   useEffect(() => {
+diff --git a/lib/typescript/src/EnrichedMarkdownNativeComponent.d.ts b/lib/typescript/src/EnrichedMarkdownNativeComponent.d.ts
+index 4d6e399..e00874b 100644
+--- a/lib/typescript/src/EnrichedMarkdownNativeComponent.d.ts
++++ b/lib/typescript/src/EnrichedMarkdownNativeComponent.d.ts
+@@ -352,6 +352,11 @@ export interface Md4cFlagsInternal {
+      * @default true
+      */
+     admonitions: boolean;
++    /**
++     * Render `[[Note]]`, `[[Note|alias]]` and `[[Note#Heading]]` as links whose URL is the target.
++     * @default false
++     */
++    wikilinks: boolean;
  }
- @end
- #endif
+ interface StreamingConfigInternal {
+     tableMode: string;
+diff --git a/lib/typescript/src/EnrichedMarkdownTextNativeComponent.d.ts b/lib/typescript/src/EnrichedMarkdownTextNativeComponent.d.ts
+index a7218b4..d49c303 100644
+--- a/lib/typescript/src/EnrichedMarkdownTextNativeComponent.d.ts
++++ b/lib/typescript/src/EnrichedMarkdownTextNativeComponent.d.ts
+@@ -352,6 +352,11 @@ export interface Md4cFlagsInternal {
+      * @default true
+      */
+     admonitions: boolean;
++    /**
++     * Render `[[Note]]`, `[[Note|alias]]` and `[[Note#Heading]]` as links whose URL is the target.
++     * @default false
++     */
++    wikilinks: boolean;
+ }
+ interface StreamingConfigInternal {
+     tableMode: string;
+diff --git a/lib/typescript/src/types/MarkdownStyle.d.ts b/lib/typescript/src/types/MarkdownStyle.d.ts
+index 614074b..8087864 100644
+--- a/lib/typescript/src/types/MarkdownStyle.d.ts
++++ b/lib/typescript/src/types/MarkdownStyle.d.ts
+@@ -423,6 +423,12 @@ export interface Md4cFlags {
+      * @default true
+      */
+     admonitions?: boolean;
++    /**
++     * Render `[[Note]]`, `[[Note|alias]]` and `[[Note#Heading]]` as links whose URL is the target
++     * (`Note`, `Note#Heading`); the alias is the link text.
++     * @default false
++     */
++    wikilinks?: boolean;
+ }
+ export {};
+ //# sourceMappingURL=MarkdownStyle.d.ts.map
+\ No newline at end of file
+diff --git a/src/EnrichedMarkdownNativeComponent.ts b/src/EnrichedMarkdownNativeComponent.ts
+index 23ff3bc..bbc5990 100644
+--- a/src/EnrichedMarkdownNativeComponent.ts
++++ b/src/EnrichedMarkdownNativeComponent.ts
+@@ -406,6 +406,11 @@ export interface Md4cFlagsInternal {
+    * @default true
+    */
+   admonitions: boolean;
++  /**
++   * Render `[[Note]]`, `[[Note|alias]]` and `[[Note#Heading]]` as links whose URL is the target.
++   * @default false
++   */
++  wikilinks: boolean;
+ }
+
+ interface StreamingConfigInternal {
+diff --git a/src/EnrichedMarkdownTextNativeComponent.ts b/src/EnrichedMarkdownTextNativeComponent.ts
+index 97163b0..8ddb071 100644
+--- a/src/EnrichedMarkdownTextNativeComponent.ts
++++ b/src/EnrichedMarkdownTextNativeComponent.ts
+@@ -407,6 +407,11 @@ export interface Md4cFlagsInternal {
+    * @default true
+    */
+   admonitions: boolean;
++  /**
++   * Render `[[Note]]`, `[[Note|alias]]` and `[[Note#Heading]]` as links whose URL is the target.
++   * @default false
++   */
++  wikilinks: boolean;
+ }
+
+ interface StreamingConfigInternal {
+diff --git a/src/native/EnrichedMarkdownText.tsx b/src/native/EnrichedMarkdownText.tsx
+index 85642d0..e6c1e45 100644
+--- a/src/native/EnrichedMarkdownText.tsx
++++ b/src/native/EnrichedMarkdownText.tsx
+@@ -180,6 +180,7 @@ export const EnrichedMarkdownText = ({
+       // `> [!NOTE]` renders as a plain blockquote.
+       admonitions:
+         flavor === 'github' ? (md4cFlags.admonitions ?? true) : false,
++      wikilinks: md4cFlags.wikilinks ?? false,
+     }),
+     [md4cFlags, flavor]
+   );
+diff --git a/src/types/MarkdownStyle.ts b/src/types/MarkdownStyle.ts
+index 11ec780..8e2ddd2 100644
+--- a/src/types/MarkdownStyle.ts
++++ b/src/types/MarkdownStyle.ts
+@@ -456,4 +456,10 @@ export interface Md4cFlags {
+    * @default true
+    */
+   admonitions?: boolean;
++  /**
++   * Render `[[Note]]`, `[[Note|alias]]` and `[[Note#Heading]]` as links whose URL is the target
++   * (`Note`, `Note#Heading`); the alias is the link text.
++   * @default false
++   */
++  wikilinks?: boolean;
+ }
