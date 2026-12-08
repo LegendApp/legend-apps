@@ -4,6 +4,10 @@
   "private": true,
   "main": "src/index.tsx",
   "react-native": "src/index.tsx",
+  "exports": {
+    ".": "./src/index.tsx",
+    "./tokens": "./src/tokens.ts"
+  },
   "dependencies": {
     "uniwind": "^1.6.3",
     "@legendapp/spark": "catalog:"
