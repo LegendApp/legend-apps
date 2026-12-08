@@ -85,18 +85,19 @@ static void Check(const char *list, CGFloat inset, CGFloat scrolled) {
   Expect(sidebar, start, list, "a re-insert");
 }
 
-// An explicit contentInsetTop is set before the view has a window, and must hold there and through updates.
+// A caller's contentInsetTop (Spark Settings passes one) is fitted by AppKit on attach; updates keep that fit.
 static void CheckExplicitInset() {
   NSWindow *window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 240, 300) styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskFullSizeContentView backing:NSBackingStoreBuffered defer:NO];
   RNSidebar *sidebar = [RNSidebar new];
   auto props = std::make_shared<SidebarProps>();
-  props->contentInsetTop = 20;
+  props->contentInsetTop = 66;
   [sidebar updateProps:props oldProps:nullptr];
   [window.contentView addSubview:sidebar];
   Layout(sidebar);
+  const CGFloat fitted = Scroll(sidebar).contentInsets.top;
   auto next = std::make_shared<SidebarProps>(*props); next->selectionRevision++;
   [sidebar updateProps:next oldProps:props];
-  if (Scroll(sidebar).contentInsets.top != 20) { std::fprintf(stderr, "FAIL explicit contentInsetTop became %.1f\n", Scroll(sidebar).contentInsets.top); failures++; }
+  if (fitted == 66 || Scroll(sidebar).contentInsets.top != fitted) { std::fprintf(stderr, "FAIL explicit inset: fitted %.1f, then %.1f\n", fitted, Scroll(sidebar).contentInsets.top); failures++; }
 }
 
 int main() { @autoreleasepool {
