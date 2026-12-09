@@ -231,6 +231,8 @@ async function packageArchitecture(
   fs.mkdirSync(distDir, { recursive: true });
   fs.rmSync(distAppPath, { recursive: true, force: true });
   runCommand("ditto", [builtAppPath, distAppPath]);
+  // Kept beside the archive, and not uploaded, to resolve this release's JavaScript stack traces.
+  fs.copyFileSync(path.join(products, "main.jsbundle.map"), archivePath.replace(/\.zip$/, ".jsbundle.map"));
 
   if (options.skipSmoke) {
     console.warn("Skipping release smoke launch because --skip-smoke was passed.");
