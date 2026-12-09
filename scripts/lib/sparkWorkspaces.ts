@@ -44,7 +44,6 @@ function write(file: string, value: string | object) {
 
 /** Translate app identity and the explicit native module graph into Spark config. */
 export function sparkConfig(manifest: AppManifest, mode: "dev" | "release" = "dev", project = sparkWorkspace(manifest.id, mode)) {
-  const markdownCompiler = manifest.id === "markdown" && mode === "release";
   const icon = [
     path.join(appsDir, manifest.id, "macos/legendapp-shell-macos/Assets.xcassets/AppIcon.appiconset"),
     path.join(appsDir, manifest.id, "AppIcon.appiconset"),
@@ -125,7 +124,6 @@ export function sparkConfig(manifest: AppManifest, mode: "dev" | "release" = "de
           ...(type.iconFile ? { CFBundleTypeIconFile: type.iconFile } : {}),
         })) } : {}),
         ...manifest.infoPlist?.macos,
-        ...(markdownCompiler ? { LegendMarkdownPluginCompilerLicense: fs.readFileSync(path.join(rootDir, "node_modules/esbuild/LICENSE.md"), "utf8") } : {}),
         LegendAppId: manifest.id,
         LegendAppDisplayName: manifest.displayName,
         LegendHostWindowHidden: manifest.hostWindow?.macos?.hidden ?? false,

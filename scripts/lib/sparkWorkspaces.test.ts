@@ -191,12 +191,6 @@ test("Slides Release declares its built-in compiler helper; Debug uses the check
   assert.equal(sparkConfig(manifest, "dev").helpers, undefined);
 });
 
-test("Markdown Release keeps the plugin compiler's license without bundling the compiler", async () => {
-  const release = sparkConfig(await loadAppManifest("markdown"), "release");
-  assert.equal(release.helpers, undefined);
-  assert.match(release.macos.infoPlist.LegendMarkdownPluginCompilerLicense!, /MIT License/);
-});
-
 test("unknown declared native modules cannot be silently excluded", async () => {
   const manifest = await loadAppManifest("hello-world");
   const invalid = { ...manifest, nativeModules: { ...manifest.nativeModules, macos: ["@legend-apps/missing-native-module"] } };

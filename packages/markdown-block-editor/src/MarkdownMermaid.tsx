@@ -28,7 +28,7 @@ export function MarkdownMermaid({ source, onError }: MarkdownMermaidProps) {
   const svg = "svg" in diagram ? diagram.svg : "";
   const document = useMemo(() => ({
     html: `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">`
-      + `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:">`
+      + `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">`
       + `<style>html,body{margin:0;background:transparent}:root{${theme(dark ? uiColors.dark : uiColors.light)}}svg{display:block;width:100%}</style>`
       + `</head><body>${svg}</body></html>`,
   }), [svg, dark]);
