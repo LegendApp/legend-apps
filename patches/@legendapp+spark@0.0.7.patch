@@ -46,6 +46,19 @@ diff --git a/vendor/node_modules/@legendapp/spark-cli/dist/build.js b/vendor/nod
          }
          // Development apps can opt into a local identity for same-team native plugins.
          // Standalone outputs remain ad-hoc until `spark package` signs its staging copy.
+diff --git a/vendor/node_modules/@legendapp/spark-cli/dist/project.js b/vendor/node_modules/@legendapp/spark-cli/dist/project.js
+--- a/vendor/node_modules/@legendapp/spark-cli/dist/project.js
++++ b/vendor/node_modules/@legendapp/spark-cli/dist/project.js
+@@ -354,7 +354,8 @@
+             // Rebuild cached hosts generated before canonical plist restoration.
+             ...(platform === "macos" ? { nativeMetadataVersion: 1 } : {}),
+             ...(platform === "macos" && mode === "dev" ? { developmentIdentity: localSigningIdentity(root, mode) } : {}),
+-            ...(platform === "macos" && mode === "release" ? { releaseSettings: macOSReleaseSettings } : {}),
++            // sourceMap: Release bundles keep line info in main.jsbundle.map beside the app.
++            ...(platform === "macos" && mode === "release" ? { releaseSettings: macOSReleaseSettings, sourceMap: true } : {}),
+             modules,
+             pins,
+             config,
 diff --git a/vendor/node_modules/@legendapp/spark-ui/macos/sidebar/RNSidebar.mm b/vendor/node_modules/@legendapp/spark-ui/macos/sidebar/RNSidebar.mm
 index 3a00ed7..e4852fc 100644
 --- a/vendor/node_modules/@legendapp/spark-ui/macos/sidebar/RNSidebar.mm

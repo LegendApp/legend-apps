@@ -231,8 +231,9 @@ async function packageArchitecture(
   fs.mkdirSync(distDir, { recursive: true });
   fs.rmSync(distAppPath, { recursive: true, force: true });
   runCommand("ditto", [builtAppPath, distAppPath]);
-  // Kept beside the archive, and not uploaded, to resolve this release's JavaScript stack traces.
-  fs.copyFileSync(path.join(products, "main.jsbundle.map"), archivePath.replace(/\.zip$/, ".jsbundle.map"));
+  // Read with the app it belongs to; written beside the archive only once that archive exists.
+  const sourceMap = fs.readFileSync(path.join(products, "main.jsbundle.map"));
+  const sourceMapPath = archivePath.replace(/\.zip$/, ".jsbundle.map");
 
   if (options.skipSmoke) {
     console.warn("Skipping release smoke launch because --skip-smoke was passed.");
@@ -258,6 +259,7 @@ async function packageArchitecture(
   }
 
   fs.rmSync(archivePath, { force: true });
+  fs.rmSync(sourceMapPath, { force: true });
   runCommand("ditto", [
     "-ck",
     "-rsrc",
@@ -274,6 +276,8 @@ async function packageArchitecture(
       manifest,
     });
   }
+  // Kept beside the archive, and not uploaded, to resolve this release's JavaScript stack traces.
+  fs.writeFileSync(sourceMapPath, sourceMap);
 
   console.log(`Packaged ${manifest.displayName} ${arch} at ${archivePath}`);
 }
