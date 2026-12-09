@@ -25,10 +25,9 @@
     "react-native-enriched-markdown": "*"
   },
   "dependencies": {
+    "@legend-apps/design-system": "workspace:*",
+    "pele": "1.13.0",
     "react-native-webview": "16.0.0",
     "yaml": "^2.8.1"
-  },
-  "devDependencies": {
-    "mermaid": "11.12.0"
   }
 }

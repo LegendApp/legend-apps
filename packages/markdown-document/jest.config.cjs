@@ -21,6 +21,6 @@ module.exports = require("../../scripts/jest/spark.cjs")({
     ],
   },
   transformIgnorePatterns: [
-    "node_modules/(?!(react-native|@react-native|@react-native-community|@legendapp)/)",
+    "node_modules/(?!(react-native|@react-native|@react-native-community|@legendapp|pele)/)",
   ],
 });

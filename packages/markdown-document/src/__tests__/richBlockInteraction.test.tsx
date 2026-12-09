@@ -63,10 +63,19 @@ it.each(["chart", "mermaid"] as const)("rich block renderer failure restores cod
   const webView = renderer.root.findByType("WebView" as React.ElementType);
   expect(webView.props.onShouldStartLoadWithRequest({ url: "about:blank" })).toBe(true);
   expect(webView.props.onShouldStartLoadWithRequest({ url: "https://example.invalid" })).toBe(false);
-  await act(async () => {
-    if (type === "chart") webView.props.onError({ nativeEvent: { description: "Invalid input" } });
-    else webView.props.onMessage({ nativeEvent: { data: JSON.stringify({ error: "Invalid input" }) } });
-  });
+  await act(async () => webView.props.onError({ nativeEvent: { description: "Invalid input" } }));
+  expect(onRenderError).toHaveBeenCalledTimes(1);
+  expect(renderer.root.findAll(node => node.props.accessibilityLabel === "Edit block source")).toHaveLength(0);
+  expect(renderer.root.findAll(node => node.props.nativeMarkdownBlockId === "b0").length).toBeGreaterThan(0);
+  await act(async () => renderer.unmount());
+});
+
+it("an invalid diagram restores code with the parse error", async () => {
+  const onRenderError = jest.fn();
+  let renderer!: TestRenderer.ReactTestRenderer;
+  await act(async () => { renderer = TestRenderer.create(<MarkdownBlockRenderer blockId="b0" sourceMarkdown={"```mermaid\nflowchart LR\n  A -->\n```"} onRenderError={onRenderError} />); });
+  expect(renderer.root.findAllByType("WebView" as React.ElementType)).toHaveLength(0);
+  expect(renderer.root.findByProps({ accessibilityRole: "alert" }).props.children).toBe("Invalid mermaid: Parse error on line 2:");
   expect(onRenderError).toHaveBeenCalledTimes(1);
   expect(renderer.root.findAll(node => node.props.accessibilityLabel === "Edit block source")).toHaveLength(0);
   expect(renderer.root.findAll(node => node.props.nativeMarkdownBlockId === "b0").length).toBeGreaterThan(0);
