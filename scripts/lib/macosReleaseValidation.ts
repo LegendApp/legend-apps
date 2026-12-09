@@ -35,6 +35,35 @@ function assertValue(label: string, actual: string, expected: string) {
   }
 }
 
+/**
+ * The hoisted install never links packages into node_modules/.bun. Links there are left from an old
+ * isolated install and resolve packages, and native sources, other than bun.lock's.
+ */
+export function assertNoIsolatedInstallLinks(root: string) {
+  const store = path.join(root, "node_modules", ".bun") + path.sep;
+  const owners = [".", "shell", ...["apps", "packages"].flatMap(group => fs.readdirSync(path.join(root, group)).map(name => path.join(group, name)))];
+  const stale = owners.flatMap((owner) => {
+    const modules = path.join(root, owner, "node_modules");
+    if (!fs.existsSync(modules)) return [];
+    return fs.readdirSync(modules)
+      .flatMap(name => name.startsWith("@") ? fs.readdirSync(path.join(modules, name)).map(child => path.join(name, child)) : [name])
+      .map(name => path.join(modules, name))
+      .filter(entry => fs.lstatSync(entry).isSymbolicLink() && path.resolve(path.dirname(entry), fs.readlinkSync(entry)).startsWith(store));
+  });
+  if (stale.length) {
+    throw new Error(`${stale.length} packages link into node_modules/.bun from an old isolated install, for example ${path.relative(root, stale[0]!)}. `
+      + "Move those links and node_modules/.bun aside, then run bun install.");
+  }
+}
+
+/** Pod install restores the debug Hermes VM, which includes the CDP debugger, even after a Release build. */
+export function assertReleaseHermes(appPath: string) {
+  const hermes = ["hermesvm", "hermes"].map(name => path.join(appPath, "Contents", "Frameworks", `${name}.framework`, name)).find(file => fs.existsSync(file));
+  if (hermes && fs.readFileSync(hermes).includes("Debugger.enable")) {
+    throw new Error(`${hermes} is the debug Hermes VM. Delete the release workspace's macos/Pods/.last_build_configuration and rebuild.`);
+  }
+}
+
 export function validateMacOSReleaseApp({
   appPackage,
   appPath,

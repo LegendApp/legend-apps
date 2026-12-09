@@ -22,7 +22,7 @@ import {
   getMacOSSparkleAppcastPath,
   getReleaseAssetStem,
 } from "./lib/release";
-import { validateMacOSReleaseApp, validateMacOSReleaseArchive } from "./lib/macosReleaseValidation";
+import { assertNoIsolatedInstallLinks, assertReleaseHermes, validateMacOSReleaseApp, validateMacOSReleaseArchive } from "./lib/macosReleaseValidation";
 import { smokeLaunchMacOSApp } from "./lib/macosSmoke";
 import type { MacOSReleaseArch } from "./lib/types";
 
@@ -205,6 +205,7 @@ async function packageArchitecture(
   options: PackageOptions,
   arch: MacOSReleaseArch,
 ) {
+  assertNoIsolatedInstallLinks(rootDir);
   if (!options.skipBuild) {
     runCommand("bun", ["scripts/build-app.ts", appId, "macos", arch], { cwd: rootDir });
   }
@@ -217,6 +218,7 @@ async function packageArchitecture(
   if (!fs.existsSync(builtAppPath)) {
     throw new Error(`Missing built app at ${builtAppPath}. Run bun scripts/build-app.ts ${appId} macos ${arch}.`);
   }
+  assertReleaseHermes(builtAppPath);
 
   const distDir = getMacOSReleaseDistDir(manifest);
   const distAppPath = path.join(distDir, appWrapperName);
