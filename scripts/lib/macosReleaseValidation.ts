@@ -40,7 +40,7 @@ function assertValue(label: string, actual: string, expected: string) {
  * isolated install and resolve packages, and native sources, other than bun.lock's.
  */
 export function assertNoIsolatedInstallLinks(root: string) {
-  const store = path.join(root, "node_modules", ".bun") + path.sep;
+  const store = path.join(path.sep, "node_modules", ".bun", path.sep);
   const owners = [".", "shell", ...["apps", "packages"].flatMap(group => fs.readdirSync(path.join(root, group)).map(name => path.join(group, name)))];
   const stale = owners.flatMap((owner) => {
     const modules = path.join(root, owner, "node_modules");
@@ -48,7 +48,7 @@ export function assertNoIsolatedInstallLinks(root: string) {
     return fs.readdirSync(modules)
       .flatMap(name => name.startsWith("@") ? fs.readdirSync(path.join(modules, name)).map(child => path.join(name, child)) : [name])
       .map(name => path.join(modules, name))
-      .filter(entry => fs.lstatSync(entry).isSymbolicLink() && path.resolve(path.dirname(entry), fs.readlinkSync(entry)).startsWith(store));
+      .filter(entry => fs.lstatSync(entry).isSymbolicLink() && path.resolve(path.dirname(entry), fs.readlinkSync(entry)).includes(store));
   });
   if (stale.length) {
     throw new Error(`${stale.length} packages link into node_modules/.bun from an old isolated install, for example ${path.relative(root, stale[0]!)}. `
