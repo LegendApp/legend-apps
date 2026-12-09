@@ -1,3 +1,22 @@
+diff --git a/vendor/node_modules/@legendapp/spark-cli/dist/build.js b/vendor/node_modules/@legendapp/spark-cli/dist/build.js
+--- a/vendor/node_modules/@legendapp/spark-cli/dist/build.js
++++ b/vendor/node_modules/@legendapp/spark-cli/dist/build.js
+@@ -316,9 +316,12 @@ async function buildUnlocked(root, mode, force) {
+         copyHelpers(root, stagedApp, readAppConfig(root).expo?.extra?.spark?.helpers);
+         if (mode === "release") {
+             // Hermes is prebuilt, so Xcode's app/Pod compiler settings cannot strip it.
+-            const hermes = path.join(stagedApp, "Contents/Frameworks/hermes.framework/Versions/Current/hermes");
+-            if (existsSync(hermes))
+-                await run(root, ["strip", "-S", "-x", hermes], { capture: true });
++            // Current pods ship hermesvm.framework; older builds named it hermes.framework.
++            for (const name of ["hermesvm", "hermes"]) {
++                const hermes = path.join(stagedApp, `Contents/Frameworks/${name}.framework/Versions/Current/${name}`);
++                if (existsSync(hermes))
++                    await run(root, ["strip", "-S", "-x", hermes], { capture: true });
++            }
+         }
+         // Development apps can opt into a local identity for same-team native plugins.
+         // Standalone outputs remain ad-hoc until `spark package` signs its staging copy.
 diff --git a/vendor/node_modules/@legendapp/spark-ui/macos/sidebar/RNSidebar.mm b/vendor/node_modules/@legendapp/spark-ui/macos/sidebar/RNSidebar.mm
 index 3a00ed7..e4852fc 100644
 --- a/vendor/node_modules/@legendapp/spark-ui/macos/sidebar/RNSidebar.mm
