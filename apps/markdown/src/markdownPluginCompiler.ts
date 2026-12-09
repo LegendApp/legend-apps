@@ -52,8 +52,6 @@ export async function installPluginCompiler(signal: AbortSignal, onProgress: (fr
       throw new Error("Couldn't unpack the plugin compiler. Try again.");
     }
     const unpacked = `${scratch}/package/bin`;
-    // Gatekeeper blocks a quarantined ad hoc signed binary; the pinned checksum is what vouches for this one.
-    await run("/usr/bin/xattr", ["-d", "com.apple.quarantine", `${unpacked}/esbuild`]);
     if ((await run(`${unpacked}/esbuild`, ["--version"]))?.trim() !== pinnedEsbuild.version) {
       throw new Error("The downloaded plugin compiler didn't start on this Mac.");
     }

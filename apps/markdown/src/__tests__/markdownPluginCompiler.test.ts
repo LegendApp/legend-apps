@@ -28,7 +28,6 @@ function system(sha256: string = pinnedEsbuild.assets.arm64.sha256, downloadCode
       code = downloadCode;
     } else if (path === "/usr/bin/shasum") stdout = `${sha256}  ${args[2]}\n`;
     else if (path === "/usr/bin/tar") mockFiles.add(`${args[3]}/package/bin/esbuild`);
-    else if (path === "/usr/bin/xattr") code = 1;
     else if (path.endsWith("/esbuild") && mockFiles.has(path)) stdout = `${pinnedEsbuild.version}\n`;
     else code = 1;
     return { aborted: false, timedOut: false, outputTruncated: false, exit: { type: "exited", code }, stdout: bytes(stdout), stderr: bytes("") };
@@ -46,7 +45,7 @@ it("downloads the pinned compiler once, verifies it, and then works offline", as
   const progress: number[] = [];
   await expect(installPluginCompiler(new AbortController().signal, fraction => progress.push(fraction))).resolves.toBe(installed);
   expect(progress).toEqual([0, 0.4]);
-  expect(commands()).toEqual(["/usr/bin/uname", "/usr/bin/curl", "/usr/bin/shasum", "/usr/bin/tar", "/usr/bin/xattr", expect.stringMatching(/\/package\/bin\/esbuild$/)]);
+  expect(commands()).toEqual(["/usr/bin/uname", "/usr/bin/curl", "/usr/bin/shasum", "/usr/bin/tar", expect.stringMatching(/\/package\/bin\/esbuild$/)]);
   expect(jest.mocked(runCommand).mock.calls[1]![0].args).toContain(`https://registry.npmjs.org/@esbuild/darwin-arm64/-/darwin-arm64-${pinnedEsbuild.version}.tgz`);
   expect([...mockFiles]).toEqual([installed]);
 
