@@ -128,6 +128,9 @@ std::string installGrammarPack(const std::string& name, const std::string& url,
     auto factory = reinterpret_cast<LegendGrammarPackFactory>(dlsym(handle, "legend_grammar_pack_v1"));
     if (!factory || !factory() || !factory()->name || name != factory()->name) { dlclose(handle); throw std::runtime_error("Grammar pack identity mismatch"); }
     try { TreeSitterHighlighter::registerPack(*factory()); } catch (...) { dlclose(handle); throw; }
+    dispatch_async(dispatch_get_main_queue(), ^{
+      [NSNotificationCenter.defaultCenter postNotificationName:@"LegendSyntaxGrammarDidLoad" object:nil];
+    });
     return name; // Keep the library mapped while any syntax tree can reference it.
   }
 }

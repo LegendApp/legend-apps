@@ -1,10 +1,167 @@
+diff --git a/cpp/highlight/CodeBlockHighlighter.cpp b/cpp/highlight/CodeBlockHighlighter.cpp
+--- a/cpp/highlight/CodeBlockHighlighter.cpp
++++ b/cpp/highlight/CodeBlockHighlighter.cpp
+@@ -16,17 +16,29 @@
+ 
+ #else
+ 
+ #include "CodeBlockLanguages.hpp"
++
++#include <cstring>
++
++#if defined(ENRICHED_MARKDOWN_HOST_GRAMMARS)
++// Provided by the app (@legend-apps/syntax-parser): highlights code with a loaded
++// grammar and reports UTF-16 capture spans, or returns false (and requests the
++// grammar) when none is loaded yet.
++extern "C" bool legend_syntax_highlight_code_block(const char *code, size_t size, const char *language,
++                                                   void *context,
++                                                   void (*capture)(void *context, uint32_t start, uint32_t end,
++                                                                   const char *name, size_t length));
++#else
+ #include "HighlightGrammars.hpp"
+ 
+ #include <tree_sitter/api.h>
+ 
+ #include <algorithm>
+-#include <cstring>
+ #include <memory>
+ #include <mutex>
+ #include <unordered_map>
++#endif
+ 
+ namespace Markdown {
+ 
+ namespace {
+@@ -102,8 +114,9 @@
+   }
+   return found;
+ }
+ 
++#if !defined(ENRICHED_MARKDOWN_HOST_GRAMMARS)
+ // Compiled queries are immutable after creation and reused across calls. Access
+ // is serialized on the main thread today; the mutex is cheap insurance should
+ // highlighting ever move off-main. A cached nullptr marks a query that failed to
+ // compile so it is not retried.
+@@ -164,19 +177,64 @@
+ 
+ using ParserPtr = std::unique_ptr<TSParser, decltype(&ts_parser_delete)>;
+ using TreePtr = std::unique_ptr<TSTree, decltype(&ts_tree_delete)>;
+ using CursorPtr = std::unique_ptr<TSQueryCursor, decltype(&ts_query_cursor_delete)>;
++#endif
+ 
++bool withinLimits(const std::string &code) {
++  if (code.empty() || code.size() > kMaxBytes) {
++    return false;
++  }
++  size_t lines = 1;
++  for (char c : code) {
++    if (c == '\n' && ++lines > kMaxLines) {
++      return false;
++    }
++  }
++  return true;
++}
++
+ } // namespace
+ 
++#if defined(ENRICHED_MARKDOWN_HOST_GRAMMARS)
++std::vector<HighlightToken> highlightCode(const std::string &code, const std::string &language) {
++  try {
++    if (!withinLimits(code)) {
++      return {};
++    }
++    // Keep this library's fence aliases (sh, zsh, golang, rs...); the host resolves the rest.
++    std::string grammarId = canonicalGrammarId(language);
++    if (grammarId.empty()) {
++      grammarId = language;
++    }
++    if (grammarId.empty()) {
++      return {};
++    }
++    std::vector<HighlightToken> tokens;
++    auto add = [](void *context, uint32_t start, uint32_t end, const char *name, size_t length) {
++      HighlightTokenType type;
++      if (end > start && mapCaptureName(name, static_cast<uint32_t>(length), type)) {
++        static_cast<std::vector<HighlightToken> *>(context)->push_back({start, end, type});
++      }
++    };
++    if (!legend_syntax_highlight_code_block(code.data(), code.size(), grammarId.c_str(), &tokens, add)) {
++      return {};
++    }
++    return tokens;
++  } catch (...) {
++    return {};
++  }
++}
++#else
++
+ // Resolves the language to a compiled grammar, parses the code, runs the
+ // grammar's highlight query, resolves overlapping captures (innermost span
+ // wins per byte), and returns coalesced foreground-only tokens with UTF-16
+ // offsets. Any failure along the way degrades to an empty vector (plain
+ // rendering).
+ std::vector<HighlightToken> highlightCode(const std::string &code, const std::string &language) {
+   try {
+-    if (code.empty()) {
++    if (!withinLimits(code)) {
+       return {};
+     }
+ 
+     std::string grammarId = canonicalGrammarId(language);
+@@ -187,18 +245,8 @@
+     if (grammar == nullptr) {
+       return {};
+     }
+ 
+-    if (code.size() > kMaxBytes) {
+-      return {};
+-    }
+-    size_t lines = 1;
+-    for (char c : code) {
+-      if (c == '\n' && ++lines > kMaxLines) {
+-        return {};
+-      }
+-    }
+-
+     ParserPtr parser(ts_parser_new(), ts_parser_delete);
+     if (!parser) {
+       return {};
+     }
+@@ -283,7 +331,9 @@
+     return {};
+   }
+ }
+ 
++#endif
++
+ } // namespace Markdown
+ 
+ #endif
+diff --git a/cpp/highlight/code_highlight_podspec.rb b/cpp/highlight/code_highlight_podspec.rb
+--- a/cpp/highlight/code_highlight_podspec.rb
++++ b/cpp/highlight/code_highlight_podspec.rb
+@@ -116,8 +116,14 @@
+     end
+ 
+     return disabled unless requested
+ 
++    # The app links Tree-sitter and loads grammars itself (Legend's downloadable packs).
++    if config['downloadableCodeHighlightGrammars'] == true
++      return { enabled: true, source_files: [], header_paths: [],
++               defines: ' ENRICHED_MARKDOWN_CODE_HIGHLIGHT=1 ENRICHED_MARKDOWN_HOST_GRAMMARS=1' }
++    end
++
+     # The grammars/.stamp marker is written only after every grammar source is fully
+     # vendored at postinstall. If the consumer explicitly enabled highlighting but the
+     # grammars are absent (opted out of the download, or a partial/failed one), fail
+     # loud with the fix. If highlighting is merely on by default, degrade to the no-op
 diff --git a/cpp/parser/MD4CParser.cpp b/cpp/parser/MD4CParser.cpp
-index ac3d858..89d2994 100644
 --- a/cpp/parser/MD4CParser.cpp
 +++ b/cpp/parser/MD4CParser.cpp
-@@ -299,11 +299,14 @@ public:
+@@ -298,15 +298,18 @@
+       return 1;
      auto *impl = static_cast<Impl *>(userdata);
-
+ 
      switch (type) {
 -      case MD_SPAN_A: {
 +      case MD_SPAN_A:
@@ -21,33 +178,39 @@ index ac3d858..89d2994 100644
 -            node->setAttribute(ATTR_URL, url);
 +            node->setAttribute(ATTR_URL, type == MD_SPAN_WIKILINK ? "legend-wikilink:" + url : url);
            }
-@@ -856,6 +859,9 @@ std::shared_ptr<MarkdownASTNode> MD4CParser::parse(const std::string &markdown,
+         }
+         impl->pushNode(node);
+         break;
+@@ -855,8 +858,11 @@
+   }
    if (md4cFlags.admonitions) {
      flags |= MD_FLAG_ADMONITIONS;
    }
 +  if (md4cFlags.wikilinks) {
 +    flags |= MD_FLAG_WIKILINKS;
 +  }
-
+ 
    // Configure MD4C parser with callbacks
    MD_PARSER parser = {
+       0, // abi_version
 diff --git a/cpp/parser/MD4CParser.hpp b/cpp/parser/MD4CParser.hpp
-index 10f1afb..3bd5545 100644
 --- a/cpp/parser/MD4CParser.hpp
 +++ b/cpp/parser/MD4CParser.hpp
-@@ -16,6 +16,7 @@ struct Md4cFlags {
+@@ -15,8 +15,9 @@
+     bool permissiveAutolinks = true;
      bool hardSoftBreaks = false;
      bool preserveBlankLines = false;
      bool admonitions = true;
 +    bool wikilinks = false;
  };
-
+ 
  class MD4CParser {
+ public:
 diff --git a/ios/EnrichedMarkdown.mm b/ios/EnrichedMarkdown.mm
-index 5981086..4f1282e 100644
 --- a/ios/EnrichedMarkdown.mm
 +++ b/ios/EnrichedMarkdown.mm
-@@ -204,6 +204,7 @@ + (ENRMMd4cFlags *)flagsFromProps:(const EnrichedMarkdownMd4cFlagsStruct &)props
+@@ -203,8 +203,9 @@
+   flags.highlight = props.highlight;
    flags.hardSoftBreaks = props.hardSoftBreaks;
    flags.preserveBlankLines = props.preserveBlankLines;
    flags.admonitions = props.admonitions;
@@ -55,7 +218,9 @@ index 5981086..4f1282e 100644
    return flags;
  }
  
-@@ -880,6 +881,21 @@ - (void)applyRenderedSegments:(NSArray *)renderedSegments
+ - (instancetype)initWithFrame:(CGRect)frame
+@@ -879,16 +880,31 @@
+ - (void)applyRenderedSegments:(NSArray *)renderedSegments
               renderedMarkdown:(NSString *)renderedMarkdown
        endsInsideOpenCodeFence:(BOOL)endsInsideOpenCodeFence
  {
@@ -77,7 +242,7 @@ index 5981086..4f1282e 100644
    _renderedMarkdown = [renderedMarkdown copy];
    [self updatePendingCodeBlockSegment:endsInsideOpenCodeFence segments:renderedSegments];
    BOOL segmentTopologyChanged = _streamingAnimation && [self renderedSegmentsChangeTopology:renderedSegments];
-@@ -887,7 +903,7 @@ - (void)applyRenderedSegments:(NSArray *)renderedSegments
+ 
    ENRMSegmentReconciliationResult *result = [ENRMSegmentReconciler reconcileCurrentViews:_segmentViews
        currentSignatures:_segmentSignatures
        renderedSegments:renderedSegments
@@ -86,7 +251,9 @@ index 5981086..4f1282e 100644
        createView:^RCTUIView *(ENRMRenderedSegment *segment) {
          return [self->_segmentViewRegistry createViewForSegment:segment];
        }
-@@ -1320,7 +1336,18 @@ - (void)updateProps:(Props::Shared const &)props oldProps:(Props::Shared const &
+       updateView:^(RCTUIView *view, ENRMRenderedSegment *segment) {
+@@ -1319,9 +1335,20 @@
+   if (_dirtyFlags & ENRMDirtyRender) {
      _pendingStyleFingerprint =
          computeStyleFingerprint(newViewProps.markdownStyle) ^ std::hash<bool>{}(newViewProps.allowTrailingMargin);
      NSString *markdownString = ENRMMarkdownForProps(newViewProps);
@@ -106,23 +273,38 @@ index 5981086..4f1282e 100644
      _dirtyFlags &= ~ENRMDirtyRender;
    }
  
+   [super updateProps:props oldProps:oldProps];
 diff --git a/ios/EnrichedMarkdownText.mm b/ios/EnrichedMarkdownText.mm
-index 7b89665..19c10b4 100644
 --- a/ios/EnrichedMarkdownText.mm
 +++ b/ios/EnrichedMarkdownText.mm
-@@ -156,6 +156,7 @@ + (ENRMMd4cFlags *)flagsFromProps:(const EnrichedMarkdownTextMd4cFlagsStruct &)p
+@@ -155,8 +155,9 @@
+   flags.highlight = props.highlight;
    flags.hardSoftBreaks = props.hardSoftBreaks;
    flags.preserveBlankLines = props.preserveBlankLines;
    flags.admonitions = props.admonitions;
 +  flags.wikilinks = props.wikilinks;
    return flags;
  }
-
+ 
+ #pragma mark - Measuring and State
+diff --git a/ios/generated/ReactCodegen/EnrichedMarkdownTextSpec/Props.cpp b/ios/generated/ReactCodegen/EnrichedMarkdownTextSpec/Props.cpp
+--- a/ios/generated/ReactCodegen/EnrichedMarkdownTextSpec/Props.cpp
++++ b/ios/generated/ReactCodegen/EnrichedMarkdownTextSpec/Props.cpp
+@@ -21,8 +21,9 @@
+ 
+     markdown(convertRawProp(context, rawProps, "markdown", sourceProps.markdown, {})),
+     nativeMarkdownBlockId(convertRawProp(context, rawProps, "nativeMarkdownBlockId", sourceProps.nativeMarkdownBlockId, {})),
+     nativeMarkdownRevision(convertRawProp(context, rawProps, "nativeMarkdownRevision", sourceProps.nativeMarkdownRevision, {0.0})),
++    synchronousFirstRender(convertRawProp(context, rawProps, "synchronousFirstRender", sourceProps.synchronousFirstRender, {false})),
+     markdownStyle(convertRawProp(context, rawProps, "markdownStyle", sourceProps.markdownStyle, {})),
+     enableImagePress(convertRawProp(context, rawProps, "enableImagePress", sourceProps.enableImagePress, {false})),
+     enableTaskListItemToggle(convertRawProp(context, rawProps, "enableTaskListItemToggle", sourceProps.enableTaskListItemToggle, {true})),
+     enableCodeBlockPress(convertRawProp(context, rawProps, "enableCodeBlockPress", sourceProps.enableCodeBlockPress, {false})),
 diff --git a/ios/generated/ReactCodegen/EnrichedMarkdownTextSpec/Props.h b/ios/generated/ReactCodegen/EnrichedMarkdownTextSpec/Props.h
-index 129e6be..aeec716 100644
 --- a/ios/generated/ReactCodegen/EnrichedMarkdownTextSpec/Props.h
 +++ b/ios/generated/ReactCodegen/EnrichedMarkdownTextSpec/Props.h
-@@ -2575,6 +2575,7 @@ struct EnrichedMarkdownMd4cFlagsStruct {
+@@ -2574,8 +2574,9 @@
+   bool highlight{false};
    bool hardSoftBreaks{false};
    bool preserveBlankLines{false};
    bool admonitions{false};
@@ -130,7 +312,9 @@ index 129e6be..aeec716 100644
  
  
  #ifdef RN_SERIALIZABLE_STATE
-@@ -2590,6 +2591,7 @@ struct EnrichedMarkdownMd4cFlagsStruct {
+   bool operator==(const EnrichedMarkdownMd4cFlagsStruct&) const = default;
+@@ -2589,8 +2590,9 @@
+     result["highlight"] = highlight;
      result["hardSoftBreaks"] = hardSoftBreaks;
      result["preserveBlankLines"] = preserveBlankLines;
      result["admonitions"] = admonitions;
@@ -138,7 +322,9 @@ index 129e6be..aeec716 100644
      return result;
    }
  #endif
-@@ -2630,6 +2632,10 @@ static inline void fromRawValue(const PropsParserContext& context, const RawValu
+ };
+@@ -2629,8 +2631,12 @@
+   auto tmp_admonitions = map.find("admonitions");
    if (tmp_admonitions != map.end()) {
      fromRawValue(context, tmp_admonitions->second, result.admonitions);
    }
@@ -149,7 +335,9 @@ index 129e6be..aeec716 100644
  }
  
  static inline std::string toString(const EnrichedMarkdownMd4cFlagsStruct &value) {
-@@ -3125,6 +3131,7 @@ class EnrichedMarkdownProps final : public ViewProps {
+   return "[Object EnrichedMarkdownMd4cFlagsStruct]";
+@@ -3124,8 +3130,9 @@
+ 
    std::string markdown{};
    std::string nativeMarkdownBlockId{};
    Float nativeMarkdownRevision{0.0};
@@ -157,7 +345,9 @@ index 129e6be..aeec716 100644
    EnrichedMarkdownMarkdownStyleStruct markdownStyle{};
    bool enableImagePress{false};
    bool enableTaskListItemToggle{true};
-@@ -7030,6 +7037,7 @@ struct EnrichedMarkdownTextMd4cFlagsStruct {
+   bool enableCodeBlockPress{false};
+@@ -7029,8 +7036,9 @@
+   bool highlight{false};
    bool hardSoftBreaks{false};
    bool preserveBlankLines{false};
    bool admonitions{false};
@@ -165,7 +355,9 @@ index 129e6be..aeec716 100644
  
  
  #ifdef RN_SERIALIZABLE_STATE
-@@ -7045,6 +7053,7 @@ struct EnrichedMarkdownTextMd4cFlagsStruct {
+   bool operator==(const EnrichedMarkdownTextMd4cFlagsStruct&) const = default;
+@@ -7044,8 +7052,9 @@
+     result["highlight"] = highlight;
      result["hardSoftBreaks"] = hardSoftBreaks;
      result["preserveBlankLines"] = preserveBlankLines;
      result["admonitions"] = admonitions;
@@ -173,7 +365,9 @@ index 129e6be..aeec716 100644
      return result;
    }
  #endif
-@@ -7085,6 +7094,10 @@ static inline void fromRawValue(const PropsParserContext& context, const RawValu
+ };
+@@ -7084,8 +7093,12 @@
+   auto tmp_admonitions = map.find("admonitions");
    if (tmp_admonitions != map.end()) {
      fromRawValue(context, tmp_admonitions->second, result.admonitions);
    }
@@ -184,14 +378,15 @@ index 129e6be..aeec716 100644
  }
  
  static inline std::string toString(const EnrichedMarkdownTextMd4cFlagsStruct &value) {
+   return "[Object EnrichedMarkdownTextMd4cFlagsStruct]";
 diff --git a/ios/input/ENRMInputTextView.mm b/ios/input/ENRMInputTextView.mm
-index 941a15f..9dd097e 100644
 --- a/ios/input/ENRMInputTextView.mm
 +++ b/ios/input/ENRMInputTextView.mm
-@@ -455,6 +455,27 @@ - (void)drawRect:(NSRect)rect
+@@ -454,7 +454,28 @@
+     }
    }
  }
-
+ 
 +- (void)setSelectedRange:(NSRange)selection
 +{
 +  if (selection.location == NSNotFound) {
@@ -214,37 +409,59 @@ index 941a15f..9dd097e 100644
 +}
 +
  @end
-
+ 
  #endif
+diff --git a/ios/input/EnrichedMarkdownTextInput.mm b/ios/input/EnrichedMarkdownTextInput.mm
+--- a/ios/input/EnrichedMarkdownTextInput.mm
++++ b/ios/input/EnrichedMarkdownTextInput.mm
+@@ -703,9 +703,16 @@
+     [self requestHeightUpdate];
+ 
+     const auto &viewProps = *std::static_pointer_cast<EnrichedMarkdownTextInputProps const>(_props);
+     if (viewProps.autoFocus) {
++#if TARGET_OS_OSX
++      // After the call that attached the view, which may restore the window's previous responder.
++      dispatch_async(dispatch_get_main_queue(), ^{
++        if (self.window) ENRMFocusTextView(self->_textView);
++      });
++#else
+       ENRMFocusTextView(_textView);
++#endif
+     }
+   }
+ }
+ 
 diff --git a/ios/internals/ENRMViewFreeMeasurement.h b/ios/internals/ENRMViewFreeMeasurement.h
-index a4a730a..aecb2e0 100644
 --- a/ios/internals/ENRMViewFreeMeasurement.h
 +++ b/ios/internals/ENRMViewFreeMeasurement.h
-@@ -95,6 +95,7 @@ template <typename Md4cFlagsT> static inline ENRMMd4cFlags *ENRMMd4cFlagsFromPro
+@@ -94,8 +94,9 @@
+   flags.highlight = props.highlight;
    flags.hardSoftBreaks = props.hardSoftBreaks;
    flags.preserveBlankLines = props.preserveBlankLines;
    flags.admonitions = props.admonitions;
 +  flags.wikilinks = props.wikilinks;
    return flags;
  }
-
+ 
+ /**
 diff --git a/ios/parser/ENRMMarkdownParser.h b/ios/parser/ENRMMarkdownParser.h
-index 7bcba9f..4be0f3c 100644
 --- a/ios/parser/ENRMMarkdownParser.h
 +++ b/ios/parser/ENRMMarkdownParser.h
-@@ -11,6 +11,7 @@
+@@ -10,8 +10,9 @@
+ @property (nonatomic, assign) BOOL highlight;
  @property (nonatomic, assign) BOOL hardSoftBreaks;
  @property (nonatomic, assign) BOOL preserveBlankLines;
  @property (nonatomic, assign) BOOL admonitions;
 +@property (nonatomic, assign) BOOL wikilinks;
-
+ 
  + (instancetype)defaultFlags;
-
+ 
+ @end
 diff --git a/ios/parser/ENRMMarkdownParser.mm b/ios/parser/ENRMMarkdownParser.mm
-index a4a0022..cf47547 100644
 --- a/ios/parser/ENRMMarkdownParser.mm
 +++ b/ios/parser/ENRMMarkdownParser.mm
-@@ -16,6 +16,7 @@ - (instancetype)init
+@@ -15,8 +15,9 @@
+     _highlight = NO;
      _hardSoftBreaks = NO;
      _preserveBlankLines = NO;
      _admonitions = YES;
@@ -252,42 +469,48 @@ index a4a0022..cf47547 100644
    }
    return self;
  }
-@@ -36,6 +37,7 @@ - (id)copyWithZone:(NSZone *)zone
+ 
+@@ -35,8 +36,9 @@
+   copy.highlight = self.highlight;
    copy.hardSoftBreaks = self.hardSoftBreaks;
    copy.preserveBlankLines = self.preserveBlankLines;
    copy.admonitions = self.admonitions;
 +  copy.wikilinks = self.wikilinks;
    return copy;
  }
-
+ 
+ @end
 diff --git a/ios/parser/MarkdownParserBridge.mm b/ios/parser/MarkdownParserBridge.mm
-index e517812..0198448 100644
 --- a/ios/parser/MarkdownParserBridge.mm
 +++ b/ios/parser/MarkdownParserBridge.mm
-@@ -180,6 +180,7 @@
+@@ -179,8 +179,9 @@
+   cppFlags.highlight = flags.highlight;
    cppFlags.hardSoftBreaks = flags.hardSoftBreaks;
    cppFlags.preserveBlankLines = flags.preserveBlankLines;
    cppFlags.admonitions = flags.admonitions;
 +  cppFlags.wikilinks = flags.wikilinks;
-
+ 
    Markdown::MD4CParser parser;
    auto cppAST = parser.parse(cppMarkdown, cppFlags, isGFM);
+ 
 diff --git a/ios/segments/ENRMCodeBlockContainerView.m b/ios/segments/ENRMCodeBlockContainerView.m
-index bb3d7cd..27bf9c7 100644
 --- a/ios/segments/ENRMCodeBlockContainerView.m
 +++ b/ios/segments/ENRMCodeBlockContainerView.m
-@@ -146,6 +146,7 @@ @interface ENRMCodeBlockContentView : RCTUIView
+@@ -145,8 +145,9 @@
+ @property (nonatomic, readonly) CGFloat usedWidth;
  #if TARGET_OS_OSX
  @property (nonatomic, copy, nullable) NSMenu * (^menuProvider)(void);
  @property (nonatomic, strong) ENRMCodeBlockLineLayout *lineLayout;
 +@property (nonatomic) NSRange enrmDocumentSelectionRange;
  #endif
  @end
-
-@@ -161,6 +162,12 @@ - (BOOL)isFlipped
+ 
+ @implementation ENRMCodeBlockContentView {
+@@ -160,8 +161,14 @@
+ {
    return YES;
  }
-
+ 
 +- (void)setEnrmDocumentSelectionRange:(NSRange)range
 +{
 +  _enrmDocumentSelectionRange = range;
@@ -297,7 +520,9 @@ index bb3d7cd..27bf9c7 100644
  - (NSMenu *)menuForEvent:(NSEvent *)event
  {
    return self.menuProvider ? self.menuProvider() : [super menuForEvent:event];
-@@ -203,7 +210,20 @@ - (void)drawRect:(CGRect)rect
+ }
+@@ -202,9 +209,22 @@
+ - (void)drawRect:(CGRect)rect
  {
  #if TARGET_OS_OSX
    if (self.attributedCode.length > 0) {
@@ -319,11 +544,54 @@ index bb3d7cd..27bf9c7 100644
    }
    return;
  #endif
+   if (!_layoutManager) {
+@@ -311,8 +331,14 @@
+     _copyButton.bordered = NO;
+     _copyButton.contentTintColor = [[config codeBlockColor] colorWithAlphaComponent:kENRMHeaderSecondaryAlpha];
+     [self addSubview:_copyButton];
+ #endif
++#if defined(ENRICHED_MARKDOWN_HOST_GRAMMARS)
++    [[NSNotificationCenter defaultCenter] addObserver:self
++                                             selector:@selector(grammarDidLoad)
++                                                 name:@"LegendSyntaxGrammarDidLoad"
++                                               object:nil];
++#endif
+   }
+   return self;
+ }
+ 
+@@ -418,8 +444,26 @@
+   [self setNeedsDisplay:YES];
+ }
+ #endif
+ 
++#if defined(ENRICHED_MARKDOWN_HOST_GRAMMARS)
++// The host loads grammars after first render; recolor in place (foreground only).
++- (void)grammarDidLoad
++{
++  if (_pending || _cachedLanguage.length == 0) {
++    return;
++  }
++  [self rebuildAttributedCode];
++#if !TARGET_OS_OSX
++  [self setNeedsDisplay];
++  [_codeContentView setNeedsDisplay];
++#else
++  [self setNeedsDisplay:YES];
++  [_codeContentView setNeedsDisplay:YES];
++#endif
++}
++#endif
++
+ // Highlighting is deferred while pending, applied once the block closes.
+ - (void)rebuildAttributedCode
+ {
+   NSAttributedString *plainCode = [self plainAttributedCode];
 diff --git a/ios/utils/ENRMCodeBlockLineLayout.h b/ios/utils/ENRMCodeBlockLineLayout.h
-index 49dad4e..459039b 100644
 --- a/ios/utils/ENRMCodeBlockLineLayout.h
 +++ b/ios/utils/ENRMCodeBlockLineLayout.h
-@@ -11,5 +11,6 @@
+@@ -10,6 +10,7 @@
+ - (instancetype)initWithAttributedCode:(NSAttributedString *)code;
  + (CGFloat)heightForAttributedCode:(NSAttributedString *)code;
  - (NSRange)lineRangeIntersectingRect:(CGRect)rect;
  - (void)drawInRect:(CGRect)rect atPoint:(CGPoint)origin;
@@ -331,22 +599,21 @@ index 49dad4e..459039b 100644
  @end
  #endif
 diff --git a/ios/utils/ENRMCodeBlockLineLayout.m b/ios/utils/ENRMCodeBlockLineLayout.m
-index f185deb..be6d3a1 100644
 --- a/ios/utils/ENRMCodeBlockLineLayout.m
 +++ b/ios/utils/ENRMCodeBlockLineLayout.m
-@@ -82,6 +82,11 @@ - (NSRange)lineRangeIntersectingRect:(CGRect)rect
+@@ -82,15 +82,26 @@
  }
-
+ 
  - (void)drawInRect:(CGRect)rect atPoint:(CGPoint)origin
-+{
+ {
 +  [self drawInRect:rect atPoint:origin foregroundColor:nil];
 +}
 +
 +- (void)drawInRect:(CGRect)rect atPoint:(CGPoint)origin foregroundColor:(nullable NSColor *)foregroundColor
- {
++{
    // Include one line of glyph overhang beyond the dirty rectangle.
    NSRange range = [self lineRangeIntersectingRect:CGRectOffset(rect, -origin.x, -origin.y)];
-@@ -89,7 +94,13 @@ - (void)drawInRect:(CGRect)rect atPoint:(CGPoint)origin
+   if (range.length == 0) return;
    NSUInteger start = range.location > 0 ? range.location - 1 : 0;
    NSUInteger end = MIN(NSMaxRange(range) + 1, _lines.count);
    for (NSUInteger index = start; index < end; index++) {
@@ -361,11 +628,12 @@ index f185deb..be6d3a1 100644
    }
  }
  @end
+ #endif
 diff --git a/ios/utils/ENRMTextViewSetup.h b/ios/utils/ENRMTextViewSetup.h
-index 8dd2398..7042fe4 100644
 --- a/ios/utils/ENRMTextViewSetup.h
 +++ b/ios/utils/ENRMTextViewSetup.h
-@@ -25,6 +25,9 @@ static inline void ENRMDetachLayoutManager(ENRMPlatformTextView *textView)
+@@ -24,8 +24,11 @@
+ static inline void ENRMDetachLayoutManager(ENRMPlatformTextView *textView)
  {
    NSLayoutManager *layoutManager = textView.layoutManager;
    if (layoutManager != nil && [object_getClass(layoutManager) isEqual:[TextViewLayoutManager class]]) {
@@ -375,29 +643,30 @@ index 8dd2398..7042fe4 100644
      [layoutManager setValue:nil forKey:@"config"];
      object_setClass(layoutManager, [NSLayoutManager class]);
    }
+ }
 diff --git a/ios/utils/TextViewLayoutManager.h b/ios/utils/TextViewLayoutManager.h
-index 392ca24..00d1d5a 100644
 --- a/ios/utils/TextViewLayoutManager.h
 +++ b/ios/utils/TextViewLayoutManager.h
-@@ -9,6 +9,10 @@ NS_ASSUME_NONNULL_BEGIN
-
+@@ -8,7 +8,11 @@
+ @interface TextViewLayoutManager : NSLayoutManager
+ 
  @property (nonatomic, strong) StyleConfig *config;
-
+ 
 +#if TARGET_OS_OSX
 +- (void)setEnrmDocumentSelectionRange:(NSRange)range;
 +#endif
 +
  @end
-
+ 
  NS_ASSUME_NONNULL_END
 diff --git a/ios/utils/TextViewLayoutManager.mm b/ios/utils/TextViewLayoutManager.mm
-index fbacc17..d3c385a 100644
 --- a/ios/utils/TextViewLayoutManager.mm
 +++ b/ios/utils/TextViewLayoutManager.mm
-@@ -9,6 +9,46 @@
-
+@@ -8,8 +8,48 @@
+ #import <objc/runtime.h>
+ 
  @implementation TextViewLayoutManager
-
+ 
 +#if TARGET_OS_OSX
 +- (NSRange)enrmDocumentSelectionRange
 +{
@@ -441,11 +710,12 @@ index fbacc17..d3c385a 100644
  - (void)drawBackgroundForGlyphRange:(NSRange)glyphsToShow atPoint:(CGPoint)origin
  {
    // 1. UIKit standard background drawing
+   [super drawBackgroundForGlyphRange:glyphsToShow atPoint:origin];
 diff --git a/lib/module/EnrichedMarkdownNativeComponent.ts b/lib/module/EnrichedMarkdownNativeComponent.ts
-index 23ff3bc..84a36d8 100644
 --- a/lib/module/EnrichedMarkdownNativeComponent.ts
 +++ b/lib/module/EnrichedMarkdownNativeComponent.ts
-@@ -406,6 +406,11 @@ export interface Md4cFlagsInternal {
+@@ -405,8 +405,13 @@
+    * Forced off for `flavor="commonmark"`.
     * @default true
     */
    admonitions: boolean;
@@ -457,7 +727,9 @@ index 23ff3bc..84a36d8 100644
  }
  
  interface StreamingConfigInternal {
-@@ -420,6 +425,7 @@ export interface NativeProps extends ViewProps {
+   tableMode: string;
+@@ -419,8 +424,9 @@
+    */
    markdown?: string;
    nativeMarkdownBlockId?: string;
    nativeMarkdownRevision?: CodegenTypes.Float;
@@ -465,11 +737,12 @@ index 23ff3bc..84a36d8 100644
    /**
     * Internal style configuration for markdown elements.
     * Always provided with complete defaults via normalizeMarkdownStyle.
+    * Block styles (paragraph, headings) contain fontSize, fontFamily, fontWeight, and color.
 diff --git a/lib/module/EnrichedMarkdownTextNativeComponent.ts b/lib/module/EnrichedMarkdownTextNativeComponent.ts
-index 97163b0..8ddb071 100644
 --- a/lib/module/EnrichedMarkdownTextNativeComponent.ts
 +++ b/lib/module/EnrichedMarkdownTextNativeComponent.ts
-@@ -407,6 +407,11 @@ export interface Md4cFlagsInternal {
+@@ -406,8 +406,13 @@
+    * Forced off for `flavor="commonmark"`.
     * @default true
     */
    admonitions: boolean;
@@ -479,13 +752,14 @@ index 97163b0..8ddb071 100644
 +   */
 +  wikilinks: boolean;
  }
-
+ 
  interface StreamingConfigInternal {
+   tableMode: string;
 diff --git a/lib/module/native/EnrichedMarkdownText.js b/lib/module/native/EnrichedMarkdownText.js
-index 0b35b76..097da76 100644
 --- a/lib/module/native/EnrichedMarkdownText.js
 +++ b/lib/module/native/EnrichedMarkdownText.js
-@@ -100,6 +100,7 @@ export const EnrichedMarkdownText = ({
+@@ -99,8 +99,9 @@
+   lineBreakStrategyIOS,
    writingDirection = 'first-strong',
    nativeMarkdownBlockId,
    nativeMarkdownRevision,
@@ -493,7 +767,9 @@ index 0b35b76..097da76 100644
    onSelectionDragOutside,
    numberOfLines,
    ellipsizeMode,
-@@ -123,7 +124,8 @@ export const EnrichedMarkdownText = ({
+   ...rest
+@@ -122,9 +123,10 @@
+     hardSoftBreaks: md4cFlags.hardSoftBreaks ?? false,
      preserveBlankLines: md4cFlags.preserveBlankLines ?? false,
      // Admonitions are a GitHub-flavor feature; force them off in commonmark so
      // `> [!NOTE]` renders as a plain blockquote.
@@ -503,7 +779,9 @@ index 0b35b76..097da76 100644
    }), [md4cFlags, flavor]);
    const contextMenuCallbacksRef = useRef(new Map());
    useEffect(() => {
-@@ -306,9 +308,7 @@ export const EnrichedMarkdownText = ({
+     const callbacksMap = new Map();
+@@ -305,11 +307,9 @@
+     ellipsizeMode,
      ...rest
    };
    if (flavor === 'github') {
@@ -514,11 +792,12 @@ index 0b35b76..097da76 100644
    }
    return /*#__PURE__*/_jsx(EnrichedMarkdownTextNativeComponent, {
      ...sharedProps
+   });
 diff --git a/lib/typescript/src/EnrichedMarkdownNativeComponent.d.ts b/lib/typescript/src/EnrichedMarkdownNativeComponent.d.ts
-index 4d6e399..4f1b6d0 100644
 --- a/lib/typescript/src/EnrichedMarkdownNativeComponent.d.ts
 +++ b/lib/typescript/src/EnrichedMarkdownNativeComponent.d.ts
-@@ -352,6 +352,11 @@ export interface Md4cFlagsInternal {
+@@ -351,8 +351,13 @@
+      * Forced off for `flavor="commonmark"`.
       * @default true
       */
      admonitions: boolean;
@@ -530,7 +809,9 @@ index 4d6e399..4f1b6d0 100644
  }
  interface StreamingConfigInternal {
      tableMode: string;
-@@ -364,6 +369,7 @@ export interface NativeProps extends ViewProps {
+     codeBlockMode: string;
+@@ -363,8 +368,9 @@
+      */
      markdown?: string;
      nativeMarkdownBlockId?: string;
      nativeMarkdownRevision?: CodegenTypes.Float;
@@ -538,11 +819,12 @@ index 4d6e399..4f1b6d0 100644
      /**
       * Internal style configuration for markdown elements.
       * Always provided with complete defaults via normalizeMarkdownStyle.
+      * Block styles (paragraph, headings) contain fontSize, fontFamily, fontWeight, and color.
 diff --git a/lib/typescript/src/EnrichedMarkdownTextNativeComponent.d.ts b/lib/typescript/src/EnrichedMarkdownTextNativeComponent.d.ts
-index a7218b4..d49c303 100644
 --- a/lib/typescript/src/EnrichedMarkdownTextNativeComponent.d.ts
 +++ b/lib/typescript/src/EnrichedMarkdownTextNativeComponent.d.ts
-@@ -352,6 +352,11 @@ export interface Md4cFlagsInternal {
+@@ -351,8 +351,13 @@
+      * Forced off for `flavor="commonmark"`.
       * @default true
       */
      admonitions: boolean;
@@ -554,11 +836,12 @@ index a7218b4..d49c303 100644
  }
  interface StreamingConfigInternal {
      tableMode: string;
+     codeBlockMode: string;
 diff --git a/lib/typescript/src/types/MarkdownStyle.d.ts b/lib/typescript/src/types/MarkdownStyle.d.ts
-index 614074b..8087864 100644
 --- a/lib/typescript/src/types/MarkdownStyle.d.ts
 +++ b/lib/typescript/src/types/MarkdownStyle.d.ts
-@@ -423,6 +423,12 @@ export interface Md4cFlags {
+@@ -422,7 +422,13 @@
+      * where the syntax renders as a plain blockquote.
       * @default true
       */
      admonitions?: boolean;
@@ -572,11 +855,24 @@ index 614074b..8087864 100644
  export {};
  //# sourceMappingURL=MarkdownStyle.d.ts.map
 \ No newline at end of file
+diff --git a/lib/typescript/src/types/MarkdownTextProps.d.ts b/lib/typescript/src/types/MarkdownTextProps.d.ts
+--- a/lib/typescript/src/types/MarkdownTextProps.d.ts
++++ b/lib/typescript/src/types/MarkdownTextProps.d.ts
+@@ -126,8 +126,9 @@
+      * Native markdown block revision used to invalidate render and measurement.
+      * @platform ios
+      */
+     nativeMarkdownRevision?: number;
++    synchronousFirstRender?: boolean;
+     /**
+      * Style configuration for markdown elements.
+      * @platform ios, android, web
+      */
 diff --git a/src/EnrichedMarkdownNativeComponent.ts b/src/EnrichedMarkdownNativeComponent.ts
-index 23ff3bc..84a36d8 100644
 --- a/src/EnrichedMarkdownNativeComponent.ts
 +++ b/src/EnrichedMarkdownNativeComponent.ts
-@@ -406,6 +406,11 @@ export interface Md4cFlagsInternal {
+@@ -405,8 +405,13 @@
+    * Forced off for `flavor="commonmark"`.
     * @default true
     */
    admonitions: boolean;
@@ -588,7 +884,9 @@ index 23ff3bc..84a36d8 100644
  }
  
  interface StreamingConfigInternal {
-@@ -420,6 +425,7 @@ export interface NativeProps extends ViewProps {
+   tableMode: string;
+@@ -419,8 +424,9 @@
+    */
    markdown?: string;
    nativeMarkdownBlockId?: string;
    nativeMarkdownRevision?: CodegenTypes.Float;
@@ -596,11 +894,12 @@ index 23ff3bc..84a36d8 100644
    /**
     * Internal style configuration for markdown elements.
     * Always provided with complete defaults via normalizeMarkdownStyle.
+    * Block styles (paragraph, headings) contain fontSize, fontFamily, fontWeight, and color.
 diff --git a/src/EnrichedMarkdownTextNativeComponent.ts b/src/EnrichedMarkdownTextNativeComponent.ts
-index 97163b0..8ddb071 100644
 --- a/src/EnrichedMarkdownTextNativeComponent.ts
 +++ b/src/EnrichedMarkdownTextNativeComponent.ts
-@@ -407,6 +407,11 @@ export interface Md4cFlagsInternal {
+@@ -406,8 +406,13 @@
+    * Forced off for `flavor="commonmark"`.
     * @default true
     */
    admonitions: boolean;
@@ -610,13 +909,14 @@ index 97163b0..8ddb071 100644
 +   */
 +  wikilinks: boolean;
  }
-
+ 
  interface StreamingConfigInternal {
+   tableMode: string;
 diff --git a/src/native/EnrichedMarkdownText.tsx b/src/native/EnrichedMarkdownText.tsx
-index 85642d0..a37ec2e 100644
 --- a/src/native/EnrichedMarkdownText.tsx
 +++ b/src/native/EnrichedMarkdownText.tsx
-@@ -153,6 +153,7 @@ export const EnrichedMarkdownText = ({
+@@ -152,8 +152,9 @@
+   lineBreakStrategyIOS,
    writingDirection = 'first-strong',
    nativeMarkdownBlockId,
    nativeMarkdownRevision,
@@ -624,7 +924,9 @@ index 85642d0..a37ec2e 100644
    onSelectionDragOutside,
    numberOfLines,
    ellipsizeMode,
-@@ -180,6 +181,7 @@ export const EnrichedMarkdownText = ({
+   ...rest
+@@ -179,8 +180,9 @@
+       // Admonitions are a GitHub-flavor feature; force them off in commonmark so
        // `> [!NOTE]` renders as a plain blockquote.
        admonitions:
          flavor === 'github' ? (md4cFlags.admonitions ?? true) : false,
@@ -632,7 +934,9 @@ index 85642d0..a37ec2e 100644
      }),
      [md4cFlags, flavor]
    );
-@@ -399,7 +401,7 @@ export const EnrichedMarkdownText = ({
+ 
+@@ -398,9 +400,9 @@
+     ...rest,
    };
  
    if (flavor === 'github') {
@@ -641,11 +945,12 @@ index 85642d0..a37ec2e 100644
    }
  
    return <EnrichedMarkdownTextNativeComponent {...sharedProps} />;
+ };
 diff --git a/src/types/MarkdownStyle.ts b/src/types/MarkdownStyle.ts
-index 11ec780..8e2ddd2 100644
 --- a/src/types/MarkdownStyle.ts
 +++ b/src/types/MarkdownStyle.ts
-@@ -456,4 +456,10 @@ export interface Md4cFlags {
+@@ -455,5 +455,11 @@
+    * where the syntax renders as a plain blockquote.
     * @default true
     */
    admonitions?: boolean;
@@ -657,10 +962,10 @@ index 11ec780..8e2ddd2 100644
 +  wikilinks?: boolean;
  }
 diff --git a/src/types/MarkdownTextProps.ts b/src/types/MarkdownTextProps.ts
-index ece2309..b8a4e80 100644
 --- a/src/types/MarkdownTextProps.ts
 +++ b/src/types/MarkdownTextProps.ts
-@@ -133,6 +133,7 @@ export interface EnrichedMarkdownTextProps extends Omit<ViewProps, 'style'> {
+@@ -132,8 +132,9 @@
+    * Native markdown block revision used to invalidate render and measurement.
     * @platform ios
     */
    nativeMarkdownRevision?: number;
@@ -668,46 +973,4 @@ index ece2309..b8a4e80 100644
    /**
     * Style configuration for markdown elements.
     * @platform ios, android, web
-diff --git a/lib/typescript/src/types/MarkdownTextProps.d.ts b/lib/typescript/src/types/MarkdownTextProps.d.ts
-index fbd92f5..9854a2e 100644
---- a/lib/typescript/src/types/MarkdownTextProps.d.ts
-+++ b/lib/typescript/src/types/MarkdownTextProps.d.ts
-@@ -127,6 +127,7 @@ export interface EnrichedMarkdownTextProps extends Omit<ViewProps, 'style'> {
-      * @platform ios
-      */
-     nativeMarkdownRevision?: number;
-+    synchronousFirstRender?: boolean;
-     /**
-      * Style configuration for markdown elements.
-      * @platform ios, android, web
-diff --git a/ios/generated/ReactCodegen/EnrichedMarkdownTextSpec/Props.cpp b/ios/generated/ReactCodegen/EnrichedMarkdownTextSpec/Props.cpp
-index 7cbb72a..34452a0 100644
---- a/ios/generated/ReactCodegen/EnrichedMarkdownTextSpec/Props.cpp
-+++ b/ios/generated/ReactCodegen/EnrichedMarkdownTextSpec/Props.cpp
-@@ -22,6 +22,7 @@ EnrichedMarkdownProps::EnrichedMarkdownProps(
-     markdown(convertRawProp(context, rawProps, "markdown", sourceProps.markdown, {})),
-     nativeMarkdownBlockId(convertRawProp(context, rawProps, "nativeMarkdownBlockId", sourceProps.nativeMarkdownBlockId, {})),
-     nativeMarkdownRevision(convertRawProp(context, rawProps, "nativeMarkdownRevision", sourceProps.nativeMarkdownRevision, {0.0})),
-+    synchronousFirstRender(convertRawProp(context, rawProps, "synchronousFirstRender", sourceProps.synchronousFirstRender, {false})),
-     markdownStyle(convertRawProp(context, rawProps, "markdownStyle", sourceProps.markdownStyle, {})),
-     enableImagePress(convertRawProp(context, rawProps, "enableImagePress", sourceProps.enableImagePress, {false})),
-     enableTaskListItemToggle(convertRawProp(context, rawProps, "enableTaskListItemToggle", sourceProps.enableTaskListItemToggle, {true})),
-diff --git a/ios/input/EnrichedMarkdownTextInput.mm b/ios/input/EnrichedMarkdownTextInput.mm
-index e701d8f..6e4b89f 100644
---- a/ios/input/EnrichedMarkdownTextInput.mm
-+++ b/ios/input/EnrichedMarkdownTextInput.mm
-@@ -704,7 +704,14 @@ - (void)didMoveToWindow
- 
-     const auto &viewProps = *std::static_pointer_cast<EnrichedMarkdownTextInputProps const>(_props);
-     if (viewProps.autoFocus) {
-+#if TARGET_OS_OSX
-+      // After the call that attached the view, which may restore the window's previous responder.
-+      dispatch_async(dispatch_get_main_queue(), ^{
-+        if (self.window) ENRMFocusTextView(self->_textView);
-+      });
-+#else
-       ENRMFocusTextView(_textView);
-+#endif
-     }
-   }
- }
+    */

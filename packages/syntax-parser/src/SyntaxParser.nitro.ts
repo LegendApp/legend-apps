@@ -66,6 +66,7 @@ export interface SyntaxParser
   getGrammarPlatform(): string;
   installTreeGrammar(name: string, url: string, sha256: string, bytes: number,
     progress: (completed: number, total: number) => void): Promise<string>;
+  setGrammarRequestListener(listener: (language: string) => void): void;
   highlightString(source: string, language: string, theme: string): Promise<SyntaxHighlightResult>;
   highlightTreeString(source: string, language: string, theme: string): Promise<SyntaxHighlightResult>;
   loadCodeFile(

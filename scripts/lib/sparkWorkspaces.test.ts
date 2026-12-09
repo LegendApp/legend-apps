@@ -492,6 +492,14 @@ test("Spark Release workspaces apply benchmark Markdown options only to Chat His
   }
 });
 
+test("Markdown Release workspaces load code highlighting grammars from the app", async () => {
+  const manifest = await loadAppManifest("markdown");
+  const config = (mode: "dev" | "release") =>
+    JSON.parse(fs.readFileSync(path.join(prepareSparkWorkspace(manifest, mode), "package.json"), "utf8"))["enriched-markdown"];
+  assert.equal(config("release").downloadableCodeHighlightGrammars, true);
+  assert.equal(config("dev").downloadableCodeHighlightGrammars, undefined);
+});
+
 test("preparing a shared consumer preserves old installs without leaving a shadowing node_modules", () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "spark-previous-install-"));
   const project = path.join(root, "example");

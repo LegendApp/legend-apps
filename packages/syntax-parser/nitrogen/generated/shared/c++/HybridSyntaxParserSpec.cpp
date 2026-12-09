@@ -17,6 +17,7 @@ namespace margelo::nitro::legendapps::syntaxparser {
       prototype.registerHybridMethod("isTreeGrammarLoaded", &HybridSyntaxParserSpec::isTreeGrammarLoaded);
       prototype.registerHybridMethod("getGrammarPlatform", &HybridSyntaxParserSpec::getGrammarPlatform);
       prototype.registerHybridMethod("installTreeGrammar", &HybridSyntaxParserSpec::installTreeGrammar);
+      prototype.registerHybridMethod("setGrammarRequestListener", &HybridSyntaxParserSpec::setGrammarRequestListener);
       prototype.registerHybridMethod("highlightString", &HybridSyntaxParserSpec::highlightString);
       prototype.registerHybridMethod("highlightTreeString", &HybridSyntaxParserSpec::highlightTreeString);
       prototype.registerHybridMethod("loadCodeFile", &HybridSyntaxParserSpec::loadCodeFile);

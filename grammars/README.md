@@ -21,6 +21,10 @@ Vue, Svelte, Astro, regular expressions, Fish, unified diffs, and gitignore.
 Parsers outside the app's bundled set load on demand through the shared manager
 and installer in `packages/syntax-parser`. Cached packs work offline.
 Code, the Slides source editor and code blocks, and Diff use Tree-sitter.
+Legend Markdown compiles no grammars: its fenced code blocks use these packs
+through enriched-markdown's host-grammar mode (`downloadableCodeHighlightGrammars`
+in the app's `package.json`). A block without a loaded grammar stays plain and
+asks once per launch; it recolors in place when the pack loads.
 Missing/unavailable packs render plain text with download progress and retry in
 source views. Theme colors remain compatible with VS Code themes.
 

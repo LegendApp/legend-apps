@@ -3,7 +3,7 @@ import { treeGrammarManager } from "./treeGrammarService";
 import { NitroModules } from "react-native-nitro-modules";
 import { defaultSyntaxThemeName } from "./syntaxAssets";
 import type { SyntaxParser } from "./SyntaxParser.nitro";
-export { treeGrammarManager, ensureTreeGrammarsForPaths } from "./treeGrammarService";
+export { treeGrammarManager, ensureTreeGrammarsForPaths, serveCodeBlockGrammarRequests } from "./treeGrammarService";
 export { canonicalGrammar, detectGrammar, grammarLanguageOptions, isKnownGrammar, type GrammarProgress } from "./grammarDownloads";
 export { useGrammarProgress } from "./useGrammarProgress";
 

@@ -27,6 +27,9 @@ std::shared_ptr<Promise<std::string>> HybridSyntaxParser::installTreeGrammar(con
     const std::string& sha256, double bytes, const std::function<void(double, double)>& progress) {
   return Promise<std::string>::async([=] { return installGrammarPack(name, url, sha256, bytes, progress); });
 }
+void HybridSyntaxParser::setGrammarRequestListener(const std::function<void(const std::string&)>& listener) {
+  setCodeBlockGrammarRequestListener(listener);
+}
 
 std::shared_ptr<Promise<SyntaxHighlightResult>> HybridSyntaxParser::highlightString(
     const std::string& source,

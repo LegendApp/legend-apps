@@ -11,6 +11,7 @@ public:
   std::string getGrammarPlatform() override;
   std::shared_ptr<Promise<std::string>> installTreeGrammar(const std::string& name, const std::string& url,
     const std::string& sha256, double bytes, const std::function<void(double, double)>& progress) override;
+  void setGrammarRequestListener(const std::function<void(const std::string&)>& listener) override;
 
   std::shared_ptr<Promise<SyntaxHighlightResult>> highlightString(
       const std::string& source,

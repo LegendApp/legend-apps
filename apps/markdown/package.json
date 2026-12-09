@@ -19,6 +19,10 @@
     "uniwind": "^1.6.3",
     "@legendapp/spark": "catalog:",
     "@legend-apps/storage": "0.0.0",
-    "@legend-apps/runtime-utils": "0.0.0"
+    "@legend-apps/runtime-utils": "0.0.0",
+    "@legend-apps/syntax-parser": "workspace:*"
+  },
+  "enriched-markdown": {
+    "downloadableCodeHighlightGrammars": true
   }
 }

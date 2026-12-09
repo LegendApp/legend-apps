@@ -1,6 +1,6 @@
 import { NitroModules } from "react-native-nitro-modules";
 import type { SyntaxParser } from "./SyntaxParser.nitro";
-import { createGrammarManager, detectGrammar, validateGrammarManifest } from "./grammarDownloads";
+import { createGrammarManager, detectGrammar, isKnownGrammar, validateGrammarManifest } from "./grammarDownloads";
 import { getSyntaxAssetStorage } from "./syntaxAssets";
 
 let native: SyntaxParser | undefined;
@@ -51,4 +51,12 @@ export async function ensureTreeGrammarsForPaths(paths: readonly string[]) {
   const languages = [...new Set(paths.map((path) => detectGrammar(path)).filter(Boolean))];
   await Promise.allSettled(languages.filter((language) => treeGrammarManager.getSnapshot(language).phase !== "error")
     .map((language) => treeGrammarManager.ensure(language)));
+}
+
+// Native code blocks ask once per language as they render without a loaded grammar.
+// Downloads run in the background; the blocks stay plain until the grammar loads.
+export function serveCodeBlockGrammarRequests() {
+  parser().setGrammarRequestListener((language) => {
+    if (isKnownGrammar(language)) treeGrammarManager.ensure(language).catch(() => {});
+  });
 }

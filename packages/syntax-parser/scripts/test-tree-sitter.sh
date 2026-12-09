@@ -23,6 +23,12 @@ clang++ -DLEGEND_SYNTAX_TEST_GRAMMARS -std=c++20 -O2 -Wall -Wextra -Werror "$syn
   "$syntax_root/cpp/TreeSitterHighlighter.cpp" "$tree_build/"*.o -o "$tree_build/markdown-test"
 "$tree_build/markdown-test" "$syntax_root/../../apps/slides/examples/"*.mdx \
   "$syntax_root/TREE_SITTER.md"
+enriched="$syntax_root/../../node_modules/react-native-enriched-markdown/cpp/highlight"
+clang++ -DLEGEND_SYNTAX_TEST_GRAMMARS -DENRICHED_MARKDOWN_CODE_HIGHLIGHT -DENRICHED_MARKDOWN_HOST_GRAMMARS -std=c++20 -O2 -Wall -Wextra -Werror \
+  -fobjc-arc -I"$enriched" "$syntax_root/tests/CodeBlockGrammars.test.mm" "$syntax_root/cpp/CodeBlockGrammars.mm" \
+  "$enriched/CodeBlockHighlighter.cpp" "$enriched/CodeBlockLanguages.cpp" "$syntax_root/cpp/TreeSitterHighlighter.cpp" \
+  "$tree_build/"*.o -framework Foundation -o "$tree_build/code-block-test"
+"$tree_build/code-block-test"
 clang -std=c11 -O2 -I"$tree_vendor/runtime/include" -c "$tree_vendor/runtime/src/lib.c" -o "$tree_build/runtime.unprefixed"
 clang -std=c11 -O2 -I"$tree_vendor/javascript/src" -c "$tree_vendor/javascript/src/parser.c" -o "$tree_build/javascript-parser.unprefixed"
 clang -std=c11 -O2 -I"$tree_vendor/javascript/src" -c "$tree_vendor/javascript/src/scanner.c" -o "$tree_build/javascript-scanner.unprefixed"

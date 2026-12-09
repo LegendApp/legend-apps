@@ -31,6 +31,7 @@ const manifest = {
       "@legendapp/spark/shortcuts",
       "@legend-apps/markdown-block-editor",
       "@legend-apps/markdown-parser",
+      "@legend-apps/syntax-parser",
       "@legendapp/spark/menus",
       "@legendapp/spark/processes",
       "@legendapp/spark/windows",

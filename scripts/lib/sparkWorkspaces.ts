@@ -6,7 +6,7 @@ import path from "node:path";
 import { appsDir, rootDir, shellDir, loadAppPackageMetadata } from "./apps";
 import { getActiveNativePackages, getExcludedNativePackages } from "./nativeModules";
 import { getMacOSReleaseBuild, getMacOSSparkleFeedUrl, getMacOSSparklePublicEdKey } from "./release";
-import { getMacOSReleaseMarkdownConfig, getMacOSReleaseProfile } from "./macosReleaseProfile";
+import { getMacOSReleaseMarkdownConfig } from "./macosReleaseProfile";
 import type { AppManifest } from "./types";
 import { acquireInstallLock } from "./sparkInstall";
 import { preservePreviousSparkInstall, sharedSparkWorkspace, sparkSdkPackages, sparkSdkRoot } from "./sparkSdk";
@@ -188,7 +188,7 @@ export function prepareSparkWorkspace(manifest: AppManifest, mode: "dev" | "rele
     dependencies, overrides: { ...repo.overrides, ...dependencies },
     patchedDependencies: Object.fromEntries(Object.entries(repo.patchedDependencies ?? {}).map(([name, file]) => [name, path.relative(project, path.resolve(rootDir, file as string))])),
     ...(active.some(pkg => pkg.name === "react-native-enriched-markdown")
-      ? { "enriched-markdown": mode === "release" && getMacOSReleaseProfile(manifest.id) === "benchmark"
+      ? { "enriched-markdown": mode === "release"
         ? getMacOSReleaseMarkdownConfig(manifest.id, repo["enriched-markdown"], app["enriched-markdown"])
         : repo["enriched-markdown"] } : {}),
   });
