@@ -55,8 +55,10 @@ export async function ensureTreeGrammarsForPaths(paths: readonly string[]) {
 
 // Native code blocks ask once per language as they render without a loaded grammar.
 // Downloads run in the background; the blocks stay plain until the grammar loads.
+// Setting the listener again clears native's asked-for set, so after a failed
+// download the next render of that language asks, and retries, again.
 export function serveCodeBlockGrammarRequests() {
   parser().setGrammarRequestListener((language) => {
-    if (isKnownGrammar(language)) treeGrammarManager.ensure(language).catch(() => {});
+    if (isKnownGrammar(language)) treeGrammarManager.ensure(language).catch(serveCodeBlockGrammarRequests);
   });
 }

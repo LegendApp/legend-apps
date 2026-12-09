@@ -38,5 +38,11 @@ int main() {
   // Over the size cap stays plain without asking for a grammar.
   assert(Markdown::highlightCode(std::string(60 * 1024, 'x'), "go").empty());
   assert(requests.size() == 2);
+
+  // Setting the listener again (after a failed download) lets the next render ask again.
+  std::vector<std::string> retries;
+  setCodeBlockGrammarRequestListener([&](const std::string& language) { retries.push_back(language); });
+  assert(Markdown::highlightCode("echo hi", "sh").empty());
+  assert((retries == std::vector<std::string>{"bash"}));
   std::cout << "Code block grammar bridge tests passed\n";
 }

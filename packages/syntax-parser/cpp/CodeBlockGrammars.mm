@@ -22,7 +22,7 @@ using namespace margelo::nitro::legendapps::syntaxparser;
 
 // Code-block highlighting for react-native-enriched-markdown's host-grammar mode.
 // Spans are UTF-16 offsets into code. Without a loaded grammar, asks the listener
-// once per language and returns false so the block stays plain.
+// once per language (until the listener is set again) and returns false so the block stays plain.
 extern "C" bool legend_syntax_highlight_code_block(const char* code, size_t size, const char* language, void* context,
     void (*capture)(void* context, uint32_t start, uint32_t end, const char* name, size_t length)) {
   try {
