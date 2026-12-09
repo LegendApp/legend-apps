@@ -1,11 +1,13 @@
 import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 import { runCommand } from "@legendapp/spark/processes";
 import { runAssistantModel } from "../markdownAssistant";
+import { installPluginCompiler } from "../markdownPluginCompiler";
 import { draftPersonalMarkdownPlugin, type PersonalPluginDraft } from "../markdownPersonalPluginAuthoring";
 import { MarkdownPersonalPluginAuthoring } from "../settings/MarkdownPersonalPluginAuthoring";
 
 jest.mock("../markdownAssistant", () => ({ runAssistantModel: jest.fn() }));
 jest.mock("@legendapp/spark/processes", () => ({ runCommand: jest.fn() }));
+jest.mock("../markdownPluginCompiler", () => ({ installPluginCompiler: jest.fn(async () => "/data/plugin-compiler/esbuild") }));
 
 const fields = {
   name: "Tighten Notes",
@@ -30,7 +32,7 @@ beforeEach(() => {
   jest.mocked(runCommand).mockResolvedValue(compiled);
 });
 
-it("compiles the exact proposed source with the packaged compiler and no project inputs", async () => {
+it("compiles the exact proposed source with the installed compiler and no project inputs", async () => {
   const controller = new AbortController();
   const previous: PersonalPluginDraft = {
     ...fields,
@@ -38,17 +40,17 @@ it("compiles the exact proposed source with the packaged compiler and no project
     javascript: "approved JavaScript",
     source: "// approved TSX",
   };
-  const onCompiling = jest.fn();
-  const draft = await draftPersonalMarkdownPlugin("  Make it shorter  ", previous, controller.signal, onCompiling);
+  const onProgress = jest.fn();
+  const draft = await draftPersonalMarkdownPlugin("  Make it shorter  ", previous, controller.signal, onProgress);
   const [prompt, signal] = jest.mocked(runAssistantModel).mock.calls[0];
   expect(JSON.parse(prompt.slice(prompt.lastIndexOf("\n") + 1))).toEqual({
     description: "Make it shorter",
     previousSource: "// approved TSX",
   });
   expect(signal).toBe(controller.signal);
-  expect(onCompiling).toHaveBeenCalledTimes(1);
+  expect(onProgress.mock.calls).toEqual([[{ step: "drafting" }], [{ step: "compiling" }]]);
   expect(runCommand).toHaveBeenCalledWith({
-    target: { type: "helper", name: "markdown-plugin-compiler" },
+    target: { type: "executable", path: "/data/plugin-compiler/esbuild" },
     args: ["--loader=tsx", "--format=cjs", "--jsx=automatic", "--tsconfig-raw={}", "--sourcefile=personal-plugin.tsx"],
     input: fields.source,
     signal: controller.signal,
@@ -109,4 +111,22 @@ it("cancels a running draft and ignores a late model response", async () => {
   await act(() => { complete(JSON.stringify(fields)); });
   expect(runCommand).not.toHaveBeenCalled();
   expect(view.queryByText("Plugin source")).toBeNull();
+});
+
+it("shows compiler download progress and retries a failed download before drafting", async () => {
+  let fail!: (error: Error) => void;
+  jest.mocked(installPluginCompiler).mockImplementationOnce((_signal, onProgress) => {
+    onProgress(0.42);
+    return new Promise((_, reject) => { fail = reject; });
+  });
+  const view = await render(<MarkdownPersonalPluginAuthoring onApprove={jest.fn()} onCancel={jest.fn()} />);
+  await fireEvent.changeText(view.getByLabelText("Plugin description"), "Tighten a selected paragraph");
+  await fireEvent.press(view.getByLabelText("Generate Draft"));
+  expect(view.getByText("Downloading plugin compiler… 42%")).toBeTruthy();
+  await act(() => { fail(new Error("Couldn't download the plugin compiler. Check your connection and try again.")); });
+  expect(view.getByText(/Couldn't download the plugin compiler/)).toBeTruthy();
+  expect(runAssistantModel).not.toHaveBeenCalled();
+
+  await fireEvent.press(view.getByLabelText("Generate Draft"));
+  await waitFor(() => expect(view.getByText(fields.source)).toBeTruthy());
 });

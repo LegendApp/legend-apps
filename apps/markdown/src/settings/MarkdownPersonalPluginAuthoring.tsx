@@ -4,6 +4,7 @@ import {
   draftPersonalMarkdownPlugin,
   personalPluginDescriptionLimit,
   type PersonalPluginDraft,
+  type PersonalPluginProgress,
 } from "../markdownPersonalPluginAuthoring";
 
 export function MarkdownPersonalPluginAuthoring({ previous, onApprove, onCancel }: {
@@ -13,7 +14,7 @@ export function MarkdownPersonalPluginAuthoring({ previous, onApprove, onCancel 
 }) {
   const [description, setDescription] = useState("");
   const [draft, setDraft] = useState<PersonalPluginDraft>();
-  const [progress, setProgress] = useState<"drafting" | "compiling">();
+  const [progress, setProgress] = useState<PersonalPluginProgress>();
   const [error, setError] = useState("");
   const request = useRef<AbortController>(null);
   const approved = useRef(false);
@@ -24,11 +25,9 @@ export function MarkdownPersonalPluginAuthoring({ previous, onApprove, onCancel 
     if (request.current || !description.trim()) return;
     const controller = new AbortController();
     request.current = controller;
-    setProgress("drafting");
+    setProgress({ step: "drafting" });
     setError("");
-    void draftPersonalMarkdownPlugin(description, previous, controller.signal, () => {
-      setProgress("compiling");
-    }).then((result) => {
+    void draftPersonalMarkdownPlugin(description, previous, controller.signal, setProgress).then((result) => {
       if (!controller.signal.aborted) setDraft(result);
     }, (reason: unknown) => {
       if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : String(reason));
@@ -94,7 +93,9 @@ export function MarkdownPersonalPluginAuthoring({ previous, onApprove, onCancel 
       )}
       {progress ? (
         <Text accessibilityLiveRegion="polite" className="text-text-secondary">
-          {progress === "drafting" ? "Drafting plugin…" : "Compiling plugin…"}
+          {progress.step === "downloading"
+            ? `Downloading plugin compiler… ${Math.round(progress.fraction * 100)}%`
+            : progress.step === "drafting" ? "Drafting plugin…" : "Compiling plugin…"}
         </Text>
       ) : null}
       {error ? <Text accessibilityRole="alert" className="text-foreground" selectable>{error}</Text> : null}

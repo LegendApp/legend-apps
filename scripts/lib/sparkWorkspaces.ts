@@ -45,7 +45,6 @@ function write(file: string, value: string | object) {
 /** Translate app identity and the explicit native module graph into Spark config. */
 export function sparkConfig(manifest: AppManifest, mode: "dev" | "release" = "dev", project = sparkWorkspace(manifest.id, mode)) {
   const markdownCompiler = manifest.id === "markdown" && mode === "release";
-  const macOSArch = (process.env.SPARK_MACOS_ARCH ?? process.arch).toLowerCase();
   const icon = [
     path.join(appsDir, manifest.id, "macos/legendapp-shell-macos/Assets.xcassets/AppIcon.appiconset"),
     path.join(appsDir, manifest.id, "AppIcon.appiconset"),
@@ -145,7 +144,6 @@ export function sparkConfig(manifest: AppManifest, mode: "dev" | "release" = "de
       "macos-arm64": { directory: ".spark/compiler/helper", executable: "run" },
       "macos-x64": { directory: ".spark/compiler/helper", executable: "run" },
     } } } : {}),
-    ...(markdownCompiler ? { helpers: { "markdown-plugin-compiler": `.spark/plugin-compiler-${macOSArch}.bin` } } : {}),
     expo: {
       slug: manifest.id,
       // Metro aliases are generated below; Expo's TS setup expects the pre-7 compiler API.

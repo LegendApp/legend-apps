@@ -1,5 +1,6 @@
 import { runCommand } from "@legendapp/spark/processes";
 import { runAssistantModel } from "./markdownAssistant";
+import { installPluginCompiler } from "./markdownPluginCompiler";
 
 export type PersonalPluginDraft = Readonly<{
   sdkVersion: 1;
@@ -9,6 +10,8 @@ export type PersonalPluginDraft = Readonly<{
   source: string;
   javascript: string;
 }>;
+
+export type PersonalPluginProgress = { step: "downloading"; fraction: number } | { step: "drafting" | "compiling" };
 
 export const personalPluginDescriptionLimit = 4000;
 const compilerArgs = [
@@ -51,7 +54,7 @@ export async function draftPersonalMarkdownPlugin(
   description: string,
   previous: PersonalPluginDraft | undefined,
   signal: AbortSignal,
-  onCompiling: () => void,
+  onProgress: (progress: PersonalPluginProgress) => void,
 ): Promise<PersonalPluginDraft> {
   const request = description.trim();
   if (!request || request.length > personalPluginDescriptionLimit) {
@@ -69,13 +72,15 @@ export async function draftPersonalMarkdownPlugin(
     JSON.stringify({ description: request, previousSource: previous?.source }),
   ].join("\n");
 
+  const compiler = await installPluginCompiler(signal, fraction => onProgress({ step: "downloading", fraction }));
   if (signal.aborted) throw new Error("Cancelled.");
+  onProgress({ step: "drafting" });
   const output = await runAssistantModel(prompt, signal);
   if (signal.aborted) throw new Error("Cancelled.");
   const draft = parseDraft(output);
-  onCompiling();
+  onProgress({ step: "compiling" });
   const result = await runCommand({
-    target: { type: "helper", name: "markdown-plugin-compiler" },
+    target: { type: "executable", path: compiler },
     args: compilerArgs,
     input: draft.source,
     signal,

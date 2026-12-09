@@ -11,7 +11,7 @@ Built-in plugin commands and declarative manifests are available in DEV builds. 
 
 ## Personal React Native plugins
 
-In the macOS release, open **Settings → General → Plugins → Create with Assistant**. Describe a tool that should act on selected text. Legend uses the signed-in Claude CLI to draft one TSX module, then compiles it with the app’s bundled compiler. The review shows the exact TSX and a fictional example. **Install and Enable** approves that source and its compiled output together.
+In the macOS release, open **Settings → General → Plugins → Create with Assistant**. Describe a tool that should act on selected text. Legend uses the signed-in Claude CLI to draft one TSX module, then compiles it with esbuild. The first time you create a plugin, Legend downloads that compiler (about 4 MB), checks it against a checksum built into the app, and keeps it for offline use. The review shows the exact TSX and a fictional example. **Install and Enable** approves that source and its compiled output together.
 
 Select text within one block, then choose the action from the **Plugins** menu. You can also pin it in Settings to add its button to the floating selection toolbar. The component opens in a sidebar in the current editor pane. Its selectionText prop is the captured quote. Call revealSelection() to jump to the passage or proposeEdit(replacement) to send a replacement to Legend’s Suggested Edits panel. Enable Suggested Edits in Plugins settings to review a replacement. The first version accepts reviewed replacements in plain paragraphs. Legend checks the original passage before Apply, and the change is undoable.
 

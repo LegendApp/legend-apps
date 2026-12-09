@@ -53,19 +53,6 @@ test("verified cloned dependencies receive the normal stamp and work offline", t
   assert.throws(() => installSparkWorkspace({ ...f.options, offline: true }, execute), /dependencies changed/);
 });
 
-test("a cross-architecture build prepares its optional binary even with a current stamp", t => {
-  const f = fixture(t);
-  const requiredOptionalPackage = "@esbuild/darwin-x64";
-  installSparkWorkspace(f.options, () => {});
-  const options = { ...f.options, requiredOptionalPackage };
-  assert.throws(() => installSparkWorkspace({ ...options, offline: true }), /missing @esbuild\/darwin-x64/);
-  assert.equal(installSparkWorkspace(options, args => {
-    assert.ok(args.includes("--cpu=*"));
-    f.write(`project/node_modules/${requiredOptionalPackage}/bin/esbuild`, "compiler");
-  }), "installed");
-  assert.equal(installSparkWorkspace({ ...options, offline: true }), "skipped");
-});
-
 test("Spark install checks accept trailing commas in bun.lock", t => {
   const f = fixture(t);
   f.write("project/bun.lock", '{"packages": {},}\n');

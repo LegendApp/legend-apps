@@ -2,7 +2,6 @@
 import { assertPublishedSpark } from "./lib/localSpark.cjs";
 import { runSharedDebugMetro } from "./lib/sparkDevServer";
 import path from "node:path";
-import fs from "node:fs";
 import { createRequire } from "node:module";
 import { assertSupportedPlatform, loadAppManifest, rootDir } from "./lib/apps";
 import { assertRaTeXVendor } from "./lib/enrichedMarkdownRaTeX";
@@ -22,9 +21,6 @@ if (!["prepare", "install", "build", "build-release", "run", "start", "pods", "a
 const manifest = await loadAppManifest(appId);
 assertSupportedPlatform(manifest, "macos");
 const mode = action === "build-release" ? "release" : "dev";
-const markdownCompiler = appId === "markdown" && mode === "release";
-const arch = (process.env.SPARK_MACOS_ARCH ?? process.arch).toLowerCase();
-const compilerPackage = `@esbuild/darwin-${arch}`;
 const devGrammarProject = codeDevGrammarWorkspace(appId, mode);
 const sharedDebug = !devGrammarProject && mode === "dev" && ["build", "run", "start"].includes(action);
 const sharedHost = sharedDebug ? await import("./lib/sharedDebugHost") : undefined;
@@ -45,22 +41,7 @@ try {
   if (mode === "release" || process.env.CI) assertPublishedSpark();
   if (installOptions.offline) assertSparkOfflineArgs(action === "run" ? actionArgs : actionTail);
   if (["install", "build", "build-release", "run", "start", "pods"].includes(action)) {
-    const requiredOptionalPackage = markdownCompiler && arch !== process.arch ? compilerPackage : undefined;
-    installSparkWorkspace({ project: rootDir, appId, env, ...installOptions, requiredOptionalPackage });
-  }
-  if (markdownCompiler) {
-    const require = createRequire(path.join(rootDir, "package.json"));
-    const compiler = createRequire(require.resolve("esbuild/package.json"));
-    const directory = path.join(project, ".spark");
-    fs.mkdirSync(directory, { recursive: true });
-    const staging = fs.mkdtempSync(path.join(directory, "plugin-compiler-stage-"));
-    try {
-      const staged = path.join(staging, "esbuild");
-      fs.copyFileSync(compiler.resolve(`${compilerPackage}/bin/esbuild`), staged);
-      fs.renameSync(staged, path.join(directory, `plugin-compiler-${arch}.bin`));
-    } finally {
-      fs.rmSync(staging, { recursive: true, force: true });
-    }
+    installSparkWorkspace({ project: rootDir, appId, env, ...installOptions });
   }
   if (appId === "slides" && action === "build-release") {
     const { packageSlidesCompilerBundle } = await import("./lib/slidesCompiler");
