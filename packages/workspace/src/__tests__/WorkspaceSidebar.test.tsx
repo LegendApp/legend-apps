@@ -80,7 +80,7 @@ function Harness({ props, sidebarOpenSetting = true, sidebarColors = colors, fil
 describe("WorkspaceSidebar", () => {
   let renderer: ReactTestRenderer;
   // File rows and folder disclosures use separate native actions.
-  const labels = () => renderer.root.findAll(node => typeof node.type === "string" && typeof node.props.accessibilityLabel === "string")
+  const labels = () => renderer.root.findByType("Sidebar" as never).findAll(node => typeof node.type === "string" && typeof node.props.accessibilityLabel === "string")
     .map(node => [
       node.type === ("NativeButton" as never) ? node.props.accessibilityLabel.replace(/^(Expand|Collapse) /, "") : node.props.accessibilityLabel,
       !node.props.accessibilityState?.disabled,
@@ -269,7 +269,7 @@ describe("WorkspaceSidebar", () => {
     expect(writeText).toHaveBeenCalledWith("/data/w.json", '{\n  "folders": [\n    "/repo",\n    "/other"\n  ],\n  "theme": "dark"\n}\n');
   });
 
-  it("shows Add Folder only while there are no folders, and adds and removes folders without touching disk", async () => {
+  it("offers Add Folder in empty and populated sidebars, and adds and removes folders without touching disk", async () => {
     await act(async () => { renderer = create(<Harness props={{}} />); });
     await act(async () => pressable().props.onPress());
     expect(onAddFolder).toHaveBeenCalledTimes(1);
@@ -278,6 +278,9 @@ describe("WorkspaceSidebar", () => {
     expect(workspace.state.folders).toEqual(["/repo", "/other"]);
     expect(workspace.state.sidebarOpen).toBe(true);
     expect(renderer.root.findAll(node => node.type === ("Text" as never) && node.props.children === "Add Folder…")).toHaveLength(0);
+
+    await act(async () => pressable("Add Folder").props.onPress());
+    expect(onAddFolder).toHaveBeenCalledTimes(2);
 
     chooseMenuItem("remove");
     await act(async () => sidebarItem("/other").props.onContextMenu({ windowPosition: { x: 5, y: 6 } }));

@@ -27,7 +27,7 @@ export type WorkspaceSidebarProps = {
   /** Rows for other files are shown dimmed and cannot be opened. */
   isDocumentPath?: (path: string) => boolean;
   listStyle?: SidebarListStyle;
-  /** Shows an Add Folder… button while there are no folders. */
+  /** Offers Add Folder in the sidebar. */
   onAddFolder?: () => void;
   onError: (error: unknown) => void;
   /** Called when every expanded folder has its listing, at first after the root folders load. */
@@ -199,6 +199,17 @@ export function WorkspaceSidebar({ activePath, colors, fileMenu, files, folderMe
     <View style={styles.root}>
       <View style={[styles.header, { height: titleBarHeight }]}>
         {onToggleSidebar ? <SidebarToggle colors={colors} label="Hide Sidebar" onPress={onToggleSidebar} /> : null}
+        {onAddFolder && folders.length > 0 ? (
+          <Pressable
+            accessibilityLabel="Add Folder"
+            accessibilityRole="button"
+            onPress={onAddFolder}
+            tooltip="Add Folder…"
+            style={({ pressed }) => [styles.addFolderTool, pressed && { backgroundColor: withAlpha(colors.foreground, 0.07) }]}
+          >
+            <SFSymbol color={colors.muted} name="folder.badge.plus" size={17} />
+          </Pressable>
+        ) : null}
       </View>
       {onAddFolder && folders.length === 0
         ? (
@@ -333,6 +344,15 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     marginHorizontal: 12,
     marginTop: 8,
+  },
+  addFolderTool: {
+    alignItems: "center",
+    borderRadius: 6,
+    height: 28,
+    justifyContent: "center",
+    marginLeft: "auto",
+    marginRight: 8,
+    width: 32,
   },
   contextMenuOutline: {
     position: "absolute",

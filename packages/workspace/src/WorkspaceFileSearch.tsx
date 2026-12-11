@@ -19,7 +19,7 @@ export type WorkspaceFileSearchProps = {
   acceptsPath: (path: string) => boolean;
   colors: { border: string; foreground: string; muted: string; surface: string; surfaceMuted: string };
   folders: readonly string[];
-  /** The footer's Open File: dismisses the panel for the system picker. */
+  /** Dismisses search and opens the system picker. */
   onBrowse: () => void;
   onDismiss: () => void;
   onError: (error: unknown) => void;
@@ -134,7 +134,7 @@ export function WorkspaceFileSearch({ acceptsPath, colors, folders, label, onBro
               : null}
           </ScrollView>
           <Pressable accessibilityRole="button" onPress={onBrowse} style={[styles.footer, { borderColor: colors.border }]}>
-            <Text style={[styles.name, { color: colors.foreground }]}>Open File</Text>
+            <Text style={[styles.name, { color: colors.foreground }]}>Browse…</Text>
           </Pressable>
         </View>
       </View>

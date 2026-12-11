@@ -1,5 +1,4 @@
 import {
-  openSelectedDocumentPath,
   useDocumentAppController,
   type DocumentAppController,
 } from "@legendapp/spark/app/documents";
@@ -11,13 +10,13 @@ import { createWorkspaceMenuHandlers, getLastFocusedDocumentWindowId, isDocument
 import { closeWindow, listWindows, showWindow } from "@legendapp/spark/windows";
 import { markdownPaneMenuItems } from "./useMarkdownMenus";
 import { useEffect, useState } from "react";
-import { editorWindowIdentifier, markdownFileTypes, markdownMenuOwnerId, settingsWindowIdentifier } from "./appConstants";
+import { editorWindowIdentifier, markdownMenuOwnerId, settingsWindowIdentifier } from "./appConstants";
 import {
   dispatchMarkdownEditorMenuAction,
   clearPendingMarkdownDocuments,
   openMarkdownDocumentInWindow,
 } from "./markdownEditorActions";
-import { getLaunchMarkdownFile, isMarkdownPath, newMarkdownDocumentLaunchArgument, shouldLaunchNewMarkdownDocument } from "./markdownFiles";
+import { chooseMarkdownFileOrFolder, getLaunchMarkdownFile, isMarkdownPath, newMarkdownDocumentLaunchArgument, shouldLaunchNewMarkdownDocument } from "./markdownFiles";
 import { getMarkdownE2ERunFromLaunchArguments } from "./MarkdownE2ERunner";
 import { getMarkdownMenuConfig, markdownMenuState$, markdownNativeTextFocused$, withNativeTextEditCommands } from "./markdownMenus";
 import { getMarkdownPluginCommands, useMarkdownPluginCommands } from "./markdownPluginHost";
@@ -28,6 +27,7 @@ import { unregisterMarkdownWindowQuitGuard, useMarkdownAppExit, whileOpeningMark
 import { loadMarkdownUserThemesSync } from "./userThemes";
 import {
   openMarkdownEditorWindow,
+  openMarkdownFolder,
   openMarkdownSettingsWindow,
   registerMarkdownWindows,
 } from "./markdownWindows";
@@ -46,20 +46,12 @@ function reportMarkdownAppControllerError(error: unknown) {
   console.error(`[MarkdownAppController] ${message}`);
 }
 
-async function openMarkdownEditorForSelectedFile(controller: DocumentAppController) {
-  const path = await openSelectedDocumentPath({
-    allowedFileTypes: markdownFileTypes,
-    invalidSelectionMessage: `Choose a Markdown file (${markdownFileTypes.map((type) => `.${type}`).join(", ")}).`,
-    isDocumentPath: isMarkdownPath,
-  });
-
-  if (path) {
-    await openMarkdownEditorWindow({ files: [path] });
-    controller.setDocumentWindowOpen(true);
-    return true;
-  }
-
-  return false;
+async function openMarkdownEditorForSelection(controller: DocumentAppController) {
+  const selection = await chooseMarkdownFileOrFolder();
+  if (!selection) return;
+  if (selection.kind === "folder") await openMarkdownFolder(selection.path);
+  else await openMarkdownEditorWindow({ files: [selection.path] });
+  controller.setDocumentWindowOpen(true);
 }
 
 async function openNewMarkdownEditorWindow(controller: DocumentAppController) {
@@ -86,12 +78,7 @@ function createMarkdownMenuHandlers(controller: DocumentAppController): MenuHand
     assistant: dispatchMarkdownEditorMenuAction,
     toggleSidebar: dispatchFocusedEditorMenuAction,
     toggleBacklinks: toggleMarkdownBacklinksOpenSetting,
-    // Without an editor window, Add Folder opens one on the chosen folders.
-    addFolder: (action: MenuAction) => {
-      if (!dispatchMarkdownEditorMenuAction(action)) workspaceHandlers.openFolder();
-    },
     newTab: dispatchMarkdownEditorMenuAction,
-    newFolder: dispatchMarkdownEditorMenuAction,
     newFile: (action: MenuAction) => {
       if (!dispatchMarkdownEditorMenuAction(action)) {
         openNewMarkdownEditorWindow(controller)
@@ -100,7 +87,7 @@ function createMarkdownMenuHandlers(controller: DocumentAppController): MenuHand
     },
     open: (action: MenuAction) => {
       if (!dispatchMarkdownEditorMenuAction(action)) {
-        openMarkdownEditorForSelectedFile(controller)
+        openMarkdownEditorForSelection(controller)
           .catch(reportMarkdownAppControllerError);
       }
     },

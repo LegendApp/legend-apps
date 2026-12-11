@@ -89,7 +89,7 @@ describe("MarkdownOpenFilePanel", () => {
 
     await act(async () => handlers().dismiss());
     expect(props.onDismiss).toHaveBeenCalledTimes(1);
-    await act(async () => fireEvent.press(view.getByText("Open File")));
+    await act(async () => fireEvent.press(view.getByText("Browse…")));
     expect(props.onBrowse).toHaveBeenCalledTimes(1);
     expect(props.onOpen).toHaveBeenCalledTimes(1);
     await view.unmount();

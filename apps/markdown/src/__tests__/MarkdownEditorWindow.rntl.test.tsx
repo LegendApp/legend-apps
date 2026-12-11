@@ -3,7 +3,7 @@ import { openFileDialog, saveFileDialog, showMessage } from "@legendapp/spark/di
 import { getDirectory, list, readText, stat, watch, writeChunks } from "@legendapp/spark/files";
 import { resolveCommand, runCommand } from "@legendapp/spark/processes";
 import { useRoutedHotkeys } from "@legendapp/spark/shortcuts/commands";
-import { beforeWindowClose } from "@legendapp/spark/windows";
+import { beforeWindowClose, listWindows, showWindow } from "@legendapp/spark/windows";
 import { observable } from "@legendapp/state";
 import React from "react";
 import { Animated, Platform, StyleSheet, Text } from "react-native";
@@ -105,6 +105,8 @@ const mockSession = {
 jest.mock("@legendapp/spark/windows", () => ({
   addWindowListener: jest.fn(async () => ({ remove: jest.fn(async () => {}) })),
   beforeWindowClose: jest.fn(async () => ({ remove: jest.fn(async () => {}) })),
+  listWindows: jest.fn(async () => []),
+  showWindow: jest.fn(async () => {}),
 }));
 
 jest.mock("@legendapp/spark/shortcuts/commands", () => ({ getDefaultHotkeyBindings: jest.requireActual("@legendapp/spark/shortcuts/commands").getDefaultHotkeyBindings, createHotkeyRouter: jest.fn(() => ({})), useRoutedHotkeys: jest.fn() }));
@@ -118,7 +120,7 @@ jest.mock("@legendapp/spark/files", () => ({
   getDirectory: jest.fn(async () => "/app-data"),
   list: jest.fn(async () => []),
   readText: jest.fn(),
-  stat: jest.fn(),
+  stat: jest.fn(async () => ({ type: "file", modifiedAt: 0, size: 0 })),
   watch: jest.fn(async () => ({ remove: jest.fn(async () => {}) })),
   writeChunks: jest.fn(async () => 0),
 }));
@@ -1120,7 +1122,7 @@ describe("MarkdownEditorWindow e2e launch routing", () => {
       await view.unmount();
       mockSessionState$.watchedFilename.set(null);
       jest.mocked(list).mockResolvedValue([]);
-      jest.mocked(stat).mockReset();
+      jest.mocked(stat).mockReset().mockResolvedValue({ type: "file", modifiedAt: 0, size: 0 });
       jest.mocked(readText).mockReset();
     }
   });
@@ -1208,24 +1210,44 @@ describe("MarkdownEditorWindow e2e launch routing", () => {
   });
 
   it("keeps each window's sidebar folders in its own quit snapshot", async () => {
-    const { useMarkdownMenus } = jest.requireMock("../useMarkdownMenus");
     mockSidebarFolders = ["/notes"];
     try {
       const view = await render(<MarkdownEditorWindow />);
       expect(view.getByLabelText("notes")).toBeTruthy();
-      expect(view.queryByText("Add Folder…")).toBeNull();
+      expect(view.getByLabelText("Add Folder")).toBeTruthy();
       expect(mockRegisterMarkdownWindowQuitGuard.mock.lastCall![1].snapshot().folders).toEqual(["/notes"]);
-      expect(useMarkdownMenus).toHaveBeenLastCalledWith(expect.objectContaining({ hasFolders: true }));
       await view.unmount();
 
       const other = await render(<MarkdownEditorWindow windowId="markdown-editor-2" />);
       expect(other.queryByLabelText("notes")).toBeNull();
       expect(other.getByText("Add Folder…")).toBeTruthy();
-      expect(useMarkdownMenus).toHaveBeenLastCalledWith(expect.objectContaining({ hasFolders: false }));
       expect(mockRegisterMarkdownWindowQuitGuard.mock.lastCall![1].snapshot().folders).toEqual([]);
       await other.unmount();
     } finally {
       mockSidebarFolders = [];
+    }
+  });
+
+  it("uses an empty window for a folder and focuses that workspace when opened again", async () => {
+    const emptyId = "markdown-editor";
+    const busyId = "markdown-editor-2";
+    const empty = await render(<MarkdownEditorWindow windowId={emptyId} />);
+    const busy = await render(<MarkdownEditorWindow windowId={busyId} files={["/docs/a.md"]} />);
+    const pickFolder = mockUseMarkdownDocumentSession.mock.calls.at(-1)![0].onOpenFolder;
+    const windows = [{ id: emptyId, focused: true }, { id: busyId, focused: false }] as Awaited<ReturnType<typeof listWindows>>;
+    jest.mocked(listWindows).mockResolvedValue(windows);
+    try {
+      await act(async () => pickFolder("/notes", busyId));
+      expect(empty.getByLabelText("notes")).toBeTruthy();
+      expect(busy.queryByLabelText("notes")).toBeNull();
+
+      await act(async () => pickFolder("/notes", busyId));
+      expect(showWindow).toHaveBeenLastCalledWith(emptyId);
+      expect(busy.getAllByLabelText("a.md").some(node => node.props.accessibilityRole === "tab")).toBe(true);
+    } finally {
+      jest.mocked(listWindows).mockResolvedValue([]);
+      await empty.unmount();
+      await busy.unmount();
     }
   });
 
@@ -1486,37 +1508,30 @@ describe("MarkdownEditorWindow e2e launch routing", () => {
       beforeEach(() => { mockSidebarFolders = ["/notes"]; });
       afterEach(() => { prepare.mockReset().mockResolvedValue(true); });
 
-      it("replaces the tab Open File came from once it is ready to close, and keeps it when that is canceled", async () => {
+      it("opens a new tab without closing the current document, then focuses an existing tab", async () => {
         const view = await render(<MarkdownEditorWindow files={["/docs/a.md", "/docs/b.md"]} />);
-        prepare.mockResolvedValueOnce(false);
         await pick("/notes/c.md");
-        expect(tabs(view)).toEqual(["a.md*", "b.md"]);
-
-        await pick("/notes/c.md");
-        expect(prepare).toHaveBeenCalledTimes(2);
-        expect(prepare).toHaveBeenNthCalledWith(1, expect.objectContaining({ autosaveEnabled: true, reason: "close" }));
-        expect(prepare).toHaveBeenNthCalledWith(2, expect.objectContaining({ autosaveEnabled: true, reason: "close" }));
-        expect(tabs(view)).toEqual(["c.md*", "b.md"]);
+        expect(tabs(view)).toEqual(["a.md", "c.md*", "b.md"]);
         expect(mockSession.openSelectedFile).toHaveBeenLastCalledWith("/notes/c.md");
-        await view.unmount();
-      });
-
-      it("leaves a pick of the same file alone, and lets an open file's tab take the place of the one Open File came from", async () => {
-        const view = await render(<MarkdownEditorWindow files={["/docs/a.md", "/docs/b.md"]} />);
-        await pick("/docs/a.md");
-        expect(tabs(view)).toEqual(["a.md*", "b.md"]);
-        expect(prepare).not.toHaveBeenCalled();
 
         await pick("/docs/b.md");
-        expect(tabs(view)).toEqual(["b.md*"]);
-        expect(prepare).toHaveBeenCalledTimes(1);
+        expect(tabs(view)).toEqual(["a.md", "c.md", "b.md*"]);
+        expect(prepare).not.toHaveBeenCalled();
         await view.unmount();
       });
 
-      it("puts an already open file in the slot of the tab Open File came from", async () => {
-        const view = await render(<MarkdownEditorWindow files={["/docs/a.md", "/docs/b.md", "/docs/c.md", "/docs/d.md"]} />);
-        await pick("/docs/c.md");
-        expect(tabs(view)).toEqual(["c.md*", "b.md", "d.md"]);
+      it("focuses an existing tab in another split pane", async () => {
+        const { createPaneLayout, openPaneTab, focusPane, splitPane } = jest.requireActual("@legend-apps/workspace");
+        const split = splitPane(createPaneLayout({ active: "/docs/a.md", paths: ["/docs/a.md"] }), "horizontal");
+        const layoutBeforeOpen = focusPane(openPaneTab(split, split.focused, "/docs/b.md"), "p0");
+        const view = await render(<MarkdownEditorWindow session={{
+          id: "markdown-editor", files: [], folders: ["/notes"], sidebarOpen: true, workspacePath: null, layout: layoutBeforeOpen,
+        }} />);
+        await pick("/docs/b.md");
+        const layout = mockRegisterMarkdownWindowQuitGuard.mock.lastCall![1].snapshot().layout;
+        expect(layout?.focused).toBe("p1");
+        expect(layout?.panes.p0.paths).toEqual(["/docs/a.md"]);
+        expect(layout?.panes.p1.active).toBe("/docs/b.md");
         await view.unmount();
       });
 
@@ -1532,44 +1547,16 @@ describe("MarkdownEditorWindow e2e launch routing", () => {
         await view.unmount();
       });
 
-      it("follows a draft saved before the system picker answers", async () => {
+      it("keeps a draft open when the system picker opens another file", async () => {
         mockSidebarFolders = [];
         jest.mocked(createMarkdownDraft).mockReturnValueOnce("/test-drafts/Untitled.md");
         const view = await render(<MarkdownEditorWindow files={["/docs/a.md"]} />);
         await act(async () => menus().onNewFile());
         await act(async () => menus().onOpenDocument());
         const session = mockUseMarkdownDocumentSession.mock.calls.at(-1)![0];
-        await act(async () => session.onFileSavedAs("/test-drafts/Untitled.md", "/docs/saved.md"));
-        expect(tabs(view)).toEqual(["a.md", "saved.md*"]);
         await act(async () => session.onOpenFile("/elsewhere/c.md"));
-        expect(tabs(view)).toEqual(["a.md", "c.md*"]);
-        await view.unmount();
-      });
-
-      it("replaces a draft with the system picker's file after Save As renames it", async () => {
-        mockSidebarFolders = [];
-        jest.mocked(createMarkdownDraft).mockReturnValueOnce("/test-drafts/Untitled.md");
-        const view = await render(<MarkdownEditorWindow files={["/docs/a.md"]} />);
-        await act(async () => menus().onNewFile());
-        await act(async () => menus().onOpenDocument());
-        expect(mockSession.openMarkdownDialog).toHaveBeenCalledTimes(1);
-        const session = mockUseMarkdownDocumentSession.mock.calls.at(-1)![0];
-        prepare.mockImplementationOnce(async () => { session.onFileSavedAs("/test-drafts/Untitled.md", "/docs/saved.md"); return true; });
-        await act(async () => session.onOpenFile("/elsewhere/c.md"));
-        expect(tabs(view)).toEqual(["a.md", "c.md*"]);
-        expect(mockSession.openSelectedFile).toHaveBeenLastCalledWith("/elsewhere/c.md");
-        await view.unmount();
-      });
-
-      it("drops a pick whose tab closed while it waited to close", async () => {
-        const view = await render(<MarkdownEditorWindow files={["/docs/a.md", "/docs/b.md"]} />);
-        let ready!: (value: boolean) => void;
-        prepare.mockImplementationOnce(() => new Promise(resolve => { ready = resolve; }));
-        await pick("/notes/c.md");
-        await act(async () => fireEvent.press(view.getByLabelText("Close a.md")));
-        expect(tabs(view)).toEqual(["b.md*"]);
-        await act(async () => ready(true));
-        expect(tabs(view)).toEqual(["b.md*"]);
+        expect(tabs(view)).toEqual(["a.md", "Untitled.md", "c.md*"]);
+        expect(prepare).not.toHaveBeenCalled();
         await view.unmount();
       });
     });
@@ -2348,14 +2335,13 @@ describe("MarkdownEditorWindow save identity", () => {
 
     jest.mocked(openFileDialog).mockResolvedValueOnce({ canceled: false, paths: [original] });
     await act(async () => menu().onOpenDocument());
-    // Open File replaces the renamed tab with a fresh editor for the original, and the other pane keeps its own tab.
-    expect(left.getByText(`document:${original}`)).not.toBe(sourceDocument);
-    expect(left.queryByText(`document:${destination}`, { includeHiddenElements: true })).toBeNull();
-    expect(right.getByText(`document:${destination}`)).toBe(otherDocument);
+    expect(right.getByText(`document:${original}`)).not.toBe(sourceDocument);
+    expect(left.getByText(`document:${destination}`)).toBe(sourceDocument);
+    expect(right.getByText(`document:${destination}`, { includeHiddenElements: true })).toBe(otherDocument);
     await view.unmount();
   });
 
-  it.each(["enabled", "disabled"] as const)("protects the last dirty view when Open File replaces a pane with autosave %s", async autosave => {
+  it.each(["enabled", "disabled"] as const)("preserves dirty views when Open opens another tab with autosave %s", async autosave => {
     const { createPaneLayout, focusPane, splitPane } = jest.requireActual("@legend-apps/workspace");
     const original = "/docs/original.md";
     const document = {};
@@ -2394,23 +2380,9 @@ describe("MarkdownEditorWindow save identity", () => {
     await pick();
     expect(left.getByText(`document:${destination}`)).toBeTruthy();
     expect(right.getByText(`document:${original}`)).toBe(peer);
-    expect(views.size).toBe(1);
+    expect(views.size).toBe(2);
     expect(save).not.toHaveBeenCalled();
     expect(confirm).not.toHaveBeenCalled();
-
-    await act(async () => fireEvent(rendered.getByTestId("markdown-pane-p1"), "startShouldSetResponderCapture"));
-    if (autosave === "disabled") {
-      confirm.mockResolvedValueOnce("cancel");
-      await pick();
-      expect(right.getByText(`document:${original}`)).toBe(peer);
-      expect(confirm).toHaveBeenCalledTimes(1);
-      expect(save).not.toHaveBeenCalled();
-      confirm.mockResolvedValueOnce("save");
-    }
-    await pick();
-    expect(save).toHaveBeenCalledTimes(1);
-    expect(right.getByText(`document:${destination}`)).toBeTruthy();
-    expect(views.size).toBe(0);
     await rendered.unmount();
   });
 });

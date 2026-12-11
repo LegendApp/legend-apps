@@ -1,3 +1,4 @@
+import { stat } from "@legendapp/spark/files";
 import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 import React, { useEffect, useRef } from "react";
 import { Text } from "react-native";
@@ -46,7 +47,9 @@ jest.mock("../markdownDrafts", () => ({
 
 jest.mock("../markdownStorage", () => ({ markdownStorage: { list: jest.fn(), read: jest.fn(), write: jest.fn() } }));
 
-const defaultOptions = { onOpenFile: jest.fn(), onFileSavedAs: jest.fn(), windowId: "markdown-editor" };
+jest.mock("@legendapp/spark/files", () => ({ stat: jest.fn(async () => ({ type: "file" })) }));
+
+const defaultOptions = { onOpenFile: jest.fn(), onOpenFolder: jest.fn(async () => {}), onFileSavedAs: jest.fn(), windowId: "markdown-editor" };
 
 function SessionHarness({ onState }: { onState: (state$: MarkdownDocumentSessionState$) => void }) {
   const session = useMarkdownDocumentSession(defaultOptions);
@@ -350,10 +353,19 @@ describe("useMarkdownDocumentSession", () => {
     await waitFor(() => {
       expect(mockOpenFileDialog).toHaveBeenCalledWith({
         filters: [{ extensions: markdownFileTypes }],
+        macos: { mixedSelection: true },
         selection: "files",
         windowId: "markdown-editor",
       });
     });
+  });
+
+  it("routes a selected directory with a Markdown extension as a folder", async () => {
+    jest.mocked(stat).mockResolvedValueOnce({ type: "directory", modifiedAt: 0, size: 0 });
+    mockOpenFileDialog.mockResolvedValue({ canceled: false, paths: ["/tmp/notes.md"] });
+
+    await render(<SessionHarness onState={() => undefined} />);
+    await waitFor(() => expect(defaultOptions.onOpenFolder).toHaveBeenCalledWith("/tmp/notes.md", "markdown-editor"));
   });
 
   it("reports unsupported files if the dialog returns a non-Markdown path", async () => {
@@ -364,8 +376,8 @@ describe("useMarkdownDocumentSession", () => {
       state$ = nextState$;
     }} />);
 
-    await view.findByText("Choose a Markdown file (.md, .markdown, .mdown, .mkd, .mdx).");
-    expect(state$?.lastError.peek()).toBe("Choose a Markdown file (.md, .markdown, .mdown, .mkd, .mdx).");
+    await view.findByText("Choose a Markdown file (.md, .markdown, .mdown, .mkd, .mdx) or folder.");
+    expect(state$?.lastError.peek()).toBe("Choose a Markdown file (.md, .markdown, .mdown, .mkd, .mdx) or folder.");
   });
 
   it("autosaves a dirty file-backed document before quit without prompting", async () => {

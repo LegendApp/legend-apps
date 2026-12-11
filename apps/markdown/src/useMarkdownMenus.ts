@@ -23,11 +23,7 @@ type MarkdownMenuOptions = {
   composerFocused$: Observable<boolean>;
   nativeTextFocused$: Observable<boolean>;
   openFileSearchOpen: boolean;
-  /** Whether the window has root folders, which New Folder needs. */
-  hasFolders: boolean;
-  onAddFolder: () => void;
   onNewFile: () => Promise<void>;
-  onNewFolder: () => void;
   onNewTab: () => void;
   documentCommandsRef: RefObject<MarkdownDocumentCommands | null>;
   onError: (error: unknown) => void;
@@ -75,7 +71,6 @@ const disabledDocumentMenuItems = [
   "spoiler",
   "link",
   "newTab",
-  "newFolder",
   ...markdownPaneMenuItems.filter(id => id !== "closeTab"),
 ];
 
@@ -88,10 +83,7 @@ export function useMarkdownMenus({
   composerFocused$,
   nativeTextFocused$,
   openFileSearchOpen,
-  hasFolders,
-  onAddFolder,
   onNewFile,
-  onNewFolder,
   onNewTab,
   documentCommandsRef,
   onError,
@@ -117,13 +109,11 @@ export function useMarkdownMenus({
   const menuHandlers = useMemo<MarkdownMenuHandlers>(() => ({
     ...Object.fromEntries(pluginCommands.map(({ id }) => [id, () => onRunPluginCommand(id)])),
     ...paneCommands,
-    addFolder: onAddFolder,
     assistant: onToggleAssistant,
     toggleSidebar: onToggleSidebar,
     newFile: () => {
       onNewFile().catch(onError);
     },
-    newFolder: onNewFolder,
     newTab: onNewTab,
     bold: () => documentCommandsRef.current?.toggleBold(),
     decreaseFontSize: decreaseMarkdownFontSizeSetting,
@@ -161,9 +151,7 @@ export function useMarkdownMenus({
     underline: () => documentCommandsRef.current?.toggleUnderline(),
     undo: () => documentCommandsRef.current?.undo(),
   }), [
-    onAddFolder,
     onNewFile,
-    onNewFolder,
     onNewTab,
     documentCommandsRef,
     onError,
@@ -208,7 +196,6 @@ export function useMarkdownMenus({
       { id: "link", enabled: canEdit },
       { id: "newTab", enabled: true },
       { id: "assistant", enabled: assistantEnabled },
-      { id: "newFolder", enabled: hasFolders },
       { id: "closeWindow", enabled: true },
       { id: "splitRight", enabled: paneCommandState.canSplitRight },
       { id: "splitDown", enabled: paneCommandState.canSplitDown },
@@ -225,7 +212,7 @@ export function useMarkdownMenus({
         toggleSidebar: { label: sidebarOpen ? "Hide Sidebar" : "Show Sidebar" },
       });
     });
-  }, [assistantEnabled, composerFocused$, hasFolders, nativeTextFocused$, openFileSearchOpen, paneCommandState, pluginCommands, sessionState$, sidebarOpen]);
+  }, [assistantEnabled, composerFocused$, nativeTextFocused$, openFileSearchOpen, paneCommandState, pluginCommands, sessionState$, sidebarOpen]);
 
   useEffect(() => {
     const unregister = registerMarkdownEditorMenuHandlers(windowId, menuHandlers, refreshMenuState);

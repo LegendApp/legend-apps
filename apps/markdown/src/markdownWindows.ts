@@ -1,12 +1,12 @@
 import { createSettingsWindowOptions } from "@legendapp/spark/ui/settings";
 import { createWindowsNavigator, type WindowsConfig } from "@legendapp/spark/windows";
-import { setWindowOptions } from "@legendapp/spark/windows";
+import { listWindows, setWindowOptions, showWindow } from "@legendapp/spark/windows";
 import { getLegendDisplayTheme, getLegendDisplayThemeAppearance } from "@legend-apps/theme";
 import type { MarkdownSaveState } from "@legend-apps/markdown-document";
 import { editorWindowIdentifier, editorWindowModuleName, settingsWindowIdentifier, settingsWindowModuleName, } from "./appConstants";
 import { getMarkdownChromeTheme, getMarkdownDisplayThemeSetting, getMarkdownSidebarOpenSetting } from "./markdownSettings";
 import { markdownEditorWindowTitle } from "./markdownWindowTitle";
-import { unadoptedMarkdownWindows, type MarkdownWindowSession } from "./markdownWindowSession";
+import { isMarkdownEditorWindowId, unadoptedMarkdownWindows, type MarkdownWindowSession } from "./markdownWindowSession";
 import { SettingsWindow } from "./SettingsWindow";
 import { loadMarkdownUserThemesSync } from "./userThemes";
 import { openOrShowWindow } from "@legend-apps/runtime-utils";
@@ -98,6 +98,34 @@ export function openMarkdownEditorWindow(props: MarkdownEditorWindowProps = {}, 
     return whileOpeningMarkdownEditors(() =>
         openDocumentWindow(editorWindowIdentifier, props, { ...createMarkdownEditorWindowOptions(sidebarOpen), showBehind }, unadoptedMarkdownWindows));
 }
+type MarkdownFolderWindow = {
+    folders: () => readonly string[];
+    isEmpty: () => boolean;
+    addFolders: (paths: readonly string[]) => void;
+};
+const folderWindows = new Map<string, MarkdownFolderWindow>();
+export function registerMarkdownFolderWindow(windowId: string, window: MarkdownFolderWindow) {
+    folderWindows.set(windowId, window);
+    return () => {
+        if (folderWindows.get(windowId) === window) folderWindows.delete(windowId);
+    };
+}
+
+export async function openMarkdownFolder(path: string, sourceWindowId?: string) {
+    const windows = (await listWindows()).filter(window => isMarkdownEditorWindowId(window.id));
+    const existing = windows.find(window => folderWindows.get(window.id)?.folders().includes(path));
+    if (existing) {
+        await showWindow(existing.id);
+        return;
+    }
+    const empty = windows.filter(window => folderWindows.get(window.id)?.isEmpty());
+    const target = empty.find(window => window.id === sourceWindowId) ?? empty.find(window => window.focused) ?? empty[0];
+    if (target) {
+        folderWindows.get(target.id)?.addFolders([path]);
+        await showWindow(target.id);
+    } else await openMarkdownEditorWindow({ folders: [path], sidebarOpen: true });
+}
+
 export function setMarkdownEditorWindowOptions({ appearance, filename, isDirty, isUntitledDocument, saveState, windowId, }: {
     appearance: "dark" | "light";
     filename: string;

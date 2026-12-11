@@ -1,4 +1,4 @@
-import { openFileDialog, saveFileDialog } from "@legendapp/spark/dialogs";
+import { saveFileDialog } from "@legendapp/spark/dialogs";
 import {
   isMarkdownFileConflictError,
   nativeMarkdownDocumentAdapter,
@@ -16,7 +16,7 @@ import { addRecentMarkdownFile, removeRecentMarkdownFile } from "./appMetadata";
 import { confirmDirtyDocumentTransition, type DirtyDocumentTransitionReason } from "./confirmDirtyDocumentTransition";
 import { prepareMarkdownFileRename } from "./markdownEditorActions";
 import { markdownComments } from "./markdownComments";
-import { getDirectory, getFilename, getMarkdownFilenameParts, isMarkdownPath, validateMarkdownTitle } from "./markdownFiles";
+import { chooseMarkdownFileOrFolder, getDirectory, getFilename, getMarkdownFilenameParts, isMarkdownPath, validateMarkdownTitle } from "./markdownFiles";
 import { isMarkdownDraft, removeMarkdownDraft } from "./markdownDrafts";
 
 export type MarkdownCloseGroup = {
@@ -46,6 +46,7 @@ export type MarkdownDocumentSessionState$ = Observable<MarkdownDocumentSessionSt
 
 export type MarkdownDocumentSessionOptions = {
   onOpenFile: (path: string) => void;
+  onOpenFolder: (path: string, windowId: string) => Promise<void>;
   onFileSavedAs: (from: string, to: string) => void;
   /** The window that owns the Open dialog. */
   windowId: string;
@@ -56,7 +57,7 @@ function markOpenedFile(path: string) {
   noteRecentDocument(path);
 }
 
-export function useMarkdownDocumentSession({ onOpenFile, onFileSavedAs, windowId }: MarkdownDocumentSessionOptions) {
+export function useMarkdownDocumentSession({ onOpenFile, onOpenFolder, onFileSavedAs, windowId }: MarkdownDocumentSessionOptions) {
   const sessionState$ = useObservable<MarkdownDocumentSessionState>({
     conflict: null,
     commandState: { canCommitAndBlur: false, canRedo: false, canUndo: false },
@@ -325,44 +326,16 @@ export function useMarkdownDocumentSession({ onOpenFile, onFileSavedAs, windowId
     }
 
     openDialogInFlight.current = true;
-    const markdownFileTypeList = markdownFileTypes.map((type) => `.${type}`).join(", ");
-
     try {
-      const result = await openFileDialog({
-        filters: [{ extensions: markdownFileTypes }],
-        selection: "files",
-        windowId,
-      });
-      const paths = result.canceled ? [] : result.paths;
-      let path: string | null = null;
-      if (paths) {
-        const markdownPath = paths.find(isMarkdownPath);
-        if (markdownPath) {
-          path = markdownPath;
-        }
-      }
-
-      if (path) {
-        onOpenFile(path);
-      } else {
-        let hasSelectedInvalidFile = false;
-        if (paths) {
-          if (paths.length > 0) {
-            hasSelectedInvalidFile = true;
-          }
-        }
-        if (hasSelectedInvalidFile) {
-          handleError(new Error(`Choose a Markdown file (${markdownFileTypeList}).`));
-        }
-      }
+      const selection = await chooseMarkdownFileOrFolder(windowId);
+      if (selection?.kind === "folder") await onOpenFolder(selection.path, windowId);
+      else if (selection) onOpenFile(selection.path);
     } catch (error) {
-      openDialogInFlight.current = false;
       handleError(error);
-      return;
+    } finally {
+      openDialogInFlight.current = false;
     }
-
-    openDialogInFlight.current = false;
-  }, [handleError, onOpenFile, windowId]);
+  }, [handleError, onOpenFile, onOpenFolder, windowId]);
 
   return {
     documentCommandsRef,
