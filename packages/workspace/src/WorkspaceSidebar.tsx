@@ -27,8 +27,6 @@ export type WorkspaceSidebarProps = {
   /** Rows for other files are shown dimmed and cannot be opened. */
   isDocumentPath?: (path: string) => boolean;
   listStyle?: SidebarListStyle;
-  /** Offers Add Folder in the sidebar. */
-  onAddFolder?: () => void;
   onError: (error: unknown) => void;
   /** Called when every expanded folder has its listing, at first after the root folders load. */
   onListingsReady?: () => void;
@@ -56,7 +54,7 @@ const folderMenuItems: MenuItem[] = [
 ];
 const rootFolderMenuItems: MenuItem[] = [...folderMenuItems, { type: "separator" }, { type: "action", id: "remove", label: "Remove Folder from Sidebar" }];
 
-export function WorkspaceSidebar({ activePath, colors, fileMenu, files, folderMenu, folders, isDocumentPath, listStyle, onAddFolder, onError, onListingsReady, onOpenFile, onToggleSidebar, outlineContextMenuTarget, ref, showHiddenFiles, titleBarHeight }: WorkspaceSidebarProps) {
+export function WorkspaceSidebar({ activePath, colors, fileMenu, files, folderMenu, folders, isDocumentPath, listStyle, onError, onListingsReady, onOpenFile, onToggleSidebar, outlineContextMenuTarget, ref, showHiddenFiles, titleBarHeight }: WorkspaceSidebarProps) {
   const [contextMenuPath, setContextMenuPath] = useState<string | null>(null);
   const contextMenuOpen = useRef(false);
   const [listings, setListings] = useState<ReadonlyMap<string, DirectoryListing>>(new Map());
@@ -200,25 +198,7 @@ export function WorkspaceSidebar({ activePath, colors, fileMenu, files, folderMe
     <View style={styles.root}>
       <View style={[styles.header, { height: titleBarHeight }]}>
         {onToggleSidebar ? <SidebarToggle colors={colors} label="Hide Sidebar" onPress={onToggleSidebar} /> : null}
-        {onAddFolder && folders.length > 0 ? (
-          <Pressable
-            accessibilityLabel="Add Folder"
-            accessibilityRole="button"
-            onPress={onAddFolder}
-            tooltip="Add Folder…"
-            style={({ pressed }) => [styles.addFolderTool, pressed && { backgroundColor: withAlpha(colors.foreground, 0.07) }]}
-          >
-            <SFSymbol color={colors.muted} name="folder.badge.plus" size={17} />
-          </Pressable>
-        ) : null}
       </View>
-      {onAddFolder && folders.length === 0
-        ? (
-          <Pressable accessibilityRole="button" onPress={onAddFolder} style={({ pressed }) => [styles.addFolder, { borderColor: colors.border }, pressed && { backgroundColor: withAlpha(colors.foreground, 0.07) }]}>
-            <Text style={[styles.name, { color: colors.foreground }]}>Add Folder…</Text>
-          </Pressable>
-        )
-        : null}
       <Sidebar
         contextHighlightEnabled={!outlineContextMenuTarget}
         defaultRowHeight={rowHeight}
@@ -337,24 +317,6 @@ function TreeRow({ colors, inset, onToggle, openable, row }: { colors: Workspace
 }
 
 const styles = StyleSheet.create({
-  addFolder: {
-    alignItems: "center",
-    borderRadius: 6,
-    borderWidth: StyleSheet.hairlineWidth,
-    height: 28,
-    justifyContent: "center",
-    marginHorizontal: 12,
-    marginTop: 8,
-  },
-  addFolderTool: {
-    alignItems: "center",
-    borderRadius: 6,
-    height: 28,
-    justifyContent: "center",
-    marginLeft: "auto",
-    marginRight: 8,
-    width: 32,
-  },
   contextMenuOutline: {
     position: "absolute",
     top: 1,

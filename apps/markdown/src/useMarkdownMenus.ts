@@ -17,6 +17,7 @@ import {
 import type { MarkdownDocumentSessionState$ } from "./useMarkdownDocumentSession";
 
 type MarkdownMenuOptions = {
+  onAddFolder: () => void;
   assistantEnabled: boolean;
   /** While the Assistant composer has keyboard focus, document editing commands are disabled. */
   composerFocused$: Observable<boolean>;
@@ -73,6 +74,7 @@ function disableDocumentMenuItems() {
 }
 
 export function useMarkdownMenus({
+  onAddFolder,
   assistantEnabled,
   composerFocused$,
   nativeTextFocused$,
@@ -103,6 +105,7 @@ export function useMarkdownMenus({
   const menuHandlers = useMemo<MarkdownMenuHandlers>(() => ({
     ...Object.fromEntries(pluginCommands.map(({ id }) => [id, () => onRunPluginCommand(id)])),
     ...paneCommands,
+    addFolder: onAddFolder,
     assistant: onToggleAssistant,
     toggleSidebar: onToggleSidebar,
     newFile: () => {
@@ -138,6 +141,7 @@ export function useMarkdownMenus({
     underline: () => documentCommandsRef.current?.toggleUnderline(),
     undo: () => documentCommandsRef.current?.undo(),
   }), [
+    onAddFolder,
     onNewFile,
     onNewTab,
     documentCommandsRef,

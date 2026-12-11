@@ -52,6 +52,7 @@ function MenuOwner({ composerFocused$ = observable(false), onError = noop, onNew
     composerFocused$,
     nativeTextFocused$: composerFocused$,
     openFileSearchOpen: false,
+    onAddFolder: noop,
     onNewFile,
     documentCommandsRef: commands,
     onError,

@@ -54,7 +54,6 @@ jest.mock("@legendapp/spark/ui/sidebar", () => {
 const colors = { border: "#ccc", foreground: "#000", muted: "#888", selection: "#ddd" };
 let workspace: ReturnType<typeof useWorkspaceWindow>;
 
-const onAddFolder = jest.fn();
 const onError = jest.fn((error: unknown): void => { throw error; });
 
 function Harness({ props, sidebarOpenSetting = true, sidebarColors = colors, fileMenu }: { props: WorkspaceWindowProps; sidebarOpenSetting?: boolean; sidebarColors?: typeof colors; fileMenu?: React.ComponentProps<typeof WorkspaceSidebar>["fileMenu"] }) {
@@ -69,7 +68,6 @@ function Harness({ props, sidebarOpenSetting = true, sidebarColors = colors, fil
       folderMenu={{ newFileName: "Untitled.md", onRemoveFolder: workspace.removeFolder, windowId: "w" }}
       folders={folders}
       isDocumentPath={path => path.endsWith(".md")}
-      onAddFolder={onAddFolder}
       onError={onError}
       onOpenFile={workspace.openTab}
       titleBarHeight={36}
@@ -294,18 +292,12 @@ describe("WorkspaceSidebar", () => {
     expect(writeText).toHaveBeenCalledWith("/data/w.json", '{\n  "folders": [\n    "/repo",\n    "/other"\n  ],\n  "theme": "dark"\n}\n');
   });
 
-  it("offers Add Folder in empty and populated sidebars, and adds and removes folders without touching disk", async () => {
+  it("adds and removes folders without touching disk", async () => {
     await act(async () => { renderer = create(<Harness props={{}} />); });
-    await act(async () => pressable().props.onPress());
-    expect(onAddFolder).toHaveBeenCalledTimes(1);
 
     await act(async () => workspace.addFolders(["/repo", "/other", "/repo"]));
     expect(workspace.state.folders).toEqual(["/repo", "/other"]);
     expect(workspace.state.sidebarOpen).toBe(true);
-    expect(renderer.root.findAll(node => node.type === ("Text" as never) && node.props.children === "Add Folder…")).toHaveLength(0);
-
-    await act(async () => pressable("Add Folder").props.onPress());
-    expect(onAddFolder).toHaveBeenCalledTimes(2);
 
     chooseMenuItem("remove");
     await act(async () => sidebarItem("/other").props.onContextMenu({ windowPosition: { x: 5, y: 6 } }));

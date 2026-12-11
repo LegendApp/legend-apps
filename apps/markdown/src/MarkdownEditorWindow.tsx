@@ -45,8 +45,6 @@ import {
   type PaneLayout,
   type WorkspaceSidebarRef,
 } from "@legend-apps/workspace";
-import { markdownHotkeyRouter } from "./markdownHotkeys";
-import { useRoutedHotkeys } from "@legendapp/spark/shortcuts/commands";
 import { closeWindow } from "@legendapp/spark/windows";
 import { getPaneCardColor, MarkdownPaneArea, MarkdownPaneChrome, PaneTabDropTarget, useAssistantDock, type TabDropZone } from "./MarkdownPaneArea";
 import type { Observable } from "@legendapp/state";
@@ -240,8 +238,6 @@ function splitMarkdownPane(layout: PaneLayout, axis: PaneAxis) {
   }
   return next;
 }
-
-const addFolderHotkey = [{ id: "addFolder", title: "Add Folder", defaultBindings: ["Cmd+Shift+o"] }];
 
 export function MarkdownEditorWindow({ files, folders, launchArguments, session, windowId = editorWindowIdentifier, workspacePath, sparkInitialContentSize }: MarkdownEditorWindowProps) {
   loadMarkdownUserThemesSync();
@@ -601,13 +597,6 @@ export function MarkdownEditorWindow({ files, folders, launchArguments, session,
   }, [backlinks.linkUnlinkedMention, reportError, windowId]);
 
   const addFolder = useCallback(() => { chooseFolders().then(addFolders).catch(reportError); }, [addFolders, reportError]);
-  useRoutedHotkeys({
-    definitions: addFolderHotkey,
-    router: markdownHotkeyRouter,
-    handlers: { addFolder },
-    scope: { kind: "window", windowId },
-    onError: reportError,
-  });
   useEffect(() => registerMarkdownFolderWindow(windowId, {
     folders: () => getWorkspaceState().folders,
     isEmpty: () => {
@@ -630,6 +619,7 @@ export function MarkdownEditorWindow({ files, folders, launchArguments, session,
   const windowMenus = useMemo<WindowMenuOptions>(() => ({
     assistantEnabled: assistantFits || assistantOpen,
     assistantOpen,
+    onAddFolder: addFolder,
     onNewFile: newFile,
     onNewTab: () => openInFocusedPane(createEmptyTab()),
     onOpenSettings: openSettingsWindow,
@@ -639,7 +629,7 @@ export function MarkdownEditorWindow({ files, folders, launchArguments, session,
     sidebarOpen,
     composerFocused$: assistant.state$.composerFocused,
     focusedDocument,
-  }), [assistant, assistantFits, assistantOpen, newFile, openInFocusedPane, openSettingsWindow, sidebarOpen, toggleAssistant, workspace.saveWorkspace, workspace.toggleSidebar]);
+  }), [addFolder, assistant, assistantFits, assistantOpen, newFile, openInFocusedPane, openSettingsWindow, sidebarOpen, toggleAssistant, workspace.saveWorkspace, workspace.toggleSidebar]);
 
   const e2eRun = getMarkdownE2ERunFromLaunchArguments(launchArguments);
   const newOnLaunch = useRef(shouldLaunchNewMarkdownDocument(launchArguments));
@@ -786,7 +776,6 @@ export function MarkdownEditorWindow({ files, folders, launchArguments, session,
             folders={workspaceFolders}
             isDocumentPath={isMarkdownPath}
             listStyle="inset"
-            onAddFolder={addFolder}
             onError={reportError}
             onListingsReady={settleStartupSidebar}
             onOpenFile={openInFocusedPane}
@@ -814,7 +803,7 @@ export function MarkdownEditorWindow({ files, folders, launchArguments, session,
   );
 }
 
-type WindowMenuOptions = { assistantOpen: boolean; focusedDocument: RefObject<RefObject<MarkdownDocumentCommands | null> | null> } & Pick<Parameters<typeof useMarkdownMenus>[0], "assistantEnabled" | "composerFocused$" | "onNewFile" | "onNewTab" | "onOpenSettings" | "onSaveWorkspace" | "onToggleAssistant" | "onToggleSidebar" | "sidebarOpen">;
+type WindowMenuOptions = { assistantOpen: boolean; focusedDocument: RefObject<RefObject<MarkdownDocumentCommands | null> | null> } & Pick<Parameters<typeof useMarkdownMenus>[0], "assistantEnabled" | "composerFocused$" | "onAddFolder" | "onNewFile" | "onNewTab" | "onOpenSettings" | "onSaveWorkspace" | "onToggleAssistant" | "onToggleSidebar" | "sidebarOpen">;
 
 type MarkdownPaneProps = {
   actions: PaneActions;

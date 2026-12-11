@@ -75,6 +75,7 @@ function createMarkdownMenuHandlers(controller: DocumentAppController): MenuHand
   return {
     ...workspaceHandlers,
     ...Object.fromEntries([...getMarkdownPluginCommands(), ...personalPlugins.getCommands()].map(({ id }) => [id, dispatchMarkdownEditorMenuAction])),
+    addFolder: dispatchFocusedEditorMenuAction,
     assistant: dispatchMarkdownEditorMenuAction,
     toggleSidebar: dispatchFocusedEditorMenuAction,
     toggleBacklinks: toggleMarkdownBacklinksOpenSetting,
@@ -242,6 +243,7 @@ export function App({ launchArguments }: MarkdownAppProps) {
   const personalCommands = useValue(personalPlugins.commands$);
   const menus = withMenuState(getMarkdownMenuConfig(useMarkdownPluginCommands(), personalCommands), {
     ...menuState,
+    addFolder: { disabled: !editorFocused },
     toggleSidebar: { ...menuState.toggleSidebar, disabled: !editorFocused },
     ...(!editorFocused && {
       find: { disabled: true },

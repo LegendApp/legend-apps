@@ -1056,7 +1056,7 @@ describe("MarkdownEditorWindow e2e launch routing", () => {
     expect(within(splitView).getAllByLabelText("Beta.md").some(node => node.props.accessibilityRole === "tab")).toBe(true);
     expect(within(splitView).getByTestId("markdown-pane-p0")).toBeTruthy();
     const sidebar = splitView.children[0] as TestInstance;
-    expect(within(sidebar).getByText("Add Folder…")).toBeTruthy();
+    expect(within(sidebar).getByLabelText("Hide Sidebar")).toBeTruthy();
     await view.unmount();
   });
 
@@ -1215,17 +1215,36 @@ describe("MarkdownEditorWindow e2e launch routing", () => {
     try {
       const view = await render(<MarkdownEditorWindow />);
       expect(view.getByLabelText("notes")).toBeTruthy();
-      expect(view.getByLabelText("Add Folder")).toBeTruthy();
+      expect(view.queryByLabelText("Add Folder")).toBeNull();
       expect(mockRegisterMarkdownWindowQuitGuard.mock.lastCall![1].snapshot().folders).toEqual(["/notes"]);
       await view.unmount();
 
       const other = await render(<MarkdownEditorWindow windowId="markdown-editor-2" />);
       expect(other.queryByLabelText("notes")).toBeNull();
-      expect(other.getByText("Add Folder…")).toBeTruthy();
+      expect(other.queryByText("Add Folder…")).toBeNull();
       expect(mockRegisterMarkdownWindowQuitGuard.mock.lastCall![1].snapshot().folders).toEqual([]);
       await other.unmount();
     } finally {
       mockSidebarFolders = [];
+    }
+  });
+
+  it("adds the first folder to the current editor from the Workspace menu", async () => {
+    const menuHook = jest.requireMock("../useMarkdownMenus").useMarkdownMenus;
+    menuHook.mockImplementation(jest.requireActual("../useMarkdownMenus").useMarkdownMenus);
+    const view = await render(<MarkdownEditorWindow />);
+    try {
+      jest.mocked(openFileDialog).mockResolvedValueOnce({ canceled: false, paths: ["/notes"] });
+      await act(async () => {
+        expect(dispatchMarkdownEditorMenuAction({ type: "action", itemId: "addFolder" })).toBe(true);
+      });
+
+      expect(openFileDialog).toHaveBeenCalledWith({ multiple: true, selection: "directories" });
+      expect(view.getByLabelText("notes")).toBeTruthy();
+      expect(mockRegisterMarkdownWindowQuitGuard.mock.lastCall![1].snapshot().folders).toEqual(["/notes"]);
+    } finally {
+      await view.unmount();
+      menuHook.mockImplementation(() => {});
     }
   });
 

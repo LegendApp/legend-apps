@@ -51,7 +51,11 @@ export const markdownMenuConfig: MenuRootItem[] = [
       { type: "action", id: "closeWindow", label: "Close Window", shortcut: "Cmd+Shift+w", disabled: true, placement: { after: { role: "close" } } },
       {
         type: "submenu", id: "workspace", label: "Workspace", placement: { after: { role: "saveAs" } },
-        items: [workspaceMenuItems.openWorkspace, workspaceMenuItems.saveWorkspace],
+        items: [
+          workspaceMenuItems.openWorkspace,
+          workspaceMenuItems.saveWorkspace,
+          { type: "action", id: "addFolder", label: "Add Folder…", shortcut: "Cmd+Shift+o", disabled: true },
+        ],
       },
     ],
   },
