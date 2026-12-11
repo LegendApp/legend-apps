@@ -1,7 +1,31 @@
 diff --git a/vendor/node_modules/@legendapp/spark-cli/dist/build.js b/vendor/node_modules/@legendapp/spark-cli/dist/build.js
 --- a/vendor/node_modules/@legendapp/spark-cli/dist/build.js
 +++ b/vendor/node_modules/@legendapp/spark-cli/dist/build.js
-@@ -245,6 +245,9 @@
+@@ -223,12 +223,14 @@
+         runtime.fingerprint = digest(runtime.fingerprint + productionHash);
+     const resultFile = stateFile(root, `${mode}-build.json`);
+     const { preparation, nativeConfig, nativeRoot, workspace } = await prepareMacOS(root, chosen, force);
++    // Finder and the Dock show the bundle's file name; the executable keeps Xcode's name.
++    const product = `${readAppConfig(root).expo.name}.app`;
+     const existing = existsSync(resultFile) ? readJson(resultFile) : undefined;
+     const publishedRuntime = existing && readRuntime(existing.app);
+     if (!force && existing) {
+         if (existing.runtime.fingerprint === runtime.fingerprint &&
+             existing.preparation?.fingerprint === preparation.fingerprint &&
+-            existing.product === path.basename(existing.app) &&
++            existing.product === product &&
+             publishedRuntime?.fingerprint === runtime.fingerprint) {
+             console.log(`Reusing ${existing.app}`);
+             return existing;
+@@ -238,13 +240,16 @@
+         ...preparationChanges(existing.preparation, preparation),
+         ...(existing.runtime.fingerprint !== runtime.fingerprint ? ["runtime inputs changed"] : []),
+         ...(publishedRuntime?.fingerprint !== existing.runtime.fingerprint ? ["published app does not match its receipt"] : []),
+-        ...(existing.product !== path.basename(existing.app) ? ["cached app product is unverified"] : []),
++        ...(existing.product !== product ? [`cached app is not ${product}`] : []),
+     ];
+     console.log(`Building ${mode} runtime: ${reasons.join("; ")}.`);
+     const name = workspace.slice(0, -".xcworkspace".length);
      const configuration = mode === "release" ? "Release" : "Debug";
      const xcodeArch = macOSXcodeArchitecture(runtime.arch);
      const derived = stateFile(root, `DerivedData/macos-${runtime.arch}`);
@@ -11,7 +35,7 @@ diff --git a/vendor/node_modules/@legendapp/spark-cli/dist/build.js b/vendor/nod
      await run(root, [
          "xcodebuild",
          "-workspace",
-@@ -266,7 +269,7 @@
+@@ -266,14 +271,14 @@
          "build",
      ], {
          // Absolute, like analysis: Metro resolves a relative entry from its server root.
@@ -20,7 +44,22 @@ diff --git a/vendor/node_modules/@legendapp/spark-cli/dist/build.js b/vendor/nod
          label: `Building ${mode === "go" ? "Spark Runner" : mode} runtime (${configuration}, ${runtime.arch})`,
      });
      const products = path.join(derived, "Build", "Products", configuration);
-@@ -299,6 +302,9 @@
+     // The scheme's product, not the first .app: a renamed app leaves its old bundle in DerivedData.
+-    const product = `${name}.app`;
+-    if (!existsSync(path.join(products, product)))
+-        throw new Error(`Build completed without ${product}.`);
++    const built = path.join(products, `${name}.app`);
++    if (!existsSync(built))
++        throw new Error(`Build completed without ${name}.app.`);
+     const destination = stateFile(root, `products/macos-${runtime.arch}/${mode}/${product}`);
+     const result = {
+         app: destination,
+@@ -295,10 +300,13 @@
+     rmSync(staging, { recursive: true, force: true });
+     mkdirSync(staging, { recursive: true });
+     try {
+-        cpSync(path.join(products, product), stagedApp, { recursive: true, verbatimSymlinks: true });
++        cpSync(built, stagedApp, { recursive: true, verbatimSymlinks: true });
          if (mode === "release") {
              if (!existsSync(path.join(stagedApp, "Contents/Resources/main.jsbundle")))
                  throw new Error("Standalone build is missing its JavaScript bundle.");
@@ -30,7 +69,7 @@ diff --git a/vendor/node_modules/@legendapp/spark-cli/dist/build.js b/vendor/nod
              checkReleaseTestDriver(stagedApp, nativeConfig.macos?.testDriverInRelease === true);
              const plist = path.join(stagedApp, "Contents/Info.plist");
              const info = JSON.parse(await run(root, ["plutil", "-convert", "json", "-o", "-", plist], { capture: true }));
-@@ -316,9 +322,12 @@
+@@ -316,9 +324,12 @@
          copyHelpers(root, stagedApp, readAppConfig(root).expo?.extra?.spark?.helpers);
          if (mode === "release") {
              // Hermes is prebuilt, so Xcode's app/Pod compiler settings cannot strip it.
