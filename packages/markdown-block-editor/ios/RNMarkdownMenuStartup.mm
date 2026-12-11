@@ -20,6 +20,11 @@
   for (NSMenuItem *root in NSApp.mainMenu.itemArray) {
     NSMenu *menu = root.submenu;
     if (!menu) continue;
+    // Spark's "format" menu fills the template's Format menu in place so the menu bar never lacks it.
+    if ([root.title isEqual:@"Format"]) {
+      root.identifier = @"format";
+      [menu removeAllItems];
+    }
     BOOL isViewMenu = [menu indexOfItemWithTarget:nil andAction:@selector(toggleFullScreen:)] >= 0;
     BOOL isEditMenu = [menu indexOfItemWithTarget:nil andAction:NSSelectorFromString(@"undo:")] >= 0;
     for (NSMenuItem *item in menu.itemArray) {
