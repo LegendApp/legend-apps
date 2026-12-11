@@ -37,6 +37,7 @@ export type WorkspaceSidebarProps = {
   ref?: Ref<WorkspaceSidebarRef>;
   /** Shows the sidebar toggle beside the traffic lights, where the title bar's toggle sits while the sidebar is hidden. */
   onToggleSidebar?: () => void;
+  showHiddenFiles?: boolean;
   /** The chrome theme's title bar height; the list starts below it. */
   titleBarHeight: number;
 };
@@ -55,7 +56,7 @@ const folderMenuItems: MenuItem[] = [
 ];
 const rootFolderMenuItems: MenuItem[] = [...folderMenuItems, { type: "separator" }, { type: "action", id: "remove", label: "Remove Folder from Sidebar" }];
 
-export function WorkspaceSidebar({ activePath, colors, fileMenu, files, folderMenu, folders, isDocumentPath, listStyle, onAddFolder, onError, onListingsReady, onOpenFile, onToggleSidebar, outlineContextMenuTarget, ref, titleBarHeight }: WorkspaceSidebarProps) {
+export function WorkspaceSidebar({ activePath, colors, fileMenu, files, folderMenu, folders, isDocumentPath, listStyle, onAddFolder, onError, onListingsReady, onOpenFile, onToggleSidebar, outlineContextMenuTarget, ref, showHiddenFiles, titleBarHeight }: WorkspaceSidebarProps) {
   const [contextMenuPath, setContextMenuPath] = useState<string | null>(null);
   const contextMenuOpen = useRef(false);
   const [listings, setListings] = useState<ReadonlyMap<string, DirectoryListing>>(new Map());
@@ -70,7 +71,7 @@ export function WorkspaceSidebar({ activePath, colors, fileMenu, files, folderMe
     ...folders.map(path => ({ isDirectory: true, name: getPathName(path), path })),
     ...files.map(path => ({ isDirectory: false, name: getPathName(path), path })),
   ], [files, folders]);
-  const rows = useMemo(() => flattenWorkspaceTree(roots, listings, expanded), [expanded, listings, roots]);
+  const rows = useMemo(() => flattenWorkspaceTree(roots, listings, expanded, showHiddenFiles), [expanded, listings, roots, showHiddenFiles]);
   // For the refresh below, which outlives renders.
   const latestListings = useRef(listings);
   latestListings.current = listings;

@@ -104,6 +104,7 @@ import {
   useMarkdownDisplayThemeSetting,
   useMarkdownFormattingToolbarModeSetting,
   useMarkdownLayoutThemeSetting,
+  useMarkdownShowHiddenFilesSetting,
 } from "./markdownSettings";
 import {
   getMarkdownLayoutForAppearance,
@@ -264,6 +265,7 @@ export function MarkdownEditorWindow({ files, folders, launchArguments, session,
     renameTab: renameWorkspaceTab,
   } = workspace;
   const workspaceFolders = workspace.state.folders;
+  const showHiddenFiles = useMarkdownShowHiddenFilesSetting();
   useEffect(() => trackDocumentWindow(windowId, refreshMarkdownEditorMenuState), [windowId]);
   const reportError = useCallback((error: unknown) => console.error(error), []);
   const reportNewFileError = useCallback((error: unknown) => {
@@ -791,6 +793,7 @@ export function MarkdownEditorWindow({ files, folders, launchArguments, session,
             outlineContextMenuTarget
             onToggleSidebar={workspace.toggleSidebar}
             ref={sidebar}
+            showHiddenFiles={showHiddenFiles}
             titleBarHeight={titleBarHeight}
           />
         )}

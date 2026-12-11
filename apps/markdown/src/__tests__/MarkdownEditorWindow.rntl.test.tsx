@@ -287,6 +287,7 @@ jest.mock("../markdownSettings", () => ({
   useMarkdownFormattingToolbarModeSetting: () => "selection",
   useMarkdownLayoutThemeSetting: () => "default",
   useMarkdownHotkeySettings: () => ({}),
+  useMarkdownShowHiddenFilesSetting: () => false,
 }));
 
 jest.mock("@legendapp/list/react-native", () => ({ LegendList: () => null }));

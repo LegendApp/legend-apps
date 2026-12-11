@@ -7,6 +7,7 @@ import { ToolbarLayoutSettingsContent } from "../settings/ToolbarLayoutSettingsP
 const mockSettings = {
   autosave: "enabled",
   formattingToolbarMode: "selection",
+  showHiddenFiles: false,
   toolbarLayouts: {
     selection: {
       shown: ["bold", "italic", "link"],
@@ -29,11 +30,13 @@ jest.mock("../markdownSettings", () => ({
   useMarkdownPluginState: () => mockPluginState,
   setMarkdownAutosaveSetting: (autosave: string) => mockSetMarkdownAutosaveSetting(autosave),
   setMarkdownFormattingToolbarModeSetting: (formattingToolbarMode: string) => mockSetMarkdownFormattingToolbarModeSetting(formattingToolbarMode),
+  setMarkdownShowHiddenFilesSetting: (show: boolean) => { mockSettings.showHiddenFiles = show; },
   setMarkdownToolbarLayoutSetting: jest.fn(),
   useMarkdownAutosaveSetting: () => mockSettings.autosave,
   useMarkdownDisplayThemeSetting: () => "light",
   useMarkdownFormattingToolbarModeSetting: () => mockSettings.formattingToolbarMode,
   useMarkdownInstalledPlugins: () => [],
+  useMarkdownShowHiddenFilesSetting: () => mockSettings.showHiddenFiles,
   useMarkdownToolbarLayoutSetting: (layoutId: "selection" | "top") => mockSettings.toolbarLayouts[layoutId],
 }));
 
@@ -41,8 +44,19 @@ describe("GeneralSettingsContent", () => {
   beforeEach(() => {
     mockSettings.autosave = "enabled";
     mockSettings.formattingToolbarMode = "selection";
+    mockSettings.showHiddenFiles = false;
     mockSetMarkdownAutosaveSetting.mockClear();
     mockSetMarkdownFormattingToolbarModeSetting.mockClear();
+  });
+
+  it("lets users show hidden files from General settings", async () => {
+    const view = await render(<GeneralSettingsContent />);
+    const hiddenFiles = () => view.getByLabelText("Show Hidden Files");
+    expect(hiddenFiles().props.accessibilityState?.checked).toBe(false);
+    await fireEvent(hiddenFiles(), "valueChange", true);
+    await view.rerender(<GeneralSettingsContent />);
+    expect(hiddenFiles().props.accessibilityState?.checked).toBe(true);
+    await view.unmount();
   });
 
   it.each([["DEV", true], ["production", false]])("offers writing and experimental plugins only in DEV (%s)", async (_mode, dev) => {

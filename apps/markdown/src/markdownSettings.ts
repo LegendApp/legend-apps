@@ -74,6 +74,7 @@ type MarkdownSettingsFile = {
   /** Installed plugin manifests, keyed by plugin ID. */
   plugins?: Record<string, MarkdownInstalledPlugin>;
   selectionToolbarLayout: MarkdownToolbarLayout;
+  showHiddenFiles: boolean;
   sidebarFolders: string[];
   sidebarOpen: boolean;
   theme?: MarkdownDisplayThemeSetting;
@@ -95,6 +96,7 @@ const initialMarkdownSettings: MarkdownSettingsFile = {
   layoutTheme: preferenceSpecs.layoutTheme.defaultValue,
   lineHeight: preferenceSpecs.lineHeight.defaultValue,
   selectionToolbarLayout: getDefaultMarkdownToolbarLayout("selection"),
+  showHiddenFiles: false,
   sidebarFolders: [],
   sidebarOpen: true,
   topToolbarLayout: getDefaultMarkdownToolbarLayout("top"),
@@ -153,6 +155,14 @@ export function getMarkdownSidebarOpenSetting(): boolean {
 
 export function setMarkdownSidebarOpenSetting(open: boolean) {
   markdownSettings$.sidebarOpen.set(open);
+}
+
+export function useMarkdownShowHiddenFilesSetting(): boolean {
+  return useValue(markdownSettings$.showHiddenFiles) === true;
+}
+
+export function setMarkdownShowHiddenFilesSetting(show: boolean) {
+  markdownSettings$.showHiddenFiles.set(show);
 }
 
 /** The main window's sidebar folders, restored on the next launch. */

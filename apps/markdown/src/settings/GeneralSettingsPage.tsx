@@ -5,8 +5,10 @@ import {
   SettingsSwitchRow,
 } from "@legendapp/spark/ui/settings";
 import {
+  setMarkdownShowHiddenFilesSetting,
   useMarkdownAutosaveSetting,
   useMarkdownFormattingToolbarModeSetting,
+  useMarkdownShowHiddenFilesSetting,
 } from "../markdownSettings";
 import { PluginSettingsSection } from "./PluginSettingsSection";
 import { markdownPreferences } from "./settingOptions";
@@ -14,6 +16,7 @@ import { markdownPreferences } from "./settingOptions";
 export function GeneralSettingsContent() {
   const autosave = useMarkdownAutosaveSetting();
   const formattingToolbarMode = useMarkdownFormattingToolbarModeSetting();
+  const showHiddenFiles = useMarkdownShowHiddenFilesSetting();
 
   return (
     <>
@@ -30,6 +33,14 @@ export function GeneralSettingsContent() {
           options={markdownPreferences.formattingToolbarMode.options}
           value={formattingToolbarMode}
           onValueChange={markdownPreferences.formattingToolbarMode.set}
+        />
+      </SettingsSection>
+      <SettingsSection title="Sidebar">
+        <SettingsSwitchRow
+          description="Show files and folders whose names start with a dot."
+          label="Show Hidden Files"
+          value={showHiddenFiles}
+          onValueChange={setMarkdownShowHiddenFilesSetting}
         />
       </SettingsSection>
       {__DEV__ || Platform.OS === "macos" ? <PluginSettingsSection /> : null}

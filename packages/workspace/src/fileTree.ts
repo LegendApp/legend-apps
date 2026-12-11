@@ -49,10 +49,12 @@ export function flattenWorkspaceTree(
   roots: readonly WorkspaceEntry[],
   listings: ReadonlyMap<string, DirectoryListing>,
   expanded: ReadonlySet<string>,
+  showHiddenFiles = true,
 ) {
   const rows: WorkspaceTreeRow[] = [];
   const seen = new Set<string>();
   const visit = (entry: WorkspaceEntry, depth: number, parent: string | null) => {
+    if (!showHiddenFiles && parent !== null && entry.name.startsWith(".")) return;
     if (seen.has(entry.path)) return;
     seen.add(entry.path);
     const isExpanded = entry.isDirectory && expanded.has(entry.path);
@@ -63,7 +65,7 @@ export function flattenWorkspaceTree(
   return rows;
 }
 
-/** Every file under the folders, nested and collapsed ones included, hiding what the sidebar hides. */
+/** Every file under the folders, including nested and collapsed folders, subject to ignore rules. */
 export async function listWorkspaceFiles(folders: readonly string[], onError: (error: unknown) => void): Promise<string[]> {
   const files = new Set<string>();
   const visit = async (directory: string, scopes: readonly IgnoreScope[]): Promise<void> => {

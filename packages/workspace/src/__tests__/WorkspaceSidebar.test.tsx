@@ -204,6 +204,31 @@ describe("WorkspaceSidebar", () => {
     expect(list).not.toHaveBeenCalledWith("/repo/node_modules");
   });
 
+  it("toggles dotfiles and dotfolders in expanded directories without losing their expansion", async () => {
+    Object.assign(mockTree, {
+      "/repo/.git": null,
+      "/repo/.config": null,
+      "/repo/.config/settings.md": "",
+      "/repo/src/.notes.md": "",
+    });
+    const sidebar = (showHiddenFiles: boolean) => (
+      <WorkspaceSidebar activePath={null} colors={colors} files={[]} folders={["/repo"]}
+        onError={onError} onOpenFile={jest.fn()} showHiddenFiles={showHiddenFiles} titleBarHeight={36} />
+    );
+    await act(async () => { renderer = create(sidebar(false)); });
+    await press("src");
+    expect(names()).toEqual(["repo", "src", "a.ts", "notes.md"]);
+
+    await act(async () => renderer.update(sidebar(true)));
+    await press(".config");
+    expect(names()).toEqual(["repo", ".config", "settings.md", "src", ".notes.md", "a.ts", "notes.md"]);
+
+    await act(async () => renderer.update(sidebar(false)));
+    expect(names()).toEqual(["repo", "src", "a.ts", "notes.md"]);
+    await act(async () => renderer.update(sidebar(true)));
+    expect(names()).toContain("settings.md");
+  });
+
   it("reports its listings ready only once the root folder's listing has loaded", async () => {
     let finishListing!: () => void;
     jest.mocked(list).mockImplementationOnce(directory => new Promise(resolve => {
