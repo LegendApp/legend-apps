@@ -99,7 +99,6 @@ function createMarkdownMenuHandlers(controller: DocumentAppController): MenuHand
     save: dispatchMarkdownEditorMenuAction,
     saveAs: dispatchMarkdownEditorMenuAction,
     saveWorkspace: dispatchMarkdownEditorMenuAction,
-    revealInFinder: dispatchMarkdownEditorMenuAction,
     undo: dispatchDocumentTextEditCommand,
     redo: dispatchDocumentTextEditCommand,
     selectAll: dispatchDocumentTextEditCommand,

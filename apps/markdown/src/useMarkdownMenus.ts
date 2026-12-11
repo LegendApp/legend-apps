@@ -1,7 +1,6 @@
 import type {
   MarkdownDocumentCommands,
 } from "@legend-apps/markdown-document";
-import { revealInFileManager } from "@legendapp/spark/files";
 import type { MarkdownMenuHandlers } from "./markdownEditorActions";
 import { markdownMenuState$, markdownNativeTextFocused$ } from "./markdownMenus";
 import { useMarkdownPluginCommands } from "./markdownPluginHost";
@@ -15,7 +14,7 @@ import {
   increaseMarkdownFontSizeSetting,
   resetMarkdownFontSizeSetting,
 } from "./markdownSettings";
-import type { MarkdownDocumentSessionState, MarkdownDocumentSessionState$ } from "./useMarkdownDocumentSession";
+import type { MarkdownDocumentSessionState$ } from "./useMarkdownDocumentSession";
 
 type MarkdownMenuOptions = {
   assistantEnabled: boolean;
@@ -49,15 +48,10 @@ export const markdownPaneMenuItems = ["closeTab", "closeWindow", "splitRight", "
 
 type MarkdownPaneMenuItem = (typeof markdownPaneMenuItems)[number];
 
-function getCurrentFilePath(state: MarkdownDocumentSessionState) {
-  return state.documentSource === "draft" ? null : state.filename;
-}
-
 const disabledDocumentMenuItems = [
   "assistant",
   "save",
   "saveAs",
-  "revealInFinder",
   "undo",
   "redo",
   "selectAll",
@@ -128,13 +122,6 @@ export function useMarkdownMenus({
     find: () => onFind(),
     findNext: () => onFind("next"),
     findPrevious: () => onFind("previous"),
-    revealInFinder: () => {
-      const currentFilePath = getCurrentFilePath(sessionState$.peek());
-      if (currentFilePath) {
-        revealInFileManager(currentFilePath)
-          .catch(onError);
-      }
-    },
     save: () => {
       onSaveDocument().catch(onError);
     },
@@ -167,7 +154,6 @@ export function useMarkdownMenus({
     onRunPluginCommand,
     paneCommands,
     pluginCommands,
-    sessionState$,
   ]);
 
   const refreshMenuState = useCallback(() => {
@@ -175,12 +161,10 @@ export function useMarkdownMenus({
     const hasDocument = state.filename !== null;
     const canEdit = hasDocument && !composerFocused$.peek();
     const canFind = canEdit && !openFileSearchOpen;
-    const currentFilePath = getCurrentFilePath(state);
 
     const stateByCommand = Object.fromEntries([
       { id: "save", enabled: hasDocument && (state.isDirty || state.documentSource === "draft") && state.saveState !== "saving" },
       { id: "saveAs", enabled: hasDocument && state.saveState !== "saving" },
-      { id: "revealInFinder", enabled: currentFilePath !== null },
       { id: "settings", enabled: true },
       { id: "undo", enabled: canEdit && state.commandState.canUndo },
       { id: "redo", enabled: canEdit && state.commandState.canRedo },
