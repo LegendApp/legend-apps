@@ -1693,7 +1693,7 @@ type MarkdownDocumentSurfaceProps = {
   theme: MarkdownDocumentProps["theme"];
 };
 
-const wikilinkFlags = { wikilinks: true };
+const markdownFlags = { hardSoftBreaks: true, wikilinks: true };
 
 const MarkdownDocumentSurface = memo(function MarkdownDocumentSurface({
   estimatedListSize,
@@ -1754,7 +1754,7 @@ const MarkdownDocumentSurface = memo(function MarkdownDocumentSurface({
         shareFile
         markdownLayout={markdownLayout}
         markdownStyle={markdownStyle}
-        md4cFlags={wikilinkFlags}
+        md4cFlags={markdownFlags}
         onLinkPress={onLinkPress}
         onCommandStateChange={session.setCommandState}
         onDirtyChange={session.setIsDirty}

@@ -1107,7 +1107,7 @@ describe("MarkdownEditorWindow e2e launch routing", () => {
     const view = await render(<MarkdownEditorWindow files={[source]} />);
     try {
       const link = () => mockMarkdownDocument.mock.calls.at(-1)![0];
-      expect(link().md4cFlags).toEqual({ wikilinks: true });
+      expect(link().md4cFlags).toEqual({ hardSoftBreaks: true, wikilinks: true });
       await act(async () => {
         expect(link().onLinkPress?.("legend-wikilink:Target#Section")).toBe(true);
       });
