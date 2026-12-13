@@ -1,9 +1,11 @@
+import { useValue } from "@legendapp/state/react";
 import { useState } from "react";
 import { Platform, Pressable, Text } from "react-native";
 import { openFileDialog } from "@legendapp/spark/dialogs";
 import { readText } from "@legendapp/spark/files";
 import { SettingsRow, SettingsSection, SettingsSwitchRow } from "@legendapp/spark/ui/settings";
 import { MarkdownPersonalPluginSettings } from "./MarkdownPersonalPluginSettings";
+import { personalPlugins } from "../markdownPersonalPlugins";
 import { getActivatedMarkdownPlugins } from "../markdownPluginApi";
 import {
   markdownCommentsPluginId,
@@ -49,18 +51,21 @@ const writingPlugins = new Map([
 ]);
 
 export function PluginSettingsSection() {
+  const installedPersonalPlugins = useValue(personalPlugins.plugins$);
   const plugins = useMarkdownInstalledPlugins();
   const builtInPlugins = useMarkdownBuiltInPlugins().filter(({ plugin }) =>
     __DEV__ && (!writingPlugins.has(plugin.id) || Platform.OS === "macos"),
   );
   const [status, setStatus] = useState<string>();
+  if (!__DEV__ && installedPersonalPlugins.length === 0) return null;
+
   const run = (action: () => Promise<string | undefined>) => {
     action().then(setStatus, (error: unknown) => setStatus(error instanceof Error ? error.message : String(error)));
   };
 
   return (
     <SettingsSection title="Plugins">
-      {Platform.OS === "macos" ? <MarkdownPersonalPluginSettings /> : null}
+      {Platform.OS === "macos" ? <MarkdownPersonalPluginSettings plugins={installedPersonalPlugins} /> : null}
       {__DEV__ ? <SettingsRow
         description={status ?? "Install a local plugin manifest, then import a preset that configures its rules and toolbar."}
         label="Local Plugins"

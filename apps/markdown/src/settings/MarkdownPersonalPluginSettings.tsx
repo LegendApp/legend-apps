@@ -13,10 +13,9 @@ function PluginButton({ label, onPress }: { label: string; onPress: () => void }
   );
 }
 
-export function MarkdownPersonalPluginSettings() {
+export function MarkdownPersonalPluginSettings({ plugins }: { plugins: readonly PersonalPlugin[] }) {
   const available = useValue(personalPlugins.available$);
-  const plugins = useValue(personalPlugins.plugins$);
-  const canAuthor = available && !__DEV__;
+  const canAuthor = available && __DEV__;
   const [authoring, setAuthoring] = useState<PersonalPlugin | "new">();
   const [error, setError] = useState<string>();
   const previous = authoring === "new" ? undefined : authoring;
@@ -31,7 +30,7 @@ export function MarkdownPersonalPluginSettings() {
     <>
       {canAuthor ? <SettingsRow label="Personal Plugins" description={error ?? "Install React Native plugins you create with the Assistant."}>
         <PluginButton label="Create with Assistant" onPress={() => setAuthoring("new")} />
-      </SettingsRow> : !available ? <SettingsRow label="Personal Plugins" description={error ?? "Executable plugins are paused in this session."} /> : null}
+      </SettingsRow> : error !== undefined || !available ? <SettingsRow label="Personal Plugins" description={error ?? "Executable plugins are paused in this session."} /> : null}
       {authoring && canAuthor ? (
         <MarkdownPersonalPluginAuthoring
           key={previous?.id ?? "new"}

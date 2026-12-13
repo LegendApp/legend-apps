@@ -1,6 +1,8 @@
-import { fireEvent, render } from "@testing-library/react-native";
+import { act, fireEvent, render } from "@testing-library/react-native";
 import React from "react";
 import { Platform } from "react-native";
+import { personalPlugins } from "../markdownPersonalPlugins";
+import { markdownStorage } from "../markdownStorage";
 import { GeneralSettingsContent } from "../settings/GeneralSettingsPage";
 import { ToolbarLayoutSettingsContent } from "../settings/ToolbarLayoutSettingsPage";
 
@@ -64,6 +66,7 @@ describe("GeneralSettingsContent", () => {
     const original = globals.__DEV__;
     const platform = jest.replaceProperty(Platform, "OS", "macos" as typeof Platform.OS);
     globals.__DEV__ = dev;
+    personalPlugins.initialize({ safeMode: false, primary: true });
     try {
       const view = await render(<GeneralSettingsContent />);
       for (const label of ["Comments", "Document Chat", "Suggested Edits", "Editorial Review"]) {
@@ -73,10 +76,38 @@ describe("GeneralSettingsContent", () => {
       }
       expect(view.queryByText("Heading Check") !== null).toBe(dev);
       expect(view.queryByText("Local Plugins") !== null).toBe(dev);
+      expect(view.queryByLabelText("Create with Assistant") !== null).toBe(dev);
+      expect(view.queryByText("Plugins") !== null).toBe(dev);
+
+      await act(() => personalPlugins.approve({
+        sdkVersion: 1, name: "Tighten", actionTitle: "Shorten", example: "Very good → good",
+        source: "Fixture TSX", javascript: "Fixture JS",
+      }));
+      expect(view.queryByLabelText("Revise Tighten") !== null).toBe(dev);
+      expect(view.getByLabelText("Tighten").props.accessibilityState.checked).toBe(true);
+      expect(view.getByLabelText("Pin Shorten to selection toolbar")).toBeTruthy();
+
+      const write = jest.spyOn(markdownStorage, "write").mockImplementationOnce(() => { throw new Error("Disk full"); });
+      try {
+        await fireEvent.press(view.getByLabelText("Remove Tighten"));
+        expect(view.getByText("Error: Disk full")).toBeTruthy();
+      } finally {
+        write.mockRestore();
+      }
+      await fireEvent(view.getByLabelText("Tighten"), "valueChange", false);
+      expect(view.queryByText("Error: Disk full")).toBeNull();
+
+      await act(() => { personalPlugins.available$.set(false); });
+      expect(view.getByText("Executable plugins are paused in this session.")).toBeTruthy();
+      expect(view.queryByLabelText("Create with Assistant")).toBeNull();
+      expect(view.queryByLabelText("Revise Tighten")).toBeNull();
+      await fireEvent.press(view.getByLabelText("Remove Tighten"));
+      expect(view.queryByText("Plugins") !== null).toBe(dev);
       expect(view.queryByText("Top and Bottom Toolbars")).toBeNull();
       expect(view.queryByText("Floating Toolbar")).toBeNull();
       await view.unmount();
     } finally {
+      personalPlugins.available$.set(true);
       globals.__DEV__ = original;
       platform.restore();
     }
