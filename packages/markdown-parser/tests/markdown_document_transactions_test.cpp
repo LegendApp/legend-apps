@@ -1171,6 +1171,81 @@ void testMoveBlockRangeMovesMultipleBlocksAcrossTarget() {
   expectDocumentInvariants(loaded.document);
 }
 
+void testEditingEmptyItemKeepsListBlock() {
+  const auto check = [](const std::string& original, const std::string& empty, const std::string& nested) {
+    const std::string prefix = "# Before\n\n";
+    const std::string suffix = "\n\nAfter the list.\n\n- Separate list\n";
+    LoadedDocument loaded(prefix + original + suffix);
+    const auto before = blocksFor(loaded.document);
+    expectEqual(before.size(), 4, "fixture has one list between unchanged neighbors");
+    for (const auto& markdown : {empty, nested, empty, original}) {
+      const auto edit = loaded.document->applyTransaction(updateBlock(before[1].id, markdown));
+      const auto after = blocksFor(loaded.document);
+      expect(blockIdsFor(after) == blockIdsFor(before), "editing an empty sibling must keep the active list and its neighbors");
+      expectEqual(edit.changedRange.blockIds.size(), 1, "the edit must only replace the active list");
+      expectEqual(after[1].markdown, markdown, "the active list must keep all items and interior empty lines");
+      expectEqual(savedSourceFor(loaded.document), prefix + markdown + suffix, "editing the list preserves source and separators");
+    }
+  };
+
+  check("- First\n- Last", "- First\n\n- Last", "- First\n   - Inserted\n- Last");
+  check("1. First\r\n2. Last", "1. First\r\n\r\n2. Last", "1. First\r\n   1. Inserted\r\n2. Last");
+  check("- First\n  1. Child\n- Last", "- First\n\n  1. Child\n- Last",
+        "- First\n   - Inserted\n  1. Child\n- Last");
+}
+
+void testSeparateListBlocksKeepLoadAndMoveBoundaries() {
+  LoadedDocument mixed("- A\n\n* B\n");
+  const auto lists = blocksFor(mixed.document);
+  expectEqual(lists.size(), 2, "loading mixed bullet markers preserves both list blocks");
+  expectEqual(lists[0].markdown, "- A", "first list retains its marker");
+  expectEqual(lists[1].markdown, "* B", "second list retains its marker");
+  mixed.document->applyTransaction(updateBlock(lists[0].id, "- A\n\n"));
+  expect(blockIdsFor(blocksFor(mixed.document)) == blockIdsFor(lists), "a list edit cannot absorb a following list block");
+
+  LoadedDocument moved("- A\n\n# Heading\n\n- B\n");
+  const auto before = blocksFor(moved.document);
+  const auto result = moved.document->applyTransaction(moveBlockRange(before[1].id, before[1].id, before[2].id, "after"));
+  const auto after = blocksFor(moved.document);
+  expect(blockIdsFor(after) == std::vector<std::string>{before[0].id, before[2].id, before[1].id},
+         "moving the heading retains both independent list blocks");
+  const auto expected = "- A\n\n- B\n\n# Heading\n";
+  expectEqual(savedSourceFor(moved.document), expected, "heading move preserves the list separator");
+  expectTransactionResultInvariants(before, after, result, expected);
+}
+
+void testEditingParagraphBesideEmptyListItem(bool paragraphFirst) {
+  LoadedDocument loaded(paragraphFirst ? "Before.\n\n- A\n- B" : "- A\n- B\n\nAfter.");
+  const auto original = blocksFor(loaded.document);
+  expectEqual(original.size(), 2, "fixture has one list and one paragraph");
+  const auto& list = original[paragraphFirst ? 1 : 0];
+  const auto& paragraph = original[paragraphFirst ? 0 : 1];
+  loaded.document->applyTransaction(updateBlock(list.id, "- A\n\n- B"));
+  const auto before = blocksFor(loaded.document);
+  expect(blockIdsFor(before) == blockIdsFor(original), "empty item must keep both block ids");
+
+  const auto result = loaded.document->applyTransaction(updateBlock(paragraph.id, paragraphFirst ? "Longer before!" : "After!"));
+  const auto after = blocksFor(loaded.document);
+  expect(blockIdsFor(after) == blockIdsFor(original), "editing the paragraph must keep both original block ids");
+  expect(result.changedRange.blockIds == std::vector<std::string>{paragraph.id}, "only the paragraph changed");
+  const auto expected = paragraphFirst ? "Longer before!\n\n- A\n\n- B" : "- A\n\n- B\n\nAfter!";
+  expectEqual(savedSourceFor(loaded.document), expected, "paragraph edit retains the empty item and both separators");
+  expectTransactionResultInvariants(before, after, result, expected);
+}
+
+void testMoveListWithEmptyEditedItem() {
+  LoadedDocument loaded("- A\n  1. Child\n- B\n\n# Heading\n");
+  const auto original = blocksFor(loaded.document);
+  loaded.document->applyTransaction(updateBlock(original[0].id, "- A\n\n  1. Child\n- B"));
+  const auto before = blocksFor(loaded.document);
+  const auto result = loaded.document->applyTransaction(moveBlockRange(before[0].id, before[0].id, before[1].id, "after"));
+  const auto after = blocksFor(loaded.document);
+  expect(blockIdsFor(after) == std::vector<std::string>{original[1].id, original[0].id}, "moving retains the edited list as one block");
+  const auto expected = "# Heading\n\n- A\n\n  1. Child\n- B\n";
+  expectEqual(savedSourceFor(loaded.document), expected, "moving the edited list preserves the empty line");
+  expectTransactionResultInvariants(before, after, result, expected);
+}
+
 void testMoveBlockRangePreservesMixedBlockTypes() {
   LoadedDocument loaded("# Heading\n\n- One\n- Two\n\n```ts\nconst value = 1;\n```\n\n> Quote\n");
   const auto before = blocksFor(loaded.document);
@@ -1631,6 +1706,11 @@ int main() {
       {"move block range round-trips with an editable empty row", testMoveBlockRangeRoundTripsWithEditableEmptyRow},
       {"move block range moves single block down", testMoveBlockRangeMovesSingleBlockDown},
       {"move block range moves multiple blocks across target", testMoveBlockRangeMovesMultipleBlocksAcrossTarget},
+      {"editing an empty item keeps its list block", testEditingEmptyItemKeepsListBlock},
+      {"separate lists keep their load and move boundaries", testSeparateListBlocksKeepLoadAndMoveBoundaries},
+      {"editing a following paragraph keeps its neighboring list", [] { testEditingParagraphBesideEmptyListItem(false); }},
+      {"editing a preceding paragraph keeps its neighboring list", [] { testEditingParagraphBesideEmptyListItem(true); }},
+      {"move retains a list with an empty edited item", testMoveListWithEmptyEditedItem},
       {"move block range preserves mixed block types", testMoveBlockRangePreservesMixedBlockTypes},
       {"large document far down transactions", testLargeDocumentFarDownTransactions},
       {"repeated leading splits keep suffix addressable", testRepeatedLeadingSplitsKeepSuffixAddressable},

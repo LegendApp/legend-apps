@@ -191,6 +191,31 @@ void updateBlockSyntax(MarkdownBlockRange& block, const std::string& markdown) {
   block.headingLevel = block.type == MarkdownBlockType::Heading ? headingLevelForMarkdown(markdown) : 0;
 }
 
+bool isListBlock(MarkdownBlockType type) {
+  return type == MarkdownBlockType::UnorderedList || type == MarkdownBlockType::OrderedList;
+}
+
+// The rich editor holds an empty item's marker in memory and serializes its
+// line as blank. Retain an existing list when its whole span still parses as list items.
+void preserveListBlock(std::vector<MarkdownBlockRange>& blocks, size_t start, size_t end) {
+  const auto first = std::lower_bound(blocks.begin(), blocks.end(), start,
+      [](const MarkdownBlockRange& block, size_t offset) { return block.markdownStart < offset; });
+  if (first == blocks.end() || first->markdownStart != start || !isListBlock(first->type)) {
+    return;
+  }
+
+  auto next = std::next(first);
+  while (next != blocks.end() && next->markdownEnd <= end && isListBlock(next->type)) {
+    ++next;
+  }
+  const auto last = std::prev(next);
+  if (last != first && last->markdownEnd == end) {
+    first->markdownEnd = last->markdownEnd;
+    first->contentEnd = last->contentEnd;
+    blocks.erase(std::next(first), next);
+  }
+}
+
 } // namespace
 
 // An implicit sequence tree keeps logical ranks and source offsets as subtree aggregates.
@@ -1288,6 +1313,8 @@ MarkdownTransactionResult HybridMarkdownDocument::replaceBlockRangeIncrementally
   const bool hasReplacement = replacementMarkdown.has_value();
   const bool hasPreviousBlock = rangeStartIndex > 0;
   const bool hasNextBlock = rangeEndIndex + 1 < blockCount;
+  const bool preservesEditedList = preservesEmptyReplacementBlock && !requiresOnlyTextChange &&
+      isListBlock(blockSequence_->blockAt(rangeStartIndex).type);
   // Include the previous block because a removed separator can join it to the
   // replacement. Two following blocks are enough to prove the scanner has
   // re-entered the unchanged suffix for lookahead constructs such as tables.
@@ -1334,10 +1361,10 @@ MarkdownTransactionResult HybridMarkdownDocument::replaceBlockRangeIncrementally
       sourceStart = sourceStart >= lineEnding_.size() ? sourceStart - lineEnding_.size() : 0;
     }
     newWindowSource.replace(sourceStart, sourceEnd - sourceStart, replacementSource);
+    const size_t editedEnd = sourceStart + replacementSource.size();
 
     newWindowBlocks = parseMarkdownBlocks(newWindowSource);
     if (hasReplacement) {
-      const size_t editedEnd = sourceStart + replacementSource.size();
       size_t separatorEnd = editedEnd;
       while (separatorEnd < newWindowSource.size() &&
              std::isspace(static_cast<unsigned char>(newWindowSource[separatorEnd]))) separatorEnd += 1;
@@ -1349,6 +1376,9 @@ MarkdownTransactionResult HybridMarkdownDocument::replaceBlockRangeIncrementally
           block.contentStart = std::min(block.contentStart, editedEnd);
           block.contentEnd = std::min(block.contentEnd, editedEnd);
         }
+      }
+      if (preservesEditedList) {
+        preserveListBlock(newWindowBlocks, sourceStart, editedEnd);
       }
     }
     // Editable blank rows share separator bytes with the Markdown source.
@@ -1365,11 +1395,21 @@ MarkdownTransactionResult HybridMarkdownDocument::replaceBlockRangeIncrementally
       });
     };
     const bool keepEditTarget = !canExpandLeft && hasReplacement && newWindowBlocks.empty();
+    if (canExpandLeft && isListBlock(oldWindowBlocks.front().type) && oldWindowMarkdown.front().size() <= sourceStart) {
+      preserveListBlock(newWindowBlocks, 0, oldWindowMarkdown.front().size());
+    }
     const size_t windowStart = blockSequence_->sourceStartAt(parseStartIndex);
     for (size_t index = rangeEndIndex + 1; index <= parseEndIndex; index += 1) {
-      if (!blockSequence_->markdownAt(index).empty()) continue;
+      const size_t offset = index - parseStartIndex;
+      const size_t size = oldWindowMarkdown[offset].size();
+      if (size != 0 && !isListBlock(oldWindowBlocks[offset].type)) continue;
       const size_t oldStart = blockSequence_->sourceStartAt(index) - windowStart;
-      restoreBlank(sourceStart + replacementSource.size() + std::max(oldStart, sourceEnd) - sourceEnd);
+      const size_t newStart = editedEnd + (std::max(oldStart, sourceEnd) - sourceEnd);
+      if (size == 0) {
+        restoreBlank(newStart);
+      } else if (oldStart >= sourceEnd) {
+        preserveListBlock(newWindowBlocks, newStart, newStart + size);
+      }
     }
 
     const bool wouldRemoveAllRows = parseStartIndex == 0 && parseEndIndex + 1 == blockCount && newWindowBlocks.empty();
@@ -1610,7 +1650,14 @@ MarkdownTransactionResult HybridMarkdownDocument::moveBlockRange(const MarkdownT
     }
     nextSource.append(sourceText, oldBlocks.back().markdownEnd, std::string::npos);
 
-    return parseMarkdownBlocks(nextSource);
+    auto parsed = parseMarkdownBlocks(nextSource);
+    for (size_t index = 0; index < reorderedBlocks.size(); index += 1) {
+      if (isListBlock(reorderedBlocks[index].type)) {
+        const size_t start = reorderedSourceStarts[index];
+        preserveListBlock(parsed, start, start + reorderedMarkdown[index].size());
+      }
+    }
+    return parsed;
   };
   auto matchesMove = [&](const std::vector<MarkdownBlockRange>& parsed) {
     size_t parsedIndex = 0;

@@ -431,6 +431,24 @@ diff --git a/ios/input/EnrichedMarkdownTextInput.mm b/ios/input/EnrichedMarkdown
    }
  }
  
+@@ -954,6 +961,7 @@
+ #if TARGET_OS_OSX
+   _blockStyleMarkdownOverride = [markdown copy];
+   [self applyBlockStyleForMarkdown:[self blockStyleMarkdownForMarkdown:markdown]];
+   [self applyFormatting];
++  [self updateEmptyBulletMarker];
+   [self requestHeightUpdate];
+ #endif
+@@ -2504,4 +2512,8 @@
+ - (BOOL)textInputShouldHandleDeleteBackward:(id<RCTBackedTextInputViewProtocol>)sender
+ {
+-  return YES;
++  NSRange selection = _textView.selectedRange;
++  if (selection.location == 0 || selection.length != 0 || _editSession.isComposing) {
++    return YES;
++  }
++  return ![self handleListKeyForReplacementRange:NSMakeRange(selection.location - 1, 1) replacementText:@""];
+ }
 diff --git a/ios/internals/ENRMViewFreeMeasurement.h b/ios/internals/ENRMViewFreeMeasurement.h
 --- a/ios/internals/ENRMViewFreeMeasurement.h
 +++ b/ios/internals/ENRMViewFreeMeasurement.h
