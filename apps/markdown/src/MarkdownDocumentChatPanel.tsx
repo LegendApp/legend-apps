@@ -1,5 +1,5 @@
 import type { MarkdownDocumentCommands } from "@legend-apps/markdown-document";
-import { Button, SegmentedControl, TextInput, type TextInputFocusRef } from "@legendapp/spark/ui";
+import { Button, SegmentedControl, TextInput, type TextInputRef } from "@legendapp/spark/ui";
 import { useValue } from "@legendapp/state/react";
 import { useRef, type RefObject } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
@@ -30,7 +30,7 @@ export function MarkdownDocumentChatPanel({ active, chat, commandsRef, compact, 
   const draft = useValue(chat.state$.draft);
   const transcript = useRef<ScrollView>(null);
   const scrolledTo = useRef<{ messageCount: number; attachment: typeof attachment } | undefined>(undefined);
-  const composer = useRef<TextInputFocusRef>(null);
+  const composer = useRef<TextInputRef>(null);
   const canSend = active && !pending && !!draft.trim() && (scope === "document" || !!attachment);
   const send = () => {
     if (canSend) void chat.send(filename);
@@ -80,13 +80,11 @@ export function MarkdownDocumentChatPanel({ active, chat, commandsRef, compact, 
           ) : <Button onPress={onAttach} size="small" variant="borderless">Attach selection</Button>}
           <TextInput
             accessibilityLabel="Ask about this document"
-            macos={{
-              focusRef: composer,
-              onBlur: () => chat.state$.composerFocused.set(false),
-              onFocus: () => chat.state$.composerFocused.set(true),
-              onSubmitEditing: send,
-              showFocusRing: false,
-            }}
+            ref={composer}
+            macos={{ showFocusRing: false }}
+            onBlur={() => chat.state$.composerFocused.set(false)}
+            onFocus={() => chat.state$.composerFocused.set(true)}
+            onSubmitEditing={send}
             onChangeText={chat.state$.draft.set}
             placeholder="Ask about this document…"
             value={draft}

@@ -67,10 +67,8 @@ export function MarkdownEditProposalsPanel({ active, compact, commandsRef, onErr
             </Text>
             <TextInput
               accessibilityLabel="Edit instructions"
-              macos={{
-                onBlur: () => proposals.state$.composerFocused.set(false),
-                onFocus: () => proposals.state$.composerFocused.set(true),
-              }}
+              onBlur={() => proposals.state$.composerFocused.set(false)}
+              onFocus={() => proposals.state$.composerFocused.set(true)}
               onChangeText={setInstruction}
               placeholder={source.comment ? "Additional instructions…" : "How should this passage change?"}
               value={instruction}

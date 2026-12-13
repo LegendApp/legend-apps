@@ -1,6 +1,6 @@
 import { LegendList, type LegendListRenderItemProps } from "@legendapp/list/react-native";
 import type { LegendDisplayThemeColors } from "@legend-apps/theme";
-import { Button, SegmentedControl, TextInput, type TextInputFocusRef } from "@legendapp/spark/ui";
+import { Button, SegmentedControl, TextInput, type TextInputRef } from "@legendapp/spark/ui";
 import { useObservable, useValue } from "@legendapp/state/react";
 import { useCallback, useLayoutEffect, useMemo, useRef } from "react";
 import { StyleSheet, Text, View } from "react-native";
@@ -24,7 +24,7 @@ export function MarkdownAssistantPanel({ assistant, colors, onClose, open = true
   const pending = useValue(assistant.state$.pending);
   const draft$ = useObservable("");
   const text = useValue(draft$);
-  const composer = useRef<TextInputFocusRef>(null);
+  const composer = useRef<TextInputRef>(null);
   useLayoutEffect(() => {
     if (!open) composer.current?.blur();
   }, [open]);
@@ -78,13 +78,11 @@ export function MarkdownAssistantPanel({ assistant, colors, onClose, open = true
         <TextInput
           accessibilityLabel="Ask Assistant"
           disabled={!open}
-          macos={{
-            focusRef: composer,
-            onBlur: () => assistant.state$.composerFocused.set(false),
-            onFocus: () => assistant.state$.composerFocused.set(true),
-            onSubmitEditing: send,
-            showFocusRing: false,
-          }}
+          ref={composer}
+          macos={{ showFocusRing: false }}
+          onBlur={() => assistant.state$.composerFocused.set(false)}
+          onFocus={() => assistant.state$.composerFocused.set(true)}
+          onSubmitEditing={send}
           onChangeText={draft$.set}
           placeholder="Ask Assistant…"
           style={styles.composer}

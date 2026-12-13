@@ -197,17 +197,15 @@ test("unknown declared native modules cannot be silently excluded", async () => 
   assert.throws(() => getActiveNativePackages(invalid, "macos"), /unregistered native package/);
 });
 
-for (const name of ["@legendapp/spark-desktop-links", "@legendapp/spark-processes", "react-native-worklets"]) {
-  test(`Markdown release selects the bundled native dependency ${name}`, async () => {
-    const config = sparkConfig(await loadAppManifest("markdown"), "release");
+test("Markdown release selects the bundled native dependencies", async () => {
+  const config = sparkConfig(await loadAppManifest("markdown"), "release");
+  for (const name of ["@legendapp/spark-desktop-links", "@legendapp/spark-processes", "react-native-worklets", "react-native-webview"]) {
     assert.ok(config.include.includes(name), `${name} must be explicitly selected`);
     assert.ok(!config.expo.autolinking.exclude.includes(name), `${name} must not be excluded`);
-    for (const unused of ["react-native-reanimated", "react-native-webview"]) {
-      assert.ok(!config.include.includes(unused), `${unused} must remain unused`);
-      assert.ok(config.expo.autolinking.exclude.includes(unused), `${unused} must remain excluded`);
-    }
-  });
-}
+  }
+  assert.ok(!config.include.includes("react-native-reanimated"));
+  assert.ok(config.expo.autolinking.exclude.includes("react-native-reanimated"));
+});
 
 for (const name of ["@legend-apps/markdown-block-editor", "@legend-apps/markdown-parser", "react-native-worklets"]) {
   test(`Chat History release selects the bundled native dependency ${name}`, async () => {
