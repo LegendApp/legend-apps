@@ -4,7 +4,7 @@ import {
 } from "@legendapp/spark/app/documents";
 import { addAppListener, finishWindowRestoration, getAppContext } from "@legendapp/spark/app";
 import type { MenuAction } from "@legendapp/spark/menus";
-import { useValue } from "@legendapp/state/react";
+import { useObservable, useValue } from "@legendapp/state/react";
 import { withMenuState } from "@legend-apps/runtime-utils";
 import { createWorkspaceMenuHandlers, getLastFocusedDocumentWindowId, isDocumentWindowFocused, useFocusedDocumentWindowId } from "@legend-apps/workspace";
 import { closeWindow, listWindows, showWindow } from "@legendapp/spark/windows";
@@ -18,7 +18,7 @@ import {
 } from "./markdownEditorActions";
 import { chooseMarkdownFileOrFolder, getLaunchMarkdownFile, isMarkdownPath, newMarkdownDocumentLaunchArgument, shouldLaunchNewMarkdownDocument } from "./markdownFiles";
 import { getMarkdownE2ERunFromLaunchArguments } from "./MarkdownE2ERunner";
-import { getMarkdownMenuConfig, markdownMenuState$, markdownNativeTextFocused$, withNativeTextEditCommands } from "./markdownMenus";
+import { allowedWithoutEditorFocus, getMarkdownMenuConfig, markdownMenuState$, markdownNativeTextFocused$, withNativeTextEditCommands } from "./markdownMenus";
 import { getMarkdownPluginCommands, useMarkdownPluginCommands } from "./markdownPluginHost";
 import { personalPlugins } from "./markdownPersonalPlugins";
 import { applyMarkdownThemeSetting, toggleMarkdownBacklinksOpenSetting } from "./markdownSettings";
@@ -60,11 +60,11 @@ async function openNewMarkdownEditorWindow(controller: DocumentAppController) {
 }
 
 function dispatchFocusedEditorMenuAction(action: MenuAction) {
-  if (isDocumentWindowFocused()) dispatchMarkdownEditorMenuAction(action);
+  return isDocumentWindowFocused() && dispatchMarkdownEditorMenuAction(action);
 }
 
 function dispatchDocumentTextEditCommand(action: MenuAction) {
-  if (!markdownNativeTextFocused$.peek()) dispatchFocusedEditorMenuAction(action);
+  if (!markdownNativeTextFocused$.peek()) dispatchMarkdownEditorMenuAction(action);
 }
 
 function createMarkdownMenuHandlers(controller: DocumentAppController): MenuHandlers {
@@ -75,25 +75,25 @@ function createMarkdownMenuHandlers(controller: DocumentAppController): MenuHand
   return {
     ...workspaceHandlers,
     ...Object.fromEntries([...getMarkdownPluginCommands(), ...personalPlugins.getCommands()].map(({ id }) => [id, dispatchMarkdownEditorMenuAction])),
-    addFolder: dispatchFocusedEditorMenuAction,
+    addFolder: dispatchMarkdownEditorMenuAction,
     assistant: dispatchMarkdownEditorMenuAction,
-    toggleSidebar: dispatchFocusedEditorMenuAction,
+    toggleSidebar: dispatchMarkdownEditorMenuAction,
     toggleBacklinks: toggleMarkdownBacklinksOpenSetting,
     newTab: dispatchMarkdownEditorMenuAction,
     newFile: (action: MenuAction) => {
-      if (!dispatchMarkdownEditorMenuAction(action)) {
+      if (!dispatchFocusedEditorMenuAction(action)) {
         openNewMarkdownEditorWindow(controller)
           .catch(reportMarkdownAppControllerError);
       }
     },
     open: (action: MenuAction) => {
-      if (!dispatchMarkdownEditorMenuAction(action)) {
+      if (!dispatchFocusedEditorMenuAction(action)) {
         openMarkdownEditorForSelection(controller)
           .catch(reportMarkdownAppControllerError);
       }
     },
     settings: (action: MenuAction) => {
-      if (!dispatchMarkdownEditorMenuAction(action)) {
+      if (!dispatchFocusedEditorMenuAction(action)) {
         openMarkdownSettingsWindow().catch(reportMarkdownAppControllerError);
       }
     },
@@ -103,9 +103,9 @@ function createMarkdownMenuHandlers(controller: DocumentAppController): MenuHand
     undo: dispatchDocumentTextEditCommand,
     redo: dispatchDocumentTextEditCommand,
     selectAll: dispatchDocumentTextEditCommand,
-    find: dispatchFocusedEditorMenuAction,
-    findNext: dispatchFocusedEditorMenuAction,
-    findPrevious: dispatchFocusedEditorMenuAction,
+    find: dispatchMarkdownEditorMenuAction,
+    findNext: dispatchMarkdownEditorMenuAction,
+    findPrevious: dispatchMarkdownEditorMenuAction,
     bold: dispatchMarkdownEditorMenuAction,
     italic: dispatchMarkdownEditorMenuAction,
     underline: dispatchMarkdownEditorMenuAction,
@@ -117,7 +117,7 @@ function createMarkdownMenuHandlers(controller: DocumentAppController): MenuHand
     resetFontSize: dispatchMarkdownEditorMenuAction,
     // ⌘W closes an editor's tab; any other key window, such as Settings, still just closes.
     closeTab: (action: MenuAction) => {
-      if (!isDocumentWindowFocused() || !dispatchMarkdownEditorMenuAction(action)) {
+      if (!dispatchFocusedEditorMenuAction(action)) {
         closeWindow(settingsWindowIdentifier).catch(reportMarkdownAppControllerError);
       }
     },
@@ -239,22 +239,22 @@ export function App({ launchArguments }: MarkdownAppProps) {
   useMarkdownAppExit(reportMarkdownAppControllerError, startup.stage);
   const menuState = useValue(markdownMenuState$);
   const editorFocused = useFocusedDocumentWindowId() !== null;
+  const noWindows$ = useObservable(false);
+  const noWindows = useValue(noWindows$);
   const nativeTextFocused = useValue(markdownNativeTextFocused$);
   const personalCommands = useValue(personalPlugins.commands$);
   const menus = withMenuState(getMarkdownMenuConfig(useMarkdownPluginCommands(), personalCommands), {
     ...menuState,
     addFolder: { disabled: !editorFocused },
     toggleSidebar: { ...menuState.toggleSidebar, disabled: !editorFocused },
-    ...(!editorFocused && {
-      find: { disabled: true },
-      findNext: { disabled: true },
-      findPrevious: { disabled: true },
-    }),
   });
   useDocumentAppController({
-    onMenuAction: (action, controller) => { if (action.type === "action") createMarkdownMenuHandlers(controller)[action.itemId]?.(action); },
+    onMenuAction: (action, controller) => {
+      if (!isDocumentWindowFocused() && !allowedWithoutEditorFocus(action.itemId, noWindows$.peek())) return;
+      createMarkdownMenuHandlers(controller)[action.itemId]?.(action);
+    },
     launchArguments,
-    menus: !editorFocused || nativeTextFocused ? withNativeTextEditCommands(menus) : menus,
+    menus: !editorFocused || nativeTextFocused ? withNativeTextEditCommands(menus, editorFocused, noWindows) : menus,
     onInitialOpen: startup.onInitialOpen,
     onOpenDocument: startup.onOpenDocument,
     onReopenRequested: startup.onReopenRequested,
@@ -262,6 +262,32 @@ export function App({ launchArguments }: MarkdownAppProps) {
     reportError: reportMarkdownAppControllerError,
     windowId: editorWindowIdentifier,
   });
+
+  useEffect(() => {
+    if (editorFocused) {
+      noWindows$.set(false);
+      return;
+    }
+    let revision = 0;
+    function checkWindows() {
+      const current = ++revision;
+      listWindows().then(windows => {
+        // Spark keeps the hidden main host alive after the last Markdown window closes.
+        if (revision === current) noWindows$.set(windows.every(window => window.id === "main"));
+      }).catch(reportMarkdownAppControllerError);
+    }
+    checkWindows();
+    const opened = addAppListener("windowOpened", () => {
+      revision++;
+      noWindows$.set(false);
+    });
+    const closed = addAppListener("windowClosed", checkWindows);
+    return () => {
+      revision++;
+      opened.remove();
+      closed.remove();
+    };
+  }, [editorFocused, noWindows$]);
 
   useEffect(() => {
     applyMarkdownThemeSetting();

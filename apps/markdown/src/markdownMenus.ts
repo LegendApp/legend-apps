@@ -3,6 +3,7 @@ import type { MenuState } from "@legend-apps/runtime-utils";
 export const markdownMenuState$ = observable<Record<string, MenuState>>({});
 export const markdownNativeTextFocused$ = observable(false);
 import {
+  type MenuItem,
   type MenuRootItem,
 } from "@legendapp/spark/menus";
 import { macMenuPlacement, workspaceMenuItems } from "@legend-apps/workspace/menu-items";
@@ -155,14 +156,22 @@ export const markdownMenuConfig: MenuRootItem[] = [
   },
 ];
 
-export function withNativeTextEditCommands(items: MenuRootItem[]): MenuRootItem[] {
-  return items.map(menu => menu.type === "submenu" && menu.id === "edit" ? {
-    ...menu,
-    items: menu.items.map(item => {
-      if (item.type !== "action" || (item.id !== "undo" && item.id !== "redo" && item.id !== "selectAll")) return item;
+export function allowedWithoutEditorFocus(id: string, noWindows: boolean) {
+  return id === "settings" || id === "closeTab" ||
+    (noWindows && (id === "newFile" || id === "newWindow" || id === "open" || id === "openWorkspace"));
+}
+
+export function withNativeTextEditCommands(items: MenuRootItem[], editorFocused: boolean, noWindows: boolean): MenuRootItem[] {
+  function update(item: MenuItem): MenuItem {
+    if (item.type === "separator") return item;
+    if (item.type === "submenu") return { ...item, items: item.items.map(update) };
+    if (item.type === "action" && (item.id === "undo" || item.id === "redo" || item.id === "selectAll")) {
       return { ...item, type: "role", role: item.id, disabled: false };
-    }),
-  } : menu);
+    }
+    if (!editorFocused && !allowedWithoutEditorFocus(item.id, noWindows)) return { ...item, disabled: true };
+    return item;
+  }
+  return items.map(menu => ({ ...menu, items: menu.items.map(update) }));
 }
 
 type PluginMenuCommand = { id: string; title: string; pluginName: string };
