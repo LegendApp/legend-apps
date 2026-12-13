@@ -23,7 +23,8 @@ static NSTextView *findTextView(NSView *view) {
   return nil;
 }
 
-static NSInteger visibleBulletCount(NSTextView *view) {
+// Leftmost pixel column of each visible bullet, top to bottom.
+static NSArray<NSNumber *> *visibleBulletColumns(NSTextView *view) {
   NSBitmapImageRep *image = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:nullptr
       pixelsWide:420 pixelsHigh:210 bitsPerSample:8 samplesPerPixel:4 hasAlpha:YES isPlanar:NO
       colorSpaceName:NSDeviceRGBColorSpace bytesPerRow:0 bitsPerPixel:0];
@@ -32,21 +33,35 @@ static NSInteger visibleBulletCount(NSTextView *view) {
   [view drawRect:view.bounds];
   [NSGraphicsContext restoreGraphicsState];
 
-  NSInteger count = 0;
+  NSMutableArray<NSNumber *> *columns = [NSMutableArray array];
   BOOL previousRowHasMarker = NO;
   for (NSInteger y = 0; y < image.pixelsHigh; y++) {
     BOOL rowHasMarker = NO;
-    for (NSInteger x = 0; x < 10; x++) {
+    NSInteger x = 0;
+    for (; x < 40; x++) {
       NSColor *pixel = [image colorAtX:x y:y];
       if (pixel.alphaComponent > 0.5 && pixel.redComponent > 0.75 && pixel.greenComponent < 0.25) {
         rowHasMarker = YES;
         break;
       }
     }
-    if (rowHasMarker && !previousRowHasMarker) count++;
+    if (rowHasMarker && !previousRowHasMarker) {
+      [columns addObject:@(x)];
+    } else if (rowHasMarker && x < columns.lastObject.integerValue) {
+      columns[columns.count - 1] = @(x);
+    }
     previousRowHasMarker = rowHasMarker;
   }
-  return count;
+  return columns;
+}
+
+static CGFloat caretX(NSTextView *view) {
+  NSUInteger count = 0;
+  NSRect *rects = [view.layoutManager rectArrayForCharacterRange:view.selectedRange
+                                    withinSelectedCharacterRange:view.selectedRange
+                                                 inTextContainer:view.textContainer
+                                                       rectCount:&count];
+  return count > 0 ? rects[0].origin.x : -1;
 }
 
 int main(int argc, char **argv) {
@@ -82,7 +97,7 @@ int main(int argc, char **argv) {
 
     // The document host refreshes this style with the new Markdown after Return.
     [input setBlockStyleMarkdown:[input currentMarkdown]];
-    const NSInteger bullets = visibleBulletCount(view);
+    const NSInteger bullets = visibleBulletColumns(view).count;
     BOOL returnPassed = NSEqualRanges(view.selectedRange, emptyCaret) && bullets == 4 &&
         [[input currentMarkdown] isEqualToString:emptyList];
     NSLog(@"%@: Return keeps a visible fourth marker after the style refresh (found %ld)",
@@ -99,6 +114,26 @@ int main(int argc, char **argv) {
         NSEqualRanges(view.selectedRange, emptyCaret) && [[input currentMarkdown] isEqualToString:emptyList];
     NSLog(@"%@: Backspace outdents the empty item and retains the caret and all three neighbors",
           backspacePassed ? @"PASS" : @"FAIL");
-    return returnPassed && backspacePassed ? 0 : 1;
+
+    // An empty last line has no characters, so its caret and marker come from the typing attributes.
+    [input setValue:@"- First item\n- Last item"];
+    [input applyTextViewLayout];
+    view.selectedRange = NSMakeRange(view.string.length, 0);
+    [input textInputDidChangeSelection];
+    const CGFloat textX = [view.layoutManager locationForGlyphAtIndex:0].x;
+    BOOL (^isAligned)(void) = ^BOOL {
+      NSArray<NSNumber *> *columns = visibleBulletColumns(view);
+      NSLog(@"caret %g, sibling text %g, bullet columns %@", caretX(view), textX, [columns componentsJoinedByString:@","]);
+      return fabs(caretX(view) - textX) < 0.5 && columns.count == 3 && [NSSet setWithArray:columns].count == 1;
+    };
+    [view doCommandBySelector:@selector(insertNewline:)];
+    [input setBlockStyleMarkdown:[input currentMarkdown]];
+    BOOL trailingPassed = isAligned();
+    [view insertText:@"x" replacementRange:view.selectedRange];
+    [view doCommandBySelector:@selector(deleteBackward:)];
+    trailingPassed = isAligned() && trailingPassed;
+    NSLog(@"%@: Empty last item aligns with its siblings after Return and after deleting its text",
+          trailingPassed ? @"PASS" : @"FAIL");
+    return returnPassed && backspacePassed && trailingPassed ? 0 : 1;
   }
 }

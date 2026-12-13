@@ -992,3 +992,20 @@ diff --git a/src/types/MarkdownTextProps.ts b/src/types/MarkdownTextProps.ts
     * Style configuration for markdown elements.
     * @platform ios, android, web
     */
+diff --git a/ios/input/ENRMInputTypingAttributesController.mm b/ios/input/ENRMInputTypingAttributesController.mm
+--- a/ios/input/ENRMInputTypingAttributesController.mm
++++ b/ios/input/ENRMInputTypingAttributesController.mm
+@@ -115,7 +115,12 @@
+   ENRMBlockRange *typingListBlock = [_dataSource listBlockForCursorParagraph];
+   if (typingListBlock != nil) {
+     NSMutableParagraphStyle *paragraph = [[NSMutableParagraphStyle alloc] init];
+-    CGFloat indent = (typingListBlock.level + 1) * kENRMListIndentPerDepth;
++    // Match the list block handlers: an empty last line is laid out from these attributes alone.
++    StyleConfig *config = _formatterStyle.listStyleConfig;
++    CGFloat markerWidth = typingListBlock.type == ENRMInputBlockTypeOrderedListItem
++        ? [config effectiveListMarginLeftForNumber]
++        : [config effectiveListMarginLeftForBullet];
++    CGFloat indent = markerWidth + [config effectiveListGapWidth] + typingListBlock.level * [config listStyleMarginLeft];
+     paragraph.firstLineHeadIndent = indent;
+     paragraph.headIndent = indent;
+     paragraph.paragraphSpacingBefore = _formatterStyle.listItemSpacing;
