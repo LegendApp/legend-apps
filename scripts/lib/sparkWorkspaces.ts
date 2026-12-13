@@ -61,10 +61,11 @@ export function sparkConfig(manifest: AppManifest, mode: "dev" | "release" = "de
       .update(fs.readFileSync(path.join(rootDir, "scripts/lib/hermesc-relative.sh"))).digest("hex"),
   }] as [string, { hash: string }]] : [];
   const devGrammars = project === codeDevGrammarWorkspace(manifest.id, mode);
-  const devGrammarPluginPath = path.join(rootDir, "packages/syntax-parser/withDevGrammars.cjs");
-  const devGrammarPlugin = devGrammars ? [[devGrammarPluginPath, {
-    hash: require(devGrammarPluginPath).fingerprint(),
-  }] as [string, { hash: string }]] : [];
+  const grammarPluginPath = path.join(rootDir, "packages/syntax-parser/withDevGrammars.cjs");
+  const grammarPlugin = devGrammars || (manifest.id === "markdown" && mode === "release") ? [[reference(grammarPluginPath), {
+    configuration: devGrammars ? "Debug" : "Release",
+    hash: require(grammarPluginPath).fingerprint(),
+  }] as [string, { configuration: string; hash: string }]] : [];
   // Standalone Spark Debug also links the full native graph, including Diff.
   const linksDiff = devGrammars || manifest.nativeModules.macos.includes("@legend-apps/diff-parser");
   const active = getActiveNativePackages(manifest, "macos");
@@ -150,7 +151,7 @@ export function sparkConfig(manifest: AppManifest, mode: "dev" | "release" = "de
         plugins: [
           ...iconPlugin,
           ...releasePathsPlugin,
-          ...devGrammarPlugin,
+          ...grammarPlugin,
           ...(linksDiff ? [reference(path.join(rootDir, "packages/diff-parser/app.plugin.cjs"))] : []),
         ],
       } : {}),

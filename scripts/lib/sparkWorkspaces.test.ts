@@ -23,7 +23,7 @@ const releaseFile = path.join(sdkRoot, "vendor/node_modules/@legendapp/spark-cli
 const { toExpo } = require("@legendapp/spark/config");
 const { identity } = require(path.join(sdkRoot, "vendor/node_modules/@legendapp/spark-desktop-config/identity.cjs"));
 
-test("pinned grammars only enter the default Code Debug workspace", async () => {
+test("Code pins grammars only in its dedicated Debug workspace", async () => {
   const code = await loadAppManifest("code");
   const project = codeDevGrammarWorkspace("code", "dev");
   assert.equal(project, sparkWorkspace("code-dev-grammars"));
@@ -36,6 +36,17 @@ test("pinned grammars only enter the default Code Debug workspace", async () => 
     assert.equal(codeDevGrammarWorkspace(app, "dev"), undefined);
     assert.doesNotMatch(JSON.stringify(sparkConfig(await loadAppManifest(app), "dev", project)), /withDevGrammars/);
   }
+});
+
+test("Markdown Release bundles pinned grammars for ad hoc and offline use", async () => {
+  const manifest = await loadAppManifest("markdown");
+  const grammarPlugin = (mode: "dev" | "release") => sparkConfig(manifest, mode).expo.plugins?.find(
+    plugin => Array.isArray(plugin) && plugin[0].endsWith("withDevGrammars.cjs"),
+  );
+  const plugin = grammarPlugin("release");
+  assert.ok(Array.isArray(plugin) && "configuration" in plugin[1]);
+  assert.equal(plugin[1].configuration, "Release");
+  assert.equal(grammarPlugin("dev"), undefined);
 });
 
 for (const [app, items] of Object.entries({ code: codeMenuConfig, diff: diffMenuConfig, markdown: markdownMenuConfig })) {

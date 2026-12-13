@@ -21,15 +21,16 @@ Vue, Svelte, Astro, regular expressions, Fish, unified diffs, and gitignore.
 Parsers outside the app's bundled set load on demand through the shared manager
 and installer in `packages/syntax-parser`. Cached packs work offline.
 Code, the Slides source editor and code blocks, and Diff use Tree-sitter.
-Legend Markdown compiles no grammars: its fenced code blocks use these packs
-through enriched-markdown's host-grammar mode (`downloadableCodeHighlightGrammars`
+Legend Markdown Release bundles the ten pinned grammars so common fences such
+as TypeScript highlight offline and in ad hoc builds. Other languages use these
+packs through enriched-markdown's host-grammar mode (`downloadableCodeHighlightGrammars`
 in the app's `package.json`). A block without a loaded grammar stays plain and
 asks once per launch; it recolors in place when the pack loads.
 Missing/unavailable packs render plain text with download progress and retry in
 source views. Theme colors remain compatible with VS Code themes.
 
 Standalone tests and [macOS Code Debug builds](../apps/code/README.md#grammar-highlighting-in-macos-development)
-compile the ten pinned parser sources. Production builds compile the
+compile the same ten pinned parser sources. Other production builds compile the
 Tree-sitter runtime and start with an empty grammar registry.
 
 Unsupported languages are not silently identified as a different grammar.
