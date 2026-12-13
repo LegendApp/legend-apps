@@ -12,6 +12,7 @@
 - (void)setListStyleBulletSize:(CGFloat)size;
 - (void)setListStyleGapWidth:(CGFloat)width;
 - (void)setListStyleLineHeight:(CGFloat)height;
+- (void)setListStyleItemSpacing:(CGFloat)spacing;
 - (void)setListStyleBulletColor:(NSColor *)color;
 @end
 
@@ -23,8 +24,8 @@ static NSTextView *findTextView(NSView *view) {
   return nil;
 }
 
-// Leftmost pixel column of each visible bullet, top to bottom.
-static NSArray<NSNumber *> *visibleBulletColumns(NSTextView *view) {
+// Pixel bounds of each visible bullet, in drawing order.
+static NSArray<NSValue *> *visibleBullets(NSTextView *view) {
   NSBitmapImageRep *image = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:nullptr
       pixelsWide:420 pixelsHigh:210 bitsPerSample:8 samplesPerPixel:4 hasAlpha:YES isPlanar:NO
       colorSpaceName:NSDeviceRGBColorSpace bytesPerRow:0 bitsPerPixel:0];
@@ -33,26 +34,38 @@ static NSArray<NSNumber *> *visibleBulletColumns(NSTextView *view) {
   [view drawRect:view.bounds];
   [NSGraphicsContext restoreGraphicsState];
 
-  NSMutableArray<NSNumber *> *columns = [NSMutableArray array];
+  NSMutableArray<NSValue *> *bullets = [NSMutableArray array];
   BOOL previousRowHasMarker = NO;
   for (NSInteger y = 0; y < image.pixelsHigh; y++) {
-    BOOL rowHasMarker = NO;
-    NSInteger x = 0;
-    for (; x < 40; x++) {
+    NSRect row = NSZeroRect;
+    for (NSInteger x = 0; x < 40; x++) {
       NSColor *pixel = [image colorAtX:x y:y];
       if (pixel.alphaComponent > 0.5 && pixel.redComponent > 0.75 && pixel.greenComponent < 0.25) {
-        rowHasMarker = YES;
-        break;
+        row = NSUnionRect(row, NSMakeRect(x, y, 1, 1));
       }
     }
-    if (rowHasMarker && !previousRowHasMarker) {
-      [columns addObject:@(x)];
-    } else if (rowHasMarker && x < columns.lastObject.integerValue) {
-      columns[columns.count - 1] = @(x);
+    const BOOL rowHasMarker = !NSIsEmptyRect(row);
+    if (rowHasMarker && previousRowHasMarker) {
+      bullets[bullets.count - 1] = [NSValue valueWithRect:NSUnionRect(bullets.lastObject.rectValue, row)];
+    } else if (rowHasMarker) {
+      [bullets addObject:[NSValue valueWithRect:row]];
     }
     previousRowHasMarker = rowHasMarker;
   }
-  return columns;
+  return bullets;
+}
+
+// Bullet centers must stay one line height plus item spacing apart.
+static BOOL isEvenlySpaced(NSArray<NSValue *> *bullets, NSUInteger count, CGFloat pitch) {
+  NSMutableArray<NSNumber *> *gaps = [NSMutableArray array];
+  BOOL passed = bullets.count == count;
+  for (NSUInteger index = 1; index < bullets.count; index++) {
+    const CGFloat gap = fabs(NSMidY(bullets[index].rectValue) - NSMidY(bullets[index - 1].rectValue));
+    [gaps addObject:@(gap)];
+    passed = passed && fabs(gap - pitch) <= 0.5;
+  }
+  NSLog(@"bullet center gaps %@ (expected %g)", [gaps componentsJoinedByString:@","], pitch);
+  return passed;
 }
 
 static CGFloat caretX(NSTextView *view) {
@@ -97,7 +110,7 @@ int main(int argc, char **argv) {
 
     // The document host refreshes this style with the new Markdown after Return.
     [input setBlockStyleMarkdown:[input currentMarkdown]];
-    const NSInteger bullets = visibleBulletColumns(view).count;
+    const NSInteger bullets = visibleBullets(view).count;
     BOOL returnPassed = NSEqualRanges(view.selectedRange, emptyCaret) && bullets == 4 &&
         [[input currentMarkdown] isEqualToString:emptyList];
     NSLog(@"%@: Return keeps a visible fourth marker after the style refresh (found %ld)",
@@ -122,9 +135,11 @@ int main(int argc, char **argv) {
     [input textInputDidChangeSelection];
     const CGFloat textX = [view.layoutManager locationForGlyphAtIndex:0].x;
     BOOL (^isAligned)(void) = ^BOOL {
-      NSArray<NSNumber *> *columns = visibleBulletColumns(view);
-      NSLog(@"caret %g, sibling text %g, bullet columns %@", caretX(view), textX, [columns componentsJoinedByString:@","]);
-      return fabs(caretX(view) - textX) < 0.5 && columns.count == 3 && [NSSet setWithArray:columns].count == 1;
+      NSArray<NSValue *> *bullets = visibleBullets(view);
+      NSMutableSet<NSNumber *> *columns = [NSMutableSet set];
+      for (NSValue *bullet in bullets) [columns addObject:@(bullet.rectValue.origin.x)];
+      NSLog(@"caret %g, sibling text %g, bullet columns %@", caretX(view), textX, columns.allObjects);
+      return fabs(caretX(view) - textX) < 0.5 && bullets.count == 3 && columns.count == 1;
     };
     [view doCommandBySelector:@selector(insertNewline:)];
     [input setBlockStyleMarkdown:[input currentMarkdown]];
@@ -134,6 +149,45 @@ int main(int argc, char **argv) {
     trailingPassed = isAligned() && trailingPassed;
     NSLog(@"%@: Empty last item aligns with its siblings after Return and after deleting its text",
           trailingPassed ? @"PASS" : @"FAIL");
-    return returnPassed && backspacePassed && trailingPassed ? 0 : 1;
+
+    // An empty item takes the same vertical space as a typed one, in the middle and at the end.
+    [style setListStyleItemSpacing:4];
+    BOOL spacingPassed = YES;
+    for (NSString *itemAbove in @[ @"Second item", @"Last item" ]) {
+      [input setValue:@"- First item\n- Second item\n- Last item"];
+      [input setBlockStyleMarkdown:[input currentMarkdown]];
+      [input applyTextViewLayout];
+      view.selectedRange = NSMakeRange(NSMaxRange([view.string rangeOfString:itemAbove]), 0);
+      [input textInputDidChangeSelection];
+      [view doCommandBySelector:@selector(insertNewline:)];
+      [input setBlockStyleMarkdown:[input currentMarkdown]];
+      NSArray<NSValue *> *empty = visibleBullets(view);
+      const BOOL emptyPassed = isEvenlySpaced(empty, 4, 29);
+      [view insertText:@"x" replacementRange:view.selectedRange];
+      [input setBlockStyleMarkdown:[input currentMarkdown]];
+      NSArray<NSValue *> *typed = visibleBullets(view);
+      const BOOL typedPassed = isEvenlySpaced(typed, 4, 29);
+      [view doCommandBySelector:@selector(deleteBackward:)];
+      [input setBlockStyleMarkdown:[input currentMarkdown]];
+      NSArray<NSValue *> *deleted = visibleBullets(view);
+      const BOOL stationary = [empty isEqualToArray:typed] && [typed isEqualToArray:deleted];
+      const BOOL passed = emptyPassed && typedPassed && stationary;
+      NSLog(@"%@: Empty item after \"%@\" keeps bullet spacing through typing and deleting (%@)",
+            passed ? @"PASS" : @"FAIL", itemAbove, stationary ? @"stationary" : @"bullets moved");
+      spacingPassed = passed && spacingPassed;
+    }
+
+    // A list holding only an empty item has no glyphs or siblings at all.
+    [input setValue:@"- x"];
+    [input applyTextViewLayout];
+    view.selectedRange = NSMakeRange(view.string.length, 0);
+    [input textInputDidChangeSelection];
+    NSArray<NSValue *> *typed = visibleBullets(view);
+    [view doCommandBySelector:@selector(deleteBackward:)];
+    NSArray<NSValue *> *empty = visibleBullets(view);
+    const BOOL onlyPassed = typed.count == 1 && [typed isEqualToArray:empty];
+    NSLog(@"%@: Only item keeps its bullet in place when emptied (%@ then %@)",
+          onlyPassed ? @"PASS" : @"FAIL", typed, empty);
+    return returnPassed && backspacePassed && trailingPassed && spacingPassed && onlyPassed ? 0 : 1;
   }
 }

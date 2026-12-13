@@ -414,8 +414,7 @@ diff --git a/ios/input/ENRMInputTextView.mm b/ios/input/ENRMInputTextView.mm
 diff --git a/ios/input/EnrichedMarkdownTextInput.mm b/ios/input/EnrichedMarkdownTextInput.mm
 --- a/ios/input/EnrichedMarkdownTextInput.mm
 +++ b/ios/input/EnrichedMarkdownTextInput.mm
-@@ -703,9 +703,16 @@
-     [self requestHeightUpdate];
+@@ -704,7 +704,14 @@ - (void)didMoveToWindow
  
      const auto &viewProps = *std::static_pointer_cast<EnrichedMarkdownTextInputProps const>(_props);
      if (viewProps.autoFocus) {
@@ -430,16 +429,47 @@ diff --git a/ios/input/EnrichedMarkdownTextInput.mm b/ios/input/EnrichedMarkdown
      }
    }
  }
- 
-@@ -954,6 +961,7 @@
- #if TARGET_OS_OSX
+@@ -955,6 +962,7 @@ - (void)setBlockStyleMarkdown:(NSString *)markdown
    _blockStyleMarkdownOverride = [markdown copy];
    [self applyBlockStyleForMarkdown:[self blockStyleMarkdownForMarkdown:markdown]];
    [self applyFormatting];
 +  [self updateEmptyBulletMarker];
    [self requestHeightUpdate];
  #endif
-@@ -2504,4 +2512,8 @@
+ }
+@@ -1555,19 +1563,13 @@ - (void)updateEmptyBulletMarker
+       // flush left; stamp the list style so caret and marker indent immediately.
+       // (A trailing empty line uses the extra line fragment instead.)
+       if (paragraphRange.length > 0) {
+-        StyleConfig *config = _formatterStyle.listStyleConfig;
+-        CGFloat markerWidth = ordered ? [config effectiveListMarginLeftForNumber] : [config effectiveListMarginLeftForBullet];
+-        CGFloat indent = markerWidth + [config effectiveListGapWidth] + depth * [config listStyleMarginLeft];
++        [_typingController syncWithCursorBlock];
++        NSParagraphStyle *paragraph = _textView.typingAttributes[NSParagraphStyleAttributeName];
+         NSTextStorage *storage = _textView.textStorage;
+         NSParagraphStyle *existing = [storage attribute:NSParagraphStyleAttributeName
+                                                 atIndex:paragraphRange.location
+                                          effectiveRange:NULL];
+-        if (existing == nil || existing.firstLineHeadIndent != indent || existing.headIndent != indent ||
+-            existing.paragraphSpacingBefore != _formatterStyle.listItemSpacing) {
+-          NSMutableParagraphStyle *paragraph = [[NSMutableParagraphStyle alloc] init];
+-          paragraph.firstLineHeadIndent = indent;
+-          paragraph.headIndent = indent;
+-          paragraph.paragraphSpacingBefore = _formatterStyle.listItemSpacing;
++        if (![existing isEqual:paragraph]) {
+           [storage beginEditing];
+           [storage addAttribute:NSParagraphStyleAttributeName value:paragraph range:paragraphRange];
+           [storage endEditing];
+@@ -1586,7 +1588,6 @@ - (void)updateEmptyBulletMarker
+   listDrawer.emptyBulletLocation = location;
+   listDrawer.emptyBulletFont = [_formatterStyle.listStyleConfig listStyleFont];
+   listDrawer.emptyBulletRTL = [self emptyListLineIsRTL];
+-  listDrawer.listItemSpacing = _formatterStyle.listItemSpacing;
+ 
+   BOOL isTrailing = show && text.length > 0 && location >= text.length;
+ 
+@@ -2503,7 +2504,11 @@ - (void)textInputDidChangeSelection
+ 
  - (BOOL)textInputShouldHandleDeleteBackward:(id<RCTBackedTextInputViewProtocol>)sender
  {
 -  return YES;
@@ -449,6 +479,8 @@ diff --git a/ios/input/EnrichedMarkdownTextInput.mm b/ios/input/EnrichedMarkdown
 +  }
 +  return ![self handleListKeyForReplacementRange:NSMakeRange(selection.location - 1, 1) replacementText:@""];
  }
+ 
+ - (BOOL)textInputShouldHandleDeleteForward:(id<RCTBackedTextInputViewProtocol>)sender
 diff --git a/ios/internals/ENRMViewFreeMeasurement.h b/ios/internals/ENRMViewFreeMeasurement.h
 --- a/ios/internals/ENRMViewFreeMeasurement.h
 +++ b/ios/internals/ENRMViewFreeMeasurement.h
@@ -995,17 +1027,95 @@ diff --git a/src/types/MarkdownTextProps.ts b/src/types/MarkdownTextProps.ts
 diff --git a/ios/input/ENRMInputTypingAttributesController.mm b/ios/input/ENRMInputTypingAttributesController.mm
 --- a/ios/input/ENRMInputTypingAttributesController.mm
 +++ b/ios/input/ENRMInputTypingAttributesController.mm
-@@ -115,7 +115,12 @@
+@@ -1,5 +1,7 @@
+ #import "ENRMInputTypingAttributesController.h"
+ #import "ENRMInputBlockType.h"
++#import "ENRMOrderedListBlockHandler.h"
++#import "ENRMUnorderedListBlockHandler.h"
+ 
+ @implementation ENRMInputTypingAttributesController {
+   __weak ENRMPlatformTextView *_textView;
+@@ -115,12 +117,14 @@ - (void)syncWithCursorBlock
    ENRMBlockRange *typingListBlock = [_dataSource listBlockForCursorParagraph];
    if (typingListBlock != nil) {
      NSMutableParagraphStyle *paragraph = [[NSMutableParagraphStyle alloc] init];
 -    CGFloat indent = (typingListBlock.level + 1) * kENRMListIndentPerDepth;
-+    // Match the list block handlers: an empty last line is laid out from these attributes alone.
-+    StyleConfig *config = _formatterStyle.listStyleConfig;
-+    CGFloat markerWidth = typingListBlock.type == ENRMInputBlockTypeOrderedListItem
-+        ? [config effectiveListMarginLeftForNumber]
-+        : [config effectiveListMarginLeftForBullet];
-+    CGFloat indent = markerWidth + [config effectiveListGapWidth] + typingListBlock.level * [config listStyleMarginLeft];
-     paragraph.firstLineHeadIndent = indent;
-     paragraph.headIndent = indent;
-     paragraph.paragraphSpacingBefore = _formatterStyle.listItemSpacing;
+-    paragraph.firstLineHeadIndent = indent;
+-    paragraph.headIndent = indent;
+-    paragraph.paragraphSpacingBefore = _formatterStyle.listItemSpacing;
+-    paragraph.minimumLineHeight = _formatterStyle.baseLineHeight;
+-    paragraph.maximumLineHeight = _formatterStyle.baseLineHeight;
++    // An empty line is laid out from these attributes alone, so take the list metrics from the block handler.
++    id<ENRMBlockHandler> handler = typingListBlock.type == ENRMInputBlockTypeOrderedListItem
++        ? [ENRMOrderedListBlockHandler new]
++        : [ENRMUnorderedListBlockHandler new];
++    [handler applyAttributesToParagraphStyle:paragraph
++                                  attributes:[NSMutableDictionary dictionary]
++                                  blockRange:typingListBlock
++                                       style:_formatterStyle];
+     attrs[NSParagraphStyleAttributeName] = paragraph;
+   } else if (_formatterStyle.baseLineHeight > 0) {
+     NSMutableParagraphStyle *paragraph = [[NSMutableParagraphStyle alloc] init];
+diff --git a/ios/input/ENRMInputListMarkerDrawer.h b/ios/input/ENRMInputListMarkerDrawer.h
+--- a/ios/input/ENRMInputListMarkerDrawer.h
++++ b/ios/input/ENRMInputListMarkerDrawer.h
+@@ -15,7 +15,6 @@ NS_ASSUME_NONNULL_BEGIN
+ @property (nonatomic, assign) NSUInteger emptyBulletLocation;
+ @property (nonatomic, strong, nullable) UIFont *emptyBulletFont;
+ @property (nonatomic, assign) BOOL emptyBulletRTL;
+-@property (nonatomic, assign) CGFloat listItemSpacing;
+ @property (nonatomic, strong) StyleConfig *listStyleConfig;
+ 
+ #if !TARGET_OS_OSX
+diff --git a/ios/input/ENRMInputListMarkerDrawer.mm b/ios/input/ENRMInputListMarkerDrawer.mm
+--- a/ios/input/ENRMInputListMarkerDrawer.mm
++++ b/ios/input/ENRMInputListMarkerDrawer.mm
+@@ -9,6 +9,18 @@
+   return [UIFont systemFontOfSize:16];
+ }
+ 
++// An empty line has no glyph to measure, so place its baseline where centered typed text would sit.
++static CGFloat ENRMEmptyLineBaseline(CGRect usedRect, UIFont *font, NSLayoutManager *layoutManager)
++{
++  CGFloat centeringOffset = MAX(0, (CGRectGetHeight(usedRect) - UIFontLineHeight(font)) / 2.0);
++#if TARGET_OS_OSX
++  CGFloat belowBaseline = [layoutManager defaultLineHeightForFont:font] - [layoutManager defaultBaselineOffsetForFont:font];
++  return CGRectGetMaxY(usedRect) - belowBaseline - centeringOffset;
++#else
++  return CGRectGetMinY(usedRect) + centeringOffset + font.ascender;
++#endif
++}
++
+ static CGFloat ENRMTrailingMarkerX(CGPoint origin, NSTextContainer *container, CGFloat leadingOffset)
+ {
+   return origin.x + container.size.width - leadingOffset;
+@@ -182,9 +194,8 @@ - (void)processLineFragmentRect:(CGRect)rect
+ 
+   UIFont *font = [self markerFontAtIndex:charRange.location storage:storage isEmptyListLine:isEmptyListLine];
+ 
+-  CGFloat baselineOffset = isEmptyListLine ? self.listItemSpacing + font.ascender
+-                                           : [layoutManager locationForGlyphAtIndex:glyphRange.location].y;
+-  CGFloat baselineY = origin.y + rect.origin.y + baselineOffset;
++  CGFloat baselineY = origin.y + (isEmptyListLine ? ENRMEmptyLineBaseline(usedRect, font, layoutManager)
++                                                  : rect.origin.y + [layoutManager locationForGlyphAtIndex:glyphRange.location].y);
+ 
+   BOOL isRTL = isEmptyListLine ? self.emptyBulletRTL
+                                : ENRMParagraphIsRTL([storage attribute:NSParagraphStyleAttributeName
+@@ -231,7 +242,7 @@ - (void)drawDecorationsForGlyphRange:(NSRange)glyphRange
+     UIFont *font = self.emptyBulletFont ?: ENRMFallbackFont();
+ 
+     CGRect used = layoutManager.extraLineFragmentUsedRect;
+-    CGFloat baselineY = origin.y + used.origin.y + font.ascender;
++    CGFloat baselineY = origin.y + ENRMEmptyLineBaseline(used, font, layoutManager);
+     [self drawListMarkerOrdered:self.emptyBulletOrdered
+                           depth:self.emptyBulletDepth
+                         ordinal:self.emptyBulletOrdinal
+@@ -265,7 +276,7 @@ - (void)drawEmptyEditorDecorationsWithInset:(UIEdgeInsets)inset layoutManager:(N
+   CGPoint syntheticOrigin = CGPointMake(inset.left, 0);
+   NSTextContainer *drawContainer = container ?: [[NSTextContainer alloc] initWithSize:CGSizeMake(0, CGFLOAT_MAX)];
+ 
+-  CGFloat baselineY = inset.top + font.ascender;
++  CGFloat baselineY = inset.top + ENRMEmptyLineBaseline(layoutManager.extraLineFragmentUsedRect, font, layoutManager);
+ 
+   [self drawListMarkerOrdered:self.emptyBulletOrdered
+                         depth:self.emptyBulletDepth
