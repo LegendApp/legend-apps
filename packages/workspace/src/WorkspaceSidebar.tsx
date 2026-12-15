@@ -42,6 +42,8 @@ export type WorkspaceSidebarProps = {
 
 const rowHeight = 24;
 const sectionHeight = 26;
+// AppKit already leaves space above the first inset section. Keep room for its hover button.
+const firstSectionHeight = 18;
 const indentation = 16;
 // Lets a save's burst of file events, and its temporary file, settle before reading.
 const refreshDelay = 100;
@@ -207,9 +209,10 @@ export function WorkspaceSidebar({ activePath, colors, fileMenu, files, folderMe
         selectedId={selectedId}
         style={styles.list}
       >
-        {rows.map(row => {
+        {rows.map((row, index) => {
           if (!row.isDirectory && isDocumentPath && !isDocumentPath(row.path)) return null;
           const header = row.depth === 0 && row.isDirectory && folders.includes(row.path);
+          const firstInsetSection = index === 0 && listStyle === "inset";
           const onMenu = openFolderMenu && row.isDirectory ? (position: { x: number; y: number }) => {
             openFolderMenu(row.path, position).catch(onError);
           } : undefined;
@@ -221,11 +224,11 @@ export function WorkspaceSidebar({ activePath, colors, fileMenu, files, folderMe
                 : !row.isDirectory && fileMenu && (fileMenu.isFilePath?.(row.path) ?? true)
                   ? event => { showFileActionMenu(fileMenu, row.path, event.windowPosition, options => presentContextMenu(row.path, options)).catch(fileMenu.onError); }
                   : undefined}
-              rowHeight={header ? sectionHeight : rowHeight}
+              rowHeight={header ? (firstInsetSection ? firstSectionHeight : sectionHeight) : rowHeight}
               selectable={!row.isDirectory && openable(row)}
             >
               {header
-                ? <SectionHeader colors={colors} inset={listStyle === "inset"} onMenu={onMenu} row={row} onPress={() => toggle(row.path)} />
+                ? <SectionHeader colors={colors} compact={firstInsetSection} inset={listStyle === "inset"} onMenu={onMenu} row={row} onPress={() => toggle(row.path)} />
                 : <TreeRow colors={colors} inset={listStyle === "inset"} openable={openable(row)} row={row} onToggle={() => toggle(row.path)} />}
               {contextMenuPath === row.path ? <View pointerEvents="none" style={styles.contextMenuOutline} /> : null}
             </SidebarItem>
@@ -237,8 +240,9 @@ export function WorkspaceSidebar({ activePath, colors, fileMenu, files, folderMe
 }
 
 /** A root folder, as a sidebar section whose chevron and menu button show on hover; the chevron also shows while collapsed. */
-function SectionHeader({ colors, inset, onMenu, onPress, row }: {
+function SectionHeader({ colors, compact, inset, onMenu, onPress, row }: {
   colors: WorkspaceColors;
+  compact: boolean;
   inset: boolean;
   onMenu?: (position: { x: number; y: number }) => void;
   onPress: () => void;
@@ -254,7 +258,7 @@ function SectionHeader({ colors, inset, onMenu, onPress, row }: {
       onHoverIn={() => setHovered(true)}
       onHoverOut={() => setHovered(false)}
       onPress={onPress}
-      style={[styles.section, inset && styles.insetSection]}
+      style={[styles.section, inset && styles.insetSection, compact && styles.firstSection]}
     >
       <Text numberOfLines={1} style={[styles.sectionTitle, { color: colors.muted }]}>{row.name}</Text>
       <View style={styles.sectionAccessories}>
@@ -339,6 +343,10 @@ const styles = StyleSheet.create({
     left: 0,
     width: "100%",
     height: "100%",
+  },
+  firstSection: {
+    height: firstSectionHeight,
+    paddingTop: 0,
   },
   header: {
     flexDirection: "row",
