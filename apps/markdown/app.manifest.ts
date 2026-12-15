@@ -29,6 +29,7 @@ const manifest = {
       "@legendapp/spark/drag-drop",
       "@legendapp/spark/files",
       "@legendapp/spark/shortcuts",
+      "@legendapp/list-synchronous-scroll",
       "@legend-apps/markdown-block-editor",
       "@legend-apps/markdown-parser",
       "@legend-apps/syntax-parser",

@@ -14,6 +14,7 @@ test.each(["react-native.js", "react-native.mjs", "react-native.web.js", "react-
     let cursor = 0;
     const slots: { deps: unknown[]; value: unknown }[] = [];
     const react = {
+      useContext: () => null,
       useRef: () => ({ current: null }),
       useLayoutEffect: (commit: () => unknown) => { commit(); },
       useMemo: (compute: () => unknown, deps: unknown[]) => {
@@ -40,7 +41,7 @@ test.each(["react-native.js", "react-native.mjs", "react-native.web.js", "react-
       useArr$: (keys: string[]) => keys.map((key) => { subscriptions.add(key); return signals.get(key); }),
       useContainerMeasurement: () => ({}),
       getContainerPositionStyle: () => ({}),
-      PositionView: null, PositionViewSticky: null, ContextContainer: { Provider: null },
+      PositionView: null, PositionViewSticky: null, RowConfigContext: null, ContextContainer: { Provider: null },
     };
     const render = runInNewContext(`${source.slice(start, end)}\nContainer`, context);
     const getRenderedItem = jest.fn((_key, _id, onReadIndex: () => void) => {

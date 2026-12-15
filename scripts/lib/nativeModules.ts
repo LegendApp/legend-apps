@@ -182,6 +182,11 @@ export const nativePackages: NativePackage[] = [
     platforms: ["macos", "ios"],
   },
   {
+    name: "@legendapp/list-synchronous-scroll",
+    root: path.join(packagesDir, "legend-list-synchronous-scroll"),
+    platforms: ["macos"],
+  },
+  {
     name: "@legend-apps/markdown-block-editor",
     root: path.join(packagesDir, "markdown-block-editor"),
     platforms: ["macos"],

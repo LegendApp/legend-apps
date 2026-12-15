@@ -9,6 +9,7 @@
     "@legend-apps/markdown-parser": "0.0.0",
     "@legend-apps/runtime-utils": "0.0.0",
     "@legendapp/list": "catalog:",
+    "@legendapp/list-synchronous-scroll": "workspace:*",
     "@legendapp/state": "catalog:",
     "react-native-enriched-markdown": "1.1.1"
   },

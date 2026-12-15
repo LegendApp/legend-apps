@@ -6,6 +6,7 @@ import {
   type LegendListDataSourceRenderItemProps,
   type LegendListRef,
 } from "@legendapp/list/react-native";
+import { synchronousScroll } from "@legendapp/list-synchronous-scroll";
 import { batch, type Observable } from "@legendapp/state";
 import { useObservable, useObserveEffect, useValue } from "@legendapp/state/react";
 import {
@@ -4433,6 +4434,7 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
           onKeyPress={handleBlockSelectionKeyPress}
         />
         <LegendList
+          synchronous={synchronousScroll}
           ref={listRef}
           alwaysRender={alwaysRenderActiveBlock}
           contentContainerStyle={contentStyle}

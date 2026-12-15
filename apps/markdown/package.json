@@ -13,6 +13,7 @@
     "@legend-apps/theme": "workspace:*",
     "@legend-apps/workspace": "workspace:*",
     "@legendapp/list": "catalog:",
+    "@legendapp/list-synchronous-scroll": "workspace:*",
     "@legendapp/state": "catalog:",
     "react-native-enriched-markdown": "1.1.1",
     "react-native-webview": "16.0.0",

@@ -1,0 +1,21 @@
+{
+  "name": "@legendapp/list-synchronous-scroll",
+  "version": "0.1.0",
+  "private": true,
+  "main": "src/index.ts",
+  "react-native": "src/index.native.ts",
+  "peerDependencies": {
+    "react": "catalog:",
+    "react-native": "catalog:"
+  },
+  "codegenConfig": {
+    "name": "LegendListSynchronousScrollSpec",
+    "type": "components",
+    "jsSrcsDir": "src/specs",
+    "ios": {
+      "componentProvider": {
+        "LegendListSynchronousScroll": "LegendListSynchronousScroll"
+      }
+    }
+  }
+}

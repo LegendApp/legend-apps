@@ -37,7 +37,8 @@
         "@legend-apps/theme": "workspace:*",
         "@legend-apps/virtualized-document": "workspace:*",
         "@legend-apps/workspace": "workspace:*",
-        "@legendapp/list": "catalog:",
+        "@legendapp/list": "workspace:*",
+        "@legendapp/list-synchronous-scroll": "workspace:*",
         "@legendapp/motion": "^2.5.3",
         "@legendapp/spark": "catalog:",
         "@legendapp/state": "^3.0.0-beta.42",
@@ -193,6 +194,7 @@
         "@legend-apps/theme": "workspace:*",
         "@legend-apps/workspace": "workspace:*",
         "@legendapp/list": "catalog:",
+        "@legendapp/list-synchronous-scroll": "workspace:*",
         "@legendapp/spark": "catalog:",
         "@legendapp/state": "catalog:",
         "react-native-enriched-markdown": "1.1.1",
@@ -557,6 +559,30 @@
         "react-native": "catalog:",
       },
     },
+    "packages/legend-list-sparse-layout": {
+      "name": "@legendapp/list",
+      "version": "4.0.0-next.5-sync.f1649ce0",
+      "dependencies": {
+        "use-sync-external-store": "^1.5.0",
+      },
+      "peerDependencies": {
+        "react": "*",
+        "react-dom": "*",
+        "react-native": "*",
+      },
+      "optionalPeers": [
+        "react-dom",
+        "react-native",
+      ],
+    },
+    "packages/legend-list-synchronous-scroll": {
+      "name": "@legendapp/list-synchronous-scroll",
+      "version": "0.1.0",
+      "peerDependencies": {
+        "react": "catalog:",
+        "react-native": "catalog:",
+      },
+    },
     "packages/markdown-block-editor": {
       "name": "@legend-apps/markdown-block-editor",
       "version": "0.0.0",
@@ -581,6 +607,7 @@
         "@legend-apps/markdown-parser": "0.0.0",
         "@legend-apps/runtime-utils": "0.0.0",
         "@legendapp/list": "catalog:",
+        "@legendapp/list-synchronous-scroll": "workspace:*",
         "@legendapp/state": "catalog:",
         "react-native-enriched-markdown": "1.1.1",
       },
@@ -983,7 +1010,6 @@
     "react-native-macos@0.83.0": "patches/react-native-macos@0.83.0.patch",
     "number-flow-react-native@0.5.1": "patches/number-flow-react-native@0.5.1.patch",
     "lottie-react-native@7.3.8": "patches/lottie-react-native@7.3.8.patch",
-    "@legendapp/list@4.0.0-next.4": "patches/@legendapp+list@4.0.0-next.4.patch",
     "react-native-webgpu@0.20.0": "patches/react-native-webgpu@0.20.0.patch",
     "react-devtools-core@6.1.5": "patches/react-devtools-core@6.1.5.patch",
     "@legendapp/spark@0.0.8": "patches/@legendapp+spark@0.0.8.patch",
@@ -992,7 +1018,7 @@
   },
   "overrides": {
     "@expo/cli": "55.0.37",
-    "@legendapp/list": "4.0.0-next.4",
+    "@legendapp/list": "workspace:*",
     "@legendapp/motion": "^2.5.3",
     "@legendapp/state": "^3.0.0-beta.42",
     "@op-engineering/op-sqlite": "https://github.com/LegendApp/legend-spark/releases/download/v0.0.8/op-engineering-op-sqlite-18.2.1-afe4b8ce5706.tgz",
@@ -1044,7 +1070,7 @@
     "uniwind": "1.6.3",
   },
   "catalog": {
-    "@legendapp/list": "4.0.0-next.4",
+    "@legendapp/list": "4.0.0-next.5-sync.f1649ce0",
     "@legendapp/motion": "^2.5.3",
     "@legendapp/spark": "0.0.8",
     "@legendapp/state": "^3.0.0-beta.42",
@@ -1563,7 +1589,9 @@
 
     "@legend-apps/workspace": ["@legend-apps/workspace@workspace:packages/workspace"],
 
-    "@legendapp/list": ["@legendapp/list@4.0.0-next.4", "", { "dependencies": { "use-sync-external-store": "^1.5.0" }, "peerDependencies": { "react": "*", "react-dom": "*", "react-native": "*" }, "optionalPeers": ["react-dom", "react-native"] }, "sha512-ZgmqG0ogq7+7VwHX/UdsknC55ShJF7tZDnjj3frU8+3q0epdPw/slRZJfWs01MqFfxtr6XNGuBIGBOEZSYwEjw=="],
+    "@legendapp/list": ["@legendapp/list@workspace:packages/legend-list-sparse-layout"],
+
+    "@legendapp/list-synchronous-scroll": ["@legendapp/list-synchronous-scroll@workspace:packages/legend-list-synchronous-scroll"],
 
     "@legendapp/motion": ["@legendapp/motion@2.5.3", "", { "dependencies": { "@legendapp/tools": "2.0.1" }, "peerDependencies": { "nativewind": ">=4.0.0", "react": ">=16", "react-native": "*" } }, "sha512-IcNiStiK3qG5LaIPLC8fVV0BHIrkf7EY5HfOv3xbuMH0z4D945yaaEDafP5bboHf/uj9XRjTQHVTtZgwpMNlHw=="],
 
