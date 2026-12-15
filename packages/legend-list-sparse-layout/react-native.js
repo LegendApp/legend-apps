@@ -4302,6 +4302,7 @@ function updateScroll(ctx, newScroll, forceUpdate, options) {
   const didResolvePendingNativeMVCPAdjust = resolvePendingNativeMVCPAdjust(ctx, newScroll);
   const scrollLength = state.scrollLength;
   const isLargeUserScrollJump = scrollLength > 0 && scrollingTo === void 0 && scrollDelta > scrollLength && !state.pendingNativeMVCPAdjust;
+  if (state.synchronousScrollActive && isLargeUserScrollJump) scrollHistory.length = 0;
   const lastCalculated = state.scrollLastCalculate;
   const useAggressiveItemRecalculation = isInMVCPActiveMode(state);
   const shouldUpdateRange = useAggressiveItemRecalculation || didResolvePendingNativeMVCPAdjust || didCancelMaintainScrollAtEnd || allowedEdge !== void 0 || (options == null ? void 0 : options.nativeGeometryChanged) || forceUpdate || lastCalculated === void 0 || Math.abs(state.scroll - lastCalculated) > 2;
@@ -7833,6 +7834,11 @@ function calculateItemsInView(ctx, params = {}) {
     }
     const shouldProjectRenderRange = !didDataChange && !stickyHeadersChanged && !forceFullItemPositions && !suppressInitialScrollSideEffects && !hasActiveInitialScroll(state) && !state.scrollingTo && !state.pendingNativeMVCPAdjust && !!peek$(ctx, "readyToRender");
     const projectedBufferAdjustment = shouldProjectRenderRange ? getProjectedBufferAdjustment(speed, Math.min(scrollBufferTop, scrollBufferBottom)) : 0;
+    if (state.synchronousScrollActive && projectedBufferAdjustment !== 0 && !state.scrollPreparation) {
+      const ahead = Math.min(Math.abs(speed) * 80, state.scrollLength * 1.5);
+      if (speed > 0) scrollBufferBottom = Math.max(scrollBufferBottom, ahead - projectedBufferAdjustment);
+      else scrollBufferTop = Math.max(scrollBufferTop, ahead + projectedBufferAdjustment);
+    }
     const updateScrollRange = () => {
       const scrollStart = state.props.hasExternalScroll ? scroll : Math.max(0, scroll);
       scrollBottom = getRenderViewportEnd(state, scroll, scrollStart, nativeScrollState);
@@ -10060,12 +10066,14 @@ function SynchronousScroll({
   }, [Controller, ctx, generation, state]);
   React2__namespace.useLayoutEffect(() => {
     active.current = Controller;
+    state.synchronousScrollActive = Platform.OS === "macos";
     return () => {
       const current = state.scrollPreparation;
       if ((current == null ? void 0 : current.generation) === generation) {
         if (state.isUnmounted || state.dataChangeEpoch !== generation) current.release(false);
         else onPrepare(null);
       }
+      state.synchronousScrollActive = false;
       active.current = void 0;
     };
   }, [state, generation, Controller, onPrepare]);
