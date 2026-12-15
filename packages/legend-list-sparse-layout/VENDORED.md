@@ -12,7 +12,8 @@ bundles, ignore container measurements with zero width and height in
 `updateItemSizesBatch` so hidden editors keep their last layout.
 
 The sibling `legend-list-synchronous-scroll` package contains the macOS adapter
-from the same commit's `packages/synchronous-scroll`. Keep its source, macOS
+from `packages/synchronous-scroll` at commit
+`147c4af36a00a25cf4b54478e5d025d9802d9763`. Keep its source, macOS
 files, license and codegen metadata in sync. The local manifest and podspec
 only target macOS. Markdown opts in on its document list.
 
