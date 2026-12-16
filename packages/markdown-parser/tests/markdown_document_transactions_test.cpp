@@ -285,6 +285,26 @@ void testMixedLineEndingEditPreservesUntouchedBytes() {
   }
 }
 
+void testFrontmatter() {
+  for (const std::string prefix : {"---\n---\n", "---\r\ntags:\r\n  - one\r\n...\r\n\r\n"}) {
+    LoadedDocument loaded(prefix + "Body");
+    const auto blocks = blocksFor(loaded.document);
+    expect(blocks.size() == 1 && blocks.front().markdown == "Body", "metadata is outside the editor");
+    loaded.document->applyTransaction(updateBlock(blocks.front().id, "Edited"));
+    expectEqual(savedSourceFor(loaded.document), prefix + "Edited", "metadata bytes survive edits");
+  }
+  for (const std::string prefix : {"---\n---", "---\n---  "}) {
+    LoadedDocument empty(prefix);
+    expectEqual(savedSourceFor(empty.document), prefix, "metadata without final newline");
+    empty.document->applyTransaction(updateBlock(blocksFor(empty.document).front().id, "Body"));
+    expectEqual(savedSourceFor(empty.document), prefix + "\nBody", "first insertion after metadata");
+  }
+  for (const std::string source : {"---\nkey: value", "---\nOrdinary prose\n---\nBody"}) {
+    LoadedDocument loaded(source);
+    expect(blocksFor(loaded.document).front().markdown == "---", "thematic break remains visible");
+  }
+}
+
 void testTypingIntoBlankSourcePreservesWhitespace() {
   for (const std::string source : {"\t \r\n\r\n", "\n\n", " \t", ""}) {
     LoadedDocument loaded(source);
@@ -1670,6 +1690,7 @@ int main() {
       {"save preserves permissions", testSavePreservesPermissions},
       {"save preserves extended attributes", testSavePreservesExtendedAttributes},
       {"save rejects read-only destination", testSaveRejectsReadOnlyDestination},
+      {"frontmatter", testFrontmatter},
       {"typing into blank source preserves whitespace", testTypingIntoBlankSourcePreservesWhitespace},
       {"mixed line ending edit preserves untouched bytes", testMixedLineEndingEditPreservesUntouchedBytes},
       {"save preserves document symlinks", testSavePreservesDocumentSymlinks},

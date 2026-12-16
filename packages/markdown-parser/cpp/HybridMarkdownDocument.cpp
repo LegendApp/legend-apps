@@ -216,6 +216,20 @@ void preserveListBlock(std::vector<MarkdownBlockRange>& blocks, size_t start, si
   }
 }
 
+std::string detectLineEnding(const std::string& source) {
+  size_t crlfCount = 0;
+  size_t lfCount = 0;
+  for (size_t index = 0; index < source.size(); index += 1) {
+    if (source[index] == '\r' && index + 1 < source.size() && source[index + 1] == '\n') {
+      crlfCount += 1;
+      index += 1;
+    } else if (source[index] == '\n') {
+      lfCount += 1;
+    }
+  }
+  return crlfCount > lfCount ? "\r\n" : "\n";
+}
+
 } // namespace
 
 // An implicit sequence tree keeps logical ranks and source offsets as subtree aggregates.
@@ -388,6 +402,11 @@ public:
     const std::string leadingSource = replacementSource.substr(0, leadingLength);
     if (startIndex == 0) {
       std::string prefix = sourcePrefix_.value(backingSource_);
+      // A metadata-only document may end at the closing delimiter without a newline.
+      const auto last = prefix.find_last_not_of(" \t");
+      if (!replacementSource.empty() && last != std::string::npos && (prefix[last] == '-' || prefix[last] == '.')) {
+        prefix += detectLineEnding(prefix);
+      }
       prefix += leadingSource;
       sourcePrefix_ = TextSegment::owned(std::move(prefix));
     } else {
@@ -746,20 +765,6 @@ std::string markdownForRegisteredBlockId(const std::string& blockId) {
 std::string nextDocumentId() {
   static std::atomic<size_t> nextId = 1;
   return "d" + std::to_string(nextId.fetch_add(1, std::memory_order_relaxed));
-}
-
-std::string detectLineEnding(const std::string& source) {
-  size_t crlfCount = 0;
-  size_t lfCount = 0;
-  for (size_t index = 0; index < source.size(); index += 1) {
-    if (source[index] == '\r' && index + 1 < source.size() && source[index + 1] == '\n') {
-      crlfCount += 1;
-      index += 1;
-    } else if (source[index] == '\n') {
-      lfCount += 1;
-    }
-  }
-  return crlfCount > lfCount ? "\r\n" : "\n";
 }
 
 class HybridMarkdownDocumentContent final : public HybridMarkdownDocumentContentSpec {
@@ -1650,7 +1655,7 @@ MarkdownTransactionResult HybridMarkdownDocument::moveBlockRange(const MarkdownT
     }
     nextSource.append(sourceText, oldBlocks.back().markdownEnd, std::string::npos);
 
-    auto parsed = parseMarkdownBlocks(nextSource);
+    auto parsed = parseMarkdownBlocks(nextSource.data(), nextSource.size(), oldBlocks.front().markdownStart);
     for (size_t index = 0; index < reorderedBlocks.size(); index += 1) {
       if (isListBlock(reorderedBlocks[index].type)) {
         const size_t start = reorderedSourceStarts[index];

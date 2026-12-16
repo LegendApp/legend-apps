@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <chrono>
 #include <string>
+#include <string_view>
 #include <utility>
 
 namespace margelo::nitro::legendapps::markdownparser {
@@ -329,15 +330,37 @@ size_t fencedCodeBlockEnd(const char* bytes, size_t length, const LineInfo& open
   return end;
 }
 
+// Only a complete document can have frontmatter. Edit windows may start at a thematic break.
+size_t frontmatterEnd(const char* bytes, size_t length) {
+  const std::string_view source(bytes, length);
+  const size_t start = source.substr(0, 3) == "\xef\xbb\xbf" ? 3 : 0;
+  if (source.substr(start, 3) != "---") return 0;
+  for (size_t offset = start; offset < length;) {
+    const auto line = lineInfoAt(bytes, length, offset);
+    auto text = source.substr(offset, line.end - offset);
+    text = text.substr(0, text.find_last_not_of(" \t") + 1);
+    const size_t next = nextPhysicalLineStart(bytes, length, line.end);
+    if (offset == start) {
+      if (text != "---") return 0;
+    } else if (text == "---" || text == "...") {
+      return next;
+    } else if (!line.blank && line.contentStart == offset && line.first != '#' &&
+               line.first != '-' && text.find(':') == std::string_view::npos) {
+      return 0;
+    }
+    offset = next;
+  }
+  return 0;
+}
+
 } // namespace
 
-std::vector<MarkdownBlockRange> parseMarkdownBlocks(const char* bytes, size_t length) {
+std::vector<MarkdownBlockRange> parseMarkdownBlocks(const char* bytes, size_t length, size_t lineStartOffset) {
   std::vector<MarkdownBlockRange> blocks;
   if (length > 0) {
     blocks.reserve(std::max<size_t>(16, length / 128));
   }
 
-  size_t lineStartOffset = 0;
   while (lineStartOffset < length) {
     const LineInfo line = lineInfoAt(bytes, length, lineStartOffset);
     if (line.blank) {
@@ -371,7 +394,13 @@ std::vector<MarkdownBlockRange> parseMarkdownBlocks(const std::string& source) {
 
 MarkdownParseResult streamMarkdownSource(std::shared_ptr<const MarkdownSource> source, double readMs) {
   const auto scanStartedAt = Clock::now();
-  auto blocks = parseMarkdownBlocks(source->data(), source->size());
+  const size_t bodyStart = frontmatterEnd(source->data(), source->size());
+  auto blocks = parseMarkdownBlocks(source->data(), source->size(), bodyStart);
+  if (bodyStart && blocks.empty()) {
+    MarkdownBlockRange block;
+    block.markdownStart = block.markdownEnd = block.contentStart = block.contentEnd = bodyStart;
+    blocks.push_back(block);
+  }
   const double blockRangeMs = elapsedMs(scanStartedAt, Clock::now());
   return MarkdownParseResult{
       std::move(source),

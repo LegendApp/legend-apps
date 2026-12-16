@@ -17,7 +17,7 @@ struct MarkdownParseResult {
   double parseMs = 0;
 };
 
-std::vector<MarkdownBlockRange> parseMarkdownBlocks(const char* bytes, size_t length);
+std::vector<MarkdownBlockRange> parseMarkdownBlocks(const char* bytes, size_t length, size_t lineStartOffset = 0);
 std::vector<MarkdownBlockRange> parseMarkdownBlocks(const std::string& source);
 MarkdownParseResult streamMarkdownSource(std::shared_ptr<const MarkdownSource> source, double readMs);
 
