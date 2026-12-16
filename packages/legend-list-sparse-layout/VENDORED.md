@@ -13,7 +13,7 @@ bundles, ignore container measurements with zero width and height in
 
 The sibling `legend-list-synchronous-scroll` package contains the macOS adapter
 from `packages/synchronous-scroll` at commit
-`e96bbc9bb56c13d1a35a2fbc9b60beabdefdad35`. Keep its source, macOS
+`e1390ada49f87dca278dfaff84262dabe2f2a7fa`. Keep its source, macOS
 files, license and codegen metadata in sync. The local manifest and podspec
 only target macOS. Markdown opts in on its document list.
 
