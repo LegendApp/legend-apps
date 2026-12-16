@@ -1,3 +1,337 @@
+diff --git a/vendor/node_modules/@legendapp/spark-ui/macos/RNSparkTextInput.mm b/vendor/node_modules/@legendapp/spark-ui/macos/RNSparkTextInput.mm
+index 9d696ffb..e9401252 100644
+--- a/vendor/node_modules/@legendapp/spark-ui/macos/RNSparkTextInput.mm
++++ b/vendor/node_modules/@legendapp/spark-ui/macos/RNSparkTextInput.mm
+@@ -1,5 +1,6 @@
+ #import "RNSparkTextInput.h"
+ #import "RNSparkLayoutDirection.h"
++#import "text-input-search/RNTextInputSearch.h"
+ #import <React/RCTConversions.h>
+ #import <react/renderer/components/RNSparkUISpec/ComponentDescriptors.h>
+ #import <react/renderer/components/RNSparkUISpec/EventEmitters.h>
+@@ -12,6 +13,7 @@
+ // marked text pass. The check runs before NSTextView registers undo, and the part that fits is inserted after AppKit's
+ // own edit returns, so undo sees one ordinary edit. Both the field editor and the multiline view use this class.
+ @interface RNSparkLimitedTextView : NSTextView
+++ (instancetype)fieldEditor;
+ @property (nonatomic) NSInteger maxLength;
+ @end
+ @implementation RNSparkLimitedTextView {
+@@ -20,6 +22,13 @@ @implementation RNSparkLimitedTextView {
+   NSString *_fit;
+   NSRange _fitRange;
+ }
+++ (instancetype)fieldEditor {
++  RNSparkLimitedTextView *editor = [[self alloc] initWithFrame:NSZeroRect];
++  editor.fieldEditor = YES;
++  editor.allowsUndo = YES;
++  editor.maxLength = -1;
++  return editor;
++}
+ - (void)setMarkedText:(id)string selectedRange:(NSRange)selectedRange replacementRange:(NSRange)replacementRange {
+   _marking = YES;
+   [super setMarkedText:string selectedRange:selectedRange replacementRange:replacementRange];
+@@ -67,12 +76,16 @@ - (BOOL)readSelectionFromPasteboard:(NSPasteboard *)pasteboard type:(NSPasteboar
+
+ static const NSSize RNSparkTextViewInset = {2, 4};
+
+-@interface RNSparkTextField : NSTextField
++@protocol RNSparkSingleLineInput <NSObject>
+ @property (nonatomic, copy) void (^didFocus)(void);
+ @property (nonatomic, readonly) RNSparkLimitedTextView *editor;
+ - (NSUndoManager *)undoManagerForTextView:(NSTextView *)view;
+ @end
+
++@interface RNSparkTextField : NSTextField <RNSparkSingleLineInput>
++@property (nonatomic, copy) void (^didFocus)(void);
++@end
++
+ // AppKit draws one line at the top of a taller field. This cell insets it by the view's padding and border, then centers it.
+ @interface RNSparkTextFieldCell : NSTextFieldCell
+ @property (nonatomic) NSEdgeInsets insets;
+@@ -107,15 +120,7 @@ + (Class)cellClass { return RNSparkTextFieldCell.class; }
+ // Like AppKit's shared field editor, typing undoes on an undo manager apart from the window's, holding one editing
+ // session: the cell clears it as editing begins, so no record outlives the text it was made in.
+ - (NSUndoManager *)undoManagerForTextView:(NSTextView *)view { return _undoManager ?: (_undoManager = [NSUndoManager new]); }
+-- (RNSparkLimitedTextView *)editor {
+-  if (!_editor) {
+-    _editor = [[RNSparkLimitedTextView alloc] initWithFrame:NSZeroRect];
+-    _editor.fieldEditor = YES;
+-    _editor.allowsUndo = YES;
+-    _editor.maxLength = -1;
+-  }
+-  return _editor;
+-}
++- (RNSparkLimitedTextView *)editor { return _editor ?: (_editor = [RNSparkLimitedTextView fieldEditor]); }
+ - (void)selectText:(id)sender {
+   [super selectText:sender];
+   NSText *editor = self.currentEditor;
+@@ -128,6 +133,34 @@ - (BOOL)becomeFirstResponder {
+ }
+ @end
+
++// Preserve AppKit's search and cancel buttons while using the same length-limited field editor.
++@interface RNSparkSearchCell : NSSearchFieldCell
++@end
++@implementation RNSparkSearchCell
++- (NSTextView *)fieldEditorForView:(NSView *)view { return ((id<RNSparkSingleLineInput>)view).editor; }
++@end
++
++@interface RNSparkSearchField : RNTextInputSearchField <RNSparkSingleLineInput>
++@property (nonatomic, copy) void (^didFocus)(void);
++@end
++@implementation RNSparkSearchField {
++  RNSparkLimitedTextView *_editor;
++  NSUndoManager *_undoManager;
++}
+++ (Class)cellClass { return RNSparkSearchCell.class; }
++- (RNSparkLimitedTextView *)editor { return _editor ?: (_editor = [RNSparkLimitedTextView fieldEditor]); }
++- (NSUndoManager *)undoManagerForTextView:(NSTextView *)view { return _undoManager ?: (_undoManager = [NSUndoManager new]); }
++- (BOOL)becomeFirstResponder {
++  BOOL focused = [super becomeFirstResponder];
++  if (focused && self.didFocus) self.didFocus();
++  return focused;
++}
++- (void)selectText:(id)sender {
++  [super selectText:sender];
++  if (self.currentEditor && self.window.firstResponder == self.currentEditor && self.didFocus) self.didFocus();
++}
++@end
++
+ // NSTextView has no public placeholder, so an empty view draws its own in the placeholder text color.
+ @interface RNSparkPlaceholderTextView : RNSparkLimitedTextView
+ @property (nonatomic, copy) NSString *placeholder;
+@@ -166,7 +199,8 @@ @interface RNSparkTextInput () <RCTSparkTextInputViewProtocol>
+ @end
+
+ @implementation RNSparkTextInput {
+-  RNSparkTextField *_field;
++  NSTextField<RNSparkSingleLineInput> *_field;
++  NSEdgeInsets _insets;
+   NSScrollView *_scrollView;
+   RNSparkPlaceholderTextView *_textView;
+   NSUndoManager *_undoManager;
+@@ -239,6 +273,7 @@ - (void)updateFocus:(BOOL)focused {
+   else emitter->onInputBlur({});
+ }
+ - (void)controlTextDidEndEditing:(NSNotification *)notification {
++  if ([_field isKindOfClass:NSSearchField.class]) [[_field undoManagerForTextView:_field.editor] removeAllActions];
+   NSText *editor = notification.userInfo[@"NSFieldEditor"];
+   if (_focused && editor) _selectionOnBlur = editor.selectedRange;
+   [self updateFocus:NO];
+@@ -304,15 +339,38 @@ - (void)setMultiline:(BOOL)multiline {
+   [self setCurrentText:text];
+   [self layoutSubviews];
+ }
++- (void)setSearchField:(BOOL)search {
++  if ([_field isKindOfClass:NSSearchField.class] == search) return;
++  NSString *text = _field.stringValue;
++  [self abortFieldEditing];
++  [self updateFocus:NO];
++  [_field removeFromSuperview];
++  _field = search ? (NSTextField<RNSparkSingleLineInput> *)[RNSparkSearchField new] : [RNSparkTextField textFieldWithString:@""];
++  _field.delegate = self;
++  _field.didFocus = _textView.didFocus;
++  _field.stringValue = text;
++  _field.userInterfaceLayoutDirection = _textView.userInterfaceLayoutDirection;
++  _field.alignment = _textView.alignment;
++  if (!search) {
++    _field.bezelStyle = NSTextFieldRoundedBezel;
++    _field.cell.scrollable = YES;
++    _field.cell.wraps = NO;
++    _field.cell.usesSingleLineMode = YES;
++    ((RNSparkTextFieldCell *)_field.cell).insets = _insets;
++  }
++  if (!_multiline) [self addSubview:_field];
++  [self layoutSubviews];
++}
+ - (void)updateProps:(Props::Shared const &)props oldProps:(Props::Shared const &)oldProps {
+   const auto &value = *std::static_pointer_cast<const SparkTextInputProps>(props);
++  [self setSearchField:value.variant == SparkTextInputVariant::Search];
+   [self setMultiline:value.multiline];
+   _handlesSubmit = value.handlesSubmit;
+   const NSFocusRingType focusRingType = value.showFocusRing ? NSFocusRingTypeDefault : NSFocusRingTypeNone;
+   if (_field.focusRingType != focusRingType) _field.focusRingType = focusRingType;
+   if (!_initialized) { [self setCurrentText:[NSString stringWithUTF8String:value.defaultText.c_str()]]; _autoFocus = value.autoFocus; _initialized = YES; }
+   // Borderless leaves the view's own background and border, from style, as the only chrome.
+-  const BOOL bezeled = value.variant == SparkTextInputVariant::Default;
++  const BOOL bezeled = value.variant != SparkTextInputVariant::Borderless;
+   if (_field.bezeled != bezeled) {
+     _field.bezeled = bezeled;
+     _scrollView.borderType = bezeled ? NSBezelBorder : NSNoBorder;
+@@ -349,7 +407,15 @@ - (void)updateProps:(Props::Shared const &)props oldProps:(Props::Shared const &
+ }
+ - (void)layoutSubviews {
+   [super layoutSubviews];
+-  _field.frame = self.bounds;
++  // NSSearchField lays out its editor and buttons for its natural height, even in a taller React row.
++  if ([_field isKindOfClass:NSSearchField.class]) {
++    NSRect rect = self.bounds;
++    rect.origin.x += _insets.left;
++    rect.origin.y += _insets.top;
++    rect.size.width = MAX(0, rect.size.width - _insets.left - _insets.right);
++    rect.size.height = MAX(0, rect.size.height - _insets.top - _insets.bottom);
++    _field.frame = RNSparkSearchFrame(rect, _field.intrinsicContentSize.height);
++  } else _field.frame = self.bounds;
+   _scrollView.frame = self.bounds;
+   _textView.frame = NSMakeRect(0, 0, _scrollView.contentSize.width, MAX(NSHeight(_textView.frame), _scrollView.contentSize.height));
+ }
+@@ -357,7 +423,8 @@ - (void)updateLayoutMetrics:(const LayoutMetrics &)layoutMetrics oldLayoutMetric
+   [super updateLayoutMetrics:layoutMetrics oldLayoutMetrics:oldLayoutMetrics];
+   // Padding and border widths inset the text, as in React Native's TextInput.
+   const auto insets = layoutMetrics.contentInsets;
+-  ((RNSparkTextFieldCell *)_field.cell).insets = NSEdgeInsetsMake(insets.top, insets.left, insets.bottom, insets.right);
++  _insets = NSEdgeInsetsMake(insets.top, insets.left, insets.bottom, insets.right);
++  if ([_field.cell isKindOfClass:RNSparkTextFieldCell.class]) ((RNSparkTextFieldCell *)_field.cell).insets = _insets;
+   _field.needsDisplay = YES;
+   _textView.padding = NSEdgeInsetsMake(insets.top, insets.left, insets.bottom, insets.right);
+   NSUserInterfaceLayoutDirection direction = RNSparkLayoutDirection(layoutMetrics);
+diff --git a/vendor/node_modules/@legendapp/spark-ui/macos/text-input-search/RNTextInputSearch.h b/vendor/node_modules/@legendapp/spark-ui/macos/text-input-search/RNTextInputSearch.h
+index a0689a4e..c6d01c72 100644
+--- a/vendor/node_modules/@legendapp/spark-ui/macos/text-input-search/RNTextInputSearch.h
++++ b/vendor/node_modules/@legendapp/spark-ui/macos/text-input-search/RNTextInputSearch.h
+@@ -3,6 +3,16 @@
+
+ #if TARGET_OS_OSX
+ #import <AppKit/AppKit.h>
++@interface RNTextInputSearchField : NSSearchField
++@end
++
++static inline NSRect RNSparkSearchFrame(NSRect bounds, CGFloat height) {
++  if (height > 0 && height < NSHeight(bounds)) {
++    bounds.origin.y += floor((NSHeight(bounds) - height) / 2);
++    bounds.size.height = height;
++  }
++  return bounds;
++}
+ #else
+ #import <UIKit/UIKit.h>
+ #endif
+diff --git a/vendor/node_modules/@legendapp/spark-ui/macos/text-input-search/RNTextInputSearch.mm b/vendor/node_modules/@legendapp/spark-ui/macos/text-input-search/RNTextInputSearch.mm
+index 72662ab8..761de33a 100644
+--- a/vendor/node_modules/@legendapp/spark-ui/macos/text-input-search/RNTextInputSearch.mm
++++ b/vendor/node_modules/@legendapp/spark-ui/macos/text-input-search/RNTextInputSearch.mm
+@@ -24,9 +24,6 @@
+
+ // On macOS 26 NSSearchField draws its magnifier and cancel button in subviews it creates lazily, and those
+ // read their own direction rather than the field's.
+-@interface RNTextInputSearchField : NSSearchField
+-@end
+-
+ @implementation RNTextInputSearchField
+ - (void)setUserInterfaceLayoutDirection:(NSUserInterfaceLayoutDirection)direction
+ {
+@@ -68,7 +65,6 @@ - (instancetype)init
+     _textField = [RNTextInputSearchField new];
+     _textField.delegate = self;
+     _textField.focusRingType = NSFocusRingTypeNone;
+-    _textField.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+     [self addSubview:_textField];
+ #else
+     _textField = [UIView new];
+@@ -165,7 +161,11 @@ - (void)prepareForRecycle
+ - (void)layoutSubviews
+ {
+   [super layoutSubviews];
++#if TARGET_OS_OSX
++  _textField.frame = RNSparkSearchFrame(self.bounds, _textField.intrinsicContentSize.height);
++#else
+   _textField.frame = self.bounds;
++#endif
+ }
+
+ - (void)updateLayoutMetrics:(const LayoutMetrics &)layoutMetrics
+diff --git a/vendor/node_modules/@legendapp/spark-ui/src/SparkTextInputNativeComponent.ts b/vendor/node_modules/@legendapp/spark-ui/src/SparkTextInputNativeComponent.ts
+index 2a725476..06b5c121 100644
+--- a/vendor/node_modules/@legendapp/spark-ui/src/SparkTextInputNativeComponent.ts
++++ b/vendor/node_modules/@legendapp/spark-ui/src/SparkTextInputNativeComponent.ts
+@@ -13,7 +13,7 @@ export interface NativeProps extends ViewProps {
+   eventCount?: Int32;
+   handlesSubmit?: WithDefault<boolean, false>;
+   showFocusRing?: WithDefault<boolean, true>;
+-  variant?: WithDefault<"default" | "borderless", "default">;
++  variant?: WithDefault<"default" | "borderless" | "search", "default">;
+   maxLength?: WithDefault<Int32, -1>;
+   autoFocus?: WithDefault<boolean, false>;
+   // Flattened from `style`.
+diff --git a/vendor/node_modules/@legendapp/spark-ui/src/control.ts b/vendor/node_modules/@legendapp/spark-ui/src/control.ts
+index a023df2e..d1eeca21 100644
+--- a/vendor/node_modules/@legendapp/spark-ui/src/control.ts
++++ b/vendor/node_modules/@legendapp/spark-ui/src/control.ts
+@@ -56,13 +56,14 @@ export function validateRadioGroup(props: RadioGroupProps) {
+ }
+ export function useTextValue(props: TextInputProps) {
+   const { macos, variant, maxLength, autoFocus } = props;
++  if (variant === "search" && props.multiline) throw new SparkError("E_INVALID_ARGUMENT", "Search fields must be single-line");
+   if (macos !== undefined) {
+     if (Platform.OS !== "macos") throw new SparkError("E_UNSUPPORTED_OPTION", "TextInput macos options require macOS");
+     if (!macos || typeof macos !== "object") throw new SparkError("E_INVALID_ARGUMENT", "Invalid TextInput macos options");
+     for (const key of Object.keys(macos)) if (key !== "showFocusRing") throw new SparkError("E_UNSUPPORTED_OPTION", `Unknown TextInput macos option: ${key}`);
+     if (macos.showFocusRing !== undefined && typeof macos.showFocusRing !== "boolean") throw new SparkError("E_INVALID_ARGUMENT", "Invalid TextInput macos options");
+   }
+-  if ((variant !== undefined && variant !== "default" && variant !== "borderless") || (maxLength !== undefined && (!Number.isInteger(maxLength) || maxLength < 0 || maxLength > 2147483647)) ||
++  if ((variant !== undefined && variant !== "default" && variant !== "borderless" && variant !== "search") || (maxLength !== undefined && (!Number.isInteger(maxLength) || maxLength < 0 || maxLength > 2147483647)) ||
+     (autoFocus !== undefined && typeof autoFocus !== "boolean") || [props.onFocus, props.onBlur, props.onSubmitEditing].some(callback => callback !== undefined && typeof callback !== "function")) {
+     throw new SparkError("E_INVALID_ARGUMENT", "Invalid TextInput options");
+   }
+diff --git a/vendor/node_modules/@legendapp/spark-ui/src/desktop.tsx b/vendor/node_modules/@legendapp/spark-ui/src/desktop.tsx
+index f269d59e..230d7049 100644
+--- a/vendor/node_modules/@legendapp/spark-ui/src/desktop.tsx
++++ b/vendor/node_modules/@legendapp/spark-ui/src/desktop.tsx
+@@ -82,7 +82,7 @@ export function TextInput(props: TextInputProps) {
+   if (control.failed) return <View ref={control.ref} style={style} testID={testID} accessible accessibilityLabel={accessibilityLabel} accessibilityState={{ disabled: true }}><Text>{value.controlled ? value.text : value.defaultText}</Text></View>;
+   const onSubmit = multiline ? undefined : props.onSubmitEditing;
+   return <NativeTextInput ref={nativeRef} text={value.text} defaultText={value.defaultText} controlled={value.controlled} eventCount={value.eventCount}
+-    disabled={control.disabled} placeholder={placeholder} multiline={multiline} variant={variant} maxLength={maxLength} autoFocus={autoFocus} onTextChange={changed} onUnavailable={control.unavailable}
++    disabled={control.disabled} placeholder={placeholder} multiline={multiline} variant={variant === "search" && Platform.OS === "windows" ? "default" : variant} maxLength={maxLength} autoFocus={autoFocus} onTextChange={changed} onUnavailable={control.unavailable}
+     handlesSubmit={onSubmit ? true : undefined} showFocusRing={macos?.showFocusRing}
+     onInputFocus={onFocus && (() => { if (control.active()) onFocus(); })}
+     onInputBlur={onBlur && (() => { if (control.mounted()) onBlur(); })}
+diff --git a/vendor/node_modules/@legendapp/spark-ui/src/index.web.tsx b/vendor/node_modules/@legendapp/spark-ui/src/index.web.tsx
+index 67713a1f..11186783 100644
+--- a/vendor/node_modules/@legendapp/spark-ui/src/index.web.tsx
++++ b/vendor/node_modules/@legendapp/spark-ui/src/index.web.tsx
+@@ -45,7 +45,7 @@ export function TextInput(props: TextInputProps) {
+     // Safari reports isComposing false on the Enter that confirms an IME choice, but keyCode 229.
+     onKeyDown: onSubmit && ((event: { key: string; nativeEvent: { isComposing?: boolean; keyCode?: number } }) => { if (event.key === "Enter" && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229 && control.active()) onSubmit(); }) };
+   return <View ref={control.ref} style={[{ width: 240, height: multiline ? 80 : 36 }, frame]} testID={props.testID}>
+-    {multiline ? <textarea ref={input as never} {...field} /> : <input ref={input as never} type="text" {...field} />}
++    {multiline ? <textarea ref={input as never} {...field} /> : <input ref={input as never} type={variant === "search" ? "search" : "text"} {...field} />}
+   </View>;
+ }
+ function useSelection(props: SelectProps) {
+diff --git a/vendor/node_modules/@legendapp/spark-ui/src/mobile-input.tsx b/vendor/node_modules/@legendapp/spark-ui/src/mobile-input.tsx
+index 12ba6211..ef67c103 100644
+--- a/vendor/node_modules/@legendapp/spark-ui/src/mobile-input.tsx
++++ b/vendor/node_modules/@legendapp/spark-ui/src/mobile-input.tsx
+@@ -13,10 +13,10 @@ export function TextInput(props: TextInputProps) {
+   const onSubmit = multiline ? undefined : props.onSubmitEditing;
+   return <RNTextInput ref={ref} value={state.controlled ? state.text : undefined} defaultValue={state.defaultText}
+     onChangeText={text => { if (control.active()) props.onChangeText?.(text); }} editable={!control.disabled} multiline={multiline} placeholder={props.placeholder}
+-    maxLength={props.maxLength} autoFocus={props.autoFocus}
++    returnKeyType={variant === "search" ? "search" : undefined} maxLength={props.maxLength} autoFocus={props.autoFocus}
+     onFocus={onFocus && (() => { if (control.active()) onFocus(); })}
+     onBlur={onBlur && (() => { if (control.mounted()) onBlur(); })}
+     onSubmitEditing={onSubmit && (() => { if (control.active()) onSubmit(); })} submitBehavior={onSubmit ? "submit" : undefined}
+     accessibilityLabel={props.accessibilityLabel} accessibilityState={{ disabled: control.disabled }} testID={props.testID}
+-    style={[{ width: 240, height: multiline ? 88 : 44, textAlignVertical: multiline ? "top" : "center" }, variant === "default" && bezel, props.style]} />;
++    style={[{ width: 240, height: multiline ? 88 : 44, textAlignVertical: multiline ? "top" : "center" }, variant !== "borderless" && bezel, props.style]} />;
+ }
+diff --git a/vendor/node_modules/@legendapp/spark-ui/src/types.ts b/vendor/node_modules/@legendapp/spark-ui/src/types.ts
+index e2586adc..c6895fc3 100644
+--- a/vendor/node_modules/@legendapp/spark-ui/src/types.ts
++++ b/vendor/node_modules/@legendapp/spark-ui/src/types.ts
+@@ -45,8 +45,8 @@ interface TextInputCommonProps extends Omit<ControlProps, "ref" | "style"> {
+   ref?: Ref<TextInputRef> | RefObject<ControlRef | null>;
+   /** View styles plus text `color` and `fontSize`. Padding insets the text. */
+   style?: StyleProp<ViewStyle & Pick<TextStyle, "color" | "fontSize">>;
+-  /** `borderless` drops the native bezel and background, so a `style` border is the only border. Defaults to `default`. */
+-  variant?: "default" | "borderless";
++  /** `borderless` drops the native bezel and background, so a `style` border is the only border. `search` is a single-line search field. */
++  variant?: "default" | "borderless" | "search";
+   /** Shown while the input is empty. */
+   placeholder?: string;
+   /** Several lines that wrap and scroll (an NSTextView on macOS, a `textarea` on web); Return inserts a newline. Defaults to one line. */
 diff --git a/vendor/node_modules/@legendapp/spark-desktop-config/native-patches.cjs b/vendor/node_modules/@legendapp/spark-desktop-config/native-patches.cjs
 index 6a775b9ddd414ca2d6e06ab7af59c93f8433a607..79093610ab4189a15c5f5a30e4a2959fa8c1173c 100644
 --- a/vendor/node_modules/@legendapp/spark-desktop-config/native-patches.cjs

@@ -1,5 +1,5 @@
 import { type HotkeyRouter, useRoutedHotkeys } from "@legendapp/spark/shortcuts/commands";
-import { TextInputSearch, type TextInputSearchRef } from "@legendapp/spark/ui/search";
+import { TextInput, type TextInputRef } from "@legendapp/spark/ui";
 import { SFSymbol } from "@legendapp/spark/ui/symbol";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
@@ -77,7 +77,7 @@ export function WorkspaceSearchPanel<T extends { path: string; name: string; dir
   const keyFor = (result: T) => result.key ?? result.path;
   const [highlightedPath, setHighlightedPath] = useState<string | null>(null);
   // autoFocus does not take focus on macOS here, so focus once the panel is in the window.
-  const input = useRef<TextInputSearchRef>(null);
+  const input = useRef<TextInputRef>(null);
   useEffect(() => {
     const timeout = setTimeout(() => input.current?.focus(), 0);
     return () => clearTimeout(timeout);
@@ -127,7 +127,9 @@ export function WorkspaceSearchPanel<T extends { path: string; name: string; dir
       <View style={[styles.shadow, { backgroundColor: colors.surface }]}>
         <View accessibilityLabel={label} accessibilityRole="menu" style={[styles.panel, { borderColor: colors.border }]}>
           <View style={[styles.header, { borderColor: colors.border }]}>
-            <TextInputSearch
+            <TextInput
+              variant="search"
+              macos={{ showFocusRing: false }}
               accessibilityLabel={searchLabel}
               onChangeText={text => { setQuery(text); setHighlightedPath(null); }}
               placeholder={onBrowse ? "Search files" : searchLabel}

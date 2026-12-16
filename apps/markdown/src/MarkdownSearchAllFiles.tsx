@@ -1,9 +1,10 @@
 import { WorkspaceSearchPanel } from "@legend-apps/workspace/file-search";
 import { FileFinder } from "@legendapp/spark/fff";
 import { useRoutedHotkeys } from "@legendapp/spark/shortcuts/commands";
+import { TextInput, type TextInputRef } from "@legendapp/spark/ui";
 import { SFSymbol } from "@legendapp/spark/ui/symbol";
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { getFilename, isMarkdownPath, normalizePath } from "./markdownFiles";
 import { markdownHotkeyRouter } from "./markdownHotkeys";
 import { useMarkdownWindowTheme } from "./markdownWindowTheme";
@@ -151,7 +152,7 @@ export function MarkdownSearchSidebar({ focus, initialSelection, onFocusChange, 
   Omit<Props, "onPin"> & { focus: number; initialSelection?: string; onFocusChange: (focused: boolean) => void; titleBarHeight: number }) {
   const { colors } = useMarkdownWindowTheme();
   const { results, status, query, setQuery } = useContext(SearchContext)!;
-  const input = useRef<TextInput>(null);
+  const input = useRef<TextInputRef>(null);
   const scroll = useRef<ScrollView>(null);
   const [focused, setFocused] = useState(false);
   const [selection, select] = useState(initialSelection);
@@ -204,10 +205,10 @@ export function MarkdownSearchSidebar({ focus, initialSelection, onFocusChange, 
           <SFSymbol name="xmark" color={colors.foreground} size={12} />
         </Pressable>
       </View>
-      <TextInput ref={input} accessibilityLabel="Search All Files" placeholder="Search All Files"
+      <TextInput variant="search" ref={input} accessibilityLabel="Search All Files" placeholder="Search All Files"
         value={query} onChangeText={text => { setQuery(text); select(undefined); setCollapsed(new Set()); }}
         onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
-        placeholderTextColor={colors.muted} style={[styles.input, { color: colors.foreground, backgroundColor: colors.surfaceMuted }]} />
+        style={styles.input} />
       <ScrollView ref={scroll} keyboardShouldPersistTaps="always" scrollEventThrottle={32}
         onLayout={event => { viewport.current.height = event.nativeEvent.layout.height; reveal(); }}
         onScroll={event => { viewport.current.offset = event.nativeEvent.contentOffset.y; }}>
@@ -250,7 +251,7 @@ const styles = StyleSheet.create({
   root: { flex: 1, paddingHorizontal: 8 },
   toolbar: { flexDirection: "row", justifyContent: "flex-end", alignItems: "center" },
   close: { padding: 8 },
-  input: { borderRadius: 7, paddingHorizontal: 8, height: 28, marginBottom: 6, fontSize: 13 },
+  input: { width: "100%", height: 28, marginBottom: 6 },
   group: { height: headerHeight, flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 6 },
   file: { flex: 1, fontWeight: "600", fontSize: 13 },
   match: { height: matchHeight, flexDirection: "row", alignItems: "center", borderRadius: 6, paddingHorizontal: 6, gap: 8 },

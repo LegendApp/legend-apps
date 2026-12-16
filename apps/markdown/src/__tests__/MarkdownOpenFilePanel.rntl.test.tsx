@@ -30,12 +30,12 @@ const mockFocus = jest.fn();
 const mockScrollTo = jest.fn();
 let mockScrollLayout: ((event: object) => void) | undefined;
 // The search field is focused through its ref once the panel mounts, and the results scroll through theirs.
-jest.mock("@legendapp/spark/ui/search", () => {
+jest.mock("@legendapp/spark/ui", () => {
   const React = require("react");
   return {
-    TextInputSearch: React.forwardRef((props: object, ref: React.Ref<unknown>) => {
+    TextInput: React.forwardRef((props: object, ref: React.Ref<unknown>) => {
       React.useImperativeHandle(ref, () => ({ focus: mockFocus }));
-      return React.createElement("TextInputSearch", props);
+      return React.createElement("TextInput", props);
     }),
   };
 });
@@ -245,8 +245,9 @@ it("pins the highlighted match without searching again and keeps grouped results
   await act(async () => fireEvent.changeText(view.getByLabelText("Search All Files"), "cat"));
   await act(() => new Promise(resolve => setTimeout(resolve, 130)));
   await act(async () => handlers().next());
+  expect(view.getByLabelText("Search All Files").props.variant).toBe("search");
   await act(async () => handlers().pin());
-  expect(view.getByLabelText("Search All Files").props.value).toBe("cat");
+  expect(view.getByLabelText("Search All Files").props).toMatchObject({ variant: "search", value: "cat" });
   expect(view.getByLabelText("two.md:2, cat 1").props.accessibilityState.selected).toBe(true);
   await act(async () => fireEvent.press(view.getByLabelText("two.md:2, cat 1")));
   await act(async () => fireEvent.press(view.getByLabelText("two.md:3, cat 2")));
