@@ -1,52 +1,69 @@
 import * as React from 'react';
-import { Key, ReactElement, Ref, CSSProperties, HTMLAttributes, RefAttributes, Dispatch, SetStateAction } from 'react';
+import { ReactElement, Key, Ref, CSSProperties, HTMLAttributes, RefAttributes, SetStateAction } from 'react';
 
-type ScrollEventTarget = Window | HTMLElement;
-
-interface ScrollViewMethods {
-    getBoundingClientRect(): DOMRect | null | undefined;
-    getCurrentScrollOffset(): number;
-    getRawScrollOffset(): number;
-    getMaxScrollOffset(): number;
-    getScrollableNode(): HTMLElement | null;
-    getScrollEventTarget(): ScrollEventTarget | null;
-    getScrollResponder(): HTMLElement | null;
-    isWindowScroll?(): boolean;
-    getContentNode?(): HTMLElement | null;
-    isScrollInRange?(): boolean;
-    scrollBy(x: number, y: number): void;
-    scrollTo(options: {
-        x?: number;
-        y?: number;
-        animated?: boolean;
-    }): void;
-    scrollToEnd(options?: {
-        animated?: boolean;
-    }): void;
-    scrollToOffset(params: {
-        offset: number;
-        animated?: boolean;
-    }): void;
+type LooseLayoutChangeEvent = {
+    nativeEvent: {
+        layout: LayoutRectangle;
+    };
+};
+interface LooseScrollViewProps {
+    contentContainerClassName?: string;
+    contentContainerStyle?: StyleProp<ViewStyle>;
+    contentInset?: Insets;
+    contentOffset?: {
+        x: number;
+        y: number;
+    };
+    horizontal?: boolean;
+    maintainVisibleContentPosition?: {
+        autoscrollToTopThreshold?: number;
+        minIndexForVisible: number;
+    };
+    nativeID?: string;
+    onContentSizeChange?: (width: number, height: number) => void;
+    onLayout?: (event: LooseLayoutChangeEvent) => void;
+    onMomentumScrollBegin?: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
+    onMomentumScrollEnd?: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
+    onScroll?: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
+    onScrollBeginDrag?: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
+    onScrollToTop?: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
+    onScrollEndDrag?: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
+    refreshControl?: ReactElement | null;
+    removeClippedSubviews?: boolean;
+    scrollEventThrottle?: number;
+    showsHorizontalScrollIndicator?: boolean;
+    showsVerticalScrollIndicator?: boolean;
+    stickyHeaderIndices?: number[];
+    style?: StyleProp<ViewStyle>;
 }
 
-interface MaintainVisibleContentPositionNormalized<ItemT = any> {
-    autoscrollToTopThreshold?: number;
-    data: boolean;
-    size: boolean;
-    shouldRestorePosition?: (item: ItemT, index: number, data: readonly ItemT[]) => boolean;
+declare enum Signal {
+    alignItemsAtEndPadding = "a",
+    containerLayoutEpoch = "b",
+    scrollAdjustPending = "c",
+    scrollAdjustUserOffset = "d",
+    stickySettle = "e",
+    extraData = "f",
+    maintainVisibleContentPosition = "g",
+    numColumns = "h",
+    scrollAdjust = "i",
+    scrollSize = "j",
+    stylePaddingTop = "k",
+    slotData = "l",
+    slotIndex = "m",
+    slotColumn = "n",
+    slotSpan = "o",
+    slotDataVersion = "p"
 }
 
-type ListenerType = "activeStickyIndex" | "alignItemsAtEndPadding" | "anchoredEndSpaceSize" | "containerLayoutEpoch" | "debugComputedScroll" | "debugRawScroll" | "extraData" | "footerSize" | "headerSize" | "lastItemKeys" | "lastPositionUpdate" | "maintainVisibleContentPosition" | "numColumns" | "numContainers" | "numContainersPooled" | "otherAxisSize" | "readyToRender" | "isScrollActive" | "scrollAdjust" | "scrollAdjustPending" | "scrollAdjustUserOffset" | "scrollSize" | "snapToOffsets" | "stickySettle" | "stylePaddingTop" | "totalSize" | "isFollowingEnd" | "isAtEnd" | "isAtStart" | "isNearEnd" | "isNearStart" | "isWithinMaintainScrollAtEndThreshold" | "adaptiveRender" | `containerColumn${number}` | `containerDataVersion${number}` | `containerSpan${number}` | `containerItemData${number}` | `containerItemIndex${number}` | `containerItemKey${number}` | `containerLayoutReady${number}` | `containerPosition${number}` | `containerSticky${number}`;
+type ListenerType = keyof ListenerTypeValueMap;
 type LegendListListenerType = Extract<ListenerType, "activeStickyIndex" | "anchoredEndSpaceSize" | "footerSize" | "headerSize" | "isFollowingEnd" | "isAtEnd" | "isAtStart" | "isNearEnd" | "isNearStart" | "isWithinMaintainScrollAtEndThreshold" | "adaptiveRender" | "lastItemKeys" | "lastPositionUpdate" | "numContainers" | "numContainersPooled" | "otherAxisSize" | "readyToRender" | "snapToOffsets" | "totalSize">;
 type ListenerTypeValueMap = {
     activeStickyIndex: number;
-    alignItemsAtEndPadding: number;
+    [Signal.alignItemsAtEndPadding]: number;
     anchoredEndSpaceSize: number;
-    containerLayoutEpoch: number;
-    animatedScrollY: any;
-    debugComputedScroll: number;
-    debugRawScroll: number;
-    extraData: any;
+    [Signal.containerLayoutEpoch]: number;
+    [Signal.extraData]: any;
     footerSize: number;
     headerSize: number;
     isFollowingEnd: boolean;
@@ -57,48 +74,39 @@ type ListenerTypeValueMap = {
     isWithinMaintainScrollAtEndThreshold: boolean;
     lastItemKeys: string[];
     lastPositionUpdate: number;
-    maintainVisibleContentPosition: MaintainVisibleContentPositionNormalized;
-    numColumns: number;
+    [Signal.maintainVisibleContentPosition]: MaintainVisibleContentPositionNormalized;
+    [Signal.numColumns]: number;
     numContainers: number;
     numContainersPooled: number;
     otherAxisSize: number;
     readyToRender: boolean;
     isScrollActive: boolean;
-    scrollAdjust: number;
-    scrollAdjustPending: number;
-    scrollAdjustUserOffset: number;
-    scrollSize: {
+    [Signal.scrollAdjust]: number;
+    [Signal.scrollAdjustPending]: number;
+    [Signal.scrollAdjustUserOffset]: number;
+    [Signal.scrollSize]: {
         width: number;
         height: number;
     };
     snapToOffsets: number[];
-    stickySettle: number;
-    stylePaddingTop: number;
+    [Signal.stickySettle]: number;
+    [Signal.stylePaddingTop]: number;
     totalSize: number;
     adaptiveRender: "normal" | "light";
-} & {
-    [K in ListenerType as K extends `containerDataVersion${number}` ? K : never]: number;
-} & {
-    [K in ListenerType as K extends `containerItemKey${number}` ? K : never]: string;
-} & {
-    [K in ListenerType as K extends `containerLayoutReady${number}` ? K : never]: boolean;
-} & {
-    [K in ListenerType as K extends `containerItemData${number}` ? K : never]: any;
-} & {
-    [K in ListenerType as K extends `containerItemIndex${number}` ? K : never]: number;
-} & {
-    [K in ListenerType as K extends `containerPosition${number}` ? K : never]: number;
-} & {
-    [K in ListenerType as K extends `containerColumn${number}` ? K : never]: number;
-} & {
-    [K in ListenerType as K extends `containerSpan${number}` ? K : never]: number;
-} & {
-    [K in ListenerType as K extends `containerSticky${number}` ? K : never]: boolean;
+    [key: `${Signal.slotColumn}${number}`]: number;
+    [key: `${Signal.slotDataVersion}${number}`]: number;
+    [key: `${Signal.slotData}${number}`]: any;
+    [key: `${Signal.slotIndex}${number}`]: number;
+    [key: `containerItemKey${number}`]: string;
+    [key: `containerLayoutReady${number}`]: boolean;
+    [key: `containerPosition${number}`]: number;
+    [key: `${Signal.slotSpan}${number}`]: number;
 };
 
 type SynchronousScrollControllerProps = {
     generation?: number;
     scrollViewRef: React.RefObject<unknown>;
+    onScrollbarDrag?: (dragging: boolean) => void;
     onPrepare: (offset: number | null, currentOffset?: number) => void;
 };
 type SynchronousScrollAdapter = {
@@ -491,7 +499,7 @@ interface LegendListSpecificProps<ItemT, TItemType extends string | undefined> {
     experimental_adaptiveRender?: AdaptiveRenderConfig;
     /**
      * Keeps a newly recycled item laid out but invisible until its size has been measured, so it is never painted at
-     * the estimated position it was recycled to. Only applies on the new architecture.
+     * the estimated position it was recycled to.
      *
      * This trades a possible flash at the wrong position for an extra render and native commit per recycled row, so it
      * is worth enabling only for lists with dynamically sized items whose estimates are visibly wrong. Items with a
@@ -1010,40 +1018,39 @@ interface ScrollIndexWithOffsetAndContentOffset extends ScrollIndexWithOffsetPos
     contentOffset?: number;
 }
 
-type LooseLayoutChangeEvent = {
-    nativeEvent: {
-        layout: LayoutRectangle;
-    };
-};
-interface LooseScrollViewProps {
-    contentContainerClassName?: string;
-    contentContainerStyle?: StyleProp<ViewStyle>;
-    contentInset?: Insets;
-    contentOffset?: {
-        x: number;
-        y: number;
-    };
-    horizontal?: boolean;
-    maintainVisibleContentPosition?: {
-        autoscrollToTopThreshold?: number;
-        minIndexForVisible: number;
-    };
-    nativeID?: string;
-    onContentSizeChange?: (width: number, height: number) => void;
-    onLayout?: (event: LooseLayoutChangeEvent) => void;
-    onMomentumScrollBegin?: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
-    onMomentumScrollEnd?: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
-    onScroll?: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
-    onScrollBeginDrag?: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
-    onScrollToTop?: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
-    onScrollEndDrag?: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
-    refreshControl?: ReactElement | null;
-    removeClippedSubviews?: boolean;
-    scrollEventThrottle?: number;
-    showsHorizontalScrollIndicator?: boolean;
-    showsVerticalScrollIndicator?: boolean;
-    stickyHeaderIndices?: number[];
-    style?: StyleProp<ViewStyle>;
+interface MaintainVisibleContentPositionNormalized<ItemT = any> {
+    autoscrollToTopThreshold?: number;
+    data: boolean;
+    size: boolean;
+    shouldRestorePosition?: (item: ItemT, index: number, data: readonly ItemT[]) => boolean;
+}
+
+type ScrollEventTarget = Window | HTMLElement;
+
+interface ScrollViewMethods {
+    getBoundingClientRect(): DOMRect | null | undefined;
+    getCurrentScrollOffset(): number;
+    getRawScrollOffset(): number;
+    getMaxScrollOffset(): number;
+    getScrollableNode(): HTMLElement | null;
+    getScrollEventTarget(): ScrollEventTarget | null;
+    getScrollResponder(): HTMLElement | null;
+    isWindowScroll?(): boolean;
+    getContentNode?(): HTMLElement | null;
+    isScrollInRange?(): boolean;
+    scrollBy(x: number, y: number): void;
+    scrollTo(options: {
+        x?: number;
+        y?: number;
+        animated?: boolean;
+    }): void;
+    scrollToEnd(options?: {
+        animated?: boolean;
+    }): void;
+    scrollToOffset(params: {
+        offset: number;
+        animated?: boolean;
+    }): void;
 }
 
 type ScrollViewPropsWeb = Omit<LooseScrollViewProps, "style" | "contentContainerStyle" | "onScroll" | "onLayout" | "onMomentumScrollBegin" | "onMomentumScrollEnd" | "onScrollBeginDrag" | "pagingEnabled" | "snapToInterval"> & Omit<HTMLAttributes<HTMLDivElement>, "onScroll" | "onLayout" | "style"> & {
@@ -1085,7 +1092,7 @@ declare function useAdaptiveRenderChange(callback: (mode: AdaptiveRender) => voi
 declare function useViewability<ItemT = any>(callback: ViewabilityCallback<ItemT>, configId?: string): void;
 declare function useViewabilityAmount<ItemT = any>(callback: ViewabilityAmountCallback<ItemT>): void;
 declare function useRecyclingEffect(effect: (info: LegendListRecyclingState<unknown>) => void | (() => void)): void;
-declare function useRecyclingState<ItemT>(valueOrFun: ((info: LegendListRecyclingState<ItemT>) => ItemT) | ItemT): readonly [ItemT, Dispatch<SetStateAction<ItemT>>];
+declare function useRecyclingState<ItemT>(valueOrFun: ((info: LegendListRecyclingState<ItemT>) => ItemT) | ItemT): readonly [ItemT, (value: SetStateAction<ItemT>) => void];
 declare function useIsLastItem(): boolean;
 declare function useListScrollSize(): {
     width: number;

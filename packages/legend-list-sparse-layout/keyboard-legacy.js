@@ -101,7 +101,7 @@ var KeyboardAvoidingLegendList = typedForwardRef(function KeyboardAvoidingLegend
       if (Number.isFinite(nextContentLength) && nextContentLength > 0) {
         contentLength.set(nextContentLength);
       }
-      onContentSizeChangeProp == null ? void 0 : onContentSizeChangeProp(width, height);
+      onContentSizeChangeProp?.(width, height);
     },
     [contentLength, horizontal, onContentSizeChangeProp]
   );
@@ -111,7 +111,7 @@ var KeyboardAvoidingLegendList = typedForwardRef(function KeyboardAvoidingLegend
       if (Number.isFinite(nextScrollLength) && nextScrollLength > 0) {
         scrollLength.set(nextScrollLength);
       }
-      onLayoutProp == null ? void 0 : onLayoutProp(event);
+      onLayoutProp?.(event);
     },
     [horizontal, onLayoutProp, scrollLength]
   );
@@ -136,17 +136,11 @@ var KeyboardAvoidingLegendList = typedForwardRef(function KeyboardAvoidingLegend
   ]);
   const finalScrollHandler = onScrollProcessed ? composedScrollHandler : scrollHandler;
   const setScrollProcessingEnabled = React.useCallback(
-    (enabled) => {
-      var _a;
-      return (_a = refLegendList.current) == null ? void 0 : _a.setScrollProcessingEnabled(enabled);
-    },
+    (enabled) => refLegendList.current?.setScrollProcessingEnabled(enabled),
     [refLegendList]
   );
   const reportContentInset = React.useCallback(
-    (bottom) => {
-      var _a;
-      return (_a = refLegendList.current) == null ? void 0 : _a.reportContentInset({ bottom });
-    },
+    (bottom) => refLegendList.current?.reportContentInset({ bottom }),
     [refLegendList]
   );
   const clearAlignItemsAtEndMinSize = React.useCallback(() => {
@@ -154,7 +148,6 @@ var KeyboardAvoidingLegendList = typedForwardRef(function KeyboardAvoidingLegend
   }, []);
   const updateAlignItemsAtEndMinSize = React.useCallback(
     (nextKeyboardInset) => {
-      var _a;
       if (isAndroid) {
         return;
       }
@@ -165,7 +158,7 @@ var KeyboardAvoidingLegendList = typedForwardRef(function KeyboardAvoidingLegend
         clearAlignItemsAtEndMinSize();
         return;
       }
-      const state = (_a = refLegendList.current) == null ? void 0 : _a.getState();
+      const state = refLegendList.current?.getState();
       if (!state) {
         return;
       }
@@ -183,8 +176,7 @@ var KeyboardAvoidingLegendList = typedForwardRef(function KeyboardAvoidingLegend
     [alignItemsAtEnd, clearAlignItemsAtEndMinSize, horizontal, isAndroid]
   );
   const updateScrollMetrics = React.useCallback(() => {
-    var _a;
-    const state = (_a = refLegendList.current) == null ? void 0 : _a.getState();
+    const state = refLegendList.current?.getState();
     if (!state) {
       return;
     }
@@ -198,7 +190,7 @@ var KeyboardAvoidingLegendList = typedForwardRef(function KeyboardAvoidingLegend
   const handleMetricsChange = React.useCallback(
     (metrics) => {
       updateScrollMetrics();
-      onMetricsChangeProp == null ? void 0 : onMetricsChangeProp(metrics);
+      onMetricsChangeProp?.(metrics);
     },
     [onMetricsChangeProp, updateScrollMetrics]
   );
@@ -395,7 +387,6 @@ var KeyboardAvoidingLegendList = typedForwardRef(function KeyboardAvoidingLegend
   );
   const animatedProps = reactNativeReanimated.useAnimatedProps(() => {
     "worklet";
-    var _a, _b, _c, _d;
     const vAnimatedOffsetY = animatedOffsetY.get();
     const baseProps = {
       contentOffset: vAnimatedOffsetY === null ? void 0 : {
@@ -406,10 +397,10 @@ var KeyboardAvoidingLegendList = typedForwardRef(function KeyboardAvoidingLegend
     if (isIos) {
       const keyboardInsetBottom = keyboardInset.get();
       const contentInset = {
-        bottom: ((_a = contentInsetProp == null ? void 0 : contentInsetProp.bottom) != null ? _a : 0) + (horizontal ? 0 : keyboardInsetBottom),
-        left: (_b = contentInsetProp == null ? void 0 : contentInsetProp.left) != null ? _b : 0,
-        right: (_c = contentInsetProp == null ? void 0 : contentInsetProp.right) != null ? _c : 0,
-        top: (_d = contentInsetProp == null ? void 0 : contentInsetProp.top) != null ? _d : 0
+        bottom: (contentInsetProp?.bottom ?? 0) + (horizontal ? 0 : keyboardInsetBottom),
+        left: contentInsetProp?.left ?? 0,
+        right: contentInsetProp?.right ?? 0,
+        top: contentInsetProp?.top ?? 0
       };
       return Object.assign(baseProps, {
         contentInset

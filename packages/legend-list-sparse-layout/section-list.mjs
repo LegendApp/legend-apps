@@ -6,14 +6,10 @@ import { internal, LegendList } from '@legendapp/list/react-native';
 
 // src/section-list/flattenSections.ts
 var defaultKeyExtractor = (item, index) => {
-  var _a;
-  const key = (_a = item == null ? void 0 : item.key) != null ? _a : item == null ? void 0 : item.id;
+  const key = item?.key ?? item?.id;
   return key != null ? String(key) : String(index);
 };
-var getSectionKey = (section, sectionIndex) => {
-  var _a;
-  return (_a = section.key) != null ? _a : `section-${sectionIndex}`;
-};
+var getSectionKey = (section, sectionIndex) => section.key ?? `section-${sectionIndex}`;
 function buildSectionListData({
   sections,
   renderSectionHeader,
@@ -23,14 +19,13 @@ function buildSectionListData({
   stickySectionHeadersEnabled,
   keyExtractor = defaultKeyExtractor
 }) {
-  var _a, _b;
   const data = [];
   const sectionMeta = [];
   const stickyHeaderIndices = [];
   let absoluteItemIndex = 0;
   for (let sectionIndex = 0; sectionIndex < sections.length; sectionIndex++) {
     const section = sections[sectionIndex];
-    const items = (_a = section.data) != null ? _a : [];
+    const items = section.data ?? [];
     const meta = { items: [] };
     const sectionKey = getSectionKey(section, sectionIndex);
     const hasHeader = typeof renderSectionHeader === "function";
@@ -52,7 +47,7 @@ function buildSectionListData({
     }
     for (let itemIndex = 0; itemIndex < items.length; itemIndex++) {
       const item = items[itemIndex];
-      const itemKeyExtractor = (_b = section.keyExtractor) != null ? _b : keyExtractor;
+      const itemKeyExtractor = section.keyExtractor ?? keyExtractor;
       const itemKey = itemKeyExtractor(item, itemIndex);
       data.push({
         absoluteItemIndex: absoluteItemIndex++,
@@ -192,7 +187,7 @@ var SectionList = typedMemo(
     );
     const { data, sectionMeta, stickyHeaderIndices } = flattened;
     const handleGetFixedItemSize = React.useCallback(
-      (item) => getFixedItemSize == null ? void 0 : getFixedItemSize(getSectionListItemInfo(item)),
+      (item) => getFixedItemSize?.(getSectionListItemInfo(item)),
       [getFixedItemSize]
     );
     const handleViewableItemsChanged = React.useMemo(() => {
@@ -229,7 +224,6 @@ var SectionList = typedMemo(
     }, [onViewableItemsChanged]);
     const renderItem = React.useCallback(
       ({ item }) => {
-        var _a, _b;
         const info = getSectionListItemInfo(item);
         switch (info.type) {
           case "header":
@@ -237,11 +231,11 @@ var SectionList = typedMemo(
           case "footer":
             return renderSectionFooter ? renderSectionFooter(info) : null;
           case "item": {
-            const render = (_a = info.section.renderItem) != null ? _a : renderItemProp;
+            const render = info.section.renderItem ?? renderItemProp;
             return render ? render(info) : null;
           }
           case "item-separator": {
-            const SeparatorComponent = (_b = info.section.ItemSeparatorComponent) != null ? _b : ItemSeparatorComponent;
+            const SeparatorComponent = info.section.ItemSeparatorComponent ?? ItemSeparatorComponent;
             return resolveSeparatorComponent(SeparatorComponent, info);
           }
           case "section-separator":
@@ -267,12 +261,11 @@ var SectionList = typedMemo(
         viewPositionFallback,
         animated
       }) => {
-        var _a, _b, _c;
         const meta = sectionMeta[sectionIndex];
         if (!meta) return;
-        const target = itemIndex === -1 ? (_b = (_a = meta.header) != null ? _a : meta.items[0]) != null ? _b : meta.footer : meta.items[itemIndex];
+        const target = itemIndex === -1 ? meta.header ?? meta.items[0] ?? meta.footer : meta.items[itemIndex];
         if (target === void 0) return;
-        (_c = legendListRef.current) == null ? void 0 : _c.scrollToIndex({
+        legendListRef.current?.scrollToIndex({
           animated,
           index: target,
           viewOffset,

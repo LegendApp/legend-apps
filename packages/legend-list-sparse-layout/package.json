@@ -1,6 +1,6 @@
 {
   "name": "@legendapp/list",
-  "version": "4.0.0-next.5-sync.f1649ce0",
+  "version": "4.0.0-next.5-sync.005fa3f1",
   "description": "Legend List is a drop-in replacement for FlatList with much better performance and supporting dynamically sized items.",
   "sideEffects": false,
   "private": true,
@@ -32,18 +32,18 @@
     "./react-native": {
       "types": "./react-native.d.ts",
       "browser": {
-        "import": "./react-native.web.mjs",
-        "require": "./react-native.web.js",
-        "default": "./react-native.web.js"
+        "import": "./react.mjs",
+        "require": "./react.js",
+        "default": "./react.js"
       },
       "react-native": {
         "import": "./react-native.mjs",
         "require": "./react-native.js",
         "default": "./react-native.js"
       },
-      "import": "./react-native.web.mjs",
-      "require": "./react-native.web.js",
-      "default": "./react-native.web.js"
+      "import": "./react.mjs",
+      "require": "./react.js",
+      "default": "./react.js"
     },
     "./section-list": {
       "types": "./section-list.d.ts",
@@ -62,7 +62,7 @@
     "**"
   ],
   "peerDependencies": {
-    "react": "*"
+    "react": ">=18"
   },
   "peerDependenciesMeta": {
     "react-dom": {
@@ -86,8 +86,5 @@
   "homepage": "https://github.com/LegendApp/legend-list#readme",
   "publishConfig": {
     "registry": "https://registry.npmjs.org/"
-  },
-  "dependencies": {
-    "use-sync-external-store": "^1.5.0"
   }
 }

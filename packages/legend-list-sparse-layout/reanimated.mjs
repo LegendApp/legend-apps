@@ -5,10 +5,13 @@ import Reanimated, { useAnimatedRef, useScrollViewOffset, makeMutable, executeOn
 import { internal, LegendList } from '@legendapp/list/react-native';
 
 // src/integrations/reanimated.tsx
-var { POSITION_OUT_OF_VIEW, typedMemo, useArr$, useCombinedRef, useStableRenderComponent } = internal;
+var { POSITION_OUT_OF_VIEW, typedMemo, useArr$, useCombinedRef } = internal;
 var { peek$, useStateContext } = internal;
 var ItemLayoutAnimationContext = React.createContext(void 0);
 var ScrollView = Platform.OS === "android" ? Reanimated.createAnimatedComponent(Animated.ScrollView) : Reanimated.ScrollView;
+function CustomScrollComponent({ renderScrollComponent, forwardedRef, ...props }) {
+  return renderScrollComponent({ ...props, ref: forwardedRef, scrollEventThrottle: 1 });
+}
 var ReanimatedScrollBridge = typedMemo(function ReanimatedScrollBridgeComponent({
   forwardedRef,
   scrollOffset,
@@ -24,13 +27,14 @@ var ReanimatedScrollBridge = typedMemo(function ReanimatedScrollBridgeComponent(
       return null;
     };
   }, [animatedScrollRef, scrollOffset]);
-  const CustomScrollComponent = useStableRenderComponent(renderScrollComponent, (scrollViewProps, ref) => ({
-    ...scrollViewProps,
-    ref,
-    scrollEventThrottle: 1
-  }));
-  const ScrollComponent = renderScrollComponent ? CustomScrollComponent : ScrollView;
-  return /* @__PURE__ */ React.createElement(React.Fragment, null, ScrollOffsetTracker && /* @__PURE__ */ React.createElement(ScrollOffsetTracker, null), /* @__PURE__ */ React.createElement(ScrollComponent, { ...props, ref: combinedRef }));
+  return /* @__PURE__ */ React.createElement(React.Fragment, null, ScrollOffsetTracker && /* @__PURE__ */ React.createElement(ScrollOffsetTracker, null), renderScrollComponent ? /* @__PURE__ */ React.createElement(
+    CustomScrollComponent,
+    {
+      ...props,
+      forwardedRef: combinedRef,
+      renderScrollComponent
+    }
+  ) : /* @__PURE__ */ React.createElement(ScrollView, { ...props, ref: combinedRef }));
 });
 var ReanimatedPositionView = typedMemo(function ReanimatedPositionViewComponent(props) {
   const ctx = useStateContext();
@@ -54,9 +58,9 @@ var ReanimatedPositionView = typedMemo(function ReanimatedPositionViewComponent(
   } else {
     prevItemKeyRef.current = void 0;
   }
-  const previousAdjustment = React.useRef(ctx.state.layoutAdjustmentEpoch);
-  const wasAdjusted = previousAdjustment.current !== ctx.state.layoutAdjustmentEpoch;
-  previousAdjustment.current = ctx.state.layoutAdjustmentEpoch;
+  const previousAdjustment = React.useRef(ctx.state._la);
+  const wasAdjusted = previousAdjustment.current !== ctx.state._la;
+  previousAdjustment.current = ctx.state._la;
   const shouldSkipLayoutTransition = wasAdjusted || scrollActiveOrItemKey === true || !!ctx.state.scrollingTo;
   const viewStyle = React.useMemo(
     () => [style, horizontal ? { left: positionValue } : { top: positionValue }, !layoutReady && { opacity: 0 }],
@@ -75,12 +79,11 @@ var ReanimatedPositionView = typedMemo(function ReanimatedPositionViewComponent(
   );
 });
 function useWorkletEventProps(props, legendList) {
-  var _a, _b, _c, _d;
   const names = [];
   let begin;
   let end;
   for (const key in props) {
-    const handler = (_a = props[key]) == null ? void 0 : _a.workletEventHandler;
+    const handler = props[key]?.workletEventHandler;
     if (handler && !("listeners" in handler)) {
       for (const name of handler.eventNames.length > 0 ? handler.eventNames : [key]) {
         if (name === "onMomentumScrollBegin") begin = handler;
@@ -91,11 +94,11 @@ function useWorkletEventProps(props, legendList) {
       }
     }
   }
-  const jsEndTracksUI = typeof props.onMomentumScrollEnd === "function" && (!!((_b = props.sharedValues) == null ? void 0 : _b.scrollOffset) || names.includes("onScroll"));
+  const jsEndTracksUI = typeof props.onMomentumScrollEnd === "function" && (!!props.sharedValues?.scrollOffset || names.includes("onScroll"));
   const paced = Platform.OS === "android" && !!(begin || end || jsEndTracksUI);
   const owned = React.useMemo(() => paced ? { scrollOffset: makeMutable(0) } : void 0, [paced]);
-  const supplied = (_c = props.sharedValues) == null ? void 0 : _c.scrollOffset;
-  const offset = (_d = owned == null ? void 0 : owned.scrollOffset) != null ? _d : supplied;
+  const supplied = props.sharedValues?.scrollOffset;
+  const offset = owned?.scrollOffset ?? supplied;
   React.useLayoutEffect(() => {
     if (legendList && offset) setSharedValueValue(offset, legendList.getState().scroll);
   }, [legendList, offset]);
@@ -120,8 +123,7 @@ function useWorkletEventProps(props, legendList) {
   const onProgrammaticMomentumInternal = React.useMemo(() => {
     if (!offset || !paced) return;
     return (eventName, event, readOffset) => {
-      var _a2;
-      const worklet = (_a2 = eventName === "onMomentumScrollBegin" ? begin : end) == null ? void 0 : _a2.worklet;
+      const worklet = (eventName === "onMomentumScrollBegin" ? begin : end)?.worklet;
       const axis = horizontal ? "x" : "y";
       if (worklet) {
         runOnUI((receipt) => {
@@ -140,7 +142,7 @@ function useWorkletEventProps(props, legendList) {
   }, [begin, end, horizontal, offset, paced]);
   return {
     onProgrammaticMomentumInternal,
-    sharedValues: owned != null ? owned : props.sharedValues,
+    sharedValues: owned ?? props.sharedValues,
     workletEventNamesInternal: names.length > 0 ? names.join(",") : void 0
   };
 }
@@ -186,7 +188,7 @@ function useAnimatedLegendListSharedValuesSync(legendList, sharedValues) {
     ];
     return () => {
       for (const unsubscribe of unsubscribers) {
-        unsubscribe == null ? void 0 : unsubscribe();
+        unsubscribe?.();
       }
     };
   }, [legendList, sharedValues]);
@@ -194,7 +196,6 @@ function useAnimatedLegendListSharedValuesSync(legendList, sharedValues) {
 var LegendListForwardedRef = typedMemo(
   // biome-ignore lint/nursery/noShadow: const function name shadowing is intentional
   React.forwardRef(function LegendListForwardedRef2(props, ref) {
-    var _a;
     const {
       itemLayoutAnimation,
       refLegendList,
@@ -203,10 +204,10 @@ var LegendListForwardedRef = typedMemo(
       workletEventNamesInternal,
       ...rest
     } = props;
-    for (const name of (_a = workletEventNamesInternal == null ? void 0 : workletEventNamesInternal.split(",")) != null ? _a : []) {
+    for (const name of workletEventNamesInternal?.split(",") ?? []) {
       delete rest[name];
     }
-    const scrollOffset = sharedValues == null ? void 0 : sharedValues.scrollOffset;
+    const scrollOffset = sharedValues?.scrollOffset;
     const renderScrollComponentForBridge = React.useMemo(
       () => renderScrollComponent ? (scrollViewProps) => renderScrollComponent(scrollViewProps) : void 0,
       [renderScrollComponent]
