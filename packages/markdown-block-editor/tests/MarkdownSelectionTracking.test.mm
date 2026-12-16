@@ -115,9 +115,41 @@ static void testAppKitTrackingTakeover(BOOL superseded) {
   [controller invalidate];
 }
 
+static void testClickBelowDocument() {
+  NSWindow *window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 360, 340)
+      styleMask:NSWindowStyleMaskBorderless backing:NSBackingStoreBuffered defer:YES];
+  NSView *host = [[TestCanvas alloc] initWithFrame:window.contentView.bounds];
+  window.contentView = host;
+  LEMarkdownSelectionBlock *last = row(host, 0, @"final words");
+  last.bottomPadding = 20;
+  LEMarkdownTextSelection *controller = [[LEMarkdownTextSelection alloc] initWithHost:host];
+  controller.testEventWindow = window;
+  controller.blocks = ^NSArray *(BOOL includeNonText) { return @[last]; };
+  __block NSInteger collapses = 0;
+  controller.onCollapse = ^(NSString *blockId, NSPoint point, NSValue *selection) {
+    assert([blockId isEqual:last.blockId]);
+    assert(selection.rangeValue.location >= last.markdown.length && !selection.rangeValue.length);
+    collapses++;
+  };
+  NSEvent *(^click)(CGFloat) = ^(CGFloat y) {
+    return event(window, NSEventTypeLeftMouseDown, [host convertPoint:NSMakePoint(16, y) toView:nil], 1);
+  };
+  last.nextBlockId = @"offscreen";
+  assert([controller handleEvent:click(200)] != nil);
+  last.nextBlockId = nil;
+  assert([controller handleEvent:click(110)] == nil);
+  assert([controller handleEvent:click(200)] == nil);
+  NSView *overlay = [[NSView alloc] initWithFrame:NSMakeRect(0, 180, 80, 50)];
+  [host addSubview:overlay];
+  assert([controller handleEvent:click(200)] != nil);
+  assert(collapses == 2);
+  [controller invalidate];
+}
+
 int main() {
   @autoreleasepool {
     [NSApplication sharedApplication];
+    testClickBelowDocument();
     testAppKitTrackingTakeover(NO);
     testAppKitTrackingTakeover(YES);
   }

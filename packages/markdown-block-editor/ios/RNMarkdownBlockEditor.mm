@@ -609,6 +609,7 @@ static void installSelectAllCopyTarget(void) {
       LEMarkdownSelectionBlock *block = [LEMarkdownSelectionBlock new];
       block.blockId = view.blockId; block.index = view.blockIndex; block.view = view;
       block.previousBlockId = view.previousBlockId; block.nextBlockId = view.nextBlockId;
+      if (!view.nextBlockId.length) block.bottomPadding = [self rowPaddingForActivationView:view].bottom;
       block.markdown = view.currentMarkdown; block.textViews = textViews;
       const auto metadata = margelo::nitro::legendapps::markdownparser::metadataForRegisteredBlockId(stringForNSString(view.blockId));
       block.type = [NSString stringWithUTF8String:metadata.type.c_str()];

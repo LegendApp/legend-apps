@@ -4,6 +4,7 @@ NS_ASSUME_NONNULL_BEGIN
 @interface LEMarkdownSelectionBlock : NSObject
 @property (nonatomic, copy) NSString *blockId;
 @property (nonatomic) NSInteger index;
+@property (nonatomic) CGFloat bottomPadding;
 @property (nonatomic, copy) NSString *markdown;
 @property (nonatomic, copy) NSString *type;
 @property (nonatomic, copy, nullable) NSString *previousBlockId;

@@ -524,15 +524,30 @@ static NSString *const LEPaneSelectionDidBeginNotification = @"LEPaneSelectionDi
     [self stopDrag];
     if (!NSPointInRect([_host convertPoint:event.locationInWindow fromView:nil], _host.bounds)) return event;
     LEMarkdownSelectionBlock *block = [self blockAtPoint:event.locationInWindow];
-    if (!block || !NSPointInRect([block.view convertPoint:event.locationInWindow fromView:nil], block.view.bounds)) return event;
+    if (!block) return event;
     // A floating toolbar may cover the row. Only start a document selection
     // when AppKit's actual hit target belongs to that row.
     NSView *root = _host.window.contentView;
     NSPoint rootPoint = root.superview ? [root.superview convertPoint:event.locationInWindow fromView:nil] : [root convertPoint:event.locationInWindow fromView:nil];
     NSView *target = [root hitTest:rootPoint];
-    if (target != block.view && ![target isDescendantOf:block.view]) return event;
-    if (_passage) [self showPassage:nil jump:NO];
+    BOOL hitsRow = target == block.view || [target isDescendantOf:block.view];
     NSEventModifierFlags modifiers = event.modifierFlags & (NSEventModifierFlagShift | NSEventModifierFlagCommand | NSEventModifierFlagOption | NSEventModifierFlagControl);
+    if (!block.nextBlockId.length && !modifiers && event.clickCount == 1 && self.onCollapse &&
+        (hitsRow || (target && [block.view isDescendantOf:target] && [target isDescendantOf:_host]))) {
+      // Window coordinates grow upwards. Include the final row's own bottom margin.
+      NSRect row = [block.view convertRect:block.view.bounds toView:nil];
+      if (event.locationInWindow.y < NSMinY(row) + block.bottomPadding) {
+        if (_passage) [self showPassage:nil jump:NO];
+        [self clearSelectionAndPublish];
+        // The input clamps to its live text length, including edits not yet committed.
+        NSRange body = [block.type isEqual:@"codeBlock"] ? rawFencedBody(block.markdown) : NSMakeRange(NSNotFound, 0);
+        NSUInteger end = body.location == NSNotFound ? NSIntegerMax : NSMaxRange(body);
+        self.onCollapse(block.blockId, NSZeroPoint, [NSValue valueWithRange:NSMakeRange(end, 0)]);
+        return nil;
+      }
+    }
+    if (!hitsRow || !NSPointInRect([block.view convertPoint:event.locationInWindow fromView:nil], block.view.bounds)) return event;
+    if (_passage) [self showPassage:nil jump:NO];
     NSDictionary *shiftAnchor = nil;
     if (modifiers == NSEventModifierFlagShift && !_paintsSelectAll) {
       shiftAnchor = [self shiftClickAnchorForBlock:block point:event.locationInWindow];
