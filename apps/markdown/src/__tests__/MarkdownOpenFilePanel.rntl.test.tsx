@@ -2,7 +2,7 @@ import { act, fireEvent, render } from "@testing-library/react-native";
 import { useRoutedHotkeys } from "@legendapp/spark/shortcuts/commands";
 import React from "react";
 import { addRecentMarkdownFile, markdownAppMetadata$ } from "../appMetadata";
-import { MarkdownSearchAllFiles } from "../MarkdownSearchAllFiles";
+import { MarkdownSearchAllFiles, MarkdownSearchProvider, MarkdownSearchSidebar } from "../MarkdownSearchAllFiles";
 import { MarkdownOpenFilePanel } from "../MarkdownOpenFilePanel";
 
 const mockTree: Record<string, string | null> = {
@@ -201,8 +201,8 @@ it("scopes content matches to workspace Markdown, ignores superseded results and
     return { items: [hit] };
   });
   mockCreate.mockResolvedValue({ close, cancelSearches, multiGrep, waitForIndexReady: async () => true });
-  const view = await render(<MarkdownSearchAllFiles folders={["/notes", "/work"]} onOpen={onOpen}
-    onDismiss={jest.fn()} onError={jest.fn()} windowId="w" />);
+  const view = await render(<MarkdownSearchProvider folders={["/notes", "/work"]} onError={jest.fn()}><MarkdownSearchAllFiles onPin={jest.fn()} onOpen={onOpen}
+    onDismiss={jest.fn()} onError={jest.fn()} windowId="w" /></MarkdownSearchProvider>);
   const change = async (text: string) => {
     await act(async () => fireEvent.changeText(view.getByLabelText("Search All Files"), text));
     await act(() => new Promise(resolve => setTimeout(resolve, 130)));
@@ -218,4 +218,44 @@ it("scopes content matches to workspace Markdown, ignores superseded results and
   expect(cancelSearches).toHaveBeenCalledTimes(2);
   await view.unmount();
   expect(close).toHaveBeenCalledTimes(2);
+});
+
+it("pins the highlighted match without searching again and keeps grouped results open across visits", async () => {
+  const onOpen = jest.fn();
+  const close = jest.fn(async () => {});
+  const multiGrep = jest.fn(async () => ({
+    items: ["one.md", "two.md", "two.md"].map((relativePath, i) => ({
+      relativePath, lineNumber: i + 1, byteOffset: i * 10, col: 0, lineContent: "cat " + i,
+    })),
+  }));
+  mockCreate.mockResolvedValue({ close, cancelSearches: jest.fn(), multiGrep, waitForIndexReady: async () => true });
+  const folders = ["/notes"];
+  const props = { onOpen, onDismiss: jest.fn(), onError: jest.fn(), windowId: "w" };
+  function Search() {
+    const [pin, setPin] = React.useState<string>();
+    return (
+      <MarkdownSearchProvider folders={folders} onError={props.onError}>
+        {pin
+          ? <MarkdownSearchSidebar {...props} focus={0} onFocusChange={jest.fn()} initialSelection={pin} titleBarHeight={40} />
+          : <MarkdownSearchAllFiles {...props} onPin={match => setPin(match?.key)} />}
+      </MarkdownSearchProvider>
+    );
+  }
+  const view = await render(<Search />);
+  await act(async () => fireEvent.changeText(view.getByLabelText("Search All Files"), "cat"));
+  await act(() => new Promise(resolve => setTimeout(resolve, 130)));
+  await act(async () => handlers().next());
+  await act(async () => handlers().pin());
+  expect(view.getByLabelText("Search All Files").props.value).toBe("cat");
+  expect(view.getByLabelText("two.md:2, cat 1").props.accessibilityState.selected).toBe(true);
+  await act(async () => fireEvent.press(view.getByLabelText("two.md:2, cat 1")));
+  await act(async () => fireEvent.press(view.getByLabelText("two.md:3, cat 2")));
+  expect(onOpen.mock.calls.map(([match]) => match.sourceByte)).toEqual([10, 20]);
+  await act(async () => fireEvent.press(view.getByLabelText("two.md, 2 matches")));
+  expect(view.queryByLabelText("two.md:3, cat 2")).toBeNull();
+  expect(view.getByLabelText("one.md:1, cat 0")).toBeTruthy();
+  expect(multiGrep).toHaveBeenCalledTimes(1);
+  expect(close).not.toHaveBeenCalled();
+  await view.unmount();
+  expect(close).toHaveBeenCalledTimes(1);
 });

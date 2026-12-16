@@ -23,6 +23,8 @@ The app currently supports macOS and one document window at a time. It edits the
 
 Add a folder with Cmd+Shift+O, then press Cmd+Shift+F or choose Edit → Find → Search All Files. Select a result to open the file and highlight the match.
 
+Press Cmd+Enter or click the sidebar button to keep results open as you navigate. Click a filename to collapse its matches. Cmd+Shift+F refocuses pinned search. Use the close button to return to the file tree.
+
 Search uses the folders added to this window and shows up to 50 matching lines. Unsaved changes are excluded. Cmd+F still searches the active document and Cmd+O searches filenames.
 
 ## Run

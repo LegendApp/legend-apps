@@ -50,7 +50,7 @@ import { getPaneCardColor, MarkdownPaneArea, MarkdownPaneChrome, PaneTabDropTarg
 import type { Observable } from "@legendapp/state";
 import { useResolvedMarkdownDisplayTheme } from "./markdownDisplayTheme";
 import { useObservable, useObserveEffect, useValue } from "@legendapp/state/react";
-import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Animated, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import {
   MarkdownE2EEditorSmoke,
@@ -115,7 +115,7 @@ import { MarkdownDocumentTitle } from "./MarkdownDocumentTitle";
 import { loadMarkdownUserThemesSync } from "./userThemes";
 import { createMarkdownDraft, getMarkdownDraftRelativePath, isMarkdownDraft, removeMarkdownDraft } from "./markdownDrafts";
 import { createEmptyTab, getMarkdownTabTitle, isEmptyTab, MarkdownEmptyState } from "./MarkdownEmptyTab";
-import { MarkdownSearchAllFiles } from "./MarkdownSearchAllFiles";
+import { MarkdownSearchAllFiles, MarkdownSearchProvider, MarkdownSearchSidebar } from "./MarkdownSearchAllFiles";
 import { MarkdownOpenFilePanel, openFilePanelMinHeight } from "./MarkdownOpenFilePanel";
 import { refreshMarkdownEditorMenuState, registerMarkdownFileRenameHandler } from "./markdownEditorActions";
 import {
@@ -310,6 +310,14 @@ export function MarkdownEditorWindow({ files, folders, launchArguments, session,
   const focusedDocument = useRef<RefObject<MarkdownDocumentCommands | null> | null>(null);
   useEffect(() => () => assistant.close(), [assistant]);
 
+  const [search, setSearch] = useState<"popup" | { focus: number; selection?: string } | null>(null);
+  const pinned = search && search !== "popup" ? search : null;
+  const searchAllFiles = useCallback(() => {
+    if (pinned) {
+      workspace.setSidebarOpen(true);
+      setSearch({ ...pinned, focus: pinned.focus + 1 });
+    } else setSearch("popup");
+  }, [pinned, workspace.setSidebarOpen]);
   const sidebarOpen = workspace.state.sidebarOpen;
   const [initialPaneMetrics] = useState(() => {
     if (!sparkInitialContentSize) return;
@@ -656,6 +664,8 @@ export function MarkdownEditorWindow({ files, folders, launchArguments, session,
     const path = await createWorkspaceFile(root, newMarkdownFileName).catch(reportNewFileError);
     if (path) paneActions.openTab(focused, path);
   }, [paneActions, reportNewFileError, workspaceFolders]);
+  const searchFocused$ = useObservable(false);
+  const composerFocused$ = useObservable(() => searchFocused$.get() || assistant.state$.composerFocused.get());
   const windowMenus = useMemo<WindowMenuOptions>(() => ({
     assistantEnabled: assistantFits || assistantOpen,
     assistantOpen,
@@ -667,9 +677,9 @@ export function MarkdownEditorWindow({ files, folders, launchArguments, session,
     onToggleAssistant: toggleAssistant,
     onToggleSidebar: workspace.toggleSidebar,
     sidebarOpen,
-    composerFocused$: assistant.state$.composerFocused,
+    composerFocused$,
     focusedDocument,
-  }), [addFolder, assistant, assistantFits, assistantOpen, newFile, openInFocusedPane, openSettingsWindow, sidebarOpen, toggleAssistant, workspace.saveWorkspace, workspace.toggleSidebar]);
+  }), [addFolder, assistantFits, assistantOpen, composerFocused$, newFile, openInFocusedPane, openSettingsWindow, sidebarOpen, toggleAssistant, workspace.saveWorkspace, workspace.toggleSidebar]);
 
   const e2eRun = getMarkdownE2ERunFromLaunchArguments(launchArguments);
   const newOnLaunch = useRef(shouldLaunchNewMarkdownDocument(launchArguments));
@@ -757,6 +767,22 @@ export function MarkdownEditorWindow({ files, folders, launchArguments, session,
             markdownStyle={markdownStyle}
             measurementSignature={measurementSignature}
             nativeWindowAppearance={nativeWindowAppearance}
+            onSearchAllFiles={searchAllFiles}
+            searchPopup={search === "popup" && frame.id === layout.focused ? (
+              <MarkdownSearchAllFiles
+                onDismiss={() => setSearch(null)}
+                onError={reportError}
+                onOpen={result => {
+                  setSearch(null);
+                  backlinks.navigation.openSearchResult(frame.id, result);
+                }}
+                onPin={selected => {
+                  setSearch({ focus: 0, selection: selected?.key });
+                  workspace.setSidebarOpen(true);
+                }}
+                windowId={windowId}
+              />
+            ) : null}
             onToggleSidebar={!sidebarOpen && frame.x === paneGap && frame.y === 0 ? workspace.toggleSidebar : undefined}
             tabs={layout.panes[frame.id]}
             theme={documentTheme}
@@ -781,67 +807,85 @@ export function MarkdownEditorWindow({ files, folders, launchArguments, session,
     </View>
   );
 
+  const splitView = (
+    <SidebarSplitView
+      appearance={nativeWindowAppearance}
+      content={(
+        <MarkdownWindowTheme.Provider value={displayTheme}>
+          <MarkdownNoteNavigation.Provider value={backlinks.navigation}>
+            <SettleStartupDocument.Provider value={settleStartup}>
+              <View style={styles.row}>
+                {content}
+                {backlinks.open ? (
+                  <BacklinksPanel
+                    onLinkMention={linkMention}
+                    onOpenMention={backlinks.openMention}
+                    target={currentFile}
+                    vault={backlinks.vault}
+                  />
+                ) : null}
+              </View>
+            </SettleStartupDocument.Provider>
+          </MarkdownNoteNavigation.Provider>
+        </MarkdownWindowTheme.Provider>
+      )}
+      sharedGlassTint={{ color: displayTheme.colors.background, opacity: 0.8 }}
+      dividerColor="#00000000"
+      sidebar={pinned ? (
+        <MarkdownWindowTheme.Provider value={displayTheme}>
+          <MarkdownSearchSidebar
+            focus={pinned.focus}
+            initialSelection={pinned.selection}
+            onFocusChange={searchFocused$.set}
+            onDismiss={() => setSearch(null)}
+            onError={reportError}
+            onOpen={result => backlinks.navigation.openSearchResult(layout.focused, result)}
+            titleBarHeight={titleBarHeight}
+            windowId={windowId}
+          />
+        </MarkdownWindowTheme.Provider>
+      ) : (
+        <WorkspaceSidebar
+          activePath={currentFile}
+          colors={workspaceColors}
+          fileMenu={fileMenu}
+          files={workspace.state.files}
+          folderMenu={{ newFileName: newMarkdownFileName, onNewFileError: reportNewFileError, onRemoveFolder: workspace.removeFolder, windowId }}
+          folders={workspaceFolders}
+          isDocumentPath={isMarkdownPath}
+          listStyle="inset"
+          onError={reportError}
+          onAddFolder={addFolder}
+          onListingsReady={settleStartupSidebar}
+          onOpenFile={openInFocusedPane}
+          onDropFiles={dropMarkdownFiles}
+          onPreviewFile={previewInFocusedPane}
+          outlineContextMenuTarget
+          onToggleSidebar={workspace.toggleSidebar}
+          ref={sidebar}
+          showHiddenFiles={showHiddenFiles}
+          titleBarHeight={titleBarHeight}
+        />
+      )}
+      onResize={({ contentHeight, contentWidth, phase }) => {
+        if (phase === "ready" && contentWidth > 0 && contentHeight > 0) {
+          updateAreaSize({ height: contentHeight, width: contentWidth });
+        }
+      }}
+      onSidebarCollapsedChange={collapsed => workspace.setSidebarOpen(!collapsed)}
+      sidebarCollapsed={!sidebarOpen}
+      contentMinWidth={markdownContentMinWidth}
+      initialPaneMetrics={initialPaneMetrics}
+      startupPending={startupPending}
+      sidebarWidth={markdownSidebarWidth}
+      style={styles.root}
+    />
+  );
   return (
     <View style={styles.root}>
-      <SidebarSplitView
-        appearance={nativeWindowAppearance}
-        content={(
-          <MarkdownWindowTheme.Provider value={displayTheme}>
-            <MarkdownNoteNavigation.Provider value={backlinks.navigation}>
-              <SettleStartupDocument.Provider value={settleStartup}>
-                <View style={styles.row}>
-                  {content}
-                  {backlinks.open ? (
-                    <BacklinksPanel
-                      onLinkMention={linkMention}
-                      onOpenMention={backlinks.openMention}
-                      target={currentFile}
-                      vault={backlinks.vault}
-                    />
-                  ) : null}
-                </View>
-              </SettleStartupDocument.Provider>
-            </MarkdownNoteNavigation.Provider>
-          </MarkdownWindowTheme.Provider>
-        )}
-        sharedGlassTint={{ color: displayTheme.colors.background, opacity: 0.8 }}
-        dividerColor="#00000000"
-        sidebar={(
-          <WorkspaceSidebar
-            activePath={currentFile}
-            colors={workspaceColors}
-            fileMenu={fileMenu}
-            files={workspace.state.files}
-            folderMenu={{ newFileName: newMarkdownFileName, onNewFileError: reportNewFileError, onRemoveFolder: workspace.removeFolder, windowId }}
-            folders={workspaceFolders}
-            isDocumentPath={isMarkdownPath}
-            listStyle="inset"
-            onError={reportError}
-            onAddFolder={addFolder}
-            onListingsReady={settleStartupSidebar}
-            onOpenFile={openInFocusedPane}
-            onDropFiles={dropMarkdownFiles}
-            onPreviewFile={previewInFocusedPane}
-            outlineContextMenuTarget
-            onToggleSidebar={workspace.toggleSidebar}
-            ref={sidebar}
-            showHiddenFiles={showHiddenFiles}
-            titleBarHeight={titleBarHeight}
-          />
-        )}
-        onResize={({ contentHeight, contentWidth, phase }) => {
-          if (phase === "ready" && contentWidth > 0 && contentHeight > 0) {
-            updateAreaSize({ height: contentHeight, width: contentWidth });
-          }
-        }}
-        onSidebarCollapsedChange={collapsed => workspace.setSidebarOpen(!collapsed)}
-        sidebarCollapsed={!sidebarOpen}
-        contentMinWidth={markdownContentMinWidth}
-        initialPaneMetrics={initialPaneMetrics}
-        startupPending={startupPending}
-        sidebarWidth={markdownSidebarWidth}
-        style={styles.root}
-      />
+      <MarkdownSearchProvider folders={search ? workspaceFolders : undefined} onError={reportError}>
+        {splitView}
+      </MarkdownSearchProvider>
     </View>
   );
 }
@@ -867,6 +911,8 @@ type MarkdownPaneProps = {
   markdownStyle: MarkdownDocumentProps["markdownStyle"];
   measurementSignature: string;
   nativeWindowAppearance: "dark" | "light";
+  onSearchAllFiles: () => void;
+  searchPopup: ReactNode;
   /** Set for the top-leading pane while the sidebar is hidden: it shows the toggle and clears the traffic lights. */
   onToggleSidebar?: () => void;
   /** The launch arguments for the window's first pane when nothing was restored. */
@@ -896,6 +942,8 @@ function MarkdownPane({
   markdownStyle,
   measurementSignature,
   nativeWindowAppearance,
+  onSearchAllFiles,
+  searchPopup,
   onToggleSidebar,
   tabs,
   theme,
@@ -904,7 +952,6 @@ function MarkdownPane({
   windowMenus,
 }: MarkdownPaneProps) {
   const paneId = frame.id;
-  const navigation = useContext(MarkdownNoteNavigation);
   const preview = useValue(actions.previews$[paneId]);
   const estimatedListSize = useMemo(() => ({
     width: frame.width,
@@ -941,16 +988,16 @@ function MarkdownPane({
   }, [actions, folders, openFrom, openTab]);
   // Open File searches the root folders in a panel over this pane; without folders, or from the panel's footer, it is the system picker.
   const activeKey = active === null ? undefined : editorKeys.get(active);
-  const [openFile, setOpenFile] = useState<({
+  const [openFile, setOpenFile] = useState<{
     from: string | null; key: number | undefined;
-  } & ({ kind: "contents" } | { kind: "files"; browse: () => Promise<void> })) | null>(null);
+    browse: () => Promise<void>;
+  } | null>(null);
   const openFileCurrent = focused && openFile?.from === active && openFile.key === activeKey;
   useEffect(() => { if (!openFileCurrent) setOpenFile(null); }, [openFileCurrent]);
   const showOpenFile = useCallback(async (from: string | null, browse: () => Promise<void>) => {
-    if (folders.length > 0) setOpenFile({ kind: "files", browse, from, key: from === null ? undefined : editorKeys.get(from) });
+    if (folders.length > 0) setOpenFile({ browse, from, key: from === null ? undefined : editorKeys.get(from) });
     else await browse();
   }, [editorKeys, folders.length]);
-  const searchAllFiles = useCallback(() => setOpenFile({ kind: "contents", from: active, key: activeKey }), [active, activeKey]);
   const closeTab = useCallback(async (path: string) => {
     const prepare = tabClosers.current.get(path);
     const closingPath = prepare ? await prepare.prepare("close") : path;
@@ -1021,30 +1068,18 @@ function MarkdownPane({
               nativeWindowAppearance={nativeWindowAppearance}
               newDocument={newDocument}
               openPickedFile={openFrom}
-              openFileSearchOpen={!!openFileCurrent}
+              openFileSearchOpen={!!openFileCurrent || !!searchPopup}
               pinTab={actions.pinTab}
               registerTab={registerTab}
               renameTab={renameTab}
-              onSearchAllFiles={searchAllFiles}
+              onSearchAllFiles={onSearchAllFiles}
               showOpenFile={showOpenFile}
               theme={theme}
               windowId={windowId}
               windowMenus={windowMenus}
             />
           ))}
-          {openFileCurrent && openFile?.kind === "contents" ? (
-            <MarkdownSearchAllFiles
-              key={JSON.stringify(folders)}
-              folders={folders}
-              onDismiss={() => setOpenFile(null)}
-              onError={reportError}
-              onOpen={result => {
-                setOpenFile(null);
-                navigation?.openSearchResult(paneId, result);
-              }}
-              windowId={windowId}
-            />
-          ) : openFileCurrent && openFile?.kind === "files" ? (
+          {searchPopup ?? (openFileCurrent && openFile ? (
             <MarkdownOpenFilePanel
               folders={folders}
               onBrowse={() => { setOpenFile(null); openFile.browse().catch(reportError); }}
@@ -1053,7 +1088,7 @@ function MarkdownPane({
               onOpen={file => { setOpenFile(null); actions.openFrom(paneId, openFile.from, openFile.key, file); }}
               windowId={windowId}
             />
-          ) : null}
+          ) : null)}
         </View>
       </PaneTabDropTarget>
     </MarkdownPaneChrome>

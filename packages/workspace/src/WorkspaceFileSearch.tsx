@@ -1,5 +1,6 @@
 import { type HotkeyRouter, useRoutedHotkeys } from "@legendapp/spark/shortcuts/commands";
 import { TextInputSearch, type TextInputSearchRef } from "@legendapp/spark/ui/search";
+import { SFSymbol } from "@legendapp/spark/ui/symbol";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { listWorkspaceFiles } from "./fileTree";
@@ -13,6 +14,8 @@ const panelDefinitions = [
   { id: "open", title: "Open File", defaultBindings: ["Enter"] },
   { id: "dismiss", title: "Dismiss Open File", defaultBindings: ["Escape"] },
 ];
+
+const pinnableDefinitions = [...panelDefinitions, { id: "pin", title: "Show Search in Sidebar", defaultBindings: ["Cmd+Enter"] }];
 
 export type WorkspaceFileSearchProps = {
   acceptsPath: (path: string) => boolean;
@@ -58,6 +61,7 @@ export function WorkspaceFileSearch({ acceptsPath, colors, folders, label, onBro
 type SearchPanelProps<T> = Pick<WorkspaceFileSearchProps, "colors" | "label" | "onDismiss" | "onError" | "router" | "windowId"> & {
   onBrowse?: () => void;
   multiline?: boolean;
+  onPin?: (selected: T | undefined) => void;
   onOpen: (result: T) => void;
   query: string;
   results: readonly T[];
@@ -67,7 +71,7 @@ type SearchPanelProps<T> = Pick<WorkspaceFileSearchProps, "colors" | "label" | "
 };
 
 export function WorkspaceSearchPanel<T extends { path: string; name: string; directory: string; key?: string }>({
-  colors, label, multiline, onBrowse, onDismiss, onError, onOpen, query, results, router, searchLabel, setQuery, status, windowId,
+  colors, label, multiline, onBrowse, onDismiss, onError, onOpen, onPin, query, results, router, searchLabel, setQuery, status, windowId,
 }: SearchPanelProps<T>) {
   const rowHeight = multiline ? 46 : 28;
   const keyFor = (result: T) => result.key ?? result.path;
@@ -103,8 +107,9 @@ export function WorkspaceSearchPanel<T extends { path: string; name: string; dir
   };
 
   useRoutedHotkeys({
-    definitions: panelDefinitions,
+    definitions: onPin ? pinnableDefinitions : panelDefinitions,
     handlers: {
+      ...(onPin && { pin: () => onPin(selected) }),
       dismiss: onDismiss,
       next: () => moveHighlight(1),
       open: () => { if (selected) onOpen(selected); },
@@ -130,6 +135,12 @@ export function WorkspaceSearchPanel<T extends { path: string; name: string; dir
               style={styles.input}
               value={query}
             />
+            {onPin ? (
+              <Pressable accessibilityRole="button" accessibilityLabel="Show Search in Sidebar (⌘Enter)"
+                onPress={() => onPin(selected)} style={styles.pin}>
+                <SFSymbol name="sidebar.left" size={15} color={colors.foreground} />
+              </Pressable>
+            ) : null}
           </View>
           <ScrollView
             keyboardShouldPersistTaps="always"
@@ -185,10 +196,14 @@ const styles = StyleSheet.create({
   header: {
     borderBottomWidth: 1,
     height: 38,
+    flexDirection: "row",
+    alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: 6,
   },
+  pin: { padding: 6 },
   input: {
+    flex: 1,
     height: 28,
   },
   name: {
