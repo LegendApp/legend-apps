@@ -3470,7 +3470,7 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
       return true;
     }, [adapter, activeEditor$, applyTransactionResult, backing, documentState$, draftMarkdown$, markDirty, pushUpdateBlockHistoryEntry, setActiveBlock, validateTransactionResult]);
 
-    const find = useCallback<MarkdownDocumentCommands["find"]>(async (query, backwards = false, fromStart = false, anchor) => {
+    const find = useCallback<MarkdownDocumentCommands["find"]>(async (query, backwards = false, fromStart = false, anchor, preserveFocus = false) => {
       if (!query) return false;
       await commitActiveBlock({ updateReactState: true });
       const count = getBlockCount();
@@ -3496,7 +3496,7 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
         await prepareBlockIndexForKeyboardFocus(index, backwards ? "up" : "down");
         setNextBlockSelection(null);
         clearTextSelectionAnchor();
-        setActiveBlock(block, offset, usesNativeEditorOverlay ? "nativePointer" : "programmatic");
+        setActiveBlock(block, offset, usesNativeEditorOverlay ? (preserveFocus ? "find" : "nativePointer") : "programmatic");
         scrollBlockIntoView(block);
         if (usesNativeEditorOverlay && containerRef.current) {
           MarkdownEditorHostCommands.setSelectionForMarkdownRange(containerRef.current, block.id, offset, offset + query.length);

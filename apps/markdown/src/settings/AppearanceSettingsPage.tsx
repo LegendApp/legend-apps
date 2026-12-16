@@ -18,6 +18,7 @@ import {
   useMarkdownLineHeightSetting,
 } from "../markdownSettings";
 import { loadMarkdownUserThemesSync } from "../userThemes";
+import { displayThemeOptions as getDisplayThemeOptions } from "./preferenceSpecs";
 import { markdownPreferences, themeOptions } from "./settingOptions";
 
 function getSelectedThemeValue(options: readonly { value: string }[], selectedTheme: string) {
@@ -29,7 +30,7 @@ function getSelectedThemeValue(options: readonly { value: string }[], selectedTh
 export function AppearanceSettingsContent() {
   const userThemeLoadResult = useMemo(() => loadMarkdownUserThemesSync({ force: true }), []);
   const displayThemeOptions = useMemo(
-    () => themeOptions(getLegendDisplayThemeFiles()),
+    () => getDisplayThemeOptions(getLegendDisplayThemeFiles()),
     [userThemeLoadResult],
   );
   const layoutThemeOptions = useMemo(

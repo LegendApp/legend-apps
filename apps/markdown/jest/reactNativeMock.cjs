@@ -40,6 +40,8 @@ class ValueXY {
 }
 
 module.exports = {
+  Appearance: { getColorScheme: () => "light" },
+  useColorScheme: () => "light",
   DynamicColorMacOS: ({ light }) => light,
   PlatformColor: (name) => name,
   UIManager: { hasViewManagerConfig: () => true },

@@ -30,6 +30,8 @@ export type WorkspaceSidebarProps = {
   onError: (error: unknown) => void;
   /** Called when every expanded folder has its listing, at first after the root folders load. */
   onListingsReady?: () => void;
+  onAddFolder?: () => void;
+  onPreviewFile?: (path: string) => void;
   onOpenFile: (path: string) => void;
   outlineContextMenuTarget?: boolean;
   ref?: Ref<WorkspaceSidebarRef>;
@@ -56,7 +58,7 @@ const folderMenuItems: MenuItem[] = [
 ];
 const rootFolderMenuItems: MenuItem[] = [...folderMenuItems, { type: "separator" }, { type: "action", id: "remove", label: "Remove Folder from Sidebar" }];
 
-export function WorkspaceSidebar({ activePath, colors, fileMenu, files, folderMenu, folders, isDocumentPath, listStyle, onError, onListingsReady, onOpenFile, onToggleSidebar, outlineContextMenuTarget, ref, showHiddenFiles, titleBarHeight }: WorkspaceSidebarProps) {
+export function WorkspaceSidebar({ activePath, colors, fileMenu, files, folderMenu, folders, isDocumentPath, listStyle, onAddFolder, onError, onListingsReady, onOpenFile, onPreviewFile, onToggleSidebar, outlineContextMenuTarget, ref, showHiddenFiles, titleBarHeight }: WorkspaceSidebarProps) {
   const [contextMenuPath, setContextMenuPath] = useState<string | null>(null);
   const contextMenuOpen = useRef(false);
   const [listings, setListings] = useState<ReadonlyMap<string, DirectoryListing>>(new Map());
@@ -201,11 +203,19 @@ export function WorkspaceSidebar({ activePath, colors, fileMenu, files, folderMe
       <View style={[styles.header, { height: titleBarHeight }]}>
         {onToggleSidebar ? <SidebarToggle colors={colors} label="Hide Sidebar" onPress={onToggleSidebar} /> : null}
       </View>
+      {onAddFolder && !folders.length && !files.length ? (
+        <View style={styles.empty}>
+          <Button onPress={onAddFolder}>Add Folder…</Button>
+        </View>
+      ) : null}
       <Sidebar
         contextHighlightEnabled={!outlineContextMenuTarget}
         defaultRowHeight={rowHeight}
         listStyle={listStyle}
-        onSelectionChange={({ id }) => { if (id && id !== activePath) onOpenFile(id); }}
+        onSelectionChange={({ id }) => { if (id && id !== activePath) (onPreviewFile ?? onOpenFile)(id); }}
+        onDoubleClick={onPreviewFile && (({ id }) => {
+          if (rows.some(row => row.path === id && !row.isDirectory && openable(row))) onOpenFile(id);
+        })}
         selectedId={selectedId}
         style={styles.list}
       >
@@ -369,6 +379,9 @@ const styles = StyleSheet.create({
   insetSection: {
     marginLeft: -9,
     paddingLeft: 0,
+  },
+  empty: {
+    padding: 12,
   },
   list: {
     flex: 1,

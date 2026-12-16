@@ -1,3 +1,4 @@
+import { resolveMarkdownDisplayTheme } from "./markdownDisplayTheme";
 import { createSettingsWindowOptions } from "@legendapp/spark/ui/settings";
 import { createWindowsNavigator, type WindowsConfig } from "@legendapp/spark/windows";
 import { listWindows, setWindowOptions, showWindow } from "@legendapp/spark/windows";
@@ -19,7 +20,7 @@ export const markdownContentMinWidth = 320;
 
 function createMarkdownEditorWindowStyle(appearance?: "dark" | "light") {
     return {
-        appearance: appearance ?? getLegendDisplayThemeAppearance(getMarkdownDisplayThemeSetting()),
+        appearance: appearance ?? getLegendDisplayThemeAppearance(resolveMarkdownDisplayTheme(getMarkdownDisplayThemeSetting())),
         // Clear, so the editor's Liquid Glass chrome shows what is behind the window.
         backgroundColor: "#00000000",
 
@@ -37,11 +38,12 @@ function createMarkdownEditorWindowStyle(appearance?: "dark" | "light") {
         }
     };
 }
-function createMarkdownEditorWindowOptions(sidebarOpen = false) {
-    const theme = getLegendDisplayTheme(getMarkdownDisplayThemeSetting());
+function createMarkdownEditorWindowOptions(sidebarOpen = getMarkdownSidebarOpenSetting()) {
+    const theme = getLegendDisplayTheme(resolveMarkdownDisplayTheme(getMarkdownDisplayThemeSetting()));
     const editorWindowStyle = createMarkdownEditorWindowStyle();
     return {
         title: "Untitled",
+        size: { width: 1180, height: 780 },
         ...editorWindowStyle,
         macos: {
             ...editorWindowStyle.macos,
@@ -94,7 +96,9 @@ export type MarkdownEditorWindowProps = WorkspaceWindowProps & {
 };
 /** Opens a new editor window; the first takes the restorable base ID and later ones are numbered. */
 export function openMarkdownEditorWindow(props: MarkdownEditorWindowProps = {}, showBehind?: string) {
-    const sidebarOpen = props.session?.sidebarOpen ?? createWorkspaceWindowState(props, getMarkdownSidebarOpenSetting()).sidebarOpen;
+    const setting = getMarkdownSidebarOpenSetting();
+    const sidebarOpen = props.session?.sidebarOpen ?? props.sidebarOpen ??
+        (props.files?.length ? createWorkspaceWindowState(props, setting).sidebarOpen : setting);
     return whileOpeningMarkdownEditors(() =>
         openDocumentWindow(editorWindowIdentifier, props, { ...createMarkdownEditorWindowOptions(sidebarOpen), showBehind }, unadoptedMarkdownWindows));
 }

@@ -105,7 +105,7 @@ export type OverlayFrame = {
 };
 
 export type ActiveBlockRenderState = {
-  activationMode: "nativePointer" | "programmatic";
+  activationMode: "nativePointer" | "programmatic" | "find";
   block: MarkdownBlockSnapshot;
   draftMarkdown: string;
   editorFrame?: OverlayFrame;

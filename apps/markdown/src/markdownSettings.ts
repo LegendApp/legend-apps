@@ -1,5 +1,6 @@
+import { Uniwind } from "uniwind";
 import { isTitleBarHeight, preferenceSpecs } from "./settings/preferenceSpecs";
-import { applyLegendDisplayThemeToUniwind, defaultLegendChromeTheme, type LegendChromeTheme } from "@legend-apps/theme";
+import { applyLegendDisplayThemeToUniwind, getLegendDisplayThemeUniwindVariables, defaultLegendChromeTheme, type LegendChromeTheme } from "@legend-apps/theme";
 import { type HotkeyBindingState, type HotkeyValue } from "@legendapp/spark/shortcuts/commands";
 import { createObservableFile } from "@legend-apps/storage";
 import { parsePaneLayout, type PaneLayout } from "@legend-apps/workspace";
@@ -358,7 +359,7 @@ export function useMarkdownToolbarLayoutSetting(layoutId: MarkdownToolbarLayoutI
 
 export function setMarkdownDisplayThemeSetting(displayTheme: MarkdownDisplayThemeSetting) {
   markdownSettings$.displayTheme.set(displayTheme);
-  applyLegendDisplayThemeToUniwind(displayTheme);
+  applyMarkdownThemeSetting();
 }
 
 export function setMarkdownThemeSetting(theme: MarkdownThemeSetting) {
@@ -444,7 +445,12 @@ export function resetMarkdownToolbarLayoutSetting(layoutId: MarkdownToolbarLayou
 }
 
 export function applyMarkdownThemeSetting() {
-  applyLegendDisplayThemeToUniwind(getMarkdownDisplayThemeSetting());
+  const setting = getMarkdownDisplayThemeSetting();
+  if (setting !== "system") return applyLegendDisplayThemeToUniwind(setting);
+  for (const scheme of ["light", "dark"] as const) {
+    Uniwind.updateCSSVariables(scheme, getLegendDisplayThemeUniwindVariables(scheme));
+  }
+  Uniwind.setTheme("system");
 }
 
 function manifestIds(manifest: MarkdownPluginManifest) {

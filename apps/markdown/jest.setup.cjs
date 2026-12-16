@@ -157,7 +157,7 @@ jest.mock("@legendapp/spark/ui/search", () => {
 jest.mock("@legendapp/spark/ui/sidebar", () => {
   const React = require("react");
   return {
-    Sidebar: ({ children }) => React.createElement(React.Fragment, null, children),
+    Sidebar: ({ children, ...props }) => React.createElement("View", { ...props, testID: "sidebar" }, children),
     SidebarItem: ({ children }) => React.createElement(React.Fragment, null, children),
   };
 });

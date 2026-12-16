@@ -1174,9 +1174,12 @@ describe("MarkdownEditorWindow e2e launch routing", () => {
     const input = view.getByLabelText("Find in document");
     await act(async () => fireEvent.changeText(input, "needle"));
     await act(async () => findFromMenu("next"));
-    expect(mockSession.documentCommandsRef.current.find).toHaveBeenLastCalledWith("needle", false);
+    expect(mockSession.documentCommandsRef.current.find).toHaveBeenLastCalledWith("needle", false, false, undefined, true);
+    expect(input.props.submitBehavior).toBe("submit");
+    await fireEvent(input, "submitEditing");
+    expect(mockSession.documentCommandsRef.current.find).toHaveBeenLastCalledWith("needle", false, false, undefined, true);
     await act(async () => findFromMenu("previous"));
-    expect(mockSession.documentCommandsRef.current.find).toHaveBeenLastCalledWith("needle", true);
+    expect(mockSession.documentCommandsRef.current.find).toHaveBeenLastCalledWith("needle", true, false, undefined, true);
     await view.unmount();
   });
 
@@ -1365,6 +1368,28 @@ describe("MarkdownEditorWindow e2e launch routing", () => {
     afterEach(() => {
       mockSessionState$.isDirty.set(false);
       mockSidebarFolders = [];
+    });
+
+    it("shows the sidebar on empty launch and reuses only unedited sidebar previews", async () => {
+      mockSessionState$.isDirty.set(false);
+      const view = await render(<MarkdownEditorWindow />);
+      expect(view.getByLabelText("Hide Sidebar")).toBeTruthy();
+      await view.unmount();
+      const files = ["/a.md", "/b.md", "/c.md", "/d.md"];
+      jest.mocked(list).mockResolvedValue(files.map(path => ({ path, name: path.slice(1) })));
+      const pane = await render(<MarkdownEditorWindow folders={["/"]} />);
+      const click = (id: string) => fireEvent(pane.getByTestId("sidebar"), "selectionChange", { id });
+      await click("/b.md");
+      await click("/c.md");
+      expect(tabs(pane)).toEqual(["c.md*"]);
+      await fireEvent(pane.getByTestId("sidebar"), "doubleClick", { id: "/c.md" });
+      await click("/b.md");
+      await act(async () => mockSessionState$.isDirty.set(true));
+      await act(async () => mockSessionState$.isDirty.set(false));
+      await click("/d.md");
+      expect(tabs(pane)).toEqual(["c.md", "b.md", "d.md*"]);
+      jest.mocked(list).mockResolvedValue([]);
+      await pane.unmount();
     });
 
     it("opens a New Tab beside a dirty document, and its New File button turns it into a draft", async () => {

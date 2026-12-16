@@ -10,6 +10,10 @@ export function themeOptions(themes: readonly { name: string }[]) {
   }));
 }
 
+export function displayThemeOptions(themes: readonly { name: string }[]) {
+  return [{ label: "System", value: "system" }, ...themeOptions(themes)];
+}
+
 const fontFamilyOptions = [
   { label: "Theme", value: "system" },
   { label: "Serif", value: "serif" },
@@ -96,7 +100,7 @@ function toolbar(label: string, layout: MarkdownToolbarLayoutId) {
 }
 
 export const preferenceSpecs = {
-  displayTheme: choice("Display Theme", themeOptions(generatedDisplayThemeFiles), "light"),
+  displayTheme: choice("Display Theme", displayThemeOptions(generatedDisplayThemeFiles), "system"),
   layoutTheme: choice("Layout Theme", themeOptions(generatedMarkdownLayoutThemeFiles), "default"),
   fontFamily: choice("Font", fontFamilyOptions, "system"),
   fontSize: choice("Font Size", fontSizeOptions, "default"),

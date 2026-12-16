@@ -1,3 +1,4 @@
+import { useResolvedMarkdownDisplayTheme } from "./markdownDisplayTheme";
 import { PortalProvider } from "@gorhom/portal";
 import {
   SettingsPage,
@@ -14,7 +15,7 @@ import { isSettingsPage, type SettingsPage as SettingsPageId } from "./settings/
 
 export function SettingsWindow({ initialPage }: { initialPage?: string }) {
   const initialSettingsPage = initialPage && isSettingsPage(initialPage) ? initialPage : "general";
-  const selectedDisplayTheme = useMarkdownDisplayThemeSetting();
+  const selectedDisplayTheme = useResolvedMarkdownDisplayTheme(useMarkdownDisplayThemeSetting());
   const appearance = getLegendDisplayThemeAppearance(selectedDisplayTheme);
 
   return (

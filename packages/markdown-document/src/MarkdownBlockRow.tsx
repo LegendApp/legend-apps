@@ -152,7 +152,7 @@ export const MarkdownRowEditorInput = memo(
       const applyInitialSelection = () => {
         const input = activeInputRef.current;
         const selection = initialSelectionRef.current;
-        input?.focus();
+        if (activationMode !== "find") input?.focus();
         if (activationMode === "programmatic") {
           input?.setSelection(selection, selection);
         }
@@ -169,7 +169,7 @@ export const MarkdownRowEditorInput = memo(
     return (
       <EnrichedMarkdownTextInput
         ref={activeInputRef}
-        autoFocus
+        autoFocus={activationMode !== "find"}
         defaultValue={block.markdown}
         markdownShortcuts
         markdownStyle={inputStyleFromMarkdownStyle(markdownStyle)}
@@ -457,6 +457,7 @@ export const MarkdownBlockRow = memo(function MarkdownBlockRow({
           onLayout={(event) => {
             rowWidth$.set(event.nativeEvent.layout.width);
           }}
+          preserveFocus={activationMode === "find"}
           previousBlockId={previousBlockId ?? ""}
           renderRevision={renderRevision}
           style={[rowStyle, activeEditorRowStyle, styles.blockRow]}

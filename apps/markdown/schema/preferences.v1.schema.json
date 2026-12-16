@@ -20,11 +20,12 @@
           "title": "Display Theme",
           "type": "string",
           "enum": [
+            "system",
             "light",
             "dark",
             "grey"
           ],
-          "default": "light"
+          "default": "system"
         },
         "layoutTheme": {
           "title": "Layout Theme",

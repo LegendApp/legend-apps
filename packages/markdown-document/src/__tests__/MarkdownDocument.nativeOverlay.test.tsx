@@ -912,6 +912,26 @@ describe("native document text selection", () => {
     await act(async () => renderer.unmount());
   });
 
+  it("selects successive Find matches without focusing the mounted editor", async () => {
+    const adapter = new NativeOverlayAdapter(snapshot([block("a", 0, "First cat"), block("b", 1, "cat again")]));
+    const commands = React.createRef<MarkdownDocumentCommands>();
+    let renderer!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = TestRenderer.create(<MarkdownDocument ref={commands} adapter={adapter} filename="test.md"
+        savePolicy={{ autosave: false }} />, { createNodeMock: () => ({}) });
+    });
+    await flushPromises();
+    for (const [id, offset] of [["a", 6], ["b", 0], ["a", 6]] as const) {
+      await act(async () => { expect(await commands.current!.find("cat", false, false, undefined, true)).toBe(true); });
+      await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
+      expect(MarkdownEditorHostCommands.setSelectionForMarkdownRange).toHaveBeenLastCalledWith(expect.anything(), id, offset, offset + 3);
+      expect(editorInput(renderer).props.autoFocus).toBe(false);
+      expect(__enrichedMarkdownTestHooks.inputInstances().at(-1)!.focus).not.toHaveBeenCalled();
+    }
+    expect(adapter.applyTransactions).toHaveLength(0);
+    await act(async () => renderer.unmount());
+  });
+
   it("retains the active editor while a formatting popover owns focus", async () => {
     const adapter = new NativeOverlayAdapter(snapshot([block("a", 0, "First"), block("b", 1, "Selected text")]));
     const commands = React.createRef<MarkdownDocumentCommands>();

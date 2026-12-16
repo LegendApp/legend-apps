@@ -1,3 +1,4 @@
+import { useResolvedMarkdownDisplayTheme } from "../markdownDisplayTheme";
 import { cn } from "@legendapp/spark/ui/classnames";
 import { DragDropProvider, DraggableItem, DroppableZone } from "@legend-apps/reorder-controls";
 import { SFSymbol } from "@legendapp/spark/ui/symbol";
@@ -45,7 +46,7 @@ const toolbarLayoutZonePrefix = "markdown-toolbar-layout";
 
 export function ToolbarLayoutEditor({ description, layoutId, title }: ToolbarLayoutEditorProps) {
   const layout = useMarkdownToolbarLayoutSetting(layoutId);
-  const displayTheme = getLegendDisplayTheme(useMarkdownDisplayThemeSetting());
+  const displayTheme = getLegendDisplayTheme(useResolvedMarkdownDisplayTheme(useMarkdownDisplayThemeSetting()));
   const normalizedLayout = useMemo(() => normalizeMarkdownToolbarLayout(layout, layoutId), [layout, layoutId]);
 
   const handleMove = useCallback(

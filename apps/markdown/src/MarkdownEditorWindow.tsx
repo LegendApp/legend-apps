@@ -48,7 +48,8 @@ import {
 import { closeWindow } from "@legendapp/spark/windows";
 import { getPaneCardColor, MarkdownPaneArea, MarkdownPaneChrome, PaneTabDropTarget, useAssistantDock, type TabDropZone } from "./MarkdownPaneArea";
 import type { Observable } from "@legendapp/state";
-import { useObservable, useValue } from "@legendapp/state/react";
+import { useResolvedMarkdownDisplayTheme } from "./markdownDisplayTheme";
+import { useObservable, useObserveEffect, useValue } from "@legendapp/state/react";
 import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Animated, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import {
@@ -170,7 +171,10 @@ type PaneCommandState = Parameters<typeof useMarkdownMenus>[0]["paneCommandState
 
 type CloseReason = "close" | "quit";
 
+type TabPreviews = Record<string, { path: string; key: number } | undefined>;
+
 type PaneActions = {
+  previews$: Observable<TabPreviews>;
   /** Whether the tab being dragged in this window can drop on that part of the pane. */
   canDropTab: (paneId: string, zone: TabDropZone) => boolean;
   closeTab: (paneId: string, path: string, editorKey: number | undefined) => void;
@@ -178,6 +182,7 @@ type PaneActions = {
   /** Drops the dragged tab at a slot in the pane's bar, into the pane, or on an edge to split it. */
   dropTab: (paneId: string, drop: number | TabDropZone) => void;
   focus: (paneId: string) => void;
+  pinTab: (paneId: string, path: string) => void;
   openTab: (paneId: string, path: string) => void;
   /** Opens a file from the tab `from` (null in an idle pane) unless that tab has since closed, moved or been replaced. */
   openFrom: (paneId: string, from: string | null, editorKey: number | undefined, file: string) => boolean;
@@ -239,14 +244,14 @@ function splitMarkdownPane(layout: PaneLayout, axis: PaneAxis) {
   return next;
 }
 
-export function MarkdownEditorWindow({ files, folders, launchArguments, session, windowId = editorWindowIdentifier, workspacePath, sparkInitialContentSize }: MarkdownEditorWindowProps) {
+export function MarkdownEditorWindow({ files, folders, launchArguments, session, sidebarOpen: initialSidebarOpen, windowId = editorWindowIdentifier, workspacePath, sparkInitialContentSize }: MarkdownEditorWindowProps) {
   loadMarkdownUserThemesSync();
   const launchFile = getLaunchMarkdownFile(launchArguments);
   const launchFiles = files ?? (launchFile ? [launchFile] : []);
   const workspace = useWorkspaceWindow({
     files: session?.files ?? launchFiles,
     folders: session?.folders ?? folders,
-    sidebarOpen: session?.sidebarOpen,
+    sidebarOpen: session?.sidebarOpen ?? initialSidebarOpen ?? (launchFiles.length ? undefined : getMarkdownSidebarOpenSetting()),
     workspacePath: session?.workspacePath ?? workspacePath,
   }, {
     onSidebarOpenChange: setMarkdownSidebarOpenSetting,
@@ -374,9 +379,14 @@ export function MarkdownEditorWindow({ files, folders, launchArguments, session,
     for (const path of paths) removeMarkdownDraft(path);
   }, []);
   const tabDrag = useRef<{ paneId: string; path: string } | null>(null);
+  const previews$ = useObservable<TabPreviews>({});
   const paneActions = useMemo<PaneActions>(() => {
+    const pinTab = (paneId: string, path: string) => {
+      if (previews$[paneId].peek()?.path === path) previews$[paneId].delete();
+    };
     const openTab = (paneId: string, path: string) => {
       if (!layoutStateRef.current.layout.panes[paneId]) return;
+      pinTab(paneId, path);
       if (isFileTab(path)) openWorkspaceTab(path);
       setLayout(current => openPaneTab(current, paneId, path), false);
     };
@@ -436,6 +446,8 @@ export function MarkdownEditorWindow({ files, folders, launchArguments, session,
       },
       focus: paneId => setLayout(current => focusPane(current, paneId), false),
       openTab,
+      pinTab,
+      previews$,
       openFrom,
       register: (paneId, prepareForClose) => {
         paneClosers.current.set(paneId, prepareForClose);
@@ -444,7 +456,7 @@ export function MarkdownEditorWindow({ files, folders, launchArguments, session,
       renameTab,
       reportNewFileError,
     };
-  }, [openWorkspaceTab, paneMinHeight, preparePanes, renameWorkspaceTab, reportError, reportNewFileError, setLayout]);
+  }, [openWorkspaceTab, paneMinHeight, preparePanes, previews$, renameWorkspaceTab, reportError, reportNewFileError, setLayout]);
   const sidebar = useRef<WorkspaceSidebarRef>(null);
   const filePaths = useCallback(() => [...new Set([
     ...getWorkspaceState().files,
@@ -510,9 +522,9 @@ export function MarkdownEditorWindow({ files, folders, launchArguments, session,
   }, [setLayout]);
 
   const preview = useValue(() => assistantVisible ? assistant.preview$.get() : undefined);
-  const storedDisplayTheme = useMarkdownDisplayThemeSetting();
+  const storedDisplayTheme = useResolvedMarkdownDisplayTheme(useMarkdownDisplayThemeSetting());
   const storedLayoutTheme = useMarkdownLayoutThemeSetting();
-  const displayThemeSetting = preview?.displayTheme ?? storedDisplayTheme;
+  const displayThemeSetting = useResolvedMarkdownDisplayTheme(preview?.displayTheme ?? storedDisplayTheme);
   const displayTheme = getLegendDisplayTheme(displayThemeSetting);
   const layoutTheme = getMarkdownLayoutTheme(preview?.layoutTheme ?? storedLayoutTheme);
   const nativeWindowAppearance = getLegendDisplayThemeAppearance(displayThemeSetting);
@@ -540,7 +552,7 @@ export function MarkdownEditorWindow({ files, folders, launchArguments, session,
 
   useEffect(() => {
     applyMarkdownThemeSetting();
-  }, []);
+  }, [storedDisplayTheme]);
 
   const closePaneById = useCallback(async (paneId: string) => {
     if (getPaneHeir(layoutStateRef.current.layout, paneId) && await preparePanes([paneId])) {
@@ -566,6 +578,25 @@ export function MarkdownEditorWindow({ files, folders, launchArguments, session,
   const focusedTabs = layout.panes[layout.focused];
   const activePath = focusedTabs?.active ?? null;
   const currentFile = activePath && isFileTab(activePath) ? activePath : null;
+  const previewInFocusedPane = useCallback((path: string) => {
+    const { layout, editorKeys } = layoutStateRef.current;
+    const paneId = layout.focused;
+    const tabs = layout.panes[paneId];
+    if (tabs.paths.includes(path)) {
+      setLayout(current => openPaneTab(current, paneId, path), false);
+      return;
+    }
+    const previous = previews$[paneId].peek();
+    const replace = previous && editorKeys[paneId].get(previous.path) === previous.key &&
+      !paneClosers.current.get(paneId)?.(previous.path).some(tab => tab.isDirty());
+    openWorkspaceTab(path);
+    setLayout(current => {
+      const opened = openPaneTab(current, paneId, path);
+      return replace ? closePaneTab(opened, paneId, previous.path) : opened;
+    }, false);
+    const key = layoutStateRef.current.editorKeys[paneId].get(path);
+    if (key !== undefined) previews$[paneId].set({ path, key });
+  }, [openWorkspaceTab, previews$, setLayout]);
   const openInFocusedPane = useCallback((path: string) => paneActions.openTab(layoutStateRef.current.layout.focused, path), [paneActions]);
   const getActivePath = useCallback((paneId: string) =>
     layoutStateRef.current.layout.panes[paneId]?.active ?? null, []);
@@ -777,8 +808,10 @@ export function MarkdownEditorWindow({ files, folders, launchArguments, session,
             isDocumentPath={isMarkdownPath}
             listStyle="inset"
             onError={reportError}
+            onAddFolder={addFolder}
             onListingsReady={settleStartupSidebar}
             onOpenFile={openInFocusedPane}
+            onPreviewFile={previewInFocusedPane}
             outlineContextMenuTarget
             onToggleSidebar={workspace.toggleSidebar}
             ref={sidebar}
@@ -861,6 +894,7 @@ function MarkdownPane({
   windowMenus,
 }: MarkdownPaneProps) {
   const paneId = frame.id;
+  const preview = useValue(actions.previews$[paneId]);
   const estimatedListSize = useMemo(() => ({
     width: frame.width,
     height: Math.max(0, frame.height - titleBarHeight),
@@ -937,6 +971,7 @@ function MarkdownPane({
             onToggleSidebar={onToggleSidebar}
             sidebarOpen={!onToggleSidebar}
             paths={tabs.paths}
+            previewPath={preview && editorKeys.get(preview.path) === preview.key ? preview.path : undefined}
             separated={false}
             tabDrag={{ onDragStart: path => actions.dragTab(paneId, path), onDrop: index => actions.dropTab(paneId, index), type: tabDragType }}
             title={getMarkdownTabTitle}
@@ -973,6 +1008,7 @@ function MarkdownPane({
               newDocument={newDocument}
               openPickedFile={openFrom}
               openFileSearchOpen={!!openFileCurrent}
+              pinTab={actions.pinTab}
               registerTab={registerTab}
               renameTab={renameTab}
               showOpenFile={showOpenFile}
@@ -1021,6 +1057,7 @@ function MarkdownTabEditor({
   newDocument,
   openPickedFile,
   openFileSearchOpen,
+  pinTab,
   registerTab,
   renameTab,
   showOpenFile,
@@ -1040,6 +1077,7 @@ function MarkdownTabEditor({
   newDocument: (from: string | null) => Promise<void>;
   openPickedFile: (from: string | null, file: string) => void;
   openFileSearchOpen: boolean;
+  pinTab: PaneActions["pinTab"];
   registerTab: (path: string, prepare: PrepareTabForClose) => () => void;
   renameTab: (from: string, to: string) => void;
   showOpenFile: (from: string | null, browse: () => Promise<void>) => Promise<void>;
@@ -1056,6 +1094,9 @@ function MarkdownTabEditor({
   const { documentCommandsRef, handleError, openMarkdownDialog, openSelectedFile, prepareCurrentDocumentForClose, sessionState$ } = session;
   const openDocument = useCallback(() => showOpenFile(path, openMarkdownDialog), [openMarkdownDialog, path, showOpenFile]);
   const documentPath = isEmptyTab(path) ? null : path;
+  useObserveEffect(() => {
+    if (documentPath && sessionState$.isDirty.get()) pinTab(paneId, documentPath);
+  });
   const navigation = useContext(MarkdownNoteNavigation);
   const loadedPath = useValue(() => focused && visible ? sessionState$.watchedFilename.get() : null);
   useEffect(() => {
@@ -1167,10 +1208,10 @@ function MarkdownTabEditor({
   const hasObservedLayoutInputsRef = useRef(false);
   const find = useCallback(async (backwards = false) => {
     try {
-      const found = await documentCommandsRef.current?.find(findQuery, backwards);
+      const found = await documentCommandsRef.current?.find(findQuery, backwards, false, undefined, findVisible);
       setFindStatus(found ? "Match selected" : "No matches");
     } catch (error) { handleError(error); }
-  }, [documentCommandsRef, findQuery, handleError]);
+  }, [documentCommandsRef, findQuery, findVisible, handleError]);
   const onFind = useCallback((direction?: "next" | "previous") => {
     if (openFileSearchOpen) return;
     if (!direction || !findQuery.trim()) {
@@ -1279,7 +1320,7 @@ function MarkdownTabEditor({
       ) : null}
       <MarkdownFileWatcher session={session} />
       {findVisible && <View className="flex-row items-center gap-3 border-b px-4 py-2" style={{ backgroundColor: colors.background, borderColor: colors.border }}>
-        <TextInput ref={findInput} accessibilityLabel="Find in document" autoFocus className="flex-1" placeholderTextColor={colors.muted} style={{ color: colors.foreground }}
+        <TextInput ref={findInput} accessibilityLabel="Find in document" autoFocus submitBehavior="submit" className="flex-1" placeholderTextColor={colors.muted} style={{ color: colors.foreground }}
           onFocus={() => findFocused$.set(true)} onBlur={() => findFocused$.set(false)}
           value={findQuery} onChangeText={setFindQuery} onSubmitEditing={() => { void find(); }} placeholder="Find…" />
         <Pressable accessibilityRole="button" accessibilityLabel="Previous match" onPress={() => { void find(true); }}><Text style={{ color: colors.foreground }}>Previous</Text></Pressable>

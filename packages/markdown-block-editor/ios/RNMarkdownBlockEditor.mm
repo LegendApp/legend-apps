@@ -1393,6 +1393,7 @@ static void installSelectAllCopyTarget(void) {
   __weak RNMarkdownEditorHost *_registeredHost;
   BOOL _contentsHidden;
   BOOL _interactiveContents;
+  BOOL _preserveFocus;
   RCTUIView<RCTComponentViewProtocol> *_editorInput;
   NSEvent *_pendingActivationEvent;
   BOOL _focusesInWindow;
@@ -1497,7 +1498,8 @@ static void installSelectAllCopyTarget(void) {
   [self configureEditorInput];
   _editorInput.hidden = NO;
   // An editor activated off-window, such as in a window's startup tree, focuses after it joins a window.
-  if (self.window == nil || _focusesInWindow) _focusesInWindow = YES;
+  if (_preserveFocus && !pointerEvent) _focusesInWindow = NO;
+  else if (self.window == nil || _focusesInWindow) _focusesInWindow = YES;
   else callFocus(_editorInput);
   [host applyPendingPasteSelection];
 
@@ -1681,6 +1683,7 @@ static void installSelectAllCopyTarget(void) {
 
   NSString *nextBlockId = [NSString stringWithUTF8String:newViewProps.blockId.c_str()];
   _interactiveContents = newViewProps.interactiveContents;
+  _preserveFocus = newViewProps.preserveFocus;
   self.blockIndex = (NSInteger)newViewProps.blockIndex;
   if (![_blockId isEqualToString:nextBlockId]) {
     [self setContentsHidden:NO];
@@ -1745,6 +1748,7 @@ static void installSelectAllCopyTarget(void) {
 - (void)prepareForRecycle
 {
   _interactiveContents = NO;
+  _preserveFocus = NO;
   [self unregisterFromHost];
   [super prepareForRecycle];
   [self setContentsHidden:NO];

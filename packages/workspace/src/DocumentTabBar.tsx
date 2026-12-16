@@ -32,6 +32,7 @@ export type DocumentTabBarProps = {
   onToggleSidebar?: () => void;
   sidebarOpen: boolean;
   paths: readonly string[];
+  previewPath?: string;
   /** Draws a hairline under the bar; leave it off when the bar sits on glass above a card. */
   separated?: boolean;
   /** A tab's title; the file name by default. */
@@ -43,7 +44,7 @@ export type DocumentTabBarProps = {
 
 export type TabDrag = { onDragStart: (path: string) => void; onDrop: (index: number) => void; type: string };
 
-export function DocumentTabBar({ activePath, colors, fileMenu, focused = true, initialWidth = 0, onClose, onNewTab, onSelect, onToggleSidebar, sidebarOpen, paths, separated = true, tabDrag, title = getPathName, titleBarHeight }: DocumentTabBarProps) {
+export function DocumentTabBar({ activePath, colors, fileMenu, focused = true, initialWidth = 0, onClose, onNewTab, onSelect, onToggleSidebar, sidebarOpen, paths, previewPath, separated = true, tabDrag, title = getPathName, titleBarHeight }: DocumentTabBarProps) {
   const scroll = useRef<ScrollView>(null);
   const frames = useRef(new Map<string, { width: number; x: number }>());
   const [scrollWidth, setScrollWidth] = useState(0);
@@ -107,6 +108,7 @@ export function DocumentTabBar({ activePath, colors, fileMenu, focused = true, i
               if (path === activePath) revealRef.current();
             }}
             onSelect={() => onSelect(path)}
+            preview={path === previewPath}
             title={title(path)}
             width={tabWidth}
           />
@@ -158,7 +160,7 @@ function NewTabButton({ colors, onPress }: { colors: WorkspaceColors; onPress: (
   );
 }
 
-function DocumentTab({ active, colors, drag, focused, onClose, onFileMenu, onLayout, onSelect, separated, title, width }: {
+function DocumentTab({ active, colors, drag, focused, onClose, onFileMenu, onLayout, onSelect, preview, separated, title, width }: {
   active: boolean;
   focused: boolean;
   separated: boolean;
@@ -168,6 +170,7 @@ function DocumentTab({ active, colors, drag, focused, onClose, onFileMenu, onLay
   onFileMenu?: (position: { x: number; y: number }) => void;
   onLayout: (event: LayoutChangeEvent) => void;
   onSelect: () => void;
+  preview: boolean;
   title: string;
   width: number;
 }) {
@@ -190,7 +193,7 @@ function DocumentTab({ active, colors, drag, focused, onClose, onFileMenu, onLay
       style={[styles.tab, { width }, fill !== undefined && { backgroundColor: fill }]}
     >
       {separated && !hovered ? <View style={[styles.separator, { backgroundColor: colors.border }]} /> : null}
-      <Text numberOfLines={1} style={[styles.title, { color: active && focused ? colors.foreground : colors.muted }, active && styles.activeTitle]}>{title}</Text>
+      <Text numberOfLines={1} style={[styles.title, { color: active && focused ? colors.foreground : colors.muted }, active && styles.activeTitle, preview && styles.previewTitle]}>{title}</Text>
       {/* The close button overlays the leading padding, so titles never shift; it shows on the active and hovered tabs. */}
       <Pressable
         accessibilityLabel={`Close ${title}`}
@@ -216,6 +219,9 @@ function DocumentTab({ active, colors, drag, focused, onClose, onFileMenu, onLay
 }
 
 const styles = StyleSheet.create({
+  previewTitle: {
+    fontStyle: "italic",
+  },
   activeTitle: {
     fontWeight: "500",
   },

@@ -344,6 +344,7 @@ typedef NS_ENUM(NSInteger, ENRMEditPhase) {
 @implementation EnrichedMarkdownText
 @end
 @interface ActivationView : NSView {
+  BOOL _interactiveContents;
   BOOL _contentsHidden;
   NSView *_editorInput;
 }

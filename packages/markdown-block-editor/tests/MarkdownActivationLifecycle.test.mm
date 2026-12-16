@@ -46,6 +46,7 @@ static void callSetSelectionForWindowPoint(NSTextView *input, NSPoint point, NSI
   BOOL _focusesInWindow;
 }
 @property NSString *blockId;
+@property BOOL preserveFocus;
 @property NSValue *pendingCodeSelection;
 - (void)mountTestInput:(NSTextView *)input;
 - (void)activateEditorWithEvent:(NSEvent *)event;
@@ -67,7 +68,7 @@ static void callSetSelectionForWindowPoint(NSTextView *input, NSPoint point, NSI
 }
 @end
 
-enum class Activation { Word, Caret, ProgrammaticRange, Superseded };
+enum class Activation { Word, Caret, ProgrammaticRange, Find, Superseded };
 
 static void testDeferredActivation(Activation activation) {
   NSWindow *window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 400, 400)
@@ -113,7 +114,8 @@ static void testDeferredActivation(Activation activation) {
       windowNumber:window.windowNumber context:nil eventNumber:0 clickCount:clickCount pressure:1];
   NSEvent *up = [NSEvent mouseEventWithType:NSEventTypeLeftMouseUp location:point modifierFlags:0 timestamp:0
       windowNumber:window.windowNumber context:nil eventNumber:0 clickCount:clickCount pressure:0];
-  if (activation != Activation::ProgrammaticRange) {
+  row.preserveFocus = activation == Activation::Find;
+  if (activation != Activation::ProgrammaticRange && !row.preserveFocus) {
     [host.selection handleEvent:down];
     assert([host.selection valueForKey:@"nativeSelectionEvent"] == down);
     [row activateEditorWithEvent:down];
@@ -132,7 +134,7 @@ static void testDeferredActivation(Activation activation) {
   NSTextView *input = [[NSTextView alloc] initWithFrame:row.bounds];
   input.string = block.markdown;
   [row mountTestInput:input];
-  if (activation == Activation::ProgrammaticRange) input.selectedRange = NSMakeRange(0, 5);
+  if (activation == Activation::ProgrammaticRange || row.preserveFocus) input.selectedRange = NSMakeRange(0, 5);
   if (activation == Activation::Word) {
     assert(NSEqualRanges(input.selectedRange, NSMakeRange(0, 5)));
     assert(window.firstResponder == input);
@@ -142,7 +144,7 @@ static void testDeferredActivation(Activation activation) {
     assert([input.string isEqual:@"X words"]);
   } else {
     assert(peerText.selectedRange.length == 4);
-    assert(window.firstResponder == (activation == Activation::Superseded ? peerText : input));
+    assert(window.firstResponder == (activation == Activation::Superseded || row.preserveFocus ? peerText : input));
     if (activation == Activation::Caret) assert(NSEqualRanges(input.selectedRange, NSMakeRange(1, 0)));
   }
 
@@ -153,7 +155,7 @@ static void testDeferredActivation(Activation activation) {
 int main() {
   @autoreleasepool {
     [NSApplication sharedApplication];
-    for (auto activation : {Activation::Word, Activation::Caret, Activation::ProgrammaticRange, Activation::Superseded})
+    for (auto activation : {Activation::Word, Activation::Caret, Activation::ProgrammaticRange, Activation::Find, Activation::Superseded})
       testDeferredActivation(activation);
     NSWindow *window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 400, 400)
       styleMask:NSWindowStyleMaskTitled backing:NSBackingStoreBuffered defer:NO];

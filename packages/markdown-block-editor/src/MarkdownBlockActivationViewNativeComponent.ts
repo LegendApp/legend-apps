@@ -8,6 +8,7 @@ export interface NativeProps extends ViewProps {
   contentsHidden?: boolean;
   interactiveContents?: boolean;
   nextBlockId?: string;
+  preserveFocus?: boolean;
   previousBlockId?: string;
   renderRevision?: Double;
 }
