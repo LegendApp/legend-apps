@@ -60,6 +60,22 @@ static CGFloat UIFontLineHeight(NSFont *font) { return ceil(font.ascender - font
 @end
 #include "HeadingBaseline.inc"
 
+// Give each block a distinct line height so the native style resolver can run without React props.
+struct BlockMetrics {
+  CGFloat paragraph = 25, codeBlock = 20, h1 = 33, h2 = 28, h3 = 24, h4 = 21, h5 = 19, h6 = 18;
+};
+@interface ENRMInputFormatterStyle : NSObject
+@property CGFloat lineHeight;
+@end
+@implementation ENRMInputFormatterStyle
+- (void)invalidateFontCache {}
+@end
+static BOOL applyInputBlockStyleProps(ENRMInputFormatterStyle *style, CGFloat height) {
+  style.lineHeight = height;
+  return YES;
+}
+#include "InputBlockStyle.inc"
+
 @interface InputLayoutManager : NSLayoutManager
 @property NSUInteger layoutPasses;
 @end
@@ -413,7 +429,20 @@ int main()
               [NSString stringWithFormat:@"typing code %@ must round trip through %@, got %@", edited, serialized,
                [[inlineParser parseToPlainTextAndRanges:serialized] plainText]]);
     }
+    BlockMetrics metrics;
+    ENRMInputFormatterStyle *style = [ENRMInputFormatterStyle new];
+    auto lineHeight = [&](NSString *markdown) {
+      BOOL baseline;
+      ENRMApplyInputMarkdownBlockStyle(style, metrics, markdown, &baseline);
+      return style.lineHeight;
+    };
+    require(lineHeight(@"#tag") == metrics.paragraph && lineHeight(@"####### ") == metrics.paragraph,
+            @"tags and overlong prefixes must remain paragraphs");
     for (NSInteger level = 1; level <= 6; ++level) {
+      NSString *prefix = [@"" stringByPaddingToLength:level withString:@"#" startingAtIndex:0];
+      CGFloat typedHeight = lineHeight([prefix stringByAppendingString:@" a"]);
+      require(lineHeight(prefix) == typedHeight && lineHeight([prefix stringByAppendingString:@" "]) == typedHeight,
+              @"empty heading caret must retain the typed heading line height");
       NSFont *font = [NSFont boldSystemFontOfSize:26 - level * 2];
       NSMutableParagraphStyle *paragraph = [NSMutableParagraphStyle new];
       paragraph.minimumLineHeight = paragraph.maximumLineHeight = UIFontLineHeight(font) + 8;

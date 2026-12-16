@@ -1062,13 +1062,8 @@ static void installSelectAllCopyTarget(void) {
     id editorInput = [strongSelf activeEditorInput];
     NSRange selection = callSelectedRange(editorInput);
     if (event.keyCode == 51) {
-      NSInteger headingPrefixLength = hangingPrefixLengthForMarkdown([[strongSelf activeBlockView] currentMarkdown]);
-      BOOL isAtStart = selection.length == 0 && (
-        headingPrefixLength > 0
-          ? selection.location <= (NSUInteger)headingPrefixLength
-          : selection.location == 0
-      );
-      if (!isAtStart) {
+      // The native selection already excludes the hanging heading marker.
+      if (selection.length != 0 || selection.location != 0) {
         return event;
       }
 

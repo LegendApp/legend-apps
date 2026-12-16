@@ -1119,3 +1119,23 @@ diff --git a/ios/input/ENRMInputListMarkerDrawer.mm b/ios/input/ENRMInputListMar
  
    [self drawListMarkerOrdered:self.emptyBulletOrdered
                          depth:self.emptyBulletDepth
+diff --git a/ios/input/InputStylePropsUtils.h b/ios/input/InputStylePropsUtils.h
+--- a/ios/input/InputStylePropsUtils.h
++++ b/ios/input/InputStylePropsUtils.h
+@@ -259,14 +259,14 @@
+     *usesParagraphBaselineOffset = NO;
+     changed = applyInputBlockStyleProps(style, markdownStyle.codeBlock);
+   } else {
+-    NSRegularExpression *headingRegex = [NSRegularExpression regularExpressionWithPattern:@"^#{1,6}\\s"
++    NSRegularExpression *headingRegex = [NSRegularExpression regularExpressionWithPattern:@"^#{1,6}(?=\\s|$)"
+                                                                                   options:0
+                                                                                     error:nil];
+     NSTextCheckingResult *headingMatch = [headingRegex firstMatchInString:trimmedMarkdown
+                                                                   options:0
+                                                                     range:NSMakeRange(0, trimmedMarkdown.length)];
+     if (headingMatch != nil) {
+-      NSUInteger headingLevel = headingMatch.range.length - 1;
++      NSUInteger headingLevel = headingMatch.range.length;
+       switch (headingLevel) {
+         case 1:
+           changed = applyInputBlockStyleProps(style, markdownStyle.h1);
