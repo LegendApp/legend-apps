@@ -912,6 +912,26 @@ describe("native document text selection", () => {
     await act(async () => renderer.unmount());
   });
 
+  it("selects the exact source byte from workspace search after multibyte text", async () => {
+    const adapter = new NativeOverlayAdapter(snapshot([
+      block("a", 0, "cat"),
+      { ...block("b", 1, "🦀 cat"), sourceStartByte: 5, sourceEndByte: 13 },
+    ]));
+    const commands = React.createRef<MarkdownDocumentCommands>();
+    let renderer!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = TestRenderer.create(<MarkdownDocument ref={commands} adapter={adapter} filename="test.md"
+        savePolicy={{ autosave: false }} />, { createNodeMock: () => ({}) });
+    });
+    await flushPromises();
+    await act(async () => {
+      expect(await commands.current!.find("cat", false, true, { sourceByte: 10 })).toBe(true);
+      expect(await commands.current!.find("cat", false, true, { sourceByte: 6 })).toBe(false);
+    });
+    expect(MarkdownEditorHostCommands.setSelectionForMarkdownRange).toHaveBeenLastCalledWith(expect.anything(), "b", 3, 6);
+    await act(async () => renderer.unmount());
+  });
+
   it("selects successive Find matches without focusing the mounted editor", async () => {
     const adapter = new NativeOverlayAdapter(snapshot([block("a", 0, "First cat"), block("b", 1, "cat again")]));
     const commands = React.createRef<MarkdownDocumentCommands>();

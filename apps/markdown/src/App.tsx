@@ -104,6 +104,7 @@ function createMarkdownMenuHandlers(controller: DocumentAppController): MenuHand
     redo: dispatchDocumentTextEditCommand,
     selectAll: dispatchDocumentTextEditCommand,
     find: dispatchMarkdownEditorMenuAction,
+    searchAllFiles: dispatchMarkdownEditorMenuAction,
     findNext: dispatchMarkdownEditorMenuAction,
     findPrevious: dispatchMarkdownEditorMenuAction,
     bold: dispatchMarkdownEditorMenuAction,

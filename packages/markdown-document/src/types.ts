@@ -209,7 +209,7 @@ export type MarkdownDocumentCommands = {
   redo(): void;
   selectAll(): void;
   /** Selects the next case-insensitive match, or the first one when `fromStart` is set. */
-  find(query: string, backwards?: boolean, fromStart?: boolean, anchor?: "heading" | "block", preserveFocus?: boolean): Promise<boolean>;
+  find(query: string, backwards?: boolean, fromStart?: boolean, anchor?: "heading" | "block" | { sourceByte: number }, preserveFocus?: boolean): Promise<boolean>;
   commitAndBlurActiveBlock(): boolean;
   extendBlockSelectionDown(): boolean;
   extendBlockSelectionUp(): boolean;

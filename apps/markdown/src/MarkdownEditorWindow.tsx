@@ -115,6 +115,7 @@ import { MarkdownDocumentTitle } from "./MarkdownDocumentTitle";
 import { loadMarkdownUserThemesSync } from "./userThemes";
 import { createMarkdownDraft, getMarkdownDraftRelativePath, isMarkdownDraft, removeMarkdownDraft } from "./markdownDrafts";
 import { createEmptyTab, getMarkdownTabTitle, isEmptyTab, MarkdownEmptyState } from "./MarkdownEmptyTab";
+import { MarkdownSearchAllFiles } from "./MarkdownSearchAllFiles";
 import { MarkdownOpenFilePanel, openFilePanelMinHeight } from "./MarkdownOpenFilePanel";
 import { refreshMarkdownEditorMenuState, registerMarkdownFileRenameHandler } from "./markdownEditorActions";
 import {
@@ -903,6 +904,7 @@ function MarkdownPane({
   windowMenus,
 }: MarkdownPaneProps) {
   const paneId = frame.id;
+  const navigation = useContext(MarkdownNoteNavigation);
   const preview = useValue(actions.previews$[paneId]);
   const estimatedListSize = useMemo(() => ({
     width: frame.width,
@@ -939,13 +941,16 @@ function MarkdownPane({
   }, [actions, folders, openFrom, openTab]);
   // Open File searches the root folders in a panel over this pane; without folders, or from the panel's footer, it is the system picker.
   const activeKey = active === null ? undefined : editorKeys.get(active);
-  const [openFile, setOpenFile] = useState<{ browse: () => Promise<void>; from: string | null; key: number | undefined } | null>(null);
+  const [openFile, setOpenFile] = useState<({
+    from: string | null; key: number | undefined;
+  } & ({ kind: "contents" } | { kind: "files"; browse: () => Promise<void> })) | null>(null);
   const openFileCurrent = focused && openFile?.from === active && openFile.key === activeKey;
   useEffect(() => { if (!openFileCurrent) setOpenFile(null); }, [openFileCurrent]);
   const showOpenFile = useCallback(async (from: string | null, browse: () => Promise<void>) => {
-    if (folders.length > 0) setOpenFile({ browse, from, key: from === null ? undefined : editorKeys.get(from) });
+    if (folders.length > 0) setOpenFile({ kind: "files", browse, from, key: from === null ? undefined : editorKeys.get(from) });
     else await browse();
   }, [editorKeys, folders.length]);
+  const searchAllFiles = useCallback(() => setOpenFile({ kind: "contents", from: active, key: activeKey }), [active, activeKey]);
   const closeTab = useCallback(async (path: string) => {
     const prepare = tabClosers.current.get(path);
     const closingPath = prepare ? await prepare.prepare("close") : path;
@@ -1020,13 +1025,26 @@ function MarkdownPane({
               pinTab={actions.pinTab}
               registerTab={registerTab}
               renameTab={renameTab}
+              onSearchAllFiles={searchAllFiles}
               showOpenFile={showOpenFile}
               theme={theme}
               windowId={windowId}
               windowMenus={windowMenus}
             />
           ))}
-          {openFile && openFileCurrent ? (
+          {openFileCurrent && openFile?.kind === "contents" ? (
+            <MarkdownSearchAllFiles
+              key={JSON.stringify(folders)}
+              folders={folders}
+              onDismiss={() => setOpenFile(null)}
+              onError={reportError}
+              onOpen={result => {
+                setOpenFile(null);
+                navigation?.openSearchResult(paneId, result);
+              }}
+              windowId={windowId}
+            />
+          ) : openFileCurrent && openFile?.kind === "files" ? (
             <MarkdownOpenFilePanel
               folders={folders}
               onBrowse={() => { setOpenFile(null); openFile.browse().catch(reportError); }}
@@ -1069,6 +1087,7 @@ function MarkdownTabEditor({
   pinTab,
   registerTab,
   renameTab,
+  onSearchAllFiles,
   showOpenFile,
   theme,
   windowId,
@@ -1089,6 +1108,7 @@ function MarkdownTabEditor({
   pinTab: PaneActions["pinTab"];
   registerTab: (path: string, prepare: PrepareTabForClose) => () => void;
   renameTab: (from: string, to: string) => void;
+  onSearchAllFiles: () => void;
   showOpenFile: (from: string | null, browse: () => Promise<void>) => Promise<void>;
 }) {
   // A picker can answer after this editor unmounts, and the idle pane's next editor shares its null path.
@@ -1318,6 +1338,7 @@ function MarkdownTabEditor({
           commandState={commandState}
           commands={commands}
           nativeWindowAppearance={nativeWindowAppearance}
+          onSearchAllFiles={onSearchAllFiles}
           onFind={onFind}
           onInsertLink={insertLink}
           onRunPluginCommand={runPlugin}
@@ -1471,7 +1492,7 @@ function MarkdownTabEditor({
   );
 }
 
-function FocusedPaneBindings({ chat, commentComposerFocused$, editProposals, findFocused$, linkFocused$, openFileSearchOpen, closeActiveTab, commandState, commands, nativeWindowAppearance, onFind, onInsertLink, onOpenDocument, onRunPluginCommand, session, windowId, windowMenus }: {
+function FocusedPaneBindings({ chat, commentComposerFocused$, editProposals, findFocused$, linkFocused$, openFileSearchOpen, closeActiveTab, commandState, commands, nativeWindowAppearance, onSearchAllFiles, onFind, onInsertLink, onOpenDocument, onRunPluginCommand, session, windowId, windowMenus }: {
   chat: MarkdownDocumentChat;
   commentComposerFocused$: Observable<boolean>;
   editProposals: MarkdownEditProposals;
@@ -1482,6 +1503,7 @@ function FocusedPaneBindings({ chat, commentComposerFocused$, editProposals, fin
   findFocused$: Observable<boolean>;
   linkFocused$: Observable<boolean>;
   openFileSearchOpen: boolean;
+  onSearchAllFiles: () => void;
   onFind: Parameters<typeof useMarkdownMenus>[0]["onFind"];
   onInsertLink: () => void;
   onOpenDocument: () => Promise<void>;
@@ -1516,6 +1538,7 @@ function FocusedPaneBindings({ chat, commentComposerFocused$, editProposals, fin
     openFileSearchOpen,
     documentCommandsRef: session.documentCommandsRef,
     onError: session.handleError,
+    onSearchAllFiles,
     onFind,
     onInsertLink,
     onOpenDocument,

@@ -5,6 +5,7 @@ Legend Markdown is a local-first block Markdown editor for macOS. It combines re
 ## Current scope
 
 - create untitled documents and open `.md`, `.markdown`, `.mdown`, `.mkd`, and `.mdx` files
+- search saved Markdown content across the window’s folders with Cmd+Shift+F, then choose a matching line with the arrow keys and Return
 - save, Save As, and optionally autosave file-backed documents
 - prompt before discarding unsaved work when opening, creating, closing, or quitting
 - reopen the editor windows, tabs and panes from the previous session
@@ -17,6 +18,12 @@ Legend Markdown is a local-first block Markdown editor for macOS. It combines re
 - customize editor hotkeys and load user-provided theme files
 
 The app currently supports macOS and one document window at a time. It edits the Markdown document directly rather than exposing a separate raw-source mode.
+
+## Search All Files
+
+Search All Files appears under Edit → Find when the installed SDK exports `@legendapp/spark/fff`. The published Spark 0.0.8 predates this export. For local development, use [the local Spark SDK workflow](../../README.md#local-spark-sdk) with Legend Spark commit `360615f3` or later. Run `bun run build:native` in Spark’s `packages/fff` before packing the SDK, then run `bun run markdown pods macos` and rebuild Markdown. Keep local SDK pins out of commits.
+
+Search uses the folders added to this window and shows up to 50 matching lines. Unsaved changes are excluded. Cmd+F still searches the active document and Cmd+O searches filenames.
 
 ## Run
 

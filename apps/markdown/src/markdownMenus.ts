@@ -9,6 +9,7 @@ import {
 import { macMenuPlacement, workspaceMenuItems } from "@legend-apps/workspace/menu-items";
 
 // Spark merges this configuration into the native menu bar, which supplies the remaining system commands.
+const supportsFileSearch = "./fff" in require("@legendapp/spark/package.json").exports;
 export const markdownMenuConfig: MenuRootItem[] = [
   { type: "submenu",
     id: "app",
@@ -76,6 +77,7 @@ export const markdownMenuConfig: MenuRootItem[] = [
       },
       { id: "findMenu", type: "submenu", label: "Find", placement: { after: { role: "selectAll" } }, items: [
         { id: "find", type: "action", label: "Find…", shortcut: "Cmd+f", disabled: true },
+        ...(supportsFileSearch ? [{ id: "searchAllFiles", type: "action" as const, label: "Search All Files…", shortcut: "Cmd+Shift+f", disabled: true }] : []),
         { id: "findNext", type: "action", label: "Find Next", shortcut: "Cmd+g", disabled: true },
         { id: "findPrevious", type: "action", label: "Find Previous", shortcut: "Cmd+Shift+g", disabled: true },
       ] },

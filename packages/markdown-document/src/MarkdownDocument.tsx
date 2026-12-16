@@ -41,7 +41,7 @@ import { MarkdownDocumentBacking } from "./MarkdownDocumentBacking";
 import { MarkdownBlockRow } from "./MarkdownBlockRow";
 import { markdownDocumentStyles as styles } from "./MarkdownDocument.styles";
 import { contentHorizontalPadding, contentMaxWidth, estimatedItemSize, hydrateChunkSize, usesNativeEditorOverlay } from "./constants";
-import { getPasteCaret } from "./pasteCaret";
+import { getPasteCaret, markdownOffsetAtByte } from "./pasteCaret";
 import type {
   ActiveBlockRenderState,
   BlockLayout,
@@ -3477,9 +3477,21 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
       const count = getBlockCount();
       if (count === 0) return false;
       const previous = findMatchRef.current;
-      const continuing = !fromStart && previous?.query === query && getBlockIndexById(previous.blockId) >= 0;
-      const firstIndex = continuing ? getBlockIndexById(previous.blockId) : 0;
-      for (let step = 0; step <= count; step += 1) {
+      const sourceByte = typeof anchor === "object" ? anchor.sourceByte : undefined;
+      const continuing = sourceByte === undefined && !fromStart && previous?.query === query && getBlockIndexById(previous.blockId) >= 0;
+      let firstIndex = continuing ? getBlockIndexById(previous.blockId) : 0;
+      if (sourceByte !== undefined) {
+        let end = count;
+        while (firstIndex < end) {
+          const mid = Math.floor((firstIndex + end) / 2);
+          const block = await loadBlockAtIndex(getBlockIdAtIndex(mid), mid);
+          if (!block) return false;
+          if (block.sourceEndByte <= sourceByte) firstIndex = mid + 1;
+          else end = mid;
+        }
+        if (firstIndex === count) return false;
+      }
+      for (let step = 0; step <= (sourceByte === undefined ? count : 0); step += 1) {
         const index = (firstIndex + (backwards ? -step : step) + count) % count;
         const id = getBlockIdAtIndex(index);
         const block = await loadBlockAtIndex(id, index);
@@ -3487,8 +3499,11 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
         const text = block.markdown.toLocaleLowerCase();
         const needle = query.toLocaleLowerCase();
         const from = step === 0 && continuing ? previous.offset + (backwards ? -1 : query.length) : backwards ? text.length : 0;
-        const offset = anchor === "block" ? text.trimEnd().length - needle.length
+        const offset = sourceByte !== undefined ? markdownOffsetAtByte(block, sourceByte)
+          : anchor === "block" ? text.trimEnd().length - needle.length
           : backwards ? from < 0 ? -1 : text.lastIndexOf(needle, from) : text.indexOf(needle, from);
+        if (sourceByte !== undefined && (sourceByte < block.sourceStartByte ||
+          block.markdown.slice(offset, offset + query.length).toLocaleLowerCase() !== needle)) return false;
         if (offset < 0) continue;
         if (anchor === "heading" && (block.headingLevel <= 0 ||
           text.trim().replace(/^#{1,6}\s+/, "").replace(/\s+#+$|\n[=-]+$/g, "").trim() !== needle)) continue;

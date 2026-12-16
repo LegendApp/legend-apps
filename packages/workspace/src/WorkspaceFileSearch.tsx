@@ -5,7 +5,6 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { listWorkspaceFiles } from "./fileTree";
 import { findOpenFileResults } from "./fileSearchResults";
 
-const rowHeight = 28;
 /** The pane body Open File needs: its 26 pt of margins, 2 pt of borders, the 38 pt search header, a 22 pt results viewport and the 32 pt footer. */
 export const openFilePanelMinHeight = 120;
 const panelDefinitions = [
@@ -36,13 +35,6 @@ export function WorkspaceFileSearch({ acceptsPath, colors, folders, label, onBro
   const paths = listing?.folders === folders ? listing.paths : null;
   const ready = paths !== null && recentPaths !== null;
   const [query, setQuery] = useState("");
-  const [highlightedPath, setHighlightedPath] = useState<string | null>(null);
-  // autoFocus does not take focus on macOS here, so focus once the panel is in the window.
-  const input = useRef<TextInputSearchRef>(null);
-  useEffect(() => {
-    const timeout = setTimeout(() => input.current?.focus(), 0);
-    return () => clearTimeout(timeout);
-  }, []);
   useEffect(() => {
     let current = true;
     void listWorkspaceFiles(folders, error => { if (current) onError(error); }).then(paths => {
@@ -54,8 +46,40 @@ export function WorkspaceFileSearch({ acceptsPath, colors, folders, label, onBro
     () => paths && recentPaths ? findOpenFileResults(paths, folders, recentPaths, query) : [],
     [folders, paths, query, recentPaths],
   );
+  return (
+    <WorkspaceSearchPanel
+      {...{ colors, label, onBrowse, onDismiss, onError, query, results, router, searchLabel, setQuery, windowId }}
+      onOpen={result => onOpen(result.path)}
+      status={ready && !results.length ? query.trim() ? "No matching files" : "No recent files" : undefined}
+    />
+  );
+}
+
+type SearchPanelProps<T> = Pick<WorkspaceFileSearchProps, "colors" | "label" | "onDismiss" | "onError" | "router" | "windowId"> & {
+  onBrowse?: () => void;
+  multiline?: boolean;
+  onOpen: (result: T) => void;
+  query: string;
+  results: readonly T[];
+  searchLabel: string;
+  setQuery: (query: string) => void;
+  status?: string;
+};
+
+export function WorkspaceSearchPanel<T extends { path: string; name: string; directory: string; key?: string }>({
+  colors, label, multiline, onBrowse, onDismiss, onError, onOpen, query, results, router, searchLabel, setQuery, status, windowId,
+}: SearchPanelProps<T>) {
+  const rowHeight = multiline ? 46 : 28;
+  const keyFor = (result: T) => result.key ?? result.path;
+  const [highlightedPath, setHighlightedPath] = useState<string | null>(null);
+  // autoFocus does not take focus on macOS here, so focus once the panel is in the window.
+  const input = useRef<TextInputSearchRef>(null);
+  useEffect(() => {
+    const timeout = setTimeout(() => input.current?.focus(), 0);
+    return () => clearTimeout(timeout);
+  }, []);
   const indexForPath = (path: string | null) =>
-    path === null ? 0 : results.findIndex(result => result.path === path);
+    path === null ? 0 : results.findIndex(result => keyFor(result) === path);
   const selectedIndex = results.length ? indexForPath(highlightedPath) : -1;
   const selected = results[selectedIndex];
   // Keeps the highlighted row in view as the keyboard moves it.
@@ -68,13 +92,13 @@ export function WorkspaceFileSearch({ acceptsPath, colors, folders, label, onBro
     const top = selectedIndex * rowHeight;
     if (top < offset.current) scroll.current?.scrollTo({ animated: false, y: top });
     else if (top + rowHeight > offset.current + height) scroll.current?.scrollTo({ animated: false, y: top + rowHeight - height });
-  }, [selectedIndex]);
+  }, [rowHeight, selectedIndex]);
 
   const moveHighlight = (direction: number) => {
     if (!results.length) return;
     setHighlightedPath(path => {
       const index = Math.max(0, Math.min(indexForPath(path) + direction, results.length - 1));
-      return results[index].path;
+      return keyFor(results[index]);
     });
   };
 
@@ -83,7 +107,7 @@ export function WorkspaceFileSearch({ acceptsPath, colors, folders, label, onBro
     handlers: {
       dismiss: onDismiss,
       next: () => moveHighlight(1),
-      open: () => { if (selected) onOpen(selected.path); },
+      open: () => { if (selected) onOpen(selected); },
       previous: () => moveHighlight(-1),
     },
     router,
@@ -101,7 +125,7 @@ export function WorkspaceFileSearch({ acceptsPath, colors, folders, label, onBro
             <TextInputSearch
               accessibilityLabel={searchLabel}
               onChangeText={text => { setQuery(text); setHighlightedPath(null); }}
-              placeholder="Search files"
+              placeholder={onBrowse ? "Search files" : searchLabel}
               ref={input}
               style={styles.input}
               value={query}
@@ -120,22 +144,22 @@ export function WorkspaceFileSearch({ acceptsPath, colors, folders, label, onBro
                 accessibilityLabel={`${result.name}, ${result.directory}`}
                 accessibilityRole="menuitem"
                 accessibilityState={{ selected: result === selected }}
-                key={result.path}
-                onHoverIn={() => setHighlightedPath(result.path)}
-                onPress={() => onOpen(result.path)}
-                style={[styles.row, result === selected && { backgroundColor: colors.surfaceMuted }]}
+                key={keyFor(result)}
+                onHoverIn={() => setHighlightedPath(keyFor(result))}
+                onPress={() => onOpen(result)}
+                style={[styles.row, { height: rowHeight }, multiline && styles.multiline, result === selected && { backgroundColor: colors.surfaceMuted }]}
               >
-                <Text numberOfLines={1} style={[styles.name, { color: colors.foreground }]}>{result.name}</Text>
+                <Text numberOfLines={1} ellipsizeMode="head" style={[styles.name, { color: colors.foreground }]}>{result.name}</Text>
                 <Text numberOfLines={1} style={[styles.directory, { color: colors.muted }]}>{result.directory}</Text>
               </Pressable>
             ))}
-            {ready && results.length === 0
-              ? <Text style={[styles.empty, { color: colors.muted }]}>{query.trim() ? "No matching files" : "No recent files"}</Text>
+            {status
+              ? <Text style={[styles.empty, { color: colors.muted }]}>{status}</Text>
               : null}
           </ScrollView>
-          <Pressable accessibilityRole="button" onPress={onBrowse} style={[styles.footer, { borderColor: colors.border }]}>
+          {onBrowse && <Pressable accessibilityRole="button" onPress={onBrowse} style={[styles.footer, { borderColor: colors.border }]}>
             <Text style={[styles.name, { color: colors.foreground }]}>Browse…</Text>
-          </Pressable>
+          </Pressable>}
         </View>
       </View>
     </View>
@@ -194,11 +218,15 @@ const styles = StyleSheet.create({
   results: {
     maxHeight: 320,
   },
+  multiline: {
+    alignItems: "stretch",
+    flexDirection: "column",
+    gap: 2,
+  },
   row: {
     alignItems: "baseline",
     flexDirection: "row",
     gap: 8,
-    height: rowHeight,
     paddingHorizontal: 12,
     paddingTop: 6,
   },

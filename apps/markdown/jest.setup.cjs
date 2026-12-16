@@ -7,6 +7,7 @@ afterEach(cleanup);
 
 // Keep document-app and design-system real while isolating OS-only services.
 jest.mock("@legend-apps/markdown-parser", () => ({ renameMarkdownFilePath: jest.fn() }));
+jest.mock("@legendapp/spark/fff", () => ({ FileFinder: { create: jest.fn() } }), { virtual: true });
 jest.mock("@legendapp/spark/files", () => ({
   watch: jest.fn(async () => ({ remove: jest.fn(async () => {}) })),
 }));

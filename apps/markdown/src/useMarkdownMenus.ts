@@ -31,6 +31,7 @@ type MarkdownMenuOptions = {
   onOpenSettings: () => void;
   onInsertLink: () => void;
   onRunPluginCommand: (commandId: string) => void;
+  onSearchAllFiles: () => void;
   onFind: (direction?: "next" | "previous") => void;
   onSaveDocument: () => Promise<boolean>;
   onSaveDocumentAs: () => Promise<boolean>;
@@ -57,6 +58,7 @@ const disabledDocumentMenuItems = [
   "redo",
   "selectAll",
   "find",
+  "searchAllFiles",
   "findNext",
   "findPrevious",
   "bold",
@@ -87,6 +89,7 @@ export function useMarkdownMenus({
   onOpenSettings,
   onInsertLink,
   onRunPluginCommand,
+  onSearchAllFiles,
   onFind,
   onSaveDocument,
   onSaveDocumentAs,
@@ -122,6 +125,7 @@ export function useMarkdownMenus({
     },
     redo: () => documentCommandsRef.current?.redo(),
     selectAll: () => documentCommandsRef.current?.selectAll(),
+    searchAllFiles: onSearchAllFiles,
     find: () => onFind(),
     findNext: () => onFind("next"),
     findPrevious: () => onFind("previous"),
@@ -149,6 +153,7 @@ export function useMarkdownMenus({
     onOpenDocument,
     onOpenSettings,
     onInsertLink,
+    onSearchAllFiles,
     onFind,
     onSaveDocument,
     onSaveDocumentAs,
@@ -174,6 +179,7 @@ export function useMarkdownMenus({
       { id: "redo", enabled: canEdit && state.commandState.canRedo },
       { id: "selectAll", enabled: canEdit },
       { id: "find", enabled: canFind },
+      { id: "searchAllFiles", enabled: !openFileSearchOpen },
       { id: "findNext", enabled: canFind },
       { id: "findPrevious", enabled: canFind },
       { id: "bold", enabled: canEdit },

@@ -3,6 +3,7 @@ import { confirm } from "@legendapp/spark/dialogs";
 import { exists, mkdir, writeChunks, writeTextIfUnchanged } from "@legendapp/spark/files";
 import { findWorkspaceRoot } from "@legend-apps/workspace";
 import { createContext, useCallback, useMemo, useRef } from "react";
+import type { SearchLocation } from "./MarkdownSearchAllFiles";
 import { revealMention } from "./BacklinksPanel";
 import { hasUnsavedMarkdownDocument } from "./markdownFileActions";
 import { getDirectory, getFilename } from "./markdownFiles";
@@ -10,8 +11,9 @@ import { getNewNotePath, getNoteTitle, parseNoteLinkUrl, type NoteMention } from
 import { useMarkdownBacklinksOpenSetting } from "./markdownSettings";
 import { scanVault, useVaultLinkIndex } from "./useVaultLinkIndex";
 
-type NoteReveal = { path: string } & ({ mention: Pick<NoteMention, "start" | "text">; text: string } | { subpath: string });
+type NoteReveal = SearchLocation | { path: string } & ({ mention: Pick<NoteMention, "start" | "text">; text: string } | { subpath: string });
 type NoteNavigation = {
+  openSearchResult: (paneId: string, result: SearchLocation) => void;
   openLink: (paneId: string, source: string, url: string) => boolean;
   reveal: (paneId: string, path: string, commands: MarkdownDocumentCommands) => void;
 };
@@ -57,7 +59,9 @@ export function useMarkdownBacklinks({ folders, paneId, path, windowId, openTab,
     const next = pending.current.get(paneId);
     if (next?.path !== target) return;
     pending.current.delete(paneId);
-    const revealed = "subpath" in next
+    const revealed = "sourceByte" in next
+      ? commands.find(next.query, false, true, { sourceByte: next.sourceByte })
+      : "subpath" in next
       ? commands.find(next.subpath, false, true, next.subpath.startsWith("^") ? "block" : "heading")
       : revealMention(commands, next.text, next.mention);
     void revealed.catch(onError);
@@ -106,6 +110,9 @@ export function useMarkdownBacklinks({ folders, paneId, path, windowId, openTab,
     }
   };
 
-  const navigation = useMemo(() => ({ openLink, reveal }), [openLink, reveal]);
+  const navigation = useMemo<NoteNavigation>(() => ({
+    openLink, reveal,
+    openSearchResult: (paneId, result) => openNote(paneId, result.path, result),
+  }), [openLink, openNote, reveal]);
   return { open, vault, navigation, openMention, linkUnlinkedMention };
 }

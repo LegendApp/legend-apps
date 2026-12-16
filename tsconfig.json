@@ -13,6 +13,7 @@
     "target": "ES2022",
     "types": ["node", "jest", "bun"],
     "paths": {
+      "@legendapp/spark/fff": ["./node_modules/@legendapp/spark/fff.ts", "./apps/markdown/compat/fff.d.ts"],
       "slides:*": ["./packages/slides-effects/packs/*"]
     }
   },

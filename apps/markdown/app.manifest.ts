@@ -1,3 +1,4 @@
+import { sparkSubpathPackages } from "../../scripts/lib/sparkSubpaths";
 import type { AppManifest } from "../../scripts/lib/types";
 
 const manifest = {
@@ -37,6 +38,7 @@ const manifest = {
       "@legendapp/spark/processes",
       "@legendapp/spark/windows",
       "react-native-enriched-markdown",
+      ...(sparkSubpathPackages().has("@legendapp/spark/fff") ? ["@legendapp/spark/fff"] : []),
       "react-native-worklets",
       "react-native-webview",
     ],

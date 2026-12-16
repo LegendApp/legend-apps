@@ -2,6 +2,7 @@ import { act, fireEvent, render } from "@testing-library/react-native";
 import { useRoutedHotkeys } from "@legendapp/spark/shortcuts/commands";
 import React from "react";
 import { addRecentMarkdownFile, markdownAppMetadata$ } from "../appMetadata";
+import { MarkdownSearchAllFiles } from "../MarkdownSearchAllFiles";
 import { MarkdownOpenFilePanel } from "../MarkdownOpenFilePanel";
 
 const mockTree: Record<string, string | null> = {
@@ -183,4 +184,38 @@ describe("MarkdownOpenFilePanel", () => {
     expect(rows(view)).toEqual(["old.md, notes/archive*", "todo.md, notes"]);
     await view.unmount();
   });
+});
+
+const mockCreate = require("@legendapp/spark/fff").FileFinder.create as jest.Mock;
+
+it("scopes content matches to workspace Markdown, ignores superseded results and closes each finder", async () => {
+  const onOpen = jest.fn();
+  let finish!: (page: unknown) => void;
+  const oldPage = new Promise(resolve => { finish = resolve; });
+  const hit = { relativePath: "note.md", byteOffset: 5, col: 5, lineContent: "🦀 cat", lineNumber: 3 };
+  const close = jest.fn(async () => {});
+  const cancelSearches = jest.fn();
+  const multiGrep = jest.fn(async ({ patterns, cursor }) => {
+    if (patterns[0] === "old") return oldPage;
+    if (!cursor) return { items: [{ ...hit, relativePath: "../outside.md" }, { ...hit, relativePath: "other.txt" }], nextCursor: 2 };
+    return { items: [hit] };
+  });
+  mockCreate.mockResolvedValue({ close, cancelSearches, multiGrep, waitForIndexReady: async () => true });
+  const view = await render(<MarkdownSearchAllFiles folders={["/notes", "/work"]} onOpen={onOpen}
+    onDismiss={jest.fn()} onError={jest.fn()} windowId="w" />);
+  const change = async (text: string) => {
+    await act(async () => fireEvent.changeText(view.getByLabelText("Search All Files"), text));
+    await act(() => new Promise(resolve => setTimeout(resolve, 130)));
+  };
+  await change("old");
+  expect(multiGrep).toHaveBeenCalledTimes(2);
+  await change("cat");
+  await act(async () => finish({ items: [{ ...hit, relativePath: "stale.md" }] }));
+  expect(rows(view)).toEqual(["notes/note.md:3, 🦀 cat*", "work/note.md:3, 🦀 cat"]);
+  await act(async () => handlers().next());
+  await act(async () => handlers().open());
+  expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ path: "/work/note.md", sourceByte: 10, query: "cat" }));
+  expect(cancelSearches).toHaveBeenCalledTimes(2);
+  await view.unmount();
+  expect(close).toHaveBeenCalledTimes(2);
 });

@@ -60,6 +60,7 @@ function MenuOwner({ composerFocused$ = observable(false), onError = noop, onNew
     onOpenDocument: transition,
     onOpenSettings: noop,
     onFind: noop,
+    onSearchAllFiles: noop,
     onInsertLink: noop,
     onRunPluginCommand: noop,
     onSaveDocument: save,

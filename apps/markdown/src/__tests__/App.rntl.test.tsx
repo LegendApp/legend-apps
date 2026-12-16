@@ -424,7 +424,7 @@ describe("App markdown shell actions", () => {
             stopTracking();
         }
     });
-    it.each(["find", "findNext", "findPrevious"])("routes %s from the menu to the focused document", async (itemId) => {
+    it.each(["find", "searchAllFiles", "findNext", "findPrevious"])("routes %s from the menu to the focused document", async (itemId) => {
         const find = jest.fn();
         const stopTracking = trackDocumentWindow(editorWindowIdentifier);
         const unregister = registerMarkdownEditorMenuHandlers(editorWindowIdentifier, { [itemId]: find }, jest.fn());

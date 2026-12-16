@@ -18,6 +18,12 @@ export function getPasteCaret(blocks: readonly MarkdownBlockSnapshot[], sourceSt
     block = candidate;
   }
   if (!block) return undefined;
+  const characters = markdownOffsetAtByte(block, byteOffset);
+  // The native parser maps this source offset using the full block, including hidden syntax.
+  return { block, markdownPrefix: block.markdown.slice(0, characters) };
+}
+
+export function markdownOffsetAtByte(block: MarkdownBlockSnapshot, byteOffset: number) {
   let bytes = block.sourceStartByte;
   let characters = 0;
   for (const character of block.markdown) {
@@ -26,6 +32,5 @@ export function getPasteCaret(blocks: readonly MarkdownBlockSnapshot[], sourceSt
     bytes += length;
     characters += character.length;
   }
-  // The native parser maps this source offset using the full block, including hidden syntax.
-  return { block, markdownPrefix: block.markdown.slice(0, characters) };
+  return characters;
 }
