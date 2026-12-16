@@ -94,12 +94,12 @@ export const generatedMarkdownLayoutThemeFiles = [
       "blockquoteFontSizeOffset": -1,
       "bodyFontSize": 16,
       "codeFontSizeOffset": -2,
-      "headingLineHeightScale": 1.45,
+      "headingLineHeightScale": 1.25,
       "headingScale": {
-        "1": 1.875,
-        "2": 1.5,
-        "3": 1.25,
-        "4": 1.125,
+        "1": 1.625,
+        "2": 1.375,
+        "3": 1.1875,
+        "4": 1.0625,
         "5": 1,
         "6": 0.9375
       },
@@ -122,37 +122,37 @@ export const generatedMarkdownLayoutThemeFiles = [
       },
       "heading": {
         "1": {
-          "marginBottom": 24,
-          "marginTop": 48
+          "marginBottom": 8,
+          "marginTop": 36
         },
         "2": {
-          "marginBottom": 19.2,
-          "marginTop": 40
+          "marginBottom": 8,
+          "marginTop": 30
         },
         "3": {
-          "marginBottom": 16,
-          "marginTop": 32
+          "marginBottom": 6,
+          "marginTop": 24
         },
         "4": {
-          "marginBottom": 12.8,
-          "marginTop": 28
+          "marginBottom": 4,
+          "marginTop": 20
         },
         "5": {
-          "marginBottom": 9.6,
-          "marginTop": 24
+          "marginBottom": 4,
+          "marginTop": 20
         },
         "6": {
-          "marginBottom": 9.6,
-          "marginTop": 24
+          "marginBottom": 4,
+          "marginTop": 20
         }
       },
       "list": {
         "marginBottom": 19.2,
-        "marginTop": 19.2
+        "marginTop": 0
       },
       "paragraph": {
         "marginBottom": 19.2,
-        "marginTop": 19.2
+        "marginTop": 0
       },
       "table": {
         "marginBottom": 24,

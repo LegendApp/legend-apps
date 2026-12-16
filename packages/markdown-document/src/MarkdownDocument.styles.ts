@@ -1,5 +1,5 @@
 import { StyleSheet } from "react-native";
-import { contentHorizontalPadding, contentMaxWidth } from "./constants";
+import { contentHorizontalPadding } from "./constants";
 
 export const markdownDocumentStyles = StyleSheet.create({
   blockRow: {
@@ -32,8 +32,6 @@ export const markdownDocumentStyles = StyleSheet.create({
     flex: 1,
   },
   contentContainer: {
-    alignSelf: "center",
-    maxWidth: contentMaxWidth,
     paddingHorizontal: contentHorizontalPadding,
     paddingVertical: 48,
     position: "relative",

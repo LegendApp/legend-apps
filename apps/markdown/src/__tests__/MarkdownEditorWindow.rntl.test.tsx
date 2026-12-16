@@ -2451,7 +2451,7 @@ describe("scroll header title placement", () => {
     const { fontSize, lineHeight, fontWeight, marginBottom = 0 } = markdownStyle!.h1!;
     const headingSpacing = markdownLayout!.blockSpacing!.heading![1]!.marginBottom!;
     expect(StyleSheet.flatten(input.props.style)).toMatchObject({ fontSize, lineHeight, fontWeight });
-    expect(StyleSheet.flatten(input.parent?.parent?.props.style)).toMatchObject({ marginBottom: marginBottom + headingSpacing });
+    expect(StyleSheet.flatten(input.parent?.parent?.props.style)).toMatchObject({ marginBottom: marginBottom + Math.max(16, headingSpacing) });
   }
 
   it("matches the default document H1 style for the filename", async () => {

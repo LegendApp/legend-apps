@@ -1768,7 +1768,7 @@ const MarkdownDocumentSurface = memo(function MarkdownDocumentSurface({
       h1FontSize={h1FontSize}
       h1LineHeight={h1LineHeight}
       h1FontWeight={h1FontWeight}
-      h1MarginBottom={(h1StyleMarginBottom ?? 0) + (markdownLayout?.blockSpacing?.heading?.[1]?.marginBottom ?? 0)}
+      h1MarginBottom={(h1StyleMarginBottom ?? 0) + Math.max(16, markdownLayout?.blockSpacing?.heading?.[1]?.marginBottom ?? 0)}
       inScrollContent
       layout={markdownLayout}
       session={session}

@@ -706,10 +706,10 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
     const blockSelectionInputText$ = useObservable("");
     const layoutMetrics$ = useObservable({
       containerWindowY: 0,
-      contentContainerOffsetX: 0,
+      containerWidth: estimatedListSize?.width ?? 0,
     });
     const textSelectionAnchor$ = useObservable<MarkdownSelectionAnchor | null>(null);
-    const inactiveOverlayWidth$ = useObservable(contentMaxWidth - contentHorizontalPadding * 2);
+
     const documentStatus = useValue(documentState$.status);
     const documentState = documentState$.peek();
     const documentError = documentState.status === "error" ? documentState.error.message : undefined;
@@ -740,7 +740,14 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
       [resolvedMarkdownLayout],
     );
     const resolvedContentMaxWidth = resolvedMarkdownLayout.content?.maxWidth ?? contentMaxWidth;
-    const resolvedContentHorizontalPadding = resolvedMarkdownLayout.content?.horizontalPadding ?? contentHorizontalPadding;
+    // Keep the scroll view full-width, including the gutters outside the text column.
+    const containerWidth = useValue(layoutMetrics$.containerWidth);
+    const resolvedContentHorizontalPadding = (resolvedMarkdownLayout.content?.horizontalPadding ?? contentHorizontalPadding)
+      + Math.max(0, (containerWidth - resolvedContentMaxWidth) / 2);
+    const inactiveOverlayWidth$ = useObservable(contentMaxWidth - contentHorizontalPadding * 2);
+    useLayoutEffect(() => {
+      if (containerWidth) inactiveOverlayWidth$.set(Math.max(1, containerWidth - resolvedContentHorizontalPadding * 2));
+    }, [containerWidth, inactiveOverlayWidth$, resolvedContentHorizontalPadding]);
     const resolvedContentVerticalPadding = resolvedMarkdownLayout.content?.verticalPadding ?? 48;
     const [scrollHeaderHeight, setScrollHeaderHeight] = useState(0);
     const topOffset = renderScrollHeader ? scrollHeaderHeight : resolvedContentVerticalPadding;
@@ -997,9 +1004,8 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
               const activeBlockIndex = getBlockIndexById(activeBlockId);
               const activeBlockLayout = getBlockLayoutFromListState(listRef.current?.getState(), activeBlockIndex);
               const nativeOverlayFrame = usesNativeEditorOverlay ? overlayFrameRef.current : undefined;
-              const contentContainerOffsetX = layoutMetrics$.contentContainerOffsetX.peek();
-              const itemX = activeBlockLayout
-                ? contentContainerOffsetX + resolvedContentHorizontalPadding
+              const contentItemX = activeBlockLayout
+                ? resolvedContentHorizontalPadding
                 : nativeOverlayFrame?.left ?? measuredItemX;
               const itemY = activeBlockLayout
                 ? activeBlockLayout.y + topOffset
@@ -1011,7 +1017,6 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
                 ? inactiveOverlayWidth
                 : nativeOverlayFrame?.width ?? inputWidth;
               const itemHeight = activeBlockLayout?.height ?? nativeOverlayFrame?.height ?? inputHeight;
-              const contentItemX = itemX - contentContainerOffsetX;
               const paragraphStyle = resolvedMarkdownStyle.paragraph;
               const paragraphFontSize = typeof paragraphStyle?.fontSize === "number" ? paragraphStyle.fontSize : 16;
               const paragraphLineHeight = typeof paragraphStyle?.lineHeight === "number"
@@ -1500,18 +1505,14 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
 
     const measureContainerWindowLayout = useCallback((event?: LayoutChangeEvent) => {
       if (event) {
-        const containerWidth = event.nativeEvent.layout.width;
-        const constrainedContentWidth = Math.min(containerWidth, resolvedContentMaxWidth);
-        const nextContentWidth = Math.max(1, constrainedContentWidth - resolvedContentHorizontalPadding * 2);
-        layoutMetrics$.contentContainerOffsetX.set(Math.max(0, (containerWidth - constrainedContentWidth) / 2));
-        inactiveOverlayWidth$.set(nextContentWidth);
+        layoutMetrics$.containerWidth.set(event.nativeEvent.layout.width);
       }
       requestAnimationFrame(() => {
         containerRef.current?.measureInWindow((_x, y) => {
           layoutMetrics$.containerWindowY.set(y);
         });
       });
-    }, [inactiveOverlayWidth$, layoutMetrics$, resolvedContentHorizontalPadding, resolvedContentMaxWidth]);
+    }, [layoutMetrics$]);
 
     const handleSelectionDragOutside = useCallback(
       (blockId: string, event: SelectionDragOutsideEvent) => {
@@ -4012,14 +4013,13 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
       () => [
         styles.contentContainer,
         {
-          maxWidth: resolvedContentMaxWidth,
           paddingHorizontal: resolvedContentHorizontalPadding,
           paddingTop: renderScrollHeader ? 0 : resolvedContentVerticalPadding,
           paddingBottom: resolvedContentVerticalPadding,
         },
         contentContainerStyle,
       ],
-      [contentContainerStyle, renderScrollHeader, resolvedContentHorizontalPadding, resolvedContentMaxWidth, resolvedContentVerticalPadding],
+      [contentContainerStyle, renderScrollHeader, resolvedContentHorizontalPadding, resolvedContentVerticalPadding],
     );
     const blockSelectionOverlayStyle = useMemo(
       () => [styles.blockSelectionOverlay, { backgroundColor: resolveSelectionColor(theme?.selectionColor) }],
