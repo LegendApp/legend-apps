@@ -1653,6 +1653,27 @@ describe("MarkdownEditorWindow e2e launch routing", () => {
     await view.unmount();
   });
 
+  it("checks when the watch starts and during continuous folder changes", async () => {
+    jest.useFakeTimers();
+    mockSessionState$.assign({ documentSource: "file", filename: "/tmp/test.md" });
+    const view = await render(<MarkdownEditorWindow />);
+    try {
+      const changed = mockWatchFiles.mock.calls[0]![1];
+      await act(async () => { jest.advanceTimersByTime(100); });
+      expect(mockCheckForExternalChanges).toHaveBeenCalledTimes(1);
+      await act(async () => {
+        changed("/tmp");
+        jest.advanceTimersByTime(60);
+        changed("/tmp");
+        jest.advanceTimersByTime(40);
+      });
+      expect(mockCheckForExternalChanges).toHaveBeenCalledTimes(2);
+    } finally {
+      await view.unmount();
+      jest.useRealTimers();
+    }
+  });
+
   it.each(["idle", "saving", "error"] as const)("checks file contents even while %s or dirty", async (saveState) => {
     jest.useFakeTimers();
     mockSessionState$.assign({ documentSource: "file", filename: "/tmp/test.md", isDirty: true, saveState });

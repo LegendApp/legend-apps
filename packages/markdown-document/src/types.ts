@@ -204,7 +204,7 @@ export type MarkdownDocumentCommands = {
   overwrite(): Promise<void>;
   save(guard?: MarkdownFileSaveGuard): Promise<void>;
   saveAs(filename: string, requireDifferentFile?: boolean): Promise<void>;
-  renameFile(basename: string, prepareRename?: PrepareMarkdownFileRename, persistRename?: PersistMarkdownFileRename, file?: { path: string; identity: string }): Promise<void>;
+  renameFile(basename: string, prepareRename?: PrepareMarkdownFileRename, persistRename?: PersistMarkdownFileRename, file?: { path: string; identity: string; destination?: string }): Promise<void>;
   undo(): void;
   redo(): void;
   selectAll(): void;

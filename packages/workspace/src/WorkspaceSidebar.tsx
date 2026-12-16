@@ -31,6 +31,7 @@ export type WorkspaceSidebarProps = {
   /** Called when every expanded folder has its listing, at first after the root folders load. */
   onListingsReady?: () => void;
   onAddFolder?: () => void;
+  onDropFiles?: (paths: readonly string[], directory: string, copy: boolean) => Promise<void>;
   onPreviewFile?: (path: string) => void;
   onOpenFile: (path: string) => void;
   outlineContextMenuTarget?: boolean;
@@ -58,7 +59,7 @@ const folderMenuItems: MenuItem[] = [
 ];
 const rootFolderMenuItems: MenuItem[] = [...folderMenuItems, { type: "separator" }, { type: "action", id: "remove", label: "Remove Folder from Sidebar" }];
 
-export function WorkspaceSidebar({ activePath, colors, fileMenu, files, folderMenu, folders, isDocumentPath, listStyle, onAddFolder, onError, onListingsReady, onOpenFile, onPreviewFile, onToggleSidebar, outlineContextMenuTarget, ref, showHiddenFiles, titleBarHeight }: WorkspaceSidebarProps) {
+export function WorkspaceSidebar({ activePath, colors, fileMenu, files, folderMenu, folders, isDocumentPath, listStyle, onAddFolder, onDropFiles, onError, onListingsReady, onOpenFile, onPreviewFile, onToggleSidebar, outlineContextMenuTarget, ref, showHiddenFiles, titleBarHeight }: WorkspaceSidebarProps) {
   const [contextMenuPath, setContextMenuPath] = useState<string | null>(null);
   const contextMenuOpen = useRef(false);
   const [listings, setListings] = useState<ReadonlyMap<string, DirectoryListing>>(new Map());
@@ -213,6 +214,12 @@ export function WorkspaceSidebar({ activePath, colors, fileMenu, files, folderMe
         defaultRowHeight={rowHeight}
         listStyle={listStyle}
         onSelectionChange={({ id }) => { if (id && id !== activePath) (onPreviewFile ?? onOpenFile)(id); }}
+        onFileDrop={onDropFiles && (({ id, paths, duplicate }) => {
+          const row = rows.find(row => row.path === id);
+          if (!row) return;
+          const directory = row.isDirectory ? id : row.parent ?? (id.slice(0, id.lastIndexOf("/")) || "/");
+          onDropFiles(paths, directory, duplicate).catch(fileMenu?.onError ?? onError);
+        })}
         onDoubleClick={onPreviewFile && (({ id }) => {
           if (rows.some(row => row.path === id && !row.isDirectory && openable(row))) onOpenFile(id);
         })}

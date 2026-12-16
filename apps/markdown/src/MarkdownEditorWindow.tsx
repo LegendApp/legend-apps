@@ -118,6 +118,7 @@ import { createEmptyTab, getMarkdownTabTitle, isEmptyTab, MarkdownEmptyState } f
 import { MarkdownOpenFilePanel, openFilePanelMinHeight } from "./MarkdownOpenFilePanel";
 import { refreshMarkdownEditorMenuState, registerMarkdownFileRenameHandler } from "./markdownEditorActions";
 import {
+  dropMarkdownFiles,
   registerMarkdownFileActionWindow,
   resolveMarkdownFileActionPath,
   prepareMarkdownFileAction,
@@ -267,7 +268,6 @@ export function MarkdownEditorWindow({ files, folders, launchArguments, session,
   } = workspace;
   const workspaceFolders = workspace.state.folders;
   const showHiddenFiles = useMarkdownShowHiddenFilesSetting();
-  useEffect(() => trackDocumentWindow(windowId, refreshMarkdownEditorMenuState), [windowId]);
   const reportError = useCallback((error: unknown) => console.error(error), []);
   const reportNewFileError = useCallback((error: unknown) => {
     void showMessage({ windowId, kind: "error", title: "Could Not Create File", message: error instanceof Error ? error.message : String(error) }).catch(reportError);
@@ -458,6 +458,14 @@ export function MarkdownEditorWindow({ files, folders, launchArguments, session,
     };
   }, [openWorkspaceTab, paneMinHeight, preparePanes, previews$, renameWorkspaceTab, reportError, reportNewFileError, setLayout]);
   const sidebar = useRef<WorkspaceSidebarRef>(null);
+  useEffect(() => trackDocumentWindow(windowId, () => {
+    refreshMarkdownEditorMenuState();
+    // Reconcile changes missed while the app was asleep or the volume was disconnected.
+    sidebar.current?.refresh();
+    for (const editors of paneClosers.current.values()) {
+      for (const editor of editors()) editor.commands()?.checkForExternalChanges().catch(reportError);
+    }
+  }), [reportError, windowId]);
   const filePaths = useCallback(() => [...new Set([
     ...getWorkspaceState().files,
     ...Object.values(layoutStateRef.current.layout.panes).flatMap(tabs => tabs.paths.filter(isFileTab)),
@@ -811,6 +819,7 @@ export function MarkdownEditorWindow({ files, folders, launchArguments, session,
             onAddFolder={addFolder}
             onListingsReady={settleStartupSidebar}
             onOpenFile={openInFocusedPane}
+            onDropFiles={dropMarkdownFiles}
             onPreviewFile={previewInFocusedPane}
             outlineContextMenuTarget
             onToggleSidebar={workspace.toggleSidebar}
@@ -1543,11 +1552,18 @@ function MarkdownFileWatcher({ session }: { session: MarkdownDocumentSession }) 
     if (!watchedDirectory) return;
     let active = true;
     let timeout: ReturnType<typeof setTimeout> | undefined;
-    const subscription = ownRegistration(watch(watchedDirectory, () => {
-      if (!active) return;
-      clearTimeout(timeout);
-      timeout = setTimeout(checkDocument, 100);
-    }, { recursive: true }), session.handleError);
+    const scheduleCheck = () => {
+      if (!active || timeout !== undefined) return;
+      timeout = setTimeout(() => {
+        timeout = undefined;
+        checkDocument();
+      }, 100);
+    };
+    const subscription = ownRegistration(watch(watchedDirectory, scheduleCheck, { recursive: true }).then(registration => {
+      // The initial read may have finished before the watch started.
+      scheduleCheck();
+      return registration;
+    }), session.handleError);
     return () => {
       active = false;
       clearTimeout(timeout);

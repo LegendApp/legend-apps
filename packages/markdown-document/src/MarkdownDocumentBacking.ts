@@ -400,7 +400,7 @@ export class MarkdownDocumentBacking {
   async renameFile(
     basename: string, view: DocumentView, openedFilename: string,
     prepareRename?: PrepareMarkdownFileRename, persistRename?: PersistMarkdownFileRename,
-    file?: { path: string; identity: string },
+    file?: { path: string; identity: string; destination?: string },
   ) {
     const from = this.filename;
     const renamed = await this.mutate(() => {
@@ -409,7 +409,7 @@ export class MarkdownDocumentBacking {
       const rename = this.adapter.renameFile?.bind(this.adapter);
       if (!rename) throw new Error("Renaming is unavailable for this document.");
       if (file && (this.adapter.resolveFilePath?.(file.path) ?? file.path) !== from) return false;
-      const destination = from.slice(0, from.lastIndexOf("/") + 1) + basename;
+      const destination = file?.destination ?? from.slice(0, from.lastIndexOf("/") + 1) + basename;
       if (destination !== from && this.files?.has(destination)) throw new Error("That filename is open. Choose another name.");
       const finishRename = destination === from ? undefined : prepareRename?.(from, destination);
       const { documentId } = state.snapshot;

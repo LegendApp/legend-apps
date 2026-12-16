@@ -1,10 +1,10 @@
 import { nativeMarkdownDocumentAdapter, type MarkdownDocumentCommands } from "@legend-apps/markdown-document";
 import { renameMarkdownFilePath } from "@legend-apps/markdown-parser";
 import { showPrompt } from "@legendapp/spark/dialogs";
-import { revealInFileManager, stat, trash } from "@legendapp/spark/files";
+import { copy, revealInFileManager, stat, trash } from "@legendapp/spark/files";
 import { markdownComments } from "../markdownComments";
 import { registerMarkdownFileRenameHandler } from "../markdownEditorActions";
-import { registerMarkdownFileActionWindow, prepareMarkdownFileAction, type PrepareMarkdownTabForClose } from "../markdownFileActions";
+import { dropMarkdownFiles, registerMarkdownFileActionWindow, prepareMarkdownFileAction, type PrepareMarkdownTabForClose } from "../markdownFileActions";
 import type { FileAction } from "@legend-apps/workspace";
 import type { MarkdownCloseGroup } from "../useMarkdownDocumentSession";
 
@@ -13,7 +13,7 @@ jest.mock("@legend-apps/markdown-document", () => ({
 }));
 jest.mock("@legendapp/spark/dialogs", () => ({ showPrompt: jest.fn() }));
 jest.mock("@legendapp/spark/files", () => ({
-  revealInFileManager: jest.fn(), stat: jest.fn(), trash: jest.fn(),
+  copy: jest.fn(), revealInFileManager: jest.fn(), stat: jest.fn(), trash: jest.fn(),
 }));
 jest.mock("../markdownComments", () => ({ markdownComments: { rename: jest.fn(), retryRename: jest.fn() } }));
 jest.mock("../appMetadata", () => ({ removeRecentMarkdownFile: jest.fn() }));
@@ -128,7 +128,7 @@ it("renames open and closed files and accepts the existing name without touching
     const open = editor({});
     fileWindow([alias], { [alias]: open });
     await runMarkdownFileAction("rename", path, "clicked-window");
-    expect(open.renameFile).toHaveBeenCalledWith("Renamed.MD", expect.any(Function), undefined, { path, identity: "original" });
+    expect(open.renameFile).toHaveBeenCalledWith("Renamed.MD", expect.any(Function), undefined, { path, identity: "original", destination });
     expect(renameMarkdownFilePath).toHaveBeenCalledTimes(1);
     expect(markdownComments.rename).not.toHaveBeenCalled();
     expect(markdownComments.retryRename).not.toHaveBeenCalled();
@@ -154,7 +154,7 @@ it("uses the live backing in another pane when the clicked file already has an o
   fileWindow([other, path]);
   fileWindow([alias], { [alias]: open });
   await runMarkdownFileAction("rename", path, "clicked-window");
-  expect(open.renameFile).toHaveBeenCalledWith("Renamed.MD", expect.any(Function), markdownComments.rename, { path, identity: "original" });
+  expect(open.renameFile).toHaveBeenCalledWith("Renamed.MD", expect.any(Function), markdownComments.rename, { path, identity: "original", destination });
   expect(renameMarkdownFilePath).not.toHaveBeenCalled();
 });
 
@@ -277,4 +277,23 @@ it("stops before Trash if a layout occurrence is added during the close checks",
 
   expect(trash).not.toHaveBeenCalled();
   expect(remove).not.toHaveBeenCalled();
+});
+
+it("moves an open note through its backing and copies the disk file without retargeting it", async () => {
+  const open = editor({});
+  fileWindow([path], { [path]: open });
+  await dropMarkdownFiles([path], "/archive", true);
+  expect(copy).toHaveBeenCalledWith(path, "/archive/Clicked.MD");
+  expect(open.renameFile).not.toHaveBeenCalled();
+  await dropMarkdownFiles([path], "/archive", false);
+  expect(open.renameFile).toHaveBeenCalledWith("Clicked.MD", expect.any(Function), expect.anything(),
+    { path, identity: "original", destination: "/archive/Clicked.MD" });
+});
+
+it("ignores moves to the same folder and leaves the source alone on a destination collision", async () => {
+  await dropMarkdownFiles([path], "/docs", false);
+  expect(renameMarkdownFilePath).not.toHaveBeenCalled();
+  jest.mocked(renameMarkdownFilePath).mockImplementationOnce(() => { throw new Error("already exists"); });
+  await expect(dropMarkdownFiles([path], "/archive", false)).rejects.toThrow("already exists");
+  expect(trash).not.toHaveBeenCalled();
 });

@@ -1,7 +1,7 @@
 import { nativeMarkdownDocumentAdapter, type MarkdownDocumentCommands } from "@legend-apps/markdown-document";
 import { renameMarkdownFilePath } from "@legend-apps/markdown-parser";
 import { showPrompt } from "@legendapp/spark/dialogs";
-import { revealInFileManager, stat, trash } from "@legendapp/spark/files";
+import { copy, revealInFileManager, stat, trash } from "@legendapp/spark/files";
 import type { FileAction } from "@legend-apps/workspace";
 import { removeRecentMarkdownFile } from "./appMetadata";
 import { markdownComments } from "./markdownComments";
@@ -76,6 +76,28 @@ async function renameMarkdownFile(path: string, source: string, windowId: string
     return;
   }
 
+  await relocateMarkdownFile(path, source, destination, identity);
+}
+
+export async function dropMarkdownFiles(paths: readonly string[], directory: string, duplicate: boolean) {
+  if (mutationInFlight) throw new Error("Finish the other file action first.");
+  mutationInFlight = true;
+  try {
+    const folder = resolveMarkdownFileActionPath(directory);
+    for (const path of paths) {
+      const source = resolveMarkdownFileActionPath(path);
+      const destination = folder.replace(/\/$/, "") + "/" + getFilename(path);
+      const { identity } = await statFile(path);
+      if (duplicate) await copy(path, destination);
+      else if (source !== destination) await relocateMarkdownFile(path, source, destination, identity);
+    }
+  } finally {
+    mutationInFlight = false;
+    if (duplicate) refreshSidebars();
+  }
+}
+
+async function relocateMarkdownFile(path: string, source: string, destination: string, identity: string) {
   const destinationPath = resolveMarkdownFileActionPath(destination);
   for (const window of windows) {
     if (window.paths().some(open => {
@@ -90,7 +112,7 @@ async function renameMarkdownFile(path: string, source: string, windowId: string
     .map(tab => tab.editor?.commands()).find(Boolean);
   try {
     if (commands) {
-      await commands.renameFile(name, prepareMarkdownFileRename, __DEV__ ? markdownComments.rename : undefined, { path, identity });
+      await commands.renameFile(getFilename(destination), prepareMarkdownFileRename, __DEV__ ? markdownComments.rename : undefined, { path, identity, destination });
     } else {
       const finishRename = prepareMarkdownFileRename(source, destination);
       renameMarkdownFilePath(path, destination, identity);

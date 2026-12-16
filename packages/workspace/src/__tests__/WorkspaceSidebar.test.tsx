@@ -44,8 +44,8 @@ jest.mock("@legendapp/spark/ui", () => {
 jest.mock("@legendapp/spark/ui/sidebar", () => {
   const React = require("react");
   return {
-    Sidebar: ({ children, onSelectionChange, selectedId }: { children: React.ReactNode; onSelectionChange: unknown; selectedId: string | null }) =>
-      React.createElement("Sidebar", { onSelectionChange, selectedId }, children),
+    Sidebar: ({ children, onFileDrop, onSelectionChange, selectedId }: { children: React.ReactNode; onFileDrop?: unknown; onSelectionChange: unknown; selectedId: string | null }) =>
+      React.createElement("Sidebar", { onFileDrop, onSelectionChange, selectedId }, children),
     SidebarItem: ({ children, id, onContextMenu, selectable }: { children: React.ReactNode; id: string; onContextMenu?: unknown; selectable?: boolean }) =>
       React.createElement("SidebarItem", { id, onContextMenu, selectable }, children),
   };
@@ -118,6 +118,21 @@ describe("WorkspaceSidebar", () => {
     } finally {
       frame.mockRestore();
     }
+  });
+
+  it("drops onto a folder or the parent of a file and ignores stale rows", async () => {
+    const drop = jest.fn(async () => {});
+    await act(async () => {
+      renderer = create(<WorkspaceSidebar activePath={null} colors={colors} files={["/loose/file.md"]} folders={["/repo"]}
+        onDropFiles={drop} onError={onError} onOpenFile={jest.fn()} titleBarHeight={36} />);
+    });
+    const paths = ["/source/a.md"];
+    const onFileDrop = renderer.root.findByType("Sidebar" as never).props.onFileDrop;
+    onFileDrop({ id: "/repo", paths, duplicate: false });
+    onFileDrop({ id: "/repo/notes.md", paths, duplicate: true });
+    onFileDrop({ id: "/loose/file.md", paths, duplicate: true });
+    onFileDrop({ id: "/missing", paths, duplicate: false });
+    expect(drop.mock.calls).toEqual([[paths, "/repo", false], [paths, "/repo", true], [paths, "/loose", true]]);
   });
 
   it("refreshes a loaded directory after a file operation without a watch event", async () => {

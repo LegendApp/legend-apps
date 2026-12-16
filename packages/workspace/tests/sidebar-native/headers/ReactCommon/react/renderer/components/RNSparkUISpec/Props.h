@@ -8,7 +8,7 @@ enum class SidebarListStyle { Sidebar, Plain, Inset };
 struct SidebarProps : Props {
   SidebarListStyle listStyle = SidebarListStyle::Sidebar;
   std::string itemsJson, selectedIdsJson, collapsedIdsJson;
-  bool allowsMultipleSelection = false, contextHighlightEnabled = true;
+  bool allowsMultipleSelection = false, contextHighlightEnabled = true, fileDropEnabled = false;
   int selectionRevision = 0;
   double contentInsetTop = 0, defaultRowHeight = 0;
 };

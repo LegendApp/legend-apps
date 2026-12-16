@@ -1,5 +1,5 @@
 diff --git a/vendor/node_modules/@legendapp/spark-desktop-config/native-patches.cjs b/vendor/node_modules/@legendapp/spark-desktop-config/native-patches.cjs
-index 1af5965..cc57b88 100644
+index 1af596542abda7151e763c23dae2af02c16b63ed..cc57b88f9c9350d9b539f9d1cdc458741212976a 100644
 --- a/vendor/node_modules/@legendapp/spark-desktop-config/native-patches.cjs
 +++ b/vendor/node_modules/@legendapp/spark-desktop-config/native-patches.cjs
 @@ -395,15 +395,34 @@ function removeExpoApplicationAlias(rn, expo) {
@@ -1202,7 +1202,7 @@ index d122726..7c5d796 100644
  }
  
 diff --git a/vendor/node_modules/@legendapp/spark-ui/macos/sidebar/RNSidebar.mm b/vendor/node_modules/@legendapp/spark-ui/macos/sidebar/RNSidebar.mm
-index 632ef87..f3a9ebc 100644
+index 632ef87..1a2969b 100644
 --- a/vendor/node_modules/@legendapp/spark-ui/macos/sidebar/RNSidebar.mm
 +++ b/vendor/node_modules/@legendapp/spark-ui/macos/sidebar/RNSidebar.mm
 @@ -144,7 +144,7 @@ - (void)drawRect:(NSRect)dirtyRect
@@ -1234,7 +1234,16 @@ index 632ef87..f3a9ebc 100644
  }
  @end
  
-@@ -644,6 +646,7 @@ - (NSInteger)rowForItemView:(RNSidebarItem *)item
+@@ -468,6 +470,7 @@ - (void)setupSidebar
+   _tableView.floatsGroupRows = NO;
+   _tableView.autoresizesOutlineColumn = NO;
+   _tableView.target = self;
++  [_tableView setDraggingSourceOperationMask:NSDragOperationMove | NSDragOperationCopy forLocal:YES];
+   _tableView.doubleAction = @selector(rowDoubleClicked:);
+-
++
+   _tableView.style = NSTableViewStyleSourceList;
+@@ -644,6 +647,7 @@ - (NSInteger)rowForItemView:(RNSidebarItem *)item
  
  - (void)setContextHighlightedItem:(RNSidebarItem *)item
  {
@@ -1242,7 +1251,7 @@ index 632ef87..f3a9ebc 100644
    RNSidebarItem *previous = _contextHighlightedItem;
    _contextHighlightedItem = item;
  
-@@ -851,7 +854,7 @@ - (NSView *)outlineView:(NSOutlineView *)outlineView viewForTableColumn:(NSTable
+@@ -851,7 +855,7 @@ - (NSView *)outlineView:(NSOutlineView *)outlineView viewForTableColumn:(NSTable
  
  - (BOOL)outlineView:(NSOutlineView *)outlineView shouldSelectItem:(id)item
  {
@@ -1251,7 +1260,69 @@ index 632ef87..f3a9ebc 100644
      return NO;
    }
  
-@@ -980,6 +983,7 @@ - (void)updateProps:(Props::Shared const &)props oldProps:(Props::Shared const &
+@@ -946,6 +950,48 @@ - (void)outlineViewItemDidCollapse:(NSNotification *)notification
+   [self expansionDidChange:notification expanded:NO];
+ }
+-
++
++- (id<NSPasteboardWriting>)outlineView:(NSOutlineView *)outlineView pasteboardWriterForItem:(id)item
++{
++  RNSidebarNode *node = item;
++  if (!std::static_pointer_cast<const SidebarProps>(_props)->fileDropEnabled || !node.selectable || !node.itemId.isAbsolutePath) return nil;
++  return [NSURL fileURLWithPath:node.itemId isDirectory:NO];
++}
++
++- (RNSidebarNode *)fileDropTarget:(id<NSDraggingInfo>)info
++{
++  NSPoint point = [_tableView convertPoint:info.draggingLocation fromView:nil];
++  NSInteger row = [_tableView rowAtPoint:point];
++  return row < 0 ? nil : [_tableView itemAtRow:row];
++}
++
++- (NSDragOperation)outlineView:(NSOutlineView *)outlineView validateDrop:(id<NSDraggingInfo>)info proposedItem:(id)item proposedChildIndex:(NSInteger)index
++{
++  RNSidebarNode *target = [self fileDropTarget:info];
++  if (!target || !std::static_pointer_cast<const SidebarProps>(_props)->fileDropEnabled) return NSDragOperationNone;
++  [outlineView setDropItem:target dropChildIndex:NSOutlineViewDropOnItemIndex];
++  if (NSEvent.modifierFlags & NSEventModifierFlagCommand) return NSDragOperationCopy;
++  // AppKit can omit Move for external URLs even when the source offered it.
++  if (info.draggingSourceOperationMask & NSDragOperationMove) return NSDragOperationMove;
++  return (info.draggingSourceOperationMask & NSDragOperationGeneric) ? NSDragOperationGeneric : NSDragOperationCopy;
++}
++
++- (BOOL)outlineView:(NSOutlineView *)outlineView acceptDrop:(id<NSDraggingInfo>)info item:(id)item childIndex:(NSInteger)index
++{
++  RNSidebarNode *target = [self fileDropTarget:info];
++  const auto emitter = std::static_pointer_cast<const SidebarEventEmitter>(_eventEmitter);
++  if (!target || !emitter || !std::static_pointer_cast<const SidebarProps>(_props)->fileDropEnabled) return NO;
++  NSArray *urls = [info.draggingPasteboard readObjectsForClasses:@[NSURL.class] options:@{NSPasteboardURLReadingFileURLsOnlyKey: @YES}];
++  NSMutableArray *paths = [NSMutableArray new];
++  for (NSURL *url in urls) if (url.path) [paths addObject:url.path];
++  if (!paths.count) return NO;
++  emitter->onSidebarFileDrop(SidebarEventEmitter::OnSidebarFileDrop{
++    .id = std::string(target.itemId.UTF8String),
++    .pathsJson = RNSidebarJsonFromStrings(paths),
++    .duplicate = (NSEvent.modifierFlags & NSEventModifierFlagCommand) != 0,
++  });
++  return YES;
++}
++
+ - (void)rowDoubleClicked:(id)sender
+ {
+   NSInteger row = _tableView.clickedRow;
+@@ -968,6 +1014,10 @@ - (void)updateProps:(Props::Shared const &)props oldProps:(Props::Shared const &
+   const auto previous = std::static_pointer_cast<SidebarProps const>(oldProps);
+-
++
+ #if TARGET_OS_OSX
++  if (!previous || previous->fileDropEnabled != newProps.fileDropEnabled) {
++    if (newProps.fileDropEnabled) [_tableView registerForDraggedTypes:@[NSPasteboardTypeFileURL]];
++    else [_tableView unregisterDraggedTypes];
++  }
+   _defaultRowHeight = newProps.defaultRowHeight > 0 ? newProps.defaultRowHeight : 28;
+   const BOOL itemsChanged = !previous || newProps.itemsJson != previous->itemsJson;
+   // Only a change of the collapsed IDs is applied, so an unchanged prop never undoes a user's toggle.
+@@ -980,6 +1030,7 @@ - (void)updateProps:(Props::Shared const &)props oldProps:(Props::Shared const &
    if (expansionChanged) _collapsedIds = [NSMutableSet setWithArray:RNSidebarStringsFromJson(newProps.collapsedIdsJson)];
    _selectedIds = RNSidebarStringsFromJson(newProps.selectedIdsJson);
    _tableView.allowsMultipleSelection = newProps.allowsMultipleSelection;
@@ -1259,7 +1330,7 @@ index 632ef87..f3a9ebc 100644
    // The inset is compared with the last applied value, since oldProps is null when a moved view is re-inserted;
    // reapplying it would replace the inset AppKit has since fitted to the window and move every row.
    if (newProps.contentInsetTop != _contentInsetTop) {
-@@ -988,7 +992,21 @@ - (void)updateProps:(Props::Shared const &)props oldProps:(Props::Shared const &
+@@ -988,7 +1039,21 @@ - (void)updateProps:(Props::Shared const &)props oldProps:(Props::Shared const &
      [self setNeedsLayout:YES];
    }
    if (!previous || newProps.listStyle != previous->listStyle) {
@@ -1392,26 +1463,43 @@ index 907b58a..7e7b5e1 100644
      sidebarTitlebarOverlayColor={titleBar.sidebar?.overlay?.color} sidebarTitlebarOverlayOpacity={titleBar.sidebar?.overlay?.opacity ?? (titleBar.sidebar?.overlay ? 1 : 0)}>
      <View key="sidebar" style={{ position: "absolute", top: paneMetrics?.sidebarY ?? 0, left: paneMetrics?.sidebarX ?? 0, minWidth: 0, height: paneMetrics?.sidebarHeight, width: paneMetrics?.sidebarWidth ?? (sidebarCollapsed ? 0 : sidebarWidth ?? sidebarMinWidth) }}>{sidebar}</View>
 diff --git a/vendor/node_modules/@legendapp/spark-ui/src/sidebar/SidebarNativeComponent.ts b/vendor/node_modules/@legendapp/spark-ui/src/sidebar/SidebarNativeComponent.ts
-index b8c6e66..1033cbe 100644
+index b8c6e66..78f0edd 100644
 --- a/vendor/node_modules/@legendapp/spark-ui/src/sidebar/SidebarNativeComponent.ts
 +++ b/vendor/node_modules/@legendapp/spark-ui/src/sidebar/SidebarNativeComponent.ts
-@@ -29,9 +29,10 @@ export interface NativeProps extends ViewProps {
+@@ -12,6 +12,12 @@ export type SidebarExpandedChangeEvent = Readonly<{
+   id: string;
+ }>;
+-
++
++export type SidebarFileDropEvent = Readonly<{
++  id: string;
++  pathsJson: string;
++  duplicate: boolean;
++}>;
++
+ export type SidebarDoubleClickEvent = Readonly<{
+   id: string;
+ }>;
+@@ -29,10 +35,13 @@ export interface NativeProps extends ViewProps {
    allowsMultipleSelection?: boolean;
    collapsedIdsJson?: string;
    contentInsetTop?: Double;
 +  contextHighlightEnabled?: WithDefault<boolean, true>;
    defaultRowHeight?: Double;
++  fileDropEnabled?: boolean;
    itemsJson?: string;
 -  listStyle?: WithDefault<"sidebar" | "plain", "sidebar">;
 +  listStyle?: WithDefault<"sidebar" | "plain" | "inset", "sidebar">;
    onSidebarDoubleClick?: DirectEventHandler<SidebarDoubleClickEvent>;
++  onSidebarFileDrop?: DirectEventHandler<SidebarFileDropEvent>;
    onSidebarExpandedChange?: DirectEventHandler<SidebarExpandedChangeEvent>;
    onSidebarLayout?: DirectEventHandler<SidebarLayoutEvent>;
+   onSidebarRowLayout?: DirectEventHandler<SidebarRowLayoutEvent>;
 diff --git a/vendor/node_modules/@legendapp/spark-ui/src/sidebar/index.tsx b/vendor/node_modules/@legendapp/spark-ui/src/sidebar/index.tsx
-index 23be243..77819c7 100644
+index 23be243..3f33ad0 100644
 --- a/vendor/node_modules/@legendapp/spark-ui/src/sidebar/index.tsx
 +++ b/vendor/node_modules/@legendapp/spark-ui/src/sidebar/index.tsx
-@@ -28,10 +28,12 @@ export interface SidebarContextMenuEvent {
+@@ -28,15 +28,18 @@ export interface SidebarContextMenuEvent {
    windowPosition: { x: number; y: number };
    modifiers: { alt: boolean; control: boolean; meta: boolean; shift: boolean };
  }
@@ -1426,12 +1514,18 @@ index 23be243..77819c7 100644
    listStyle?: SidebarListStyle;
    defaultRowHeight?: number;
    /** IDs of collapsed rows. Applied when the value changes; the user's toggles report through `onExpandedChange`. */
-@@ -94,10 +96,11 @@ function childRows(children: ReactNode): ReactElement<SidebarItemProps>[] {
+   collapsedIds?: readonly string[];
+   onExpandedChange?: (event: SidebarExpandedChangeEvent) => void;
++  onFileDrop?: (event: { id: string; paths: string[]; duplicate: boolean }) => void;
+   onDoubleClick?: (event: SidebarDoubleClickEvent) => void;
+   onContentLayout?: (event: SidebarContentLayoutEvent) => void;
+   onSelectionChange: (event: SidebarSelectionEvent) => void;
+@@ -94,10 +97,11 @@ function childRows(children: ReactNode): ReactElement<SidebarItemProps>[] {
    });
    return rows;
  }
 -export function Sidebar({ items, children, selectedId, selectedIds, collapsedIds, contentInsetTop = 0, defaultRowHeight = 28, listStyle = "sidebar", onContentLayout, onDoubleClick, onExpandedChange, onSelectionChange, ref, onError, ...props }: SidebarProps) {
-+export function Sidebar({ items, children, selectedId, selectedIds, collapsedIds, contentInsetTop = 0, contextHighlightEnabled = true, defaultRowHeight = 28, listStyle = "sidebar", onContentLayout, onDoubleClick, onExpandedChange, onSelectionChange, ref, onError, ...props }: SidebarProps) {
++export function Sidebar({ items, children, selectedId, selectedIds, collapsedIds, contentInsetTop = 0, contextHighlightEnabled = true, defaultRowHeight = 28, listStyle = "sidebar", onContentLayout, onDoubleClick, onFileDrop, onExpandedChange, onSelectionChange, ref, onError, ...props }: SidebarProps) {
 +  flag(contextHighlightEnabled, "contextHighlightEnabled");
    finite(contentInsetTop, "content inset"); finite(defaultRowHeight, "row height", 1);
    callback(onContentLayout, "content layout"); callback(onDoubleClick, "double click"); callback(onExpandedChange, "expanded change");
@@ -1440,12 +1534,23 @@ index 23be243..77819c7 100644
    if (typeof onSelectionChange !== "function") throw new SparkError("E_INVALID_ARGUMENT", "Sidebar selection is controlled and requires onSelectionChange");
    if (items !== undefined && (children !== undefined || !Array.isArray(items))) throw new SparkError("E_INVALID_ARGUMENT", "Use either items or SidebarItem children");
    const multiple = selectedIds !== undefined;
-@@ -163,7 +166,7 @@ export function Sidebar({ items, children, selectedId, selectedIds, collapsedIds
+@@ -143,6 +147,10 @@ export function Sidebar({ items, children, selectedId, selectedIds, collapsedIds
+     if (typeof data?.id !== "string" || data.id === "" || typeof data.expanded !== "boolean") { control.error(new SparkError("E_INVALID_DATA", "Invalid sidebar expansion")); return; }
+     onExpandedChange?.({ id: data.id, expanded: data.expanded });
+   }
++  function fileDrop(event: NativeSyntheticEvent<{ id: string; pathsJson: string; duplicate: boolean }>) {
++    const { id, pathsJson, duplicate } = event.nativeEvent;
++    onFileDrop?.({ id, paths: JSON.parse(pathsJson), duplicate });
++  }
+   function doubleClick(event: NativeSyntheticEvent<{ id: string }>) {
+     if (!control.active()) return;
+     const id = event?.nativeEvent?.id;
+@@ -163,7 +171,7 @@ export function Sidebar({ items, children, selectedId, selectedIds, collapsedIds
    }
    const context = useMemo(() => ({ rowWidth }), [rowWidth]);
    if (control.failed) return <View {...props} ref={control.ref}><SidebarContext.Provider value={context}>{items ? flattenItems(items, undefined, []).map(item => <Text key={item.id}>{item.label}</Text>) : children}</SidebarContext.Provider></View>;
 -  return <NativeSidebar {...props} ref={control.ref} itemsJson={itemsJson} listStyle={listStyle} allowsMultipleSelection={multiple} selectedIdsJson={selectedIdsJson} selectionRevision={selectionRevision} collapsedIdsJson={collapsedIdsJson} contentInsetTop={contentInsetTop} defaultRowHeight={defaultRowHeight} onSidebarLayout={layout} onSidebarRowLayout={rowLayout} onSidebarSelectionChange={selection} onSidebarExpandedChange={expandedChange} onSidebarDoubleClick={doubleClick}>
-+  return <NativeSidebar {...props} ref={control.ref} itemsJson={itemsJson} listStyle={listStyle} contextHighlightEnabled={contextHighlightEnabled} allowsMultipleSelection={multiple} selectedIdsJson={selectedIdsJson} selectionRevision={selectionRevision} collapsedIdsJson={collapsedIdsJson} contentInsetTop={contentInsetTop} defaultRowHeight={defaultRowHeight} onSidebarLayout={layout} onSidebarRowLayout={rowLayout} onSidebarSelectionChange={selection} onSidebarExpandedChange={expandedChange} onSidebarDoubleClick={doubleClick}>
++  return <NativeSidebar {...props} ref={control.ref} itemsJson={itemsJson} listStyle={listStyle} contextHighlightEnabled={contextHighlightEnabled} allowsMultipleSelection={multiple} selectedIdsJson={selectedIdsJson} selectionRevision={selectionRevision} collapsedIdsJson={collapsedIdsJson} contentInsetTop={contentInsetTop} defaultRowHeight={defaultRowHeight} onSidebarLayout={layout} onSidebarRowLayout={rowLayout} onSidebarSelectionChange={selection} onSidebarExpandedChange={expandedChange} onSidebarDoubleClick={doubleClick} fileDropEnabled={!!onFileDrop} onSidebarFileDrop={fileDrop}>
      <SidebarContext.Provider value={context}>{children}</SidebarContext.Provider>
    </NativeSidebar>;
  }

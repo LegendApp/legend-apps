@@ -10,6 +10,8 @@ struct SidebarEventEmitter : EventEmitter {
   struct OnSidebarRowLayout { double width; };
   struct OnSidebarSelectionChange { std::string id, idsJson; };
   struct OnSidebarExpandedChange { bool expanded; std::string id; };
+  struct OnSidebarFileDrop { std::string id, pathsJson; bool duplicate; };
+  void onSidebarFileDrop(OnSidebarFileDrop event) const {}
   struct OnSidebarDoubleClick { std::string id; };
   mutable std::vector<double> rowWidths;
   mutable std::vector<std::string> selections, expansions, doubleClicks;
