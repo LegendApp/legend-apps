@@ -271,8 +271,8 @@ diff --git a/ios/EnrichedMarkdown.mm b/ios/EnrichedMarkdown.mm
 +      }
 +    }
 +#endif
-+    // Recycled rows can cover the entire viewport. Allow more text on swaps, but bound main-thread parsing.
-+    NSUInteger synchronousLimit = replacingBlock ? 16384 : 4096;
++    // On macOS a single row can fill the viewport on both first mount and reuse.
++    const NSUInteger synchronousLimit = TARGET_OS_OSX ? 16384 : 4096;
 +    if (newViewProps.synchronousFirstRender && !_streamingAnimation && !_renderCoordinator.blockAsyncRender &&
 +        (_cachedMarkdown == nil || replacingBlock) && markdownString.length > 0 &&
 +        markdownString.length <= synchronousLimit) {
