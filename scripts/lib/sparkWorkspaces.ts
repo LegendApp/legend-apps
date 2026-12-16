@@ -222,8 +222,6 @@ config.resolver.blockList = [
 const sourceRoots = ${JSON.stringify([appsDir, path.join(rootDir, "packages"), path.join(shellDir, "src")])};
 const resolveRequest = config.resolver.resolveRequest;
 config.resolver.resolveRequest = (context, name, platform) => {
-  // The published 0.0.8 SDK lacks fff. Markdown hides its search command there.
-  if (name === "@legendapp/spark/fff" && ${manifest.id === "markdown" && !sparkSdkPackages.some(pkg => pkg.name === "@legendapp/spark-fff")}) return { type: "empty" };
   if (name === "@legendapp/spark" || name.startsWith("@legendapp/spark/")) return context.resolveRequest({ ...context, originModulePath: path.join(__dirname, "index.ts") }, name, platform);
   if (!name.startsWith(".") && !path.isAbsolute(name) && sourceRoots.some(root => context.originModulePath.startsWith(root + path.sep))) context = { ...context, originModulePath: path.join(__dirname, "index.ts") };
   if (/^(react|react-native|react-native-nitro-modules|react-native-worklets|react-native-reanimated|uniwind|@legendapp\\/state)(\\/|$)/.test(name)) context = { ...context, originModulePath: path.join(__dirname, "index.ts") };

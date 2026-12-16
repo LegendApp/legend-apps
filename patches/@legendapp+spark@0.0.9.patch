@@ -1,8 +1,8 @@
 diff --git a/vendor/node_modules/@legendapp/spark-desktop-config/native-patches.cjs b/vendor/node_modules/@legendapp/spark-desktop-config/native-patches.cjs
-index 1af596542abda7151e763c23dae2af02c16b63ed..cc57b88f9c9350d9b539f9d1cdc458741212976a 100644
+index 6a775b9ddd414ca2d6e06ab7af59c93f8433a607..79093610ab4189a15c5f5a30e4a2959fa8c1173c 100644
 --- a/vendor/node_modules/@legendapp/spark-desktop-config/native-patches.cjs
 +++ b/vendor/node_modules/@legendapp/spark-desktop-config/native-patches.cjs
-@@ -395,15 +395,34 @@ function removeExpoApplicationAlias(rn, expo) {
+@@ -418,15 +418,34 @@ function removeExpoApplicationAlias(rn, expo) {
    fs.renameSync(temporary, file); // Preserve package-manager cache hardlinks.
  }
  

@@ -21,7 +21,7 @@ The app currently supports macOS and one document window at a time. It edits the
 
 ## Search All Files
 
-Search All Files appears under Edit → Find when the installed SDK exports `@legendapp/spark/fff`. The published Spark 0.0.8 predates this export. For local development, use [the local Spark SDK workflow](../../README.md#local-spark-sdk) with Legend Spark commit `360615f3` or later. Run `bun run build:native` in Spark’s `packages/fff` before packing the SDK, then run `bun run markdown pods macos` and rebuild Markdown. Keep local SDK pins out of commits.
+Add a folder with Cmd+Shift+O, then press Cmd+Shift+F or choose Edit → Find → Search All Files. Select a result to open the file and highlight the match.
 
 Search uses the folders added to this window and shows up to 50 matching lines. Unsaved changes are excluded. Cmd+F still searches the active document and Cmd+O searches filenames.
 
