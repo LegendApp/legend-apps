@@ -7697,7 +7697,9 @@ function calculateItemsInView(ctx, params = {}) {
     const legacyData = indexedData.getLegacyData();
     const stickyHeaderIndicesArr = state.props.stickyHeaderIndicesArr || [];
     const stickyHeaderIndicesSet = state.props.stickyHeaderIndicesSet || EMPTY_INDEX_SET;
-    const drawDistance = getEffectiveDrawDistance(ctx, params.drawDistanceMode);
+    const preparation = Platform.OS === "macos" ? state.scrollPreparation : void 0;
+    const preparingJump = preparation && Math.abs(preparation.destination - preparation.source) > scrollLength;
+    const drawDistance = preparingJump ? 0 : getEffectiveDrawDistance(ctx, params.drawDistanceMode);
     const { didMeasureEstimatedLayout, forceFullItemPositions, initialLayout } = params;
     const didDataChange = !!params.dataChanged && !state.isFirst;
     const needsDataLayout = didDataChange && (!state.didDataChange || state.layoutDataChangeEpoch !== state.dataChangeEpoch);
