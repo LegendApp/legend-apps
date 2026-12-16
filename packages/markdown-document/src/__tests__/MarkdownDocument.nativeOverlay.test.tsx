@@ -1879,10 +1879,13 @@ describe("MarkdownDocument native row editor", () => {
     });
   });
 
-  it("remounts only the native preview when a retained row changes block ID", async () => {
+  it.each([
+    ["paragraph", "Original", "Replacement", true],
+    ["quote", "> [!NOTE] First", "> [!NOTE] Second", false],
+  ] as const)("retains the row and handles preview identity when recycling a %s", async (type, first, second, reuse) => {
     const adapter = new NativeOverlayAdapter(snapshot([
-      block("d1:b0", 0, "Original"),
-      block("d1:b1", 1, "Replacement"),
+      { ...block("d1:b0", 0, first), type },
+      { ...block("d1:b1", 1, second), type },
     ]));
     let renderer!: TestRenderer.ReactTestRenderer;
     await act(async () => {
@@ -1893,7 +1896,7 @@ describe("MarkdownDocument native row editor", () => {
     });
 
     const row = renderer.root.find((node) => node.props.item === "d1:b0" && typeof node.props.getBlockMetadata === "function");
-    const rowProps = row.props as React.ComponentProps<typeof MarkdownBlockRow>;
+    const rowProps = { ...row.props as React.ComponentProps<typeof MarkdownBlockRow>, onInitialMount: undefined };
     let retainedRenderer!: TestRenderer.ReactTestRenderer;
     await act(async () => {
       retainedRenderer = TestRenderer.create(<MarkdownBlockRow {...rowProps} />);
@@ -1912,7 +1915,12 @@ describe("MarkdownDocument native row editor", () => {
     });
     const retainedWrapper = activationView(retainedRenderer, "d1:b1");
     expect(retainedWrapper).toBe(wrapper);
-    expect(retainedWrapper.findByType(MarkdownBlockRenderer)).not.toBe(preview);
+    const nextPreview = retainedWrapper.findByType(MarkdownBlockRenderer);
+    if (reuse) expect(nextPreview).toBe(preview);
+    else expect(nextPreview).not.toBe(preview);
+    expect(nextPreview.props.blockId).toBe("d1:b1");
+    expect(nextPreview.props.synchronousFirstRender).toBe(true);
+    expect(nextPreview.props.renderRevision).toBe(0);
 
     await act(async () => {
       retainedRenderer.unmount();

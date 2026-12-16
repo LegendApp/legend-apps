@@ -386,7 +386,7 @@ export const MarkdownBlockRow = memo(function MarkdownBlockRow({
     <View style={[styles.emptyParagraphPlaceholder, emptyParagraphPlaceholderStyle(markdownStyle)]} />
   ) : usesNativeEditorOverlay ? (
     <MarkdownBlockRenderer
-      key={block.id}
+      key={rich ? block.id : undefined}
       allowTrailingMargin={false}
       blockId={block.id}
       containerStyle={styles.renderedText}
@@ -398,7 +398,7 @@ export const MarkdownBlockRow = memo(function MarkdownBlockRow({
       onSelectionDragOutside={(event) => onSelectionDragOutsideRef.current(block.id, normalizeSelectionDragOutsideEvent(event))}
       renderRevision={renderRevision}
       sourceMarkdown={markdown}
-      synchronousFirstRender={onInitialMount !== undefined}
+      synchronousFirstRender
       onQuestionAnswer={onQuestionAnswer}
       getQuestionError={getQuestionError}
       selected={isBlockSelected}

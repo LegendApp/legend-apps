@@ -252,22 +252,42 @@ diff --git a/ios/EnrichedMarkdown.mm b/ios/EnrichedMarkdown.mm
          return [self->_segmentViewRegistry createViewForSegment:segment];
        }
        updateView:^(RCTUIView *view, ENRMRenderedSegment *segment) {
-@@ -1319,9 +1335,20 @@
+@@ -1319,9 +1335,40 @@
    if (_dirtyFlags & ENRMDirtyRender) {
      _pendingStyleFingerprint =
          computeStyleFingerprint(newViewProps.markdownStyle) ^ std::hash<bool>{}(newViewProps.allowTrailingMargin);
      NSString *markdownString = ENRMMarkdownForProps(newViewProps);
 -    [self renderMarkdownContent:markdownString];
++    BOOL replacingBlock = NO;
++#if TARGET_OS_OSX
++    replacingBlock = newViewProps.synchronousFirstRender && !oldViewProps.nativeMarkdownBlockId.empty() &&
++                     oldViewProps.nativeMarkdownBlockId != newViewProps.nativeMarkdownBlockId;
++    if (replacingBlock) {
++      [_renderCoordinator invalidate];
++      for (RCTUIView *segment in _segmentViews) {
++        if ([segment isKindOfClass:[EnrichedMarkdownInternalText class]]) {
++          ((EnrichedMarkdownInternalText *)segment).textView.selectedRange = NSMakeRange(0, 0);
++        }
++      }
++    }
++#endif
++    // Recycled rows can cover the entire viewport. Allow more text on swaps, but bound main-thread parsing.
++    NSUInteger synchronousLimit = replacingBlock ? 16384 : 4096;
 +    if (newViewProps.synchronousFirstRender && !_streamingAnimation && !_renderCoordinator.blockAsyncRender &&
-+        _cachedMarkdown == nil && markdownString.length > 0 && markdownString.length <= 4096) {
++        (_cachedMarkdown == nil || replacingBlock) && markdownString.length > 0 &&
++        markdownString.length <= synchronousLimit) {
 +      NSArray *segments = [self parseAndRenderSegments:markdownString];
-+      if (segments) {
-+        [_renderCoordinator invalidate];
++      if (segments || replacingBlock) {
++        if (!replacingBlock) [_renderCoordinator invalidate];
 +        _cachedMarkdown = [markdownString copy];
 +        _renderedStyleFingerprint = _pendingStyleFingerprint;
-+        [self applyRenderedSegments:segments renderedMarkdown:markdownString endsInsideOpenCodeFence:NO];
++        [self applyRenderedSegments:segments ?: @[] renderedMarkdown:markdownString endsInsideOpenCodeFence:NO];
 +      }
 +    } else {
++      if (replacingBlock) {
++        // Long blocks render asynchronously. Never leave the previous block visible while waiting.
++        [self applyRenderedSegments:@[] renderedMarkdown:@"" endsInsideOpenCodeFence:NO];
++      }
 +      [self renderMarkdownContent:markdownString];
 +    }
      _dirtyFlags &= ~ENRMDirtyRender;
