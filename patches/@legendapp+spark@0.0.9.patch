@@ -1,3 +1,32 @@
+diff --git a/vendor/node_modules/@legendapp/spark-desktop-windows/macos/RNDesktopWindows.mm b/vendor/node_modules/@legendapp/spark-desktop-windows/macos/RNDesktopWindows.mm
+index 567fa44..2543561 100644
+--- a/vendor/node_modules/@legendapp/spark-desktop-windows/macos/RNDesktopWindows.mm
++++ b/vendor/node_modules/@legendapp/spark-desktop-windows/macos/RNDesktopWindows.mm
+@@ -294,7 +294,8 @@ - (void)call:(NSString *)method args:(NSString *)json resolve:(RCTPromiseResolve
+       if (args[@"position"] && !screen) { reject(@"E_NOT_FOUND", @"Display is disconnected", nil); return; }
+       if (!screen && saved) for (NSScreen *candidate in NSScreen.screens) if ([SparkPersistentScreenId(candidate) isEqual:saved[@"persistentId"]]) { screen = candidate; break; }
+       if (!screen) screen = parent ? SparkOwningScreen(parent.frame) : SparkPrimaryScreen();
+-      NSDictionary *size = args[@"size"] ?: saved[@"bounds"];
++      // A launch shell already has a frame. Only an explicit position and size replace it together.
++      NSDictionary *size = restoredShell && !args[@"position"] ? saved[@"bounds"] : args[@"size"] ?: saved[@"bounds"];
+       CGFloat width = size ? [size[@"width"] doubleValue] : 640, height = size ? [size[@"height"] doubleValue] : 480;
+       width = MIN(MAX(width, window.minSize.width), window.maxSize.width); height = MIN(MAX(height, window.minSize.height), window.maxSize.height);
+       NSRect frame = NSMakeRect(NSMidX(screen.visibleFrame) - width / 2, NSMidY(screen.visibleFrame) - height / 2, width, height);
+@@ -307,7 +308,13 @@ - (void)call:(NSString *)method args:(NSString *)json resolve:(RCTPromiseResolve
+       if (parent && ![args[@"modal"] boolValue]) [parent addChildWindow:window ordered:NSWindowAbove];
+       objc_setAssociatedObject(window, @selector(call:args:resolve:reject:), [args copy], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+       if (![args[@"show"] isEqual:@NO]) {
+-        if ([args[@"modal"] boolValue]) [parent beginSheet:window completionHandler:nil]; else Show(window);
++        if ([args[@"modal"] boolValue]) [parent beginSheet:window completionHandler:nil];
++        else if (args[@"showBehind"]) {
++          // Without a visible window to go behind, order front but leave the key window as it is.
++          NSWindow *front = Window(args[@"showBehind"]);
++          if (front.visible) [window orderWindow:NSWindowBelow relativeTo:front.windowNumber]; else [window orderFront:nil];
++        }
++        else Show(window);
+       } else [window orderOut:nil];
+       Event(@"opened", key); Event(@"visibilityChanged", key); resolve(SparkJSON(Info(key, window))); return;
+     }
 diff --git a/vendor/node_modules/@legendapp/spark-ui/macos/RNSparkTextInput.mm b/vendor/node_modules/@legendapp/spark-ui/macos/RNSparkTextInput.mm
 index 9d696ffb..e9401252 100644
 --- a/vendor/node_modules/@legendapp/spark-ui/macos/RNSparkTextInput.mm
@@ -373,25 +402,6 @@ index 6a775b9ddd414ca2d6e06ab7af59c93f8433a607..79093610ab4189a15c5f5a30e4a2959f
    const temporary = `${file}.spark-${process.pid}.tmp`;
    fs.writeFileSync(temporary, patched);
    fs.renameSync(temporary, file);
-diff --git a/vendor/node_modules/@legendapp/spark-desktop-windows/macos/RNDesktopWindows.mm b/vendor/node_modules/@legendapp/spark-desktop-windows/macos/RNDesktopWindows.mm
-index 567fa44..22e2fac 100644
---- a/vendor/node_modules/@legendapp/spark-desktop-windows/macos/RNDesktopWindows.mm
-+++ b/vendor/node_modules/@legendapp/spark-desktop-windows/macos/RNDesktopWindows.mm
-@@ -307,7 +307,13 @@ - (void)call:(NSString *)method args:(NSString *)json resolve:(RCTPromiseResolve
-       if (parent && ![args[@"modal"] boolValue]) [parent addChildWindow:window ordered:NSWindowAbove];
-       objc_setAssociatedObject(window, @selector(call:args:resolve:reject:), [args copy], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-       if (![args[@"show"] isEqual:@NO]) {
--        if ([args[@"modal"] boolValue]) [parent beginSheet:window completionHandler:nil]; else Show(window);
-+        if ([args[@"modal"] boolValue]) [parent beginSheet:window completionHandler:nil];
-+        else if (args[@"showBehind"]) {
-+          // Without a visible window to go behind, order front but leave the key window as it is.
-+          NSWindow *front = Window(args[@"showBehind"]);
-+          if (front.visible) [window orderWindow:NSWindowBelow relativeTo:front.windowNumber]; else [window orderFront:nil];
-+        }
-+        else Show(window);
-       } else [window orderOut:nil];
-       Event(@"opened", key); Event(@"visibilityChanged", key); resolve(SparkJSON(Info(key, window))); return;
-     }
 diff --git a/vendor/node_modules/@legendapp/spark-desktop-windows/macos/window-manager/RNWindowManager.mm b/vendor/node_modules/@legendapp/spark-desktop-windows/macos/window-manager/RNWindowManager.mm
 index 6247314..455e5bd 100644
 --- a/vendor/node_modules/@legendapp/spark-desktop-windows/macos/window-manager/RNWindowManager.mm
