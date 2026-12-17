@@ -1,5 +1,5 @@
 diff --git a/vendor/node_modules/@legendapp/spark-desktop-windows/macos/RNDesktopWindows.mm b/vendor/node_modules/@legendapp/spark-desktop-windows/macos/RNDesktopWindows.mm
-index 567fa44..2543561 100644
+index 567fa44..25435617a7ffb691739c96e1292fd4d87fd71753 100644
 --- a/vendor/node_modules/@legendapp/spark-desktop-windows/macos/RNDesktopWindows.mm
 +++ b/vendor/node_modules/@legendapp/spark-desktop-windows/macos/RNDesktopWindows.mm
 @@ -294,7 +294,8 @@ - (void)call:(NSString *)method args:(NSString *)json resolve:(RCTPromiseResolve
@@ -948,7 +948,7 @@ index 2ef3659..2b8aff9 100644
    sidebarRow: { flexDirection: "row", alignItems: "center", height: 30, gap: 10, paddingHorizontal: 10 },
    sidebarIcon: { width: 20, height: 20, alignItems: "center", justifyContent: "center" },
 diff --git a/vendor/node_modules/@legendapp/spark-ui/macos/appkit-split-view/RNSidebarSplitViewComponent.mm b/vendor/node_modules/@legendapp/spark-ui/macos/appkit-split-view/RNSidebarSplitViewComponent.mm
-index d122726..7c5d796 100644
+index d122726..63f5a70 100644
 --- a/vendor/node_modules/@legendapp/spark-ui/macos/appkit-split-view/RNSidebarSplitViewComponent.mm
 +++ b/vendor/node_modules/@legendapp/spark-ui/macos/appkit-split-view/RNSidebarSplitViewComponent.mm
 @@ -10,6 +10,8 @@
@@ -1161,7 +1161,19 @@ index d122726..7c5d796 100644
      [self layout];
    }
    return self;
-@@ -436,15 +551,31 @@ - (void)layout
+@@ -422,7 +537,10 @@ - (void)layout
+   _controller.view.frame = self.bounds;
+   CGFloat sidebarWidth = MIN(_sidebarWidth,
+     MAX(0, NSWidth(self.bounds) - _contentMinWidth - _controller.splitView.dividerThickness));
+-  [_controller.splitView setPosition:sidebarWidth ofDividerAtIndex:0];
++  // Setting a positive divider position reopens a collapsed AppKit sidebar.
++  if (!_controller.splitViewItems.firstObject.collapsed) {
++    [_controller.splitView setPosition:sidebarWidth ofDividerAtIndex:0];
++  }
+   [_controller.splitView adjustSubviews];
+   [_controller.view layoutSubtreeIfNeeded];
+   NSRect contentFrame = [_controller.view convertRect:_controller.view.bounds toView:_content];
+@@ -436,15 +554,31 @@ - (void)layout
  - (void)splitViewDidMount:(NSNotification *)notification
  {
    NSView *mountedView = notification.object;
@@ -1195,7 +1207,7 @@ index d122726..7c5d796 100644
      return;
    }
    NSWindow *window = self.window;
-@@ -483,7 +614,7 @@ @interface RNSidebarSplitViewComponent () <RCTSidebarSplitViewViewProtocol>
+@@ -483,7 +617,7 @@ @interface RNSidebarSplitViewComponent () <RCTSidebarSplitViewViewProtocol>
  
  @implementation RNSidebarSplitViewComponent {
  #if TARGET_OS_OSX
@@ -1204,7 +1216,7 @@ index d122726..7c5d796 100644
    NSViewController *_sidebarViewController;
    NSViewController *_contentViewController;
    NSViewController *_listViewController;
-@@ -544,6 +675,7 @@ @implementation RNSidebarSplitViewComponent {
+@@ -544,6 +678,7 @@ @implementation RNSidebarSplitViewComponent {
    CGPoint _lastInspectorOrigin;
    BOOL _lastLayoutReady;
    BOOL _didPublishMount;
@@ -1212,7 +1224,7 @@ index d122726..7c5d796 100644
    NSString *_appearanceName;
    CGFloat _contentTitlebarHeight;
    NSString *_contentTitlebarMaterialName;
-@@ -553,6 +685,13 @@ @implementation RNSidebarSplitViewComponent {
+@@ -553,6 +688,13 @@ @implementation RNSidebarSplitViewComponent {
    NSString *_sidebarTitlebarOverlayColorValue;
    CGFloat _sidebarTitlebarOverlayOpacity;
    NSView *_sidebarTitlebarMaterialView;
@@ -1226,7 +1238,7 @@ index d122726..7c5d796 100644
    NSSplitViewItemAccessoryViewController *_sidebarScrollEdgeAccessory API_AVAILABLE(macos(26.0));
    NSLayoutConstraint *_sidebarScrollEdgeHeight;
  #else
-@@ -932,6 +1071,105 @@ - (void)layoutSidebarTitlebarMaterialWithHeight:(CGFloat)titlebarHeight
+@@ -932,6 +1074,105 @@ - (void)layoutSidebarTitlebarMaterialWithHeight:(CGFloat)titlebarHeight
                       relativeTo:_sidebarHost];
  }
  
@@ -1332,7 +1344,7 @@ index d122726..7c5d796 100644
  - (void)layoutContentTitlebarMaterial
  {
    if (_contentTitlebarHeight <= 0 ||
-@@ -1056,14 +1294,10 @@ - (void)emitSplitViewDidResizeWithSidebarWidth:(CGFloat)sidebarWidth
+@@ -1056,14 +1297,10 @@ - (void)emitSplitViewDidResizeWithSidebarWidth:(CGFloat)sidebarWidth
      return;
    }
  
@@ -1351,7 +1363,7 @@ index d122726..7c5d796 100644
    CGPoint sidebarOrigin = [self splitViewOriginOfPane:_sidebarContainer];
    CGPoint contentOrigin = [self splitViewOriginOfPane:_contentContainer];
    CGPoint listOrigin = _hasList ? [self splitViewOriginOfPane:_listContainer] : CGPointZero;
-@@ -1156,6 +1390,7 @@ - (BOOL)applyEstimatedSplitViewLayoutForBounds:(CGRect)bounds layoutReady:(BOOL)
+@@ -1156,6 +1393,7 @@ - (BOOL)applyEstimatedSplitViewLayoutForBounds:(CGRect)bounds layoutReady:(BOOL)
      inspectorX = 0;
    }
    _splitViewController.view.frame = bounds;
@@ -1359,7 +1371,7 @@ index d122726..7c5d796 100644
    _splitViewController.splitView.frame = bounds;
    [self setPane:_sidebarContainer splitViewFrame:CGRectMake(sidebarX, 0, sidebarWidth, bounds.size.height)];
    [self setPane:_listContainer splitViewFrame:CGRectMake(listX, 0, listWidth, bounds.size.height)];
-@@ -1290,6 +1525,7 @@ - (void)applyDividerPositionForBounds:(CGRect)bounds
+@@ -1290,6 +1528,7 @@ - (void)applyDividerPositionForBounds:(CGRect)bounds
  
  - (void)splitViewDidResize
  {
@@ -1367,7 +1379,7 @@ index d122726..7c5d796 100644
    if (_layingOutSplitView) {
      return;
    }
-@@ -1327,6 +1563,7 @@ - (void)layoutSplitView
+@@ -1327,6 +1566,7 @@ - (void)layoutSplitView
    _layingOutSplitView = YES;
    CGRect bounds = [self currentLayoutBounds];
    _splitViewController.view.frame = bounds;
@@ -1375,7 +1387,7 @@ index d122726..7c5d796 100644
    _splitViewController.splitView.frame = bounds;
    [self updateSplitItemSizing];
    [self updateListItem];
-@@ -1341,6 +1578,7 @@ - (void)layoutSplitView
+@@ -1341,6 +1581,7 @@ - (void)layoutSplitView
    }
    [self applyDividerPositionForBounds:bounds];
    [_splitViewController.view layoutSubtreeIfNeeded];
@@ -1383,7 +1395,7 @@ index d122726..7c5d796 100644
    [self layoutContentTitlebarMaterial];
    _layingOutSplitView = NO;
    [self publishSplitViewLayoutAllowEstimatedReady:YES];
-@@ -1505,13 +1743,34 @@ - (void)unmountChildComponentView:(RCTUIView<RCTComponentViewProtocol> *)childCo
+@@ -1505,13 +1746,34 @@ - (void)unmountChildComponentView:(RCTUIView<RCTComponentViewProtocol> *)childCo
    [super unmountChildComponentView:childComponentView index:index];
  }
  
@@ -1419,7 +1431,7 @@ index d122726..7c5d796 100644
    BOOL widthChanged = oldProps && self.window && (fabs(_sidebarWidth - next.sidebarWidth) >= 0.5
      || fabs(_listWidth - next.listWidth) >= 0.5 || fabs(_inspectorWidth - next.inspectorWidth) >= 0.5);
    RNSidebarSplitViewNativeSplitView *split = (RNSidebarSplitViewNativeSplitView *)_splitViewController.splitView;
-@@ -1527,6 +1786,20 @@ - (void)updateProps:(Props::Shared const &)props oldProps:(Props::Shared const &
+@@ -1527,6 +1789,20 @@ - (void)updateProps:(Props::Shared const &)props oldProps:(Props::Shared const &
  }
  
  #if TARGET_OS_OSX
@@ -1440,7 +1452,7 @@ index d122726..7c5d796 100644
  - (void)flushSplitViewProps
  {
    if (_splitViewPropsScheduled) [self applySplitViewProps];
-@@ -1625,6 +1898,17 @@ - (void)applySplitViewProps
+@@ -1625,6 +1901,17 @@ - (void)applySplitViewProps
    if (collapsedPropChanged) {
      _sidebarCollapsed = newProps.sidebarCollapsed;
    }
@@ -1458,7 +1470,7 @@ index d122726..7c5d796 100644
    // Apply the winning prop before accessory/list mutations can trigger resize observers. A prop can match the
    // adopted effective state while overriding a newer, unobserved native toggle; that still needs final metrics.
    shouldRelayout = shouldRelayout || _sidebarItem.collapsed != _sidebarCollapsed || _inspectorItem.collapsed != _inspectorCollapsed;
-@@ -1639,6 +1923,12 @@ - (void)applySplitViewProps
+@@ -1639,6 +1926,12 @@ - (void)applySplitViewProps
    _contentTitlebarOverlayOpacity = nextContentTitlebarOverlayOpacity;
    _sidebarTitlebarOverlayColorValue = nextSidebarTitlebarOverlayColorValue;
    _sidebarTitlebarOverlayOpacity = nextSidebarTitlebarOverlayOpacity;
@@ -1471,7 +1483,7 @@ index d122726..7c5d796 100644
    if (shouldRecreateContentTitlebarMaterial) {
      [self removeContentTitlebarMaterial];
    }
-@@ -1649,6 +1939,11 @@ - (void)applySplitViewProps
+@@ -1649,6 +1942,11 @@ - (void)applySplitViewProps
      _appearanceName = nextAppearanceName;
      [self applyAppearance];
    }
@@ -1483,7 +1495,7 @@ index d122726..7c5d796 100644
    _layingOutSplitView = wasLayingOutSplitView;
    if (shouldRelayout || shouldRecreateContentTitlebarMaterial || shouldRecreateSidebarTitlebarMaterial) {
      [self invalidatePublishedLayout];
-@@ -1697,6 +1992,9 @@ - (void)viewDidMoveToWindow
+@@ -1697,6 +1995,9 @@ - (void)viewDidMoveToWindow
  {
    [super viewDidMoveToWindow];
  
@@ -1493,7 +1505,7 @@ index d122726..7c5d796 100644
    if (self.window) {
      dispatch_async(dispatch_get_main_queue(), ^{
        if (self.window) {
-@@ -1762,12 +2060,24 @@ - (void)prepareForRecycle
+@@ -1762,12 +2063,24 @@ - (void)prepareForRecycle
    _lastLayoutReady = NO;
    _appearanceName = @"system";
    _didPublishMount = NO;
@@ -1518,7 +1530,7 @@ index d122726..7c5d796 100644
    [self removeContentTitlebarMaterial];
    [self removeSidebarTitlebarMaterial];
    [self applyAppearance];
-@@ -1826,7 +2136,11 @@ + (ComponentDescriptorProvider)componentDescriptorProvider
+@@ -1826,7 +2139,11 @@ + (ComponentDescriptorProvider)componentDescriptorProvider
    if (!view) {
      return NO;
    }
@@ -1530,7 +1542,7 @@ index d122726..7c5d796 100644
    // The split panes own their backgrounds. Do not carry the host's temporary
    // solid startup fill underneath AppKit's floating sidebar after the swap.
    if ([rootView respondsToSelector:@selector(setBackgroundColor:)]) {
-@@ -1834,7 +2148,13 @@ + (ComponentDescriptorProvider)componentDescriptorProvider
+@@ -1834,7 +2151,13 @@ + (ComponentDescriptorProvider)componentDescriptorProvider
    }
    rootView.layer.backgroundColor = NSColor.clearColor.CGColor;
    rootView.frame = window.contentView.bounds;
