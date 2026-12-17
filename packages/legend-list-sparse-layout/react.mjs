@@ -8546,7 +8546,7 @@ function getAutoOtherAxisStyle({
   if (!needsOtherAxisSize || !otherAxisSize || otherAxisSize <= 0) {
     return void 0;
   }
-  return horizontal ? { height: otherAxisSize } : { width: otherAxisSize };
+  return horizontal ? { minHeight: otherAxisSize } : { minWidth: otherAxisSize };
 }
 function useValueListener$(key2, callback) {
   const ctx = useStateContext();
