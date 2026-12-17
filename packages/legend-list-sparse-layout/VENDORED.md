@@ -3,9 +3,7 @@
 All apps resolve `@legendapp/list` here through the root Bun catalog and override.
 Both snapshots come from LegendApp/legend-list branch `synchronous-on-sparse-layout-63`.
 
-- The JavaScript bundle and declarations use `cc39b5d340ca4f5477300902c96d7e929c4c6435`.
-- The sibling `legend-list-synchronous-scroll` macOS adapter uses `b0bc5bf34017d8a256db01e75ccac69ec1649b8d`
-  for native wheel scheduling and gesture cancellation.
+The JavaScript, declarations and macOS adapter use `69d17f1a3dacd84d0be5b624ef870c0afe975c36`.
 
 To refresh, run `bun run build` in Legend List and copy the JavaScript,
 declarations, license and package manifest from `dist`. Keep the package private

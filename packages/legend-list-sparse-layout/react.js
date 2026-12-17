@@ -1,6 +1,6 @@
 'use strict';
 
-var React17 = require('react');
+var React18 = require('react');
 var ReactDOM = require('react-dom');
 
 function _interopNamespace(e) {
@@ -21,10 +21,57 @@ function _interopNamespace(e) {
   return Object.freeze(n);
 }
 
-var React17__namespace = /*#__PURE__*/_interopNamespace(React17);
+var React18__namespace = /*#__PURE__*/_interopNamespace(React18);
 var ReactDOM__namespace = /*#__PURE__*/_interopNamespace(ReactDOM);
 
 // src/components/LegendList.tsx
+
+// src/core/LayoutStore.ts
+function createListLayout(store, propEstimatedSize = store.getEstimatedSize()) {
+  return Object.assign(store, { W: false, xa: 0, Ua: propEstimatedSize });
+}
+function sameSpanInputs(prev, next) {
+  return !!prev && prev.data === next.data && Object.is(prev.dataKey, next.dataKey) && Object.is(prev.dataVersion, next.dataVersion) && Object.is(prev.extraData, next.extraData) && prev.numColumns === next.numColumns && prev.overrideItemLayout === next.overrideItemLayout;
+}
+function transformIndex(index2, op, dropInvalid) {
+  if (op.type === "move") {
+    const { from, to, count } = op;
+    if (index2 >= from && index2 < from + count) return to + index2 - from;
+    const afterRemoval = index2 >= from + count ? index2 - count : index2;
+    return afterRemoval >= to ? afterRemoval + count : afterRemoval;
+  }
+  if (dropInvalid && op.type === "update" && op.layout === "invalidate" && index2 >= op.index && index2 < op.index + op.count)
+    return -1;
+  if (op.type !== "splice" || index2 < op.index) return index2;
+  if (index2 >= op.index + op.deleteCount) return index2 + op.insertCount - op.deleteCount;
+  return dropInvalid ? -1 : Math.min(index2, op.index + Math.max(0, op.insertCount - 1));
+}
+function isValidIndex(index2, length) {
+  return index2 !== void 0 && Number.isInteger(index2) && index2 >= 0 && index2 < length;
+}
+function assertMoveRange(length, from, to, count) {
+  assertMutationRange(length, from, count, "move");
+  if (!Number.isInteger(to) || to < 0 || to > length - count) {
+    throw new RangeError(`LayoutStore move destination ${to} is invalid for length ${length} and count ${count}`);
+  }
+}
+function assertMutationRange(length, index2, count, operation) {
+  if (!Number.isInteger(index2) || !Number.isInteger(count) || index2 < 0 || count < 0 || index2 + count > length) {
+    throw new RangeError(`LayoutStore ${operation} range ${index2}:${count} is invalid for length ${length}`);
+  }
+}
+function normalizeLength(length) {
+  if (!Number.isInteger(length) || length < 0) {
+    throw new RangeError(`LayoutStore length must be a non-negative integer. Received ${length}`);
+  }
+  return length;
+}
+function normalizeSize(size) {
+  if (!Number.isFinite(size) || size < 0) {
+    throw new RangeError(`Layout size must be a finite non-negative number. Received ${size}`);
+  }
+  return size;
+}
 
 // src/core/IndexedData.ts
 var ArrayDataAdapter = class {
@@ -51,7 +98,7 @@ var DataSourceAdapter = class {
   }
   getIndex(key2, length) {
     const index2 = this.source.getIndex?.(key2);
-    if (index2 !== void 0 && Number.isInteger(index2) && index2 >= 0 && index2 < length && this.getKey(index2) === key2) {
+    if (isValidIndex(index2, length) && this.getKey(index2) === key2) {
       return index2;
     }
   }
@@ -96,7 +143,7 @@ function findIndexForKey(state, key2) {
   if (data2.source) return data2.getIndex(key2, length);
   if (!data2.keyExtractor) {
     const index2 = Number(key2);
-    return Number.isInteger(index2) && String(index2) === key2 && index2 >= 0 && index2 < length ? index2 : void 0;
+    return isValidIndex(index2, length) && String(index2) === key2 ? index2 : void 0;
   }
   for (let index2 = 0; index2 < length; index2++) {
     if (data2.getKey(index2) === key2) return index2;
@@ -107,20 +154,20 @@ function findIndexForKey(state, key2) {
 var createAnimatedValue = (value) => value;
 
 // src/state/state.tsx
-var ContextState = /* @__PURE__ */ React17__namespace.createContext(null);
-var ContainerStyleContext = /* @__PURE__ */ React17__namespace.createContext(void 0);
+var ContextState = /* @__PURE__ */ React18__namespace.createContext(null);
+var ContainerStyleContext = /* @__PURE__ */ React18__namespace.createContext(void 0);
 var SIGNAL_NAMES_SEPARATOR = "\0";
 function StateProvider({ children }) {
-  const [value] = React17__namespace.useState(() => ({
+  const [value] = React18__namespace.useState(() => ({
     animatedScrollY: createAnimatedValue(0),
     columnWrapperStyle: void 0,
     listeners: /* @__PURE__ */ new Map(),
     Ha: /* @__PURE__ */ new Map(),
-    ja: /* @__PURE__ */ new Map(),
+    ia: /* @__PURE__ */ new Map(),
     Ia: /* @__PURE__ */ new Map(),
-    W: /* @__PURE__ */ new Map(),
-    oa: void 0,
-    xa: /* @__PURE__ */ new Map(),
+    X: /* @__PURE__ */ new Map(),
+    na: void 0,
+    ya: /* @__PURE__ */ new Map(),
     scrollAxisGap: 0,
     state: void 0,
     values: /* @__PURE__ */ new Map([
@@ -141,10 +188,10 @@ function StateProvider({ children }) {
     ]),
     viewRefs: /* @__PURE__ */ new Map()
   }));
-  return /* @__PURE__ */ React17__namespace.createElement(ContextState.Provider, { value }, children);
+  return /* @__PURE__ */ React18__namespace.createElement(ContextState.Provider, { value }, children);
 }
 function useStateContext() {
-  return React17__namespace.useContext(ContextState);
+  return React18__namespace.useContext(ContextState);
 }
 function createSignalStore(ctx, names) {
   let snapshot = [];
@@ -215,11 +262,11 @@ function subscribeToKey(map, key2, cb, onEmpty) {
   };
 }
 function listenPosition$(ctx, key2, cb) {
-  return subscribeToKey(ctx.xa, key2, cb, () => ctx.state.layout?.Ja?.delete(key2));
+  return subscribeToKey(ctx.ya, key2, cb, () => ctx.state.layout?.Ja?.delete(key2));
 }
 function notifyPosition$(ctx, key2, offset) {
   var _a;
-  const listeners = ctx.xa.get(key2);
+  const listeners = ctx.ya.get(key2);
   if (!listeners) return;
   const layout = ctx.state.layout;
   if (layout) {
@@ -235,17 +282,17 @@ function notifyPosition$(ctx, key2, offset) {
   for (const listener of listeners) listener(offset);
 }
 function useArr$(signalNames) {
-  const ctx = React17__namespace.useContext(ContextState);
+  const ctx = React18__namespace.useContext(ContextState);
   const key2 = signalNames.join(SIGNAL_NAMES_SEPARATOR);
-  const { subscribe, get } = React17__namespace.useMemo(
+  const { subscribe, get } = React18__namespace.useMemo(
     () => createSignalStore(ctx, key2.split(SIGNAL_NAMES_SEPARATOR)),
     [ctx, key2]
   );
-  return React17__namespace.useSyncExternalStore(subscribe, get, get);
+  return React18__namespace.useSyncExternalStore(subscribe, get, get);
 }
 function useSelector$(signalName, selector) {
-  const ctx = React17__namespace.useContext(ContextState);
-  const { get, subscribe } = React17__namespace.useMemo(
+  const ctx = React18__namespace.useContext(ContextState);
+  const { get, subscribe } = React18__namespace.useMemo(
     () => ({
       get: () => ctx?.values.get(signalName),
       subscribe: (cb) => ctx ? listen$(ctx, signalName, cb) : () => {
@@ -254,7 +301,7 @@ function useSelector$(signalName, selector) {
     [ctx, signalName]
   );
   const read = selector ? () => selector(get()) : get;
-  return React17__namespace.useSyncExternalStore(subscribe, read, read);
+  return React18__namespace.useSyncExternalStore(subscribe, read, read);
 }
 
 // src/utils/devEnvironment.ts
@@ -342,8 +389,8 @@ function useDevChecks(ctx, props) {
     );
   }
   const hasAnchoredEndSpace = !!anchoredEndSpace;
-  React17.useEffect(() => globalThis.__LEGEND_LIST_DEV_HOOK__?.(ctx), [ctx]);
-  React17.useEffect(() => {
+  React18.useEffect(() => globalThis.__LEGEND_LIST_DEV_HOOK__?.(ctx), [ctx]);
+  React18.useEffect(() => {
     if (hasAnchoredEndSpace && (numColumns ?? 1) > 1) {
       warnDevOnce(
         "anchoredEndSpaceNumColumns",
@@ -357,7 +404,7 @@ function useDevChecks(ctx, props) {
       );
     }
   }, [hasAnchoredEndSpace, numColumns, renderScrollComponent, scrollElement, useWindowScroll]);
-  React17.useEffect(() => {
+  React18.useEffect(() => {
     const { state } = ctx;
     if (state.props.hasExternalScroll) return;
     const dataLength = getDataLength(state);
@@ -484,7 +531,7 @@ function getEndAlignedViewOffset(stylePaddingEnd, footerSize = 0) {
   return -stylePaddingEnd - footerSize;
 }
 function isEndOfContentTarget(target, dataLength) {
-  return !!target && dataLength > 0 && target.viewPosition === 1 && !!target.ka && target.index !== void 0 && target.index >= dataLength - 1;
+  return !!target && dataLength > 0 && target.viewPosition === 1 && !!target.ja && target.index !== void 0 && target.index >= dataLength - 1;
 }
 
 // src/utils/rtl.ts
@@ -513,7 +560,7 @@ function getNativeHorizontalRTLScrollType(state) {
       return mode2;
     }
   }
-  return state?.la ?? ("negative" );
+  return state?.ka ?? ("negative" );
 }
 function invalidateHorizontalRTLScrollType(state) {
   if (isHorizontalRTL(state)) {
@@ -582,17 +629,17 @@ function peekLogicalHorizontalOffset(state, rawOffset, maxOffset) {
 }
 function toLogicalHorizontalOffset(state, rawOffset, contentWidth) {
   if (!isHorizontalRTL(state)) {
-    state.la = void 0;
+    state.ka = void 0;
     return rawOffset;
   }
   const maxOffset = getHorizontalMaxOffset(state, contentWidth);
   const mode2 = getNativeHorizontalRTLScrollType(state);
   if (mode2 === "normal") {
-    state.la = "normal";
+    state.ka = "normal";
     return clampHorizontalOffset(rawOffset, maxOffset);
   }
   if (rawOffset < 0 || mode2 === "negative") {
-    state.la = "negative";
+    state.ka = "negative";
     return clampHorizontalOffset(-rawOffset, maxOffset);
   }
   if (maxOffset === void 0) {
@@ -601,10 +648,10 @@ function toLogicalHorizontalOffset(state, rawOffset, contentWidth) {
   const normalOffset = rawOffset;
   const invertedOffset = maxOffset - rawOffset;
   if (!Number.isFinite(invertedOffset)) {
-    state.la = "normal";
+    state.ka = "normal";
     return normalOffset;
   }
-  const previousMode = state.la;
+  const previousMode = state.ka;
   if (previousMode === "inverted") {
     return clampHorizontalOffset(invertedOffset, maxOffset);
   }
@@ -612,14 +659,14 @@ function toLogicalHorizontalOffset(state, rawOffset, contentWidth) {
     return clampHorizontalOffset(normalOffset, maxOffset);
   }
   if (!state.ba) {
-    state.la = "inverted";
+    state.ka = "inverted";
     return clampHorizontalOffset(invertedOffset, maxOffset);
   }
   const referenceScroll = state.scroll;
   const distanceNormal = Math.abs(normalOffset - referenceScroll);
   const distanceInverted = Math.abs(invertedOffset - referenceScroll);
   const useInverted = distanceInverted + 0.5 < distanceNormal;
-  state.la = useInverted ? "inverted" : "normal";
+  state.ka = useInverted ? "inverted" : "normal";
   return clampHorizontalOffset(useInverted ? invertedOffset : normalOffset, maxOffset);
 }
 
@@ -776,7 +823,7 @@ function syncScrollActive(ctx) {
   set$(
     ctx,
     "isScrollActive",
-    !!state.U || !!state.Y || !!state.scrollingTo || !!state.b
+    !!state.U || !!state.Z || !!state.scrollingTo || !!state.b
   );
 }
 function detachScrollRequest(state, request) {
@@ -787,7 +834,7 @@ function detachScrollRequest(state, request) {
 }
 function cancelImperativeScroll(state) {
   replaceScrollTarget(state);
-  state.Z = void 0;
+  state._ = void 0;
   detachScrollRequest(state, state.b)?.();
 }
 
@@ -941,7 +988,7 @@ function preservesOffsetTarget(ctx, source) {
   const target = state.scrollingTo;
   {
     if (hasNativeScrollToStart(ctx)) return true;
-    if (source !== "data" && !target && !state.b && !state.U && !state.Y && state.m && peek$(ctx, "readyToRender") && state.h.current?.isScrollInRange?.() !== false && state.h.current?.getCurrentScrollOffset?.() === 0)
+    if (source !== "data" && !target && !state.b && !state.U && !state.Z && state.m && peek$(ctx, "readyToRender") && state.h.current?.isScrollInRange?.() !== false && state.h.current?.getCurrentScrollOffset?.() === 0)
       return true;
   }
   return source === "item-size" && target && target.index === void 0 && !target.q;
@@ -1073,7 +1120,7 @@ function checkThreshold(ctx, edge, distance, threshold, allowedEdge, endContentS
   }
   const reached = state[reachedKey];
   if (reached == null) state[reachedKey] = false;
-  if (start ? !props.onStartReached || state.Z || state.b?.waiting : !props.onEndReached) {
+  if (start ? !props.onStartReached || state._ || state.b?.waiting : !props.onEndReached) {
     return;
   }
   const { dataSource } = props;
@@ -1136,10 +1183,10 @@ function getDistanceFromStart(ctx, offset = ctx.state.scroll) {
 }
 function takeStartEdgeSeekAllowance(ctx) {
   const { state } = ctx;
-  const offset = state.Z?.observedOffset;
+  const offset = state._?.observedOffset;
   if (state.scrollingTo) return;
   if (offset === void 0 || !(Math.abs(getDistanceFromStart(ctx, offset)) <= EDGE_POSITION_EPSILON)) return;
-  state.Z = void 0;
+  state._ = void 0;
   if (!state.r && Math.abs(getDistanceFromStart(ctx)) <= EDGE_POSITION_EPSILON) {
     return "start";
   }
@@ -1216,7 +1263,7 @@ function checkAtBottom(ctx, allowedEdge, contentSize) {
   if (contentSize > 0 && queuedInitialLayout) {
     const isContentLess = contentSize < scrollLength;
     const isAtEnd = isContentLess || distanceFromEnd <= EDGE_POSITION_EPSILON;
-    const deferEndExit = !isAtEnd && state.Ua && (maintainingScrollAtEnd === "pending-instant" || maintainingScrollAtEnd === "pending-animated") && !state.J && peek$(ctx, "isAtEnd");
+    const deferEndExit = !isAtEnd && state.Va && (maintainingScrollAtEnd === "pending-instant" || maintainingScrollAtEnd === "pending-animated") && !state.J && peek$(ctx, "isAtEnd");
     if (!deferEndExit) set$(ctx, "isAtEnd", isAtEnd);
     set$(ctx, "isNearEnd", isContentLess || distanceFromEnd <= onEndReachedThreshold * scrollLength);
     set$(
@@ -1378,16 +1425,13 @@ function getEffectiveDrawDistance(ctx, mode2) {
   if (shouldCapDrawDistance) {
     return Math.min(drawDistance, INITIAL_DRAW_DISTANCE);
   }
-  return needsFullInitialDrawDistance ? drawDistance : Math.min(drawDistance, ctx.state.fa ?? drawDistance);
+  return needsFullInitialDrawDistance ? drawDistance : Math.min(drawDistance, ctx.state.oa ?? drawDistance);
 }
 function isSparePoolPending(state) {
-  return !state.Va && state.props.drawDistance > INITIAL_DRAW_DISTANCE;
+  return !state.Wa && state.props.drawDistance > INITIAL_DRAW_DISTANCE;
 }
 function resumeJumpBuffer(state) {
-  if (state.fa !== 0) return false;
-  state.fa = void 0;
-  state.k = void 0;
-  return true;
+  return false;
 }
 function scheduleFullDrawDistancePrewarm(ctx, afterJump = false) {
   const { state } = ctx;
@@ -1407,22 +1451,19 @@ function scheduleFullDrawDistancePrewarm(ctx, afterJump = false) {
         set$(ctx, "numContainersPooled", pooled);
       }
     }
-    state.Va = peek$(ctx, "readyToRender");
-    if (afterJump) {
-      if (!resumeJumpBuffer(state)) return;
-    } else if (state.fa !== void 0) {
-      state.fa += Math.max(1, state.scrollLength / 2);
-      if (state.fa >= state.props.drawDistance) {
-        state.fa = void 0;
+    state.Wa = peek$(ctx, "readyToRender");
+    if (state.oa !== void 0) {
+      state.oa += Math.max(1, state.scrollLength / 2);
+      if (state.oa >= state.props.drawDistance) {
+        state.oa = void 0;
       } else {
         state.a.timeout(widen, DRAW_DISTANCE_STEP_DELAY, "k" /* fullDrawDistancePrewarm */);
       }
     }
     state.C?.();
   };
-  if (afterJump) state.a.frame(widen, "k" /* fullDrawDistancePrewarm */);
-  else {
-    const delay = state.didSeedViewport ? DRAW_DISTANCE_STEP_DELAY : FULL_DRAW_DISTANCE_PREWARM_DELAY;
+  {
+    const delay = FULL_DRAW_DISTANCE_PREWARM_DELAY;
     state.a.timeout(widen, delay, "k" /* fullDrawDistancePrewarm */);
   }
 }
@@ -1436,7 +1477,7 @@ function resetInitialRenderState(ctx, {
   if (resetLayout) {
     state.u = false;
     state.ea = false;
-    state.Aa = void 0;
+    state.Ba = void 0;
     state.pa.length = 0;
     state.a.cancel("C" /* renderRangeProjection */);
     state.L = void 0;
@@ -1448,8 +1489,8 @@ function resetInitialRenderState(ctx, {
   if (resetInitialScroll) {
     state.m = false;
   }
-  state.didSeedViewport = false;
-  state.Va = false;
+  state.prewarmAfterFirstPaint = false;
+  state.Wa = false;
   set$(ctx, "readyToRender", false);
   resetAdaptiveRender(ctx);
 }
@@ -1474,7 +1515,7 @@ function setInitialRenderState(ctx, {
     set$(ctx, "readyToRender", true);
     setAdaptiveRender(ctx, "normal", "ready");
     if (state.props.drawDistance > INITIAL_DRAW_DISTANCE) {
-      state.fa = INITIAL_DRAW_DISTANCE;
+      state.oa = INITIAL_DRAW_DISTANCE;
       scheduleFullDrawDistancePrewarm(ctx);
     }
     if (!state.lb) {
@@ -1596,14 +1637,14 @@ function recordItemSize(state, key2, size, fixed) {
   if (state.sizes.size) state.sizes.delete(key2);
   state.l.set(key2, size);
   if (fixed) {
-    state[_a = "ga"] ?? (state[_a] = /* @__PURE__ */ new Set());
-    state.ga.add(key2);
-  } else state.ga?.delete(key2);
+    state[_a = "fa"] ?? (state[_a] = /* @__PURE__ */ new Set());
+    state.fa.add(key2);
+  } else state.fa?.delete(key2);
 }
 function forgetItemSize(state, key2) {
   state.l.delete(key2);
   state.sizes.delete(key2);
-  state.ga?.delete(key2);
+  state.fa?.delete(key2);
 }
 function resolveFixedItemLayoutSize(ctx, index2, data2, key2, resolved) {
   const size = resolveFixedItemSize(ctx.state, index2, data2, resolved);
@@ -1653,7 +1694,7 @@ function resolveContainerItemMetadata(state, containerId, itemIndex, itemData) {
 function clearItemSizeHistory(state, mode2 = "full") {
   if (mode2 === "full") {
     state.sizes.clear();
-    state.ga?.clear();
+    state.fa?.clear();
   } else if (state.layout) {
     for (const [key2, size] of state.l) state.sizes.set(key2, size);
   }
@@ -1662,7 +1703,7 @@ function clearItemSizeHistory(state, mode2 = "full") {
   invalidateFixedItemSizes(state);
 }
 function clearChangedFixedSizes(state, previous) {
-  const keys = state.ga;
+  const keys = state.fa;
   if (!keys?.size) return;
   const data2 = state.props.data;
   for (const key2 of keys) {
@@ -1696,50 +1737,6 @@ function invalidateContainerMeasurements(state) {
   }
 }
 
-// src/core/LayoutStore.ts
-function createListLayout(store, propEstimatedSize = store.getEstimatedSize()) {
-  return Object.assign(store, { _: false, Ba: 0, Wa: propEstimatedSize });
-}
-function sameSpanInputs(prev, next) {
-  return !!prev && prev.data === next.data && Object.is(prev.dataKey, next.dataKey) && Object.is(prev.dataVersion, next.dataVersion) && Object.is(prev.extraData, next.extraData) && prev.numColumns === next.numColumns && prev.overrideItemLayout === next.overrideItemLayout;
-}
-function transformIndex(index2, op, dropInvalid) {
-  if (op.type === "move") {
-    const { from, to, count } = op;
-    if (index2 >= from && index2 < from + count) return to + index2 - from;
-    const afterRemoval = index2 >= from + count ? index2 - count : index2;
-    return afterRemoval >= to ? afterRemoval + count : afterRemoval;
-  }
-  if (dropInvalid && op.type === "update" && op.layout === "invalidate" && index2 >= op.index && index2 < op.index + op.count)
-    return -1;
-  if (op.type !== "splice" || index2 < op.index) return index2;
-  if (index2 >= op.index + op.deleteCount) return index2 + op.insertCount - op.deleteCount;
-  return dropInvalid ? -1 : Math.min(index2, op.index + Math.max(0, op.insertCount - 1));
-}
-function assertMoveRange(length, from, to, count) {
-  assertMutationRange(length, from, count, "move");
-  if (!Number.isInteger(to) || to < 0 || to > length - count) {
-    throw new RangeError(`LayoutStore move destination ${to} is invalid for length ${length} and count ${count}`);
-  }
-}
-function assertMutationRange(length, index2, count, operation) {
-  if (!Number.isInteger(index2) || !Number.isInteger(count) || index2 < 0 || count < 0 || index2 + count > length) {
-    throw new RangeError(`LayoutStore ${operation} range ${index2}:${count} is invalid for length ${length}`);
-  }
-}
-function normalizeLength(length) {
-  if (!Number.isInteger(length) || length < 0) {
-    throw new RangeError(`LayoutStore length must be a non-negative integer. Received ${length}`);
-  }
-  return length;
-}
-function normalizeSize(size) {
-  if (!Number.isFinite(size) || size < 0) {
-    throw new RangeError(`Layout size must be a finite non-negative number. Received ${size}`);
-  }
-  return size;
-}
-
 // src/core/Samples.ts
 function sampleSize(size, measured) {
   return measured ? Math.abs(size) : -Math.abs(size);
@@ -1753,6 +1750,9 @@ var Samples = class {
     this.positive = 0;
     this.sum = 0;
     this.total = 0;
+  }
+  get positiveAverage() {
+    return this.positive ? this.sum / this.positive : void 0;
   }
   add(value, delta) {
     this.total += delta * Math.abs(value);
@@ -1921,14 +1921,11 @@ var PrefixLayoutStore = class {
   getMeasuredCount() {
     return this.root?.count ?? 0;
   }
-  getMeasuredAverageSize() {
-    return this.root?.count ? this.root.sum / this.root.count : void 0;
-  }
   getPositiveMeasuredAverageSize() {
-    return this.root?.positive ? this.root.sum / this.root.positive : void 0;
+    return this.root?.positiveAverage;
   }
   hasIndex(index2) {
-    return index2 !== void 0 && Number.isInteger(index2) && index2 >= 0 && index2 < this.length;
+    return isValidIndex(index2, this.length);
   }
   M(index2) {
     if (!this.hasIndex(index2))
@@ -2166,7 +2163,7 @@ function getRenderScrollOffset(ctx, itemOffset, totalSize, startOffset = getStar
   return itemOffset + startOffset > end ? Math.max(0, end) - startOffset : itemOffset;
 }
 function getRenderBufferMultiplier(state, scroll, drawDistance) {
-  return state.props.hasExternalScroll && scroll < 0 || state.Aa === 1 || state.Aa === void 0 && scroll < Math.max(50, drawDistance) ? 1.5 : 0.5;
+  return state.props.hasExternalScroll && scroll < 0 || state.Ba === 1 || state.Ba === void 0 && scroll < Math.max(50, drawDistance) ? 1.5 : 0.5;
 }
 function getRenderViewportEnd(state, scroll, scrollStart, nativeScroll) {
   const overscroll = state.props.hasExternalScroll ? 0 : Math.max(0, -nativeScroll);
@@ -2174,7 +2171,7 @@ function getRenderViewportEnd(state, scroll, scrollStart, nativeScroll) {
 }
 function getBufferedRenderEnd(state, viewportEnd, scrollStart, bufferTop, bufferBottom, projection = 0) {
   const end = viewportEnd + bufferBottom + projection;
-  return scrollStart >= 0 && scrollStart - bufferTop + projection < 0 && state.Va ? Math.max(end, state.scrollLength + bufferTop + bufferBottom + (state.props.estimatedItemSize ?? 0)) : end;
+  return scrollStart >= 0 && scrollStart - bufferTop + projection < 0 && state.Wa ? Math.max(end, state.scrollLength + bufferTop + bufferBottom + (state.props.estimatedItemSize ?? 0)) : end;
 }
 
 // src/core/fixedLayoutMaterialization.ts
@@ -2624,11 +2621,8 @@ var RowLayoutStore = class {
   getTotalSize() {
     return this.s.getTotalSize();
   }
-  getMeasuredAverageSize() {
-    return this.samples.count > 0 ? this.samples.sum / this.samples.count : void 0;
-  }
   getPositiveMeasuredAverageSize() {
-    return this.samples.positive > 0 ? this.samples.sum / this.samples.positive : void 0;
+    return this.samples.positiveAverage;
   }
   everyKnownIndex(matches) {
     for (const index2 of this.p.keys()) if (!matches(index2)) return false;
@@ -2653,7 +2647,7 @@ var RowLayoutStore = class {
     return this.j;
   }
   hasIndex(index2) {
-    return index2 !== void 0 && Number.isInteger(index2) && index2 >= 0 && index2 < this.length;
+    return isValidIndex(index2, this.length);
   }
   replaceKnownSizeEntries(entries, estimatedSize = this.j) {
     const normalizedEstimate = normalizeSize(estimatedSize);
@@ -3058,7 +3052,7 @@ function materializeLayoutStoreRange(ctx, startIndex, endIndex) {
   for (let index2 = start; index2 <= end; index2++) {
     const id = state.f[index2] ?? getId(state, index2);
     state.indexByKey.set(id, index2);
-    if (ctx.xa.has(id)) notifyPosition$(ctx, id, store.getOffset(index2));
+    if (ctx.ya.has(id)) notifyPosition$(ctx, id, store.getOffset(index2));
   }
   return { end, start };
 }
@@ -3102,7 +3096,7 @@ function maybeFlushInitialLayoutStoreEstimate(ctx, options) {
   let didFlush = false;
   const startNoBuffer = state.z;
   const endNoBuffer = state.R;
-  if (store && !store._ && !state.scrollingTo && typeof startNoBuffer === "number" && typeof endNoBuffer === "number" && startNoBuffer >= 0 && endNoBuffer >= startNoBuffer) {
+  if (store && !store.W && !state.scrollingTo && typeof startNoBuffer === "number" && typeof endNoBuffer === "number" && startNoBuffer >= 0 && endNoBuffer >= startNoBuffer) {
     let totalMeasuredSize = 0;
     let measuredCount = 0;
     let areAllVisibleSizesKnown = true;
@@ -3113,22 +3107,22 @@ function maybeFlushInitialLayoutStoreEstimate(ctx, options) {
         areAllVisibleSizesKnown = false;
         break;
       }
-      if (size > 0 && !state.ga?.has(id)) {
+      if (size > 0 && !state.fa?.has(id)) {
         totalMeasuredSize += size;
         measuredCount++;
       }
     }
     if (areAllVisibleSizesKnown && measuredCount >= INITIAL_ESTIMATE_FLUSH_MIN_MEASUREMENTS) {
       const nextEstimate = totalMeasuredSize / measuredCount;
-      store._ = true;
-      store.Ba = 0;
+      store.W = true;
+      store.xa = 0;
       didFlush = flushLayoutStoreEstimate(ctx, nextEstimate, startNoBuffer, options);
     }
   }
   return didFlush;
 }
 function hasEnoughNewMeasurementsForPeriodicFlush(store) {
-  return store.Ba >= PERIODIC_ESTIMATE_FLUSH_MIN_NEW_MEASUREMENTS;
+  return store.xa >= PERIODIC_ESTIMATE_FLUSH_MIN_NEW_MEASUREMENTS;
 }
 function shouldDeferPeriodicEstimateFlush(state) {
   const recentScrollAge = state.Za > 0 ? Date.now() - state.Za : Number.POSITIVE_INFINITY;
@@ -3137,8 +3131,8 @@ function shouldDeferPeriodicEstimateFlush(state) {
 function getEstimateFlushAnchorIndex(state) {
   const dataLength = getDataLength(state);
   let anchorIndex;
-  if (typeof state.ma === "number" && state.ma >= 0) {
-    anchorIndex = state.ma;
+  if (typeof state.la === "number" && state.la >= 0) {
+    anchorIndex = state.la;
   } else if (typeof state.z === "number" && state.z >= 0) {
     anchorIndex = state.z;
   } else if (typeof state.startBuffered === "number" && state.startBuffered >= 0) {
@@ -3156,7 +3150,7 @@ function flushPeriodicLayoutStoreEstimate(ctx) {
     } else {
       const measuredAverage = store.getPositiveMeasuredAverageSize();
       const anchorIndex = getEstimateFlushAnchorIndex(state);
-      store.Ba = 0;
+      store.xa = 0;
       if (measuredAverage !== void 0 && anchorIndex !== void 0) {
         didFlush = flushLayoutStoreEstimate(ctx, measuredAverage, anchorIndex, {
           requireAnchorCorrection: true
@@ -3184,8 +3178,8 @@ function resetLayoutTracking(state) {
   state.a.cancel("o" /* layoutStoreEstimateFlush */);
   const store = state.layout;
   if (store) {
-    store._ = false;
-    store.Ba = 0;
+    store.W = false;
+    store.xa = 0;
     store.Ja = void 0;
   }
 }
@@ -3196,7 +3190,7 @@ function setLayoutStoreMeasuredSize(ctx, index2, size, notifyTotalSize = true, p
   previousSize ?? (previousSize = store.getSize(index2));
   const didChange = store.setMeasuredSize(index2, size);
   if (previousSize !== size || store.getMeasuredCount() !== previousCount) {
-    store.Ba++;
+    store.xa++;
   }
   if (didChange) {
     ctx.state.k = void 0;
@@ -3210,7 +3204,7 @@ function reconcileLayoutStoreDataChange(ctx) {
   const store = state.layout;
   if (!store) return false;
   const { V: previousData, indexedData, f: idCache, props } = state;
-  const { _: didFlushInitialEstimate } = store;
+  const { W: didFlushInitialEstimate } = store;
   const data2 = indexedData.array;
   const slots = Object.keys(idCache);
   const previous = !state.D && previousData !== data2 ? previousData : void 0;
@@ -3281,8 +3275,8 @@ function syncActiveRowLayoutStoreSpans(ctx) {
 }
 function commitEstimateChange(ctx) {
   const store = ctx.state.layout;
-  if (store && (store._ || store.getMeasuredCount() >= INITIAL_ESTIMATE_FLUSH_MIN_MEASUREMENTS && store.getPositiveMeasuredAverageSize())) {
-    store.Wa = getLayoutStorePropEstimatedSize(ctx);
+  if (store && (store.W || store.getMeasuredCount() >= INITIAL_ESTIMATE_FLUSH_MIN_MEASUREMENTS && store.getPositiveMeasuredAverageSize())) {
+    store.Ua = getLayoutStorePropEstimatedSize(ctx);
   } else if (ctx.state.scrollLength && peek$(ctx, "numContainers")) {
     return true;
   } else {
@@ -3307,7 +3301,7 @@ function syncLayoutStoreStructure(ctx) {
     } else {
       store.resize(dataLength);
     }
-    if (estimatedSize !== store.Wa) {
+    if (estimatedSize !== store.Ua) {
       store.setEstimatedSize(estimatedSize);
     }
   } else {
@@ -3320,7 +3314,7 @@ function syncLayoutStoreStructure(ctx) {
     state.layout = store;
     if (state.l.size || state.sizes.size) seedLayoutStore(ctx);
   }
-  store.Wa = estimatedSize;
+  store.Ua = estimatedSize;
   return state.layout;
 }
 function getRowSpanCacheInput(state, extraData) {
@@ -3346,8 +3340,8 @@ function syncLayoutStoreState(ctx, notifyTotalSize = true) {
   if (!store) return false;
   setTotalSize(ctx, store.getTotalSize(), notifyTotalSize);
   if (notifyTotalSize && ctx.state.props.snapToIndices) updateSnapToOffsets(ctx);
-  if (ctx.xa.size) {
-    for (const key2 of ctx.xa.keys()) {
+  if (ctx.ya.size) {
+    for (const key2 of ctx.ya.keys()) {
       const index2 = ctx.state.indexByKey.get(key2);
       if (store.hasIndex(index2)) notifyPosition$(ctx, key2, store.getOffset(index2));
     }
@@ -3375,7 +3369,7 @@ function locateRetainedKeys(state, ids, slots, previous) {
 function seedLayoutStore(ctx, slots, patch = false) {
   const { state } = ctx;
   const store = state.layout;
-  const didFlush = store._;
+  const didFlush = store.W;
   const previousIds = slots && resetLayoutIdentities(state);
   const { V: previousData, props, sizes, l: sizesKnown, indexByKey, f: idCache, $: pendingDataComparison } = state;
   slots ?? (slots = sizesKnown.size || sizes.size ? Object.keys(idCache) : []);
@@ -3436,20 +3430,20 @@ function seedLayoutStore(ctx, slots, patch = false) {
     }
   }
   if (patch) {
-    store._ = didFlush;
+    store.W = didFlush;
     return true;
   }
   const fixed = previousIds && previous && !state.D && props.getFixedItemSize;
   const settled = didFlush && (entries.length > 0 || !!fixed);
   let estimate = settled ? void 0 : count >= INITIAL_ESTIMATE_FLUSH_MIN_MEASUREMENTS && canLearnEstimate(state, total / count) ? total / count : fixed ? void 0 : getLayoutStorePropEstimatedSize(ctx);
   const start = state.z;
-  if (previousIds) store._ = settled;
+  if (previousIds) store.W = settled;
   if (fixed && start != null && start > slots.length && start < length && (store.findFirstUnmeasuredIndex() ?? length) >= start) {
     const rows = store instanceof RowLayoutStore ? store.getRowIndex(start) : start;
     const size = store.getOffset(start);
     if (rows && size > 0) {
       estimate = size / rows;
-      store._ = true;
+      store.W = true;
     }
   }
   store.replaceKnownSizeEntries(entries, estimate);
@@ -3528,7 +3522,7 @@ function updateAnchorLock(state, params) {
     };
   }
 }
-function prepareMVCP(ctx, dataChanged, adjustmentSource, prependedCount = 0, idsInView = ctx.state.ha) {
+function prepareMVCP(ctx, dataChanged, adjustmentSource, prependedCount = 0, idsInView = ctx.state.ga) {
   const state = ctx.state;
   const { props } = state;
   const {
@@ -3743,7 +3737,7 @@ function interruptIfScrolledAway(ctx, observed, maximum) {
 }
 function updateScroll(ctx, newScroll, forceUpdate, options) {
   const state = ctx.state;
-  const { za: ignoreScrollFromMVCP, tb: lastScrollAdjustForHistory, w: scrollAdjustHandler, pa: scrollHistory, scrollingTo } = state;
+  const { Aa: ignoreScrollFromMVCP, tb: lastScrollAdjustForHistory, w: scrollAdjustHandler, pa: scrollHistory, scrollingTo } = state;
   const prevScroll = state.scroll;
   if (options?.markHasScrolled !== false) {
     state.ba = true;
@@ -3777,10 +3771,9 @@ function updateScroll(ctx, newScroll, forceUpdate, options) {
   state.Za = currentTime;
   const previousComparableScroll = options?.fromNativeScrollEvent && newScroll < prevScroll ? Math.min(prevScroll, state.h.current?.getMaxScrollOffset?.() ?? prevScroll) : prevScroll;
   const scrollDelta = Math.abs(newScroll - prevScroll);
-  if (scrollDelta > 1) resumeJumpBuffer(state);
   const isUserScrollEvent = !!options?.fromNativeScrollEvent && scrollDelta > 0.1 && (!hasActiveInitialScroll(state) && Math.abs(newScroll - previousComparableScroll) > 0.1) && !adjustChanged && scrollingTo === void 0 && !state.r;
   if (isUserScrollEvent && !options?.nativeGeometryChanged) {
-    state.Aa = newScroll > prevScroll ? 1 : -1;
+    state.Ba = newScroll > prevScroll ? 1 : -1;
   }
   const didCancelMaintainScrollAtEnd = !!(state.i || state.e || peek$(ctx, "isFollowingEnd")) && (!!options?.fromNativeScrollEvent && isWebScrollAwayFromEnd(ctx, newScroll, previousComparableScroll, options.previousNativeScroll) );
   if (didCancelMaintainScrollAtEnd) {
@@ -3790,12 +3783,12 @@ function updateScroll(ctx, newScroll, forceUpdate, options) {
   }
   if (isUserScrollEvent) {
     state.K = void 0;
-    if (!state.U && !state.Y && state.I === void 0 && newScroll > prevScroll && getContentSize(ctx) - newScroll - state.scrollLength <= 1) {
+    if (!state.U && !state.Z && state.I === void 0 && newScroll > prevScroll && getContentSize(ctx) - newScroll - state.scrollLength <= 1) {
       state.J = false;
       if (state.props.maintainScrollAtEnd) set$(ctx, "isFollowingEnd", true);
     }
   }
-  const pendingStartEdgeSeek = state.Z;
+  const pendingStartEdgeSeek = state._;
   let allowedEdge;
   if (options?.fromNativeScrollEvent && pendingStartEdgeSeek) {
     pendingStartEdgeSeek.observedOffset = newScroll;
@@ -3806,7 +3799,7 @@ function updateScroll(ctx, newScroll, forceUpdate, options) {
   const didResolvePendingNativeMVCPAdjust = false;
   const scrollLength = state.scrollLength;
   const isLargeUserScrollJump = scrollLength > 0 && scrollingTo === void 0 && scrollDelta > scrollLength && !state.r;
-  const shouldUpdate = isInMVCPActiveMode(state) || state.scroll !== state.ub || !!state.na || state.props.stickyHeaderIndicesArr.length > 0 || didResolvePendingNativeMVCPAdjust || didCancelMaintainScrollAtEnd || allowedEdge !== void 0 || options?.nativeGeometryChanged || forceUpdate;
+  const shouldUpdate = isInMVCPActiveMode(state) || state.scroll !== state.ub || !!state.ma || state.props.stickyHeaderIndicesArr.length > 0 || didResolvePendingNativeMVCPAdjust || didCancelMaintainScrollAtEnd || allowedEdge !== void 0 || options?.nativeGeometryChanged || forceUpdate;
   const scrollVelocity = shouldUpdate || state.props.adaptiveRender ? getScrollVelocity(state) : 0;
   updateAdaptiveRender(ctx, scrollVelocity, { forceLight: isLargeUserScrollJump });
   if (shouldUpdate) {
@@ -3858,10 +3851,10 @@ function cancelScroll(ctx, stopAnimation = true, commitAdjust = true, inputDelta
   const stopOffset = stopped && inputDelta ? clampScrollOffset(ctx, observed + inputDelta) : observed;
   releaseScrollOwners(ctx, true);
   state.g = stopOffset;
-  const ignoreScrollFromMVCP = state.za;
-  if (peek$(ctx, "c" /* scrollAdjustPending */)) state.za = void 0;
+  const ignoreScrollFromMVCP = state.Aa;
+  if (peek$(ctx, "c" /* scrollAdjustPending */)) state.Aa = void 0;
   updateScroll(ctx, stopOffset, true, { markHasScrolled: false });
-  state.za = ignoreScrollFromMVCP;
+  state.Aa = ignoreScrollFromMVCP;
   if (stopped) stopScrollAnimation(ctx, observed, inputDelta);
   if (commitAdjust) state.w.commitPendingAdjust();
   else state.w.supersedePendingAdjust();
@@ -3899,7 +3892,7 @@ function startScrollRequest(ctx, resolve, isInternal = false) {
   const previous = state.b;
   const request = { resolve, waiting: true };
   if (!isInternal) {
-    state.Z = void 0;
+    state._ = void 0;
     if (state.scrollingTo?.animated) {
       request.stopAnimation = true;
       cancelScroll(ctx, false, false);
@@ -4110,10 +4103,6 @@ function finishScrollTo(ctx) {
       });
       return;
     }
-    if (scrollingTo.deferJumpBuffer && state.props.drawDistance > INITIAL_DRAW_DISTANCE) {
-      state.fa = 0;
-      scheduleFullDrawDistancePrewarm(ctx, true);
-    }
     recalculateSettledScroll(ctx);
     complete();
   }
@@ -4272,7 +4261,7 @@ function doScrollTo(ctx, params) {
       const landed = smooth ? distance <= EDGE_POSITION_EPSILON && Math.abs(issued - landing) <= EDGE_POSITION_EPSILON : !(distance > EDGE_POSITION_EPSILON);
       if (!landed) return retryLanding(ctx, target, current, landing, animated ? void 0 : afterWrite);
     }
-    if (state.Z && Number.isFinite(current)) state.Z.observedOffset = current;
+    if (state._ && Number.isFinite(current)) state._.observedOffset = current;
     finishScrollTo(ctx);
   };
   if (smooth) listenForScrollEnd(ctx, scroller, verify);
@@ -4466,7 +4455,7 @@ function scrollTo(ctx, params) {
   replaceScrollTarget(state, noScrollingTo ? state.scrollingTo : target);
   const prepareIndex = target?.index !== void 0 && target.landingRetries === void 0 && !!state.props.getFixedItemSize;
   if (target) {
-    state.Z = void 0;
+    state._ = void 0;
     if (isInitialScroll && state.initialScroll?.completion)
       state.initialScroll.completion.Ra = void 0;
     if (!isInitialScroll) {
@@ -4502,7 +4491,7 @@ function scrollTo(ctx, params) {
     }
     if (!isInitialScroll && target && Math.abs(state.scroll - targetOffset) > 1) {
       if (animated) {
-        if (resumeJumpBuffer(state) || !prepared && state.da)
+        if (resumeJumpBuffer() || !prepared && state.da)
           state.C?.();
       } else {
         updateScroll(ctx, targetOffset, true, { markHasScrolled: false, preparingIndex: prepareIndex });
@@ -4516,7 +4505,7 @@ function scrollTo(ctx, params) {
     }
     if (forceScroll || !isInitialScroll || false) {
       if (scrollTarget.canSeekToStartEdge && target === state.scrollingTo && !state.b?.waiting && state.h.current && Math.abs(getDistanceFromStart(ctx, offset)) <= EDGE_POSITION_EPSILON) {
-        state.Z = {};
+        state._ = {};
       }
       doScrollTo(ctx, { animated, horizontal, offset });
     } else {
@@ -4603,7 +4592,7 @@ function advanceCurrentInitialScrollSession(ctx, options) {
   if (!isOffset && didOffsetChange) {
     setInitialScrollTarget(ctx, { ...initialScroll, contentOffset: resolvedOffset });
   }
-  const forceScroll = options?.forceScroll ?? (!!queuedInitialLayout || (isOffset ? !!state.X && state.scrollLength > 0 : isInitialScrollInProgress && didOffsetChange));
+  const forceScroll = options?.forceScroll ?? (!!queuedInitialLayout || (isOffset ? !!state.Y && state.scrollLength > 0 : isInitialScrollInProgress && didOffsetChange));
   dispatchInitialScroll(ctx, { forceScroll, resolvedOffset, target: initialScroll });
   return true;
 }
@@ -4616,7 +4605,7 @@ function retargetInitialScroll(target, dataLength, footerSize, padding, atEnd) {
     ...target,
     contentOffset: void 0,
     index: atEnd ? Math.max(0, dataLength - 1) : target.index,
-    ka: true,
+    ja: true,
     viewOffset: -padding - (atEnd || isEndOfContentTarget(target, dataLength) || target.aa ? footerSize : 0),
     viewPosition: 1
   };
@@ -4674,7 +4663,7 @@ function clearFinishedBootstrapInitialScrollTargetIfMovedAway(ctx, observedOffse
     if (observed >= Math.min(from, to) - overshoot - 1 && observed <= Math.max(from, to) + 1) return;
   }
   if (Math.abs(observed - target) <= 1) return;
-  if ((anchor.ka || anchor.aa) && peek$(ctx, "isAtEnd")) return;
+  if ((anchor.ja || anchor.aa) && peek$(ctx, "isAtEnd")) return;
   clearInitialScrollAnchor(state);
 }
 function updateInitialScrollAnchor(ctx, options) {
@@ -4693,11 +4682,11 @@ function updateInitialScrollAnchor(ctx, options) {
   ) > 1) {
     if (target.aa) {
       target.aa = void 0;
-      target.ka = true;
+      target.ja = true;
     }
     return;
   }
-  if (initialScrollAtEnd || target.ka) {
+  if (initialScrollAtEnd || target.ja) {
     const next = retargetInitialScroll(
       target,
       dataLength,
@@ -4812,7 +4801,7 @@ function handleBootstrapInitialScrollDataChange(ctx, options) {
   }
   if (initial.kind === "offset") return;
   const hadFinished = !!state.m;
-  const retarget = dataLength > 0 && (initialScrollAtEnd || initial.ka);
+  const retarget = dataLength > 0 && (initialScrollAtEnd || initial.ja);
   if (!didDataChange && !replay && !retarget) return;
   const next = retarget ? retargetInitialScroll(initial, dataLength, peek$(ctx, "footerSize") || 0, stylePaddingEnd, initialScrollAtEnd) : initial;
   const changed = next.index !== initial.index || next.viewOffset !== initial.viewOffset;
@@ -5032,10 +5021,10 @@ function setupViewability(props, ctx) {
     devChecks?.duplicateConfig();
   }
   if (ctx) {
-    for (const id of ctx.W.keys()) {
+    for (const id of ctx.X.keys()) {
       if (!configIds.has(id)) {
         ctx.state.a.cancel(`viewability:${id}`);
-        ctx.W.delete(id);
+        ctx.X.delete(id);
       }
     }
   }
@@ -5105,7 +5094,7 @@ function updateViewableItems(ctx, pairs, scrollSize, start, end, startBuffered =
   let rows;
   for (const pair of pairs) {
     const { id, waitForInteraction } = pair.viewabilityConfig;
-    let current = ctx.W.get(id);
+    let current = ctx.X.get(id);
     if (waitForInteraction && !ctx.state.ob) {
       ctx.state.a.cancel(`viewability:${id}`);
       if (current) current.minimumViewTime = void 0;
@@ -5113,7 +5102,7 @@ function updateViewableItems(ctx, pairs, scrollSize, start, end, startBuffered =
     }
     if (!current) {
       current = { byContainer: [], end, endBuffered, start, startBuffered, viewableItems: [] };
-      ctx.W.set(id, current);
+      ctx.X.set(id, current);
     } else {
       current.start = start;
       current.end = end;
@@ -5154,7 +5143,7 @@ function publishViewability(ctx, pair, current, rows, scrollSize, publishAmounts
   const since = timing ? /* @__PURE__ */ new Map() : void 0;
   let nextDeadline;
   const indexOf = (token) => rows[token.index - start]?.key === token.key ? token.index : state.indexByKey.get(token.key);
-  const amounts = ctx.ja;
+  const amounts = ctx.ia;
   if (publishAmounts) {
     for (const last of amounts.values()) {
       const index2 = indexOf(last);
@@ -5281,7 +5270,7 @@ function updateViewabilityAfterMutation(ctx, sourceLength, transformClampedIndex
     const item = getDataItem(state, index2, token.containerId);
     return index2 === token.index && item === token.item ? token : { ...token, index: index2, item };
   }
-  for (const [configId, current] of ctx.W) {
+  for (const [configId, current] of ctx.X) {
     if (hasReset()) return;
     for (const key2 of current.minimumViewTime?.since.keys() ?? []) {
       if (!state.indexByKey.has(key2)) current.minimumViewTime.since.delete(key2);
@@ -5315,13 +5304,13 @@ function updateViewabilityAfterMutation(ctx, sourceLength, transformClampedIndex
     current.startBuffered = transformViewabilityIndex(current.startBuffered);
     current.endBuffered = transformViewabilityIndex(current.endBuffered);
   }
-  for (const [containerId, token] of ctx.ja) {
+  for (const [containerId, token] of ctx.ia) {
     if (hasReset()) return;
     const next = refresh(token);
     if (!next) clearViewabilityAmount(ctx, token);
     else if (next !== token) {
       if (contentUpdates) publishViewabilityAmount(ctx, next);
-      else ctx.ja.delete(containerId);
+      else ctx.ia.delete(containerId);
     }
   }
 }
@@ -5332,11 +5321,11 @@ function reportViewabilityChanges(current, changed, callback) {
   }
 }
 function publishViewabilityAmount(ctx, amount) {
-  ctx.ja.set(amount.containerId, amount);
+  ctx.ia.set(amount.containerId, amount);
   notify(ctx.Ha, amount.containerId, amount);
 }
 function clearViewabilityAmount(ctx, token) {
-  ctx.ja.delete(token.containerId);
+  ctx.ia.delete(token.containerId);
   notify(ctx.Ha, token.containerId, {
     ...token,
     isViewable: false,
@@ -5353,7 +5342,7 @@ function viewabilityKey(id, configId) {
   return `${id}:${configId}`;
 }
 function publishViewabilityToken(ctx, configId, token) {
-  const current = ctx.W.get(configId);
+  const current = ctx.X.get(configId);
   if (current) current.byContainer[token.containerId] = token;
   if (ctx.Ia.size)
     notify(ctx.Ia, viewabilityKey(token.containerId, configId), token);
@@ -5362,7 +5351,7 @@ function areViewabilityConfigsEqual(a, b) {
   return a?.id === b?.id && a?.itemVisiblePercentThreshold === b?.itemVisiblePercentThreshold && a?.minimumViewTime === b?.minimumViewTime && a?.startOffset === b?.startOffset && a?.viewAreaCoveragePercentThreshold === b?.viewAreaCoveragePercentThreshold && a?.waitForInteraction === b?.waitForInteraction;
 }
 function resetViewabilityTimers(ctx) {
-  for (const [configId, value] of ctx.W) {
+  for (const [configId, value] of ctx.X) {
     if (!value.minimumViewTime) continue;
     value.minimumViewTime = void 0;
     ctx.state.a.cancel(`viewability:${configId}`);
@@ -5370,8 +5359,8 @@ function resetViewabilityTimers(ctx) {
 }
 function clearViewability(ctx) {
   resetViewabilityTimers(ctx);
-  ctx.W.clear();
-  ctx.ja.clear();
+  ctx.X.clear();
+  ctx.ia.clear();
 }
 
 // src/core/DataSourceMutationCoordinator.ts
@@ -5439,7 +5428,7 @@ function collectUpdates(ctx, operations, updated, invalidated) {
   return true;
 }
 function snapshotAnchorPositions(ctx) {
-  const { f: idCache, ha: idsInView, indexByKey, scrollingTo } = ctx.state;
+  const { f: idCache, ga: idsInView, indexByKey, scrollingTo } = ctx.state;
   const positions = /* @__PURE__ */ new Map();
   const snapshot = (key2, index2) => {
     const offset = getLayoutOffset(ctx, index2);
@@ -5574,7 +5563,7 @@ function applyDataSourceMutationBatches(ctx, source, batches) {
   const transformClampedIndex = (index2) => finalLength > 0 ? Math.min(finalLength - 1, Math.max(0, transformDataSourceIndex(index2, operations))) : 0;
   if (!contentUpdates) state.k = void 0;
   if (!updatesOnly) {
-    state.ha = state.ha.filter((key2) => nextIndexByKey.has(key2));
+    state.ga = state.ga.filter((key2) => nextIndexByKey.has(key2));
     if (state.Ga) {
       const index2 = nextIndexByKey.get(state.Ga.key);
       state.Ga = index2 === void 0 ? void 0 : { ...state.Ga, index: index2 };
@@ -5595,7 +5584,7 @@ function applyDataSourceMutationBatches(ctx, source, batches) {
     state.endBuffered = finalLength > 0 ? transformClampedIndex(state.endBuffered) : -1;
     state.z = state.z === null || finalLength === 0 ? null : transformClampedIndex(state.z);
     state.R = state.R === null || finalLength === 0 ? null : transformClampedIndex(state.R);
-    state.ma = state.ma === void 0 ? void 0 : transformClampedIndex(state.ma);
+    state.la = state.la === void 0 ? void 0 : transformClampedIndex(state.la);
   }
   updateViewabilityAfterMutation(ctx, finalLength, transformClampedIndex, contentUpdates);
 }
@@ -5608,8 +5597,8 @@ function resetLayoutCachesForDataChange(state) {
 
 // src/core/scheduleContainerLayout.ts
 function getContainerLayoutEffectScope(ctx) {
-  const scheduledIds = ctx.oa;
-  ctx.oa = void 0;
+  const scheduledIds = ctx.na;
+  ctx.na = void 0;
   if (scheduledIds === void 0) {
     return void 0;
   }
@@ -5627,10 +5616,10 @@ function getContainerLayoutEffectScope(ctx) {
   return targetContainerIds;
 }
 function scheduleContainerLayout(ctx, target) {
-  const isAlreadyScheduled = ctx.oa !== void 0;
-  const previousIds = ctx.oa;
+  const isAlreadyScheduled = ctx.na !== void 0;
+  const previousIds = ctx.na;
   if (target === void 0) {
-    ctx.oa = null;
+    ctx.na = null;
   } else if (previousIds !== null) {
     let nextIds = previousIds;
     if (!nextIds) {
@@ -5642,7 +5631,7 @@ function scheduleContainerLayout(ctx, target) {
         nextIds.add(containerId);
       }
     }
-    ctx.oa = nextIds;
+    ctx.na = nextIds;
   }
   if (!isAlreadyScheduled) {
     const nextEpoch = (peek$(ctx, "b" /* containerLayoutEpoch */) ?? 0) + 1;
@@ -5818,7 +5807,7 @@ function handleInitialScrollDataChange(ctx, options) {
 // src/core/stickyHeaders.ts
 function haveStickyHeadersChanged(state) {
   const headers = state.props.stickyHeaderIndicesSet;
-  return state.na?.indices !== (headers?.size ? headers : void 0);
+  return state.ma?.indices !== (headers?.size ? headers : void 0);
 }
 function notifyStickyHeaderChange(state, index2) {
   const { onStickyHeaderChange } = state.props;
@@ -5841,7 +5830,7 @@ function lastAtOrBefore(indices, value, layout) {
 }
 function getStickyHeaderPosition(state, index2) {
   const indices = state.props.stickyHeaderIndicesArr;
-  if (!state.na?.sorted || state.na.indices !== state.props.stickyHeaderIndicesSet) {
+  if (!state.ma?.sorted || state.ma.indices !== state.props.stickyHeaderIndicesSet) {
     return indices.indexOf(index2);
   }
   const position2 = lastAtOrBefore(indices, index2);
@@ -6171,7 +6160,7 @@ var Viewport = class {
     this.total = this.contentSize();
     this.inset = getStartOffsetAdjustment(ctx);
     this.read(offset);
-    if (speed) state.Aa = speed > 0 ? 1 : -1;
+    if (speed) state.Ba = speed > 0 ? 1 : -1;
     const bias = getRenderBufferMultiplier(state, this.scroll, distance);
     let before = distance * (2 - bias);
     let after = distance * bias;
@@ -6314,14 +6303,14 @@ var Viewport = class {
     }
     const from = anchor ?? visible ?? 0;
     const to = through ?? -1;
-    if (!cached || through !== state.R || state.ha.length !== to - from + 1) {
+    if (!cached || through !== state.R || state.ga.length !== to - from + 1) {
       const ids = [];
       for (let i = from; i <= to; i++) ids.push(state.f[i] ?? getId(state, i));
-      state.ha = ids;
+      state.ga = ids;
     }
     state.z = visible;
     state.R = through;
-    state.ma = anchor;
+    state.la = anchor;
     return threshold === void 0 ? visible : first;
   }
 };
@@ -6410,7 +6399,7 @@ function schedulePendingDataChangeLayout(ctx) {
 function calculateItemsInView(ctx, params = {}) {
   const state = ctx.state;
   const preparingTarget = params.preparingIndex ? state.scrollingTo : void 0;
-  if (state.o && !state.ia && !params.dataChanged && state.ta !== state.d && !state.N?.batches) {
+  if (state.o && !state.ha && !params.dataChanged && state.ta !== state.d && !state.N?.batches) {
     const indexedData = state.indexedData;
     const count = indexedData.getLength();
     for (const key2 of state.F.keys()) {
@@ -6432,12 +6421,9 @@ function calculateItemsInView(ctx, params = {}) {
     const legacyData = indexedData.array;
     const stickyHeaderIndicesArr = state.props.stickyHeaderIndicesArr || [];
     const stickyHeaderIndicesSet = state.props.stickyHeaderIndicesSet || EMPTY_INDEX_SET;
-    const macOS = false;
-    const preparation = void 0;
-    const preparingJump = preparation;
-    const drawDistance = state.scrollingTo?.deferJumpBuffer || preparingJump || macOS ? 0 : getEffectiveDrawDistance(ctx, params.drawDistanceMode);
+    const drawDistance = getEffectiveDrawDistance(ctx, params.drawDistanceMode);
     const { didMeasureEstimatedLayout, forceFullItemPositions, initialLayout } = params;
-    const didDataChange = !!params.dataChanged && !state.ia;
+    const didDataChange = !!params.dataChanged && !state.ha;
     const needsDataLayout = didDataChange && (!state.o || state.ta !== state.d);
     const { S: hasEstimatedInitialLayout } = state;
     const isInitialLayout = !!initialLayout;
@@ -6455,7 +6441,7 @@ function calculateItemsInView(ctx, params = {}) {
     let layout = ctx.state.layout;
     const sync = !didDataChange && !deferGeometry && (params.scrollVelocity === void 0 || layout?.length !== dataLength || state.props.overrideItemLayout);
     if (!layout || sync) layout = syncLayoutStoreStructure(ctx);
-    if (sync && syncActiveRowLayoutStoreSpans(ctx) || isInitialLayout && state.ia)
+    if (sync && syncActiveRowLayoutStoreSpans(ctx) || isInitialLayout && state.ha)
       syncLayoutStoreState(ctx);
     const speed = params.scrollVelocity ?? getScrollVelocity(state);
     const { initialScroll, ea: queuedInitialLayout } = state;
@@ -6480,7 +6466,7 @@ function calculateItemsInView(ctx, params = {}) {
       stable && !hasActiveInitialScroll(state) && !scrollingTo && !state.r && !!peek$(ctx, "readyToRender")
     );
     if (viewport.extra !== void 0) state.k = void 0;
-    const sorted = !stickyHeaderIndicesArr.length || (!stickyHeadersChanged && state.na ? state.na.sorted : stickyHeaderIndicesArr.every(
+    const sorted = !stickyHeaderIndicesArr.length || (!stickyHeadersChanged && state.ma ? state.ma.sorted : stickyHeaderIndicesArr.every(
       (index2, i) => Number.isInteger(index2) && index2 >= 0 && (i === 0 || index2 > stickyHeaderIndicesArr[i - 1])
     ));
     const currentSticky = () => stickyHeaderIndicesArr.length ? findCurrentStickyIndex(
@@ -6488,11 +6474,11 @@ function calculateItemsInView(ctx, params = {}) {
       stickyHeaderIndicesArr,
       viewport.scroll,
       sorted,
-      state.na?.position
+      state.ma?.position
     ) : -1;
     const publishSticky = (position2) => {
       const index2 = stickyHeaderIndicesArr[position2] ?? -1;
-      state.na = layout && stickyHeaderIndicesArr.length ? {
+      state.ma = layout && stickyHeaderIndicesArr.length ? {
         currentIndex: index2,
         indices: stickyHeaderIndicesSet,
         position: position2,
@@ -6604,10 +6590,10 @@ function calculateItemsInView(ctx, params = {}) {
     };
     settleViewport();
     let protectedContainerKeys = void 0;
-    if (didDataChange && doMVCP && state.props.maintainVisibleContentPosition.data && state.u && state.ha.length > 0) {
+    if (didDataChange && doMVCP && state.props.maintainVisibleContentPosition.data && state.u && state.ga.length > 0) {
       const shouldRestorePosition = state.props.maintainVisibleContentPosition.shouldRestorePosition;
       protectedContainerKeys = new Set(protectedContainerKeys);
-      for (const id of state.ha) {
+      for (const id of state.ga) {
         const index2 = indexByKey.get(id);
         if (index2 === void 0) continue;
         if (shouldRestorePosition) {
@@ -6703,7 +6689,7 @@ function calculateItemsInView(ctx, params = {}) {
       prevNumContainers,
       protectedContainerKeys,
       // Initial end alignment has no velocity. After a pause use the last direction.
-      reverse: hasActiveInitialScroll(state) ? initialScroll?.viewPosition === 1 : speed < 0 || speed === 0 && state.Aa === -1,
+      reverse: hasActiveInitialScroll(state) ? initialScroll?.viewPosition === 1 : speed < 0 || speed === 0 && state.Ba === -1,
       scroll: viewport.scroll,
       scrollAdjustPending: viewport.pending,
       stickyHeadersChanged
@@ -6828,7 +6814,7 @@ function batchItemSizeUpdates(runUpdates) {
 }
 function flushItemSizeUpdates(ctx, result) {
   const state = ctx.state;
-  const pendingLayout = state.o && !state.ia && state.ta !== state.d;
+  const pendingLayout = state.o && !state.ha && state.ta !== state.d;
   if (pendingLayout) schedulePendingDataChangeLayout(ctx);
   if (result.shouldMaintainScrollAtEnd && (pendingLayout || true)) {
     const epoch = state.d;
@@ -7002,7 +6988,7 @@ function writeItemSize(ctx, itemKey, index2, itemData, sizeObj, resolved, notify
   const rawSize = normalizeLayoutSize(horizontal ? sizeObj.width : sizeObj.height);
   const size = getMeasuredItemSize(rawSize);
   const fixed = fixedItemSize !== void 0;
-  if (size !== prevSizeKnown || fixed !== !!state.ga?.has(itemKey)) {
+  if (size !== prevSizeKnown || fixed !== !!state.fa?.has(itemKey)) {
     recordItemSize(state, itemKey, size, fixed);
   }
   if (!fixed && size > 0) {
@@ -7050,12 +7036,12 @@ function measureContainersInLayoutEffect(ctx, targetContainerIds = null) {
   }
   if (measurements.length > 0) {
     const layoutState = ctx.state;
-    const wasMeasuringInLayout = layoutState.Ua;
-    layoutState.Ua = true;
+    const wasMeasuringInLayout = layoutState.Va;
+    layoutState.Va = true;
     try {
       updateItemSizesBatch(ctx, measurements);
     } finally {
-      layoutState.Ua = wasMeasuringInLayout;
+      layoutState.Va = wasMeasuringInLayout;
     }
     if (!ctx.state.initialScroll?.bootstrap) return;
     ctx.state.a.microtask(() => {
@@ -7082,8 +7068,8 @@ function measureContainersInLayoutEffect(ctx, targetContainerIds = null) {
     }, "e" /* bootstrapMeasuredLayout */);
   }
 }
-var typedForwardRef = React17__namespace.forwardRef;
-var typedMemo = React17__namespace.memo;
+var typedForwardRef = React18__namespace.forwardRef;
+var typedMemo = React18__namespace.memo;
 
 // src/utils/reordering.ts
 function sortContainerElements(ctx) {
@@ -7148,7 +7134,7 @@ var ContainerLayoutCoordinator = /* @__PURE__ */ typedMemo(function ContainerLay
 }) {
   const ctx = useStateContext();
   const containerLayoutEpoch = useSelector$("b" /* containerLayoutEpoch */);
-  React17__namespace.useLayoutEffect(() => {
+  React18__namespace.useLayoutEffect(() => {
     {
       sortContainerElements(ctx);
     }
@@ -7160,11 +7146,11 @@ var ContainerLayoutCoordinator = /* @__PURE__ */ typedMemo(function ContainerLay
   return children;
 });
 var getComponent = (Component) => {
-  if (React17__namespace.isValidElement(Component)) {
+  if (React18__namespace.isValidElement(Component)) {
     return Component;
   }
   if (Component) {
-    return /* @__PURE__ */ React17__namespace.createElement(Component, null);
+    return /* @__PURE__ */ React18__namespace.createElement(Component, null);
   }
   return null;
 };
@@ -7196,7 +7182,7 @@ var PositionViewState = /* @__PURE__ */ typedMemo(function PositionViewState2({
     stickyHeaderConfig: _stickyHeaderConfig,
     ...webProps
   } = props;
-  return /* @__PURE__ */ React17__namespace.createElement("div", { ref: refView, ...webProps, style: combinedStyle });
+  return /* @__PURE__ */ React18__namespace.createElement("div", { ref: refView, ...webProps, style: combinedStyle });
 });
 var PositionViewSticky = /* @__PURE__ */ typedMemo(function PositionViewSticky2({
   id,
@@ -7216,11 +7202,11 @@ var PositionViewSticky = /* @__PURE__ */ typedMemo(function PositionViewSticky2(
     "activeStickyIndex",
     index(id)
   ]);
-  const composed = React17__namespace.useMemo(
+  const composed = React18__namespace.useMemo(
     () => (isArray(style) ? Object.assign({}, ...style) : style) ?? {},
     [style]
   );
-  const viewStyle = React17__namespace.useMemo(() => {
+  const viewStyle = React18__namespace.useMemo(() => {
     const styleBase = { ...baseCss, ...composed };
     delete styleBase.transform;
     const offset = stickyHeaderConfig?.offset ?? 0;
@@ -7234,8 +7220,8 @@ var PositionViewSticky = /* @__PURE__ */ typedMemo(function PositionViewSticky2(
     }
     return styleBase;
   }, [composed, horizontal, position2, itemIndex, activeStickyIndex, stickyHeaderConfig?.offset]);
-  const renderStickyHeaderBackdrop = React17__namespace.useMemo(
-    () => stickyHeaderConfig?.backdropComponent ? /* @__PURE__ */ React17__namespace.createElement(
+  const renderStickyHeaderBackdrop = React18__namespace.useMemo(
+    () => stickyHeaderConfig?.backdropComponent ? /* @__PURE__ */ React18__namespace.createElement(
       "div",
       {
         style: {
@@ -7248,22 +7234,22 @@ var PositionViewSticky = /* @__PURE__ */ typedMemo(function PositionViewSticky2(
     ) : null,
     [stickyHeaderConfig?.backdropComponent]
   );
-  return /* @__PURE__ */ React17__namespace.createElement("div", { ref: refView, style: viewStyle, ...webProps }, renderStickyHeaderBackdrop, children);
+  return /* @__PURE__ */ React18__namespace.createElement("div", { ref: refView, style: viewStyle, ...webProps }, renderStickyHeaderBackdrop, children);
 });
 var PositionView = PositionViewState;
 function useLatestRef(value) {
-  const ref = React17__namespace.useRef(value);
-  React17__namespace.useLayoutEffect(() => {
+  const ref = React18__namespace.useRef(value);
+  React18__namespace.useLayoutEffect(() => {
     ref.current = value;
   }, [value]);
   return ref;
 }
 
 // src/state/ContextContainer.ts
-var ContextContainer = /* @__PURE__ */ React17.createContext(null);
+var ContextContainer = /* @__PURE__ */ React18.createContext(null);
 var NO_CONTAINER_ID = -1;
 function useContextContainer() {
-  return React17.useContext(ContextContainer);
+  return React18.useContext(ContextContainer);
 }
 function useAdaptiveRender() {
   return useSelector$("adaptiveRender");
@@ -7271,7 +7257,7 @@ function useAdaptiveRender() {
 function useAdaptiveRenderChange(callback) {
   const ctx = useStateContext();
   const callbackRef = useLatestRef(callback);
-  React17.useLayoutEffect(() => {
+  React18.useLayoutEffect(() => {
     let mode2 = peek$(ctx, "adaptiveRender");
     return listen$(ctx, "adaptiveRender", (nextMode) => {
       if (mode2 !== nextMode) {
@@ -7286,7 +7272,7 @@ function useViewability(callback, configId = "") {
     callback,
     (ctx, id, notify2) => [
       subscribeToKey(ctx.Ia, viewabilityKey(id, configId), notify2),
-      ctx.W.get(configId)?.byContainer[id]
+      ctx.X.get(configId)?.byContainer[id]
     ],
     configId
   );
@@ -7294,14 +7280,14 @@ function useViewability(callback, configId = "") {
 function useViewabilityAmount(callback) {
   useRowViewability(callback, (ctx, id, notify2) => [
     subscribeToKey(ctx.Ha, id, notify2),
-    ctx.ja.get(id)
+    ctx.ia.get(id)
   ]);
 }
 function useRowViewability(callback, listen, configId) {
   const ctx = useStateContext();
   const id = useContextContainer()?.containerId;
   const callbackRef = useLatestRef(callback);
-  React17.useEffect(() => {
+  React18.useEffect(() => {
     if (id === void 0) return;
     const hadConsumers = hasViewabilityConsumers(ctx);
     const [unsubscribe, value] = listen(ctx, id, (next) => callbackRef.current(next));
@@ -7320,14 +7306,14 @@ function useRecyclingEffect(effect) {
   const id = container?.containerId ?? NO_CONTAINER_ID;
   const [key2, index2, item] = useArr$([key(id), index(id), data(id)]);
   const ready = !!container && key2 !== void 0 && index2 !== void 0;
-  const previous = React17.useRef(void 0);
-  React17.useEffect(() => {
+  const previous = React18.useRef(void 0);
+  React18.useEffect(() => {
     const prev = previous.current;
     if (ready && prev && prev.key !== key2) {
       return effect({ index: index2, item, prevIndex: prev.index, prevItem: prev.item });
     }
   }, [ready, key2]);
-  React17.useEffect(() => {
+  React18.useEffect(() => {
     previous.current = ready ? { index: index2, item, key: key2 } : void 0;
   }, [ready, key2, index2, item]);
 }
@@ -7336,7 +7322,7 @@ function useRecyclingState(valueOrFun) {
   const ctx = useStateContext();
   const id = containerContext?.containerId ?? NO_CONTAINER_ID;
   const key2 = useSelector$(key(id));
-  const owner = React17.useMemo(() => {
+  const owner = React18.useMemo(() => {
     if (!isFunction(valueOrFun)) return { value: valueOrFun };
     const index2 = containerContext && key2 !== void 0 ? peek$(ctx, index(id)) : void 0;
     const value = index2 === void 0 ? valueOrFun() : valueOrFun({
@@ -7347,7 +7333,7 @@ function useRecyclingState(valueOrFun) {
     });
     return { value };
   }, [ctx, id, key2]);
-  const [edit, dispatch] = React17.useReducer((prev, update2) => {
+  const [edit, dispatch] = React18.useReducer((prev, update2) => {
     if (!update2) return null;
     if (update2.owner !== owner) return prev;
     const current = prev?.owner === owner ? prev.value : owner.value;
@@ -7356,7 +7342,7 @@ function useRecyclingState(valueOrFun) {
   }, null);
   if (edit && edit.owner !== owner) dispatch(null);
   const triggerLayout = containerContext?.triggerLayout;
-  const setState = React17.useCallback(
+  const setState = React18.useCallback(
     (value) => {
       if (triggerLayout) {
         dispatch({ owner, value });
@@ -7393,7 +7379,7 @@ function useSyncLayout() {
 // src/components/Separator.tsx
 function Separator({ ItemSeparatorComponent, leadingItem }) {
   const isLastItem = useIsLastItem();
-  return isLastItem ? null : /* @__PURE__ */ React17__namespace.createElement(ItemSeparatorComponent, { leadingItem });
+  return isLastItem ? null : /* @__PURE__ */ React18__namespace.createElement(ItemSeparatorComponent, { leadingItem });
 }
 
 // src/hooks/createResizeObserver.ts
@@ -7433,21 +7419,21 @@ function createResizeObserver(element, callback) {
 // src/hooks/useOnLayoutSync.tsx
 function useOnLayoutSync(options) {
   const { ref, measureInLayoutEffect = true, onLayoutChange, onLayoutProp, webExternalScroll = false } = options;
-  const latest = React17.useRef(options);
-  const onExternalLayout = React17.useCallback(
+  const latest = React18.useRef(options);
+  const onExternalLayout = React18.useCallback(
     (event) => {
       onLayoutChange(event.nativeEvent.layout, false);
       onLayoutProp?.(event);
     },
     [onLayoutChange, onLayoutProp]
   );
-  const observed = React17.useRef(null);
+  const observed = React18.useRef(null);
   const stop = () => {
     observed.current?.stop?.();
     observed.current = null;
   };
-  React17.useLayoutEffect(() => stop, [measureInLayoutEffect, webExternalScroll]);
-  React17.useLayoutEffect(() => {
+  React18.useLayoutEffect(() => stop, [measureInLayoutEffect, webExternalScroll]);
+  React18.useLayoutEffect(() => {
     const remeasure = latest.current.measureOnChange !== options.measureOnChange;
     latest.current = options;
     if (webExternalScroll) return;
@@ -7515,16 +7501,7 @@ function processContainerLayout({ containerId, ctx, rectangle, ref, state }) {
       return;
     }
     const measurement = { containerId, generation, itemKey, size };
-    if (ctx.pendingDragSizes) {
-      ctx.pendingDragSizes.push(measurement);
-    } else if (listState.scrollbarDragging) {
-      const pending = [measurement];
-      ctx.pendingDragSizes = pending;
-      queueMicrotask(() => {
-        ctx.pendingDragSizes = void 0;
-        if (!listState.isUnmounted) updateItemSizesBatch(ctx, pending);
-      });
-    } else {
+    {
       updateItemSizes(ctx, measurement);
     }
   }
@@ -7553,7 +7530,7 @@ function useContainerMeasurement({
   horizontal,
   itemKey
 }) {
-  const ref = React17.useMemo(() => {
+  const ref = React18.useMemo(() => {
     const row = {
       containerId,
       current: null,
@@ -7564,14 +7541,14 @@ function useContainerMeasurement({
     };
     return row;
   }, [containerId, ctx]);
-  React17.useLayoutEffect(() => {
+  React18.useLayoutEffect(() => {
     ctx.viewRefs.set(containerId, ref);
     return () => {
       cancelMeasurement(ref);
       if (ctx.viewRefs.get(containerId) === ref) ctx.viewRefs.delete(containerId);
     };
   }, [containerId, ctx, ref]);
-  React17.useLayoutEffect(() => {
+  React18.useLayoutEffect(() => {
     ref.horizontal = horizontal;
     ref.itemKey = itemKey;
     ref.triggerLayout();
@@ -7644,7 +7621,7 @@ var Container = /* @__PURE__ */ typedMemo(function Container2({
   stickyHeaderConfig
 }) {
   const ctx = useStateContext();
-  const containerStyle = React17__namespace.useContext(ContainerStyleContext);
+  const containerStyle = React18__namespace.useContext(ContainerStyleContext);
   const { columnWrapperStyle, animatedScrollY } = containerStyle ?? ctx;
   const { contentContainerAlignItems, positionComponentInternal, rtl } = containerStyle ?? ctx.state.props;
   const single = containerStyle?.numColumns === 1;
@@ -7663,7 +7640,7 @@ var Container = /* @__PURE__ */ typedMemo(function Container2({
     horizontal,
     itemKey
   });
-  const style = React17.useMemo(() => {
+  const style = React18.useMemo(() => {
     if (!horizontal && numColumns === 1 && !columnWrapperStyle) return verticalItemStyle;
     return getContainerPositionStyle({
       columnWrapperStyle,
@@ -7685,7 +7662,7 @@ var Container = /* @__PURE__ */ typedMemo(function Container2({
     numColumns,
     ItemSeparatorComponent
   ]);
-  const renderCache = React17.useMemo(
+  const renderCache = React18.useMemo(
     () => ({ readsIndex: false, value: void 0 }),
     [itemKey, data2, dataVersion2, extraData]
   );
@@ -7700,7 +7677,7 @@ var Container = /* @__PURE__ */ typedMemo(function Container2({
   const renderedItemInfo = renderCache.value;
   const { renderedItem } = renderedItemInfo || {};
   const PositionComponent = isSticky ? PositionViewSticky : positionComponentInternal ?? PositionView;
-  return /* @__PURE__ */ React17__namespace.createElement(
+  return /* @__PURE__ */ React18__namespace.createElement(
     PositionComponent,
     {
       animatedScrollY: isSticky ? animatedScrollY : void 0,
@@ -7713,7 +7690,7 @@ var Container = /* @__PURE__ */ typedMemo(function Container2({
       stickyHeaderConfig,
       style
     },
-    /* @__PURE__ */ React17__namespace.createElement(ContextContainer.Provider, { value: ref }, renderedItem, renderedItemInfo && ItemSeparatorComponent && /* @__PURE__ */ React17__namespace.createElement(Separator, { ItemSeparatorComponent, leadingItem: renderedItemInfo.item }))
+    /* @__PURE__ */ React18__namespace.createElement(ContextContainer.Provider, { value: ref }, renderedItem, renderedItemInfo && ItemSeparatorComponent && /* @__PURE__ */ React18__namespace.createElement(Separator, { ItemSeparatorComponent, leadingItem: renderedItemInfo.item }))
   );
 });
 
@@ -7731,7 +7708,7 @@ function ContainerSlotBase({
   if (itemKey === void 0) {
     return null;
   }
-  return /* @__PURE__ */ React17__namespace.createElement(
+  return /* @__PURE__ */ React18__namespace.createElement(
     ContainerComponent,
     {
       getRenderedItem: getRenderedItem2,
@@ -7746,9 +7723,9 @@ function ContainerSlotBase({
 }
 var ContainerSlot = /* @__PURE__ */ typedMemo(ContainerSlotBase);
 function useFreshDataTransitionVisibility(readyToRender, transitionEpoch) {
-  const [completedTransitionEpoch, setCompletedTransitionEpoch] = React17.useState(transitionEpoch);
-  const hasPresentedContent = React17.useRef(false);
-  React17.useLayoutEffect(() => {
+  const [completedTransitionEpoch, setCompletedTransitionEpoch] = React18.useState(transitionEpoch);
+  const hasPresentedContent = React18.useRef(false);
+  React18.useLayoutEffect(() => {
     if (readyToRender) hasPresentedContent.current = true;
     setCompletedTransitionEpoch(transitionEpoch);
   }, [readyToRender, transitionEpoch]);
@@ -7763,7 +7740,7 @@ var ContainersInner = /* @__PURE__ */ typedMemo(function ContainersInner2({
   children
 }) {
   const ctx = useStateContext();
-  const containerStyle = React17__namespace.useContext(ContainerStyleContext);
+  const containerStyle = React18__namespace.useContext(ContainerStyleContext);
   const { columnWrapperStyle } = containerStyle ?? ctx;
   const props = containerStyle ?? ctx.state.props;
   const isHorizontalRTLList = isHorizontalRTLProps(props);
@@ -7799,7 +7776,7 @@ var ContainersInner = /* @__PURE__ */ typedMemo(function ContainersInner2({
       }
     }
   }
-  return /* @__PURE__ */ React17__namespace.createElement("div", { style }, /* @__PURE__ */ React17__namespace.createElement(ContainerLayoutCoordinator, null, children));
+  return /* @__PURE__ */ React18__namespace.createElement("div", { style }, /* @__PURE__ */ React18__namespace.createElement(ContainerLayoutCoordinator, null, children));
 });
 var Containers = /* @__PURE__ */ typedMemo(function Containers2({
   Q: freshDataTransitionEpoch,
@@ -7814,7 +7791,7 @@ var Containers = /* @__PURE__ */ typedMemo(function Containers2({
   const containers = [];
   for (let i = 0; renderRows && i < numContainersPooled; i++) {
     containers.push(
-      /* @__PURE__ */ React17__namespace.createElement(
+      /* @__PURE__ */ React18__namespace.createElement(
         ContainerSlot,
         {
           getRenderedItem: getRenderedItem2,
@@ -7828,7 +7805,7 @@ var Containers = /* @__PURE__ */ typedMemo(function Containers2({
       )
     );
   }
-  return /* @__PURE__ */ React17__namespace.createElement(
+  return /* @__PURE__ */ React18__namespace.createElement(
     ContainersInner,
     {
       Q: freshDataTransitionEpoch,
@@ -7852,8 +7829,8 @@ var StyleSheet = {
 };
 function useRafCoalescer(callback) {
   const callbackRef = useLatestRef(callback);
-  const rafIdRef = React17.useRef(void 0);
-  const coalescer = React17.useMemo(
+  const rafIdRef = React18.useRef(void 0);
+  const coalescer = React18.useMemo(
     () => ({
       cancel() {
         if (rafIdRef.current !== void 0) {
@@ -7882,7 +7859,7 @@ function useRafCoalescer(callback) {
     }),
     []
   );
-  React17.useEffect(
+  React18.useEffect(
     () => () => {
       coalescer.cancel();
     },
@@ -8072,7 +8049,7 @@ function getSnapAnchorStyle(offset, horizontal) {
     width: horizontal ? 1 : "100%"
   };
 }
-var ListComponentScrollView = /* @__PURE__ */ React17.forwardRef(function ListComponentScrollView2({
+var ListComponentScrollView = /* @__PURE__ */ React18.forwardRef(function ListComponentScrollView2({
   children,
   style,
   contentContainerClassName,
@@ -8095,22 +8072,22 @@ var ListComponentScrollView = /* @__PURE__ */ React17.forwardRef(function ListCo
 }, ref) {
   const ctx = useStateContext();
   const anchoredEndSpaceSize = useSelector$("anchoredEndSpaceSize");
-  const scrollRef = React17.useRef(null);
-  const contentRef = React17.useRef(null);
+  const scrollRef = React18.useRef(null);
+  const contentRef = React18.useRef(null);
   const externalTarget = externalScrollElement === void 0 && useWindowScroll ? typeof window === "undefined" ? null : window : externalScrollElement;
   const isWindowScroll = isWindowTarget(externalTarget);
   const isExternalScroll = externalTarget !== void 0;
-  const getScrollTarget = React17.useCallback(
+  const getScrollTarget = React18.useCallback(
     () => resolveScrollEventTarget(scrollRef.current, externalTarget),
     [externalTarget]
   );
-  const getMaxScrollOffset = React17.useCallback(() => {
+  const getMaxScrollOffset = React18.useCallback(() => {
     const scrollElement = scrollRef.current;
     const contentSize = getScrollContentSize(scrollElement, contentRef.current, externalTarget);
     const layoutMeasurement = getLayoutMeasurement(scrollElement, externalTarget, horizontal);
     return getMaxOffset(contentSize, layoutMeasurement, horizontal);
   }, [externalTarget, horizontal]);
-  const getExternalListPosition = React17.useCallback(
+  const getExternalListPosition = React18.useCallback(
     () => getElementScrollPosition(
       scrollRef.current,
       externalTarget,
@@ -8118,7 +8095,7 @@ var ListComponentScrollView = /* @__PURE__ */ React17.forwardRef(function ListCo
     ),
     [ctx, externalTarget, horizontal]
   );
-  const getRawScrollOffset = React17.useCallback(() => {
+  const getRawScrollOffset = React18.useCallback(() => {
     const element = scrollRef.current;
     if (isExternalScroll) {
       const scroll = getScrollPosition(externalTarget);
@@ -8127,23 +8104,23 @@ var ListComponentScrollView = /* @__PURE__ */ React17.forwardRef(function ListCo
     }
     return (horizontal ? element?.scrollLeft : element?.scrollTop) ?? 0;
   }, [externalTarget, getExternalListPosition, horizontal, isExternalScroll]);
-  const clampScrollOffset2 = React17.useCallback(
+  const clampScrollOffset2 = React18.useCallback(
     (offset) => {
       const maxOffset = getMaxScrollOffset();
       return horizontal && isHorizontalRTL(ctx.state) && getNativeHorizontalRTLScrollType(ctx.state) === "negative" ? -clampOffset(-offset, maxOffset) : clampOffset(offset, maxOffset);
     },
     [ctx, getMaxScrollOffset, horizontal]
   );
-  const isScrollInRange = React17.useCallback(() => {
+  const isScrollInRange = React18.useCallback(() => {
     if (!isExternalScroll) return true;
     const offset = getRawScrollOffset();
     return Math.abs(offset - clampScrollOffset2(offset)) <= 1;
   }, [clampScrollOffset2, getRawScrollOffset, isExternalScroll]);
-  const getCurrentScrollOffset = React17.useCallback(() => {
+  const getCurrentScrollOffset = React18.useCallback(() => {
     const offset = getRawScrollOffset();
     return isExternalScroll ? clampScrollOffset2(offset) : offset;
   }, [clampScrollOffset2, getRawScrollOffset, isExternalScroll]);
-  const scrollToLocalOffset = React17.useCallback(
+  const scrollToLocalOffset = React18.useCallback(
     (offset, animated) => {
       const target = getScrollTarget();
       if (!target || typeof target.scrollTo !== "function") {
@@ -8182,7 +8159,7 @@ var ListComponentScrollView = /* @__PURE__ */ React17.forwardRef(function ListCo
       isExternalScroll
     ]
   );
-  React17.useImperativeHandle(ref, () => {
+  React18.useImperativeHandle(ref, () => {
     const api = {
       getBoundingClientRect: () => scrollRef.current?.getBoundingClientRect(),
       getContentNode: () => contentRef.current,
@@ -8227,7 +8204,7 @@ var ListComponentScrollView = /* @__PURE__ */ React17.forwardRef(function ListCo
     isWindowScroll,
     scrollToLocalOffset
   ]);
-  const emitScroll = React17.useCallback(() => {
+  const emitScroll = React18.useCallback(() => {
     if (!onScroll2 || !scrollRef.current) {
       return;
     }
@@ -8253,8 +8230,8 @@ var ListComponentScrollView = /* @__PURE__ */ React17.forwardRef(function ListCo
     onScroll2(scrollEvent);
   }, [externalTarget, getRawScrollOffset, horizontal, onScroll2]);
   const scrollEventCoalescer = useRafCoalescer(emitScroll);
-  const scrollEndFallbackRef = React17.useRef(void 0);
-  const emitScrollEnd = React17.useCallback(() => {
+  const scrollEndFallbackRef = React18.useRef(void 0);
+  const emitScrollEnd = React18.useCallback(() => {
     const timeout = scrollEndFallbackRef.current;
     if (timeout !== void 0) {
       clearTimeout(timeout);
@@ -8263,7 +8240,7 @@ var ListComponentScrollView = /* @__PURE__ */ React17.forwardRef(function ListCo
     scrollEventCoalescer.flush();
     onInternalScrollEnd?.();
   }, [onInternalScrollEnd, scrollEventCoalescer]);
-  const handleScroll = React17.useCallback(
+  const handleScroll = React18.useCallback(
     (_event) => {
       if (!onScroll2) {
         return;
@@ -8299,7 +8276,7 @@ var ListComponentScrollView = /* @__PURE__ */ React17.forwardRef(function ListCo
       scrollEventCoalescer
     ]
   );
-  React17.useLayoutEffect(() => {
+  React18.useLayoutEffect(() => {
     const target = getScrollTarget();
     if (!target) return;
     target.addEventListener("scroll", handleScroll, { passive: true });
@@ -8315,7 +8292,7 @@ var ListComponentScrollView = /* @__PURE__ */ React17.forwardRef(function ListCo
       scrollEventCoalescer.cancel();
     };
   }, [emitScrollEnd, getScrollTarget, handleScroll, scrollEventCoalescer]);
-  React17.useEffect(() => {
+  React18.useEffect(() => {
     const target = getScrollTarget();
     if (!target) return;
     const isExplicitNavigation = () => {
@@ -8486,7 +8463,7 @@ var ListComponentScrollView = /* @__PURE__ */ React17.forwardRef(function ListCo
       target.removeEventListener("pointercancel", onPointerRelease);
     };
   }, [ctx, externalTarget, getCurrentScrollOffset, getMaxScrollOffset, getScrollTarget, horizontal, isScrollInRange]);
-  React17.useEffect(() => {
+  React18.useEffect(() => {
     const doScroll = () => {
       if (contentOffset) {
         scrollToLocalOffset(horizontal ? contentOffset.x || 0 : contentOffset.y || 0, false);
@@ -8496,11 +8473,11 @@ var ListComponentScrollView = /* @__PURE__ */ React17.forwardRef(function ListCo
     const frame = requestAnimationFrame(doScroll);
     return () => cancelAnimationFrame(frame);
   }, [contentOffset?.x, contentOffset?.y, horizontal, scrollToLocalOffset]);
-  React17.useLayoutEffect(() => {
+  React18.useLayoutEffect(() => {
     const element = scrollRef.current;
     if (!onLayout || !element) return;
     return observeScrollLayout(element, externalTarget, () => {
-      if (isExternalScroll && !ctx.state.X && !ctx.state.initialScroll) {
+      if (isExternalScroll && !ctx.state.Y && !ctx.state.initialScroll) {
         ctx.state.scroll = ctx.state.g = getRawScrollOffset();
       }
       onLayout({ nativeEvent: { layout: getLayoutRectangle(element, externalTarget, horizontal) } });
@@ -8508,7 +8485,7 @@ var ListComponentScrollView = /* @__PURE__ */ React17.forwardRef(function ListCo
     });
   }, [ctx, emitScroll, externalTarget, getRawScrollOffset, horizontal, isExternalScroll, onLayout]);
   const hiddenScrollIndicatorClassName = !isExternalScroll && (horizontal ? !showsHorizontalScrollIndicator && LEGEND_LIST_SCROLLBAR_X_HIDDEN_CLASS : !showsVerticalScrollIndicator && LEGEND_LIST_SCROLLBAR_Y_HIDDEN_CLASS);
-  React17.useLayoutEffect(() => {
+  React18.useLayoutEffect(() => {
     if (hiddenScrollIndicatorClassName) {
       ensureScrollbarHiddenStyle();
     }
@@ -8560,7 +8537,7 @@ var ListComponentScrollView = /* @__PURE__ */ React17.forwardRef(function ListCo
   }
   const scrollViewClassName = hiddenScrollIndicatorClassName ? scrollViewClassNameProp ? `${scrollViewClassNameProp} ${hiddenScrollIndicatorClassName}` : hiddenScrollIndicatorClassName : scrollViewClassNameProp;
   devChecks?.gapClasses(contentContainerClassName, scrollViewClassNameProp);
-  return /* @__PURE__ */ React17__namespace.createElement(
+  return /* @__PURE__ */ React18__namespace.createElement(
     "div",
     {
       className: scrollViewClassName,
@@ -8569,7 +8546,7 @@ var ListComponentScrollView = /* @__PURE__ */ React17.forwardRef(function ListCo
       style: scrollViewStyle
     },
     refreshControl,
-    /* @__PURE__ */ React17__namespace.createElement("div", { className, ref: contentRef, style: contentStyle }, snapOffsets.map((offset) => /* @__PURE__ */ React17__namespace.createElement(
+    /* @__PURE__ */ React18__namespace.createElement("div", { className, ref: contentRef, style: contentStyle }, snapOffsets.map((offset) => /* @__PURE__ */ React18__namespace.createElement(
       "div",
       {
         "aria-hidden": true,
@@ -8577,7 +8554,7 @@ var ListComponentScrollView = /* @__PURE__ */ React17.forwardRef(function ListCo
         key: `snap-${offset}`,
         style: getSnapAnchorStyle(offset, horizontal)
       }
-    )), children, contentInsetEndAdjustmentSpacerStyle ? /* @__PURE__ */ React17__namespace.createElement("div", { "aria-hidden": true, style: contentInsetEndAdjustmentSpacerStyle }) : null)
+    )), children, contentInsetEndAdjustmentSpacerStyle ? /* @__PURE__ */ React18__namespace.createElement("div", { "aria-hidden": true, style: contentInsetEndAdjustmentSpacerStyle }) : null)
   );
 });
 
@@ -8594,7 +8571,7 @@ function getAutoOtherAxisStyle({
 }
 function useValueListener$(key2, callback) {
   const ctx = useStateContext();
-  React17.useLayoutEffect(() => {
+  React18.useLayoutEffect(() => {
     const unsubscribe = listen$(ctx, key2, (value) => {
       callback(value);
     });
@@ -8632,19 +8609,19 @@ function scrollAdjustBy(el, left, top) {
 }
 function ScrollAdjust() {
   const ctx = useStateContext();
-  const lastScrollOffsetRef = React17__namespace.useRef(0);
-  const lastScrollAdjustUserOffsetRef = React17__namespace.useRef(0);
-  const resetSpacerRafRef = React17__namespace.useRef(void 0);
-  const spacerRef = React17__namespace.useRef(null);
-  const contentNodeRef = React17__namespace.useRef(null);
-  const clearTemporaryScrollAdjust = React17__namespace.useCallback(() => {
+  const lastScrollOffsetRef = React18__namespace.useRef(0);
+  const lastScrollAdjustUserOffsetRef = React18__namespace.useRef(0);
+  const resetSpacerRafRef = React18__namespace.useRef(void 0);
+  const spacerRef = React18__namespace.useRef(null);
+  const contentNodeRef = React18__namespace.useRef(null);
+  const clearTemporaryScrollAdjust = React18__namespace.useCallback(() => {
     if (resetSpacerRafRef.current !== void 0) cancelAnimationFrame(resetSpacerRafRef.current);
     resetSpacerRafRef.current = void 0;
     const spacer = spacerRef.current;
     spacer?.remove();
     spacerRef.current = null;
   }, []);
-  const callback = React17__namespace.useCallback(() => {
+  const callback = React18__namespace.useCallback(() => {
     const scrollAdjust = peek$(ctx, "i" /* scrollAdjust */);
     const scrollAdjustUserOffset = peek$(ctx, "d" /* scrollAdjustUserOffset */);
     const scrollOffset = (scrollAdjust || 0) + (scrollAdjustUserOffset || 0);
@@ -8717,7 +8694,7 @@ function ScrollAdjust() {
   }, [clearTemporaryScrollAdjust, ctx]);
   useValueListener$("i" /* scrollAdjust */, callback);
   useValueListener$("d" /* scrollAdjustUserOffset */, callback);
-  React17__namespace.useLayoutEffect(() => {
+  React18__namespace.useLayoutEffect(() => {
     ctx.clearTemporaryScrollAdjust = clearTemporaryScrollAdjust;
     return () => {
       clearTemporaryScrollAdjust();
@@ -8726,9 +8703,9 @@ function ScrollAdjust() {
   }, [clearTemporaryScrollAdjust, ctx]);
   return null;
 }
-var SnapWrapper = /* @__PURE__ */ React17__namespace.forwardRef(function SnapWrapperInner({ ScrollComponent, ...props }, ref) {
+var SnapWrapper = /* @__PURE__ */ React18__namespace.forwardRef(function SnapWrapperInner({ ScrollComponent, ...props }, ref) {
   const snapToOffsets = useSelector$("snapToOffsets");
-  return /* @__PURE__ */ React17__namespace.createElement(ScrollComponent, { ...props, ref, snapToOffsets });
+  return /* @__PURE__ */ React18__namespace.createElement(ScrollComponent, { ...props, ref, snapToOffsets });
 });
 
 // src/core/updateContentMetrics.ts
@@ -8786,19 +8763,19 @@ function setContentInsetOverride(ctx, inset) {
   return didChange;
 }
 var LayoutView = ({ onLayoutChange, refView, children, ...rest }) => {
-  const localRef = React17.useRef(null);
+  const localRef = React18.useRef(null);
   const ref = refView ?? localRef;
   useOnLayoutSync({ measureOnChange: children, onLayoutChange, ref });
-  return /* @__PURE__ */ React17__namespace.createElement("div", { ...rest, ref }, children);
+  return /* @__PURE__ */ React18__namespace.createElement("div", { ...rest, ref }, children);
 };
 var subscribeScreenReader = () => () => {
 };
-var View = /* @__PURE__ */ React17.forwardRef(function View2(props, ref) {
-  return /* @__PURE__ */ React17__namespace.createElement("div", { ref, ...props });
+var View = /* @__PURE__ */ React18.forwardRef(function View2(props, ref) {
+  return /* @__PURE__ */ React18__namespace.createElement("div", { ref, ...props });
 });
 
 // src/components/ListComponent.tsx
-var CustomScrollComponent = /* @__PURE__ */ React17__namespace.forwardRef(({ renderScrollComponent, ...props }, ref) => renderScrollComponent({ ...props, ref }));
+var CustomScrollComponent = /* @__PURE__ */ React18__namespace.forwardRef(({ renderScrollComponent, ...props }, ref) => renderScrollComponent({ ...props, ref }));
 var AlignItemsAtEndSpacer = /* @__PURE__ */ typedMemo(function AlignItemsAtEndSpacer2({
   horizontal
 }) {
@@ -8806,7 +8783,7 @@ var AlignItemsAtEndSpacer = /* @__PURE__ */ typedMemo(function AlignItemsAtEndSp
   if (alignItemsAtEndPadding <= 0) {
     return null;
   }
-  return /* @__PURE__ */ React17__namespace.createElement(
+  return /* @__PURE__ */ React18__namespace.createElement(
     View,
     {
       style: horizontal ? { flexShrink: 0, width: alignItemsAtEndPadding } : { flexShrink: 0, height: alignItemsAtEndPadding }
@@ -8871,7 +8848,7 @@ var ListComponent = /* @__PURE__ */ typedMemo(function ListComponent2({
   });
   const ScrollComponent = renderScrollComponent ? CustomScrollComponent : ListComponentScrollView;
   const SnapOrScroll = snapToIndices ? SnapWrapper : ScrollComponent;
-  const updateFooterSize = React17.useCallback(
+  const updateFooterSize = React18.useCallback(
     (size, afterSizeUpdate) => {
       const didFooterSizeChange = setFooterSize(ctx, size);
       afterSizeUpdate?.();
@@ -8881,7 +8858,7 @@ var ListComponent = /* @__PURE__ */ typedMemo(function ListComponent2({
     },
     [ctx]
   );
-  React17.useLayoutEffect(() => {
+  React18.useLayoutEffect(() => {
     if (!ListHeaderComponent) {
       setHeaderSize(ctx, 0);
     }
@@ -8890,14 +8867,14 @@ var ListComponent = /* @__PURE__ */ typedMemo(function ListComponent2({
     }
   }, [ListHeaderComponent, ListFooterComponent, ctx, updateFooterSize]);
   useNativeScrollCallbacks(ctx, onScrollToTop, rest.onContentSizeChange);
-  const onLayoutHeader = React17.useCallback(
+  const onLayoutHeader = React18.useCallback(
     (rect) => {
       const size = rect[horizontal ? "width" : "height"];
       setHeaderSize(ctx, size);
     },
     [ctx, horizontal]
   );
-  const onLayoutFooterInternal = React17.useCallback(
+  const onLayoutFooterInternal = React18.useCallback(
     (rect, fromLayoutEffect) => {
       const size = rect[horizontal ? "width" : "height"];
       updateFooterSize(size, () => {
@@ -8906,10 +8883,10 @@ var ListComponent = /* @__PURE__ */ typedMemo(function ListComponent2({
     },
     [horizontal, onLayoutFooter, updateFooterSize]
   );
-  const footer = ListFooterComponent && /* @__PURE__ */ React17__namespace.createElement(LayoutView, { onLayoutChange: onLayoutFooterInternal, style: ListFooterComponentStyle }, getComponent(ListFooterComponent));
+  const footer = ListFooterComponent && /* @__PURE__ */ React18__namespace.createElement(LayoutView, { onLayoutChange: onLayoutFooterInternal, style: ListFooterComponentStyle }, getComponent(ListFooterComponent));
   const renderRows = canRender && !ListEmptyComponent;
   const extentFooter = void 0;
-  return /* @__PURE__ */ React17__namespace.createElement(
+  return /* @__PURE__ */ React18__namespace.createElement(
     SnapOrScroll,
     {
       ...rest,
@@ -8931,10 +8908,10 @@ var ListComponent = /* @__PURE__ */ typedMemo(function ListComponent2({
       style: autoOtherAxisStyle ? [autoOtherAxisStyle, style] : style
     },
     false,
-    ListHeaderComponent && /* @__PURE__ */ React17__namespace.createElement(LayoutView, { onLayoutChange: onLayoutHeader, style: ListHeaderComponentStyle }, getComponent(ListHeaderComponent)),
+    ListHeaderComponent && /* @__PURE__ */ React18__namespace.createElement(LayoutView, { onLayoutChange: onLayoutHeader, style: ListHeaderComponentStyle }, getComponent(ListHeaderComponent)),
     ListEmptyComponent && getComponent(ListEmptyComponent),
-    shouldRenderAlignItemsAtEndSpacer && /* @__PURE__ */ React17__namespace.createElement(AlignItemsAtEndSpacer, { horizontal }),
-    (!ListEmptyComponent ) && /* @__PURE__ */ React17__namespace.createElement(
+    shouldRenderAlignItemsAtEndSpacer && /* @__PURE__ */ React18__namespace.createElement(AlignItemsAtEndSpacer, { horizontal }),
+    (!ListEmptyComponent ) && /* @__PURE__ */ React18__namespace.createElement(
       Containers,
       {
         contentRowGap: void 0,
@@ -8950,7 +8927,7 @@ var ListComponent = /* @__PURE__ */ typedMemo(function ListComponent2({
       }
     ),
     footer,
-    /* @__PURE__ */ React17__namespace.createElement(ScrollAdjust, null) 
+    /* @__PURE__ */ React18__namespace.createElement(ScrollAdjust, null) 
   );
 });
 var useNativeScrollCallbacks = () => void 0 ;
@@ -9036,7 +9013,7 @@ function doInitialAllocateContainers(ctx) {
       "numContainersPooled",
       isSparePoolPending(state) ? numContainers : getInitialContainerPoolSize(dataLength, numContainers)
     );
-    if (state.X || state.S) {
+    if (state.Y || state.S) {
       if (state.initialScroll && !state.S) {
         requestAnimationFrame(() => {
           calculateItemsInView(ctx, { initialLayout: true });
@@ -9099,7 +9076,7 @@ function publishViewport(ctx, lastItemKeys) {
   const previous = peek$(ctx, "k" /* stylePaddingTop */);
   setPaddingTop(ctx, { stylePaddingTop });
   updateContentMetricsState(ctx);
-  if (!state.ia && false) {
+  if (!state.ha && false) {
     requestAdjust(ctx, stylePaddingTop - previous + Math.min(0, state.scroll + getContentInsetTop(ctx)));
   }
 }
@@ -9114,7 +9091,7 @@ function commitLayout(ctx, previous, lastItemKeys, refreshFixedSizes, refreshGeo
     maintainScrollAtEndThreshold,
     maintainScrollAtEnd: follow
   } = nextProps;
-  const first = state.ia;
+  const first = state.ha;
   const dataChanged = !!state.o;
   const columnsChanged = !!state.D;
   const inset = previous.contentInset;
@@ -9149,7 +9126,7 @@ function commitLayout(ctx, previous, lastItemKeys, refreshFixedSizes, refreshGeo
   if ((anchoredEndSpace || previous.anchoredEndSpace) && (viewportChanged || endChanged || previous.anchoredEndSpace !== anchoredEndSpace || previous.anchoredEndSpaceOwner !== nextProps.anchoredEndSpaceOwner || previous.contentInset !== contentInset || previous.rtl !== nextProps.rtl || previous.stylePaddingLeft !== nextProps.stylePaddingLeft || previous.stylePaddingRight !== nextProps.stylePaddingRight || refreshFixedSizes || refreshGeometry))
     maybeUpdateAnchoredEndSpace(ctx);
   if (dataChanged) finishDataChange(state);
-  state.D = state.o = state.ia = false;
+  state.D = state.o = state.ha = false;
 }
 
 // src/core/containerLayoutReady.ts
@@ -9303,8 +9280,8 @@ function handleLayout(ctx, layoutParam, setCanRender) {
   const previousLength = state.scrollLength;
   const scrollLength = measuredLength > 0 ? measuredLength : previousLength;
   const otherAxisSize = layout[otherAxis];
-  const needsCalculate = !state.X || scrollLength > state.scrollLength || state.X.x !== layout.x || state.X.y !== layout.y;
-  state.X = layout;
+  const needsCalculate = !state.Y || scrollLength > state.scrollLength || state.Y.x !== layout.x || state.Y.y !== layout.y;
+  state.Y = layout;
   if (hadEstimatedInitialLayout) state.S = false;
   const prevOtherAxisSize = state.otherAxisSize;
   const didChange = scrollLength !== state.scrollLength || otherAxisSize !== prevOtherAxisSize;
@@ -9346,7 +9323,6 @@ function handleLayout(ctx, layoutParam, setCanRender) {
 // src/core/itemSizeCache.ts
 var MAX_CACHED_ITEM_SIZES = 1e3;
 var itemSizesByOwner = /* @__PURE__ */ new WeakMap();
-var itemSizesByContext = /* @__PURE__ */ new WeakMap();
 function getInputs(ctx) {
   const { props } = ctx.state;
   return [
@@ -9369,8 +9345,7 @@ function restoreItemSizeEstimates(ctx, crossAxisSize, owner) {
   if (owner === void 0 || ctx.state.props.numColumns > 1) return;
   const cached = itemSizesByOwner.get(owner) ?? itemSizesByOwner.get(ctx.state.props.data);
   if (!cached) return;
-  itemSizesByContext.set(ctx, cached);
-  itemSizesByOwner.set(ctx.state.props.data, cached);
+  itemSizesByOwner.set(ctx, cached).set(ctx.state.props.data, cached);
   if (crossAxisSize === void 0) return;
   const inputs = getInputs(ctx);
   const { state } = ctx;
@@ -9381,23 +9356,18 @@ function restoreItemSizeEstimates(ctx, crossAxisSize, owner) {
   }
 }
 function clearItemSizeEstimates(ctx) {
-  (itemSizesByContext.get(ctx) ?? itemSizesByOwner.get(ctx.state.props.data))?.clear();
+  (itemSizesByOwner.get(ctx) ?? itemSizesByOwner.get(ctx.state.props.data))?.clear();
 }
 function saveItemSizeEstimates(ctx, owner) {
   const { state } = ctx;
   if (owner === void 0 || state.props.numColumns > 1 || !state.l.size) return;
-  let cached = itemSizesByOwner.get(owner) ?? itemSizesByOwner.get(state.props.data);
-  if (!cached) {
-    cached = /* @__PURE__ */ new Map();
-  }
-  itemSizesByOwner.set(owner, cached);
-  itemSizesByOwner.set(state.props.data, cached);
-  itemSizesByContext.set(ctx, cached);
-  const crossAxisSize = state.X?.[state.props.horizontal ? "height" : "width"];
+  const cached = itemSizesByOwner.get(owner) ?? itemSizesByOwner.get(state.props.data) ?? /* @__PURE__ */ new Map();
+  itemSizesByOwner.set(ctx, cached).set(state.props.data, cached).set(owner, cached);
+  const crossAxisSize = state.Y?.[state.props.horizontal ? "height" : "width"];
   const inputs = getInputs(ctx);
   for (const [key2, size] of state.l) {
     const index2 = state.indexByKey.get(key2);
-    if (index2 !== void 0 && !state.ga?.has(key2)) {
+    if (index2 !== void 0 && !state.fa?.has(key2)) {
       cached.delete(key2);
       cached.set(key2, {
         crossAxisSize,
@@ -9473,7 +9443,7 @@ function onScroll(ctx, event, notify2 = true) {
       return;
     }
   }
-  const didInteract = newScroll !== state.scroll && state.m && !state.scrollingTo && !state.za;
+  const didInteract = newScroll !== state.scroll && state.m && !state.scrollingTo && !state.Aa;
   state.g = newScroll;
   state.pb = { endBuffered: state.endBuffered, startBuffered: state.startBuffered };
   updateScroll(ctx, newScroll, insetChanged, {
@@ -9574,7 +9544,7 @@ function armUserScrollSettle(ctx) {
   ctx.state.a.timeout(
     () => {
       const state = ctx.state;
-      const quiet = state.Y ? USER_MOMENTUM_STALL_TIMEOUT_MS : USER_MOMENTUM_WAIT_TIMEOUT_MS;
+      const quiet = state.Z ? USER_MOMENTUM_STALL_TIMEOUT_MS : USER_MOMENTUM_WAIT_TIMEOUT_MS;
       if (Date.now() - (state.$a ?? 0) < quiet) armUserScrollSettle(ctx);
       else settleUserScroll(ctx);
     },
@@ -9586,7 +9556,7 @@ function settleUserScroll(ctx) {
   const state = ctx.state;
   if (state.U) return;
   state.a.cancel("j" /* endFollowRearm */);
-  state.Y = false;
+  state.Z = false;
   syncScrollActive(ctx);
   const baseline = state.I;
   state.I = void 0;
@@ -9609,13 +9579,13 @@ function settleUserScroll(ctx) {
   if (peek$(ctx, "isFollowingEnd") && credit > 0 && distance > EDGE_POSITION_EPSILON) doMaintainScrollAtEnd(ctx);
 }
 function useWrapIfItem(fn) {
-  return React17.useMemo(
+  return React18.useMemo(
     () => fn ? (arg1, arg2, arg3) => arg1 !== void 0 && arg2 !== void 0 ? fn(arg1, arg2, arg3) : void 0 : void 0,
     [fn]
   );
 }
 var useCombinedRef = (...refs) => {
-  const callback = React17.useCallback((element) => {
+  const callback = React18.useCallback((element) => {
     for (const ref of refs) {
       if (!ref) {
         continue;
@@ -9630,7 +9600,7 @@ var useCombinedRef = (...refs) => {
   return callback;
 };
 function useInit(cb) {
-  React17.useState(() => cb());
+  React18.useState(() => cb());
 }
 
 // src/platform/RefreshControl.tsx
@@ -9677,7 +9647,7 @@ function createImperativeHandle(ctx, scheduleImperativeScrollCommit) {
   const state = ctx.state;
   const IMPERATIVE_SCROLL_SETTLE_MAX_WAIT_MS = 800;
   const IMPERATIVE_SCROLL_SETTLE_STABLE_FRAMES = 2;
-  const isSettlingAfterDataChange = () => !!state.o || !!state.D || state.a.has("v" /* mvcpRecalculate */) || state.za !== void 0;
+  const isSettlingAfterDataChange = () => !!state.o || !!state.D || state.a.has("v" /* mvcpRecalculate */) || state.Aa !== void 0;
   const findItemIndex = (item) => {
     const data2 = state.indexedData;
     const items = data2.array;
@@ -10090,10 +10060,10 @@ function normalizeMaintainVisibleContentPosition(value) {
   return { data: false, size: true };
 }
 function useThrottledOnScroll(onScroll2, interval) {
-  const lastCallTime = React17.useRef(0);
-  const pending = React17.useRef(void 0);
+  const lastCallTime = React18.useRef(0);
+  const pending = React18.useRef(void 0);
   const enabled = !!onScroll2 && !!interval;
-  React17.useLayoutEffect(() => {
+  React18.useLayoutEffect(() => {
     if (!enabled) return;
     return () => {
       const call = pending.current;
@@ -10145,7 +10115,7 @@ var LegendList = /* @__PURE__ */ typedMemo(
     const processedProps = isChildrenMode ? {
       ...restProps,
       childrenMode: true,
-      data: (isArray(children) ? children : React17__namespace.Children.toArray(children)).flat(1),
+      data: (isArray(children) ? children : React18__namespace.Children.toArray(children)).flat(1),
       dataSource: void 0,
       renderItem: ({ item }) => item
     } : {
@@ -10154,7 +10124,7 @@ var LegendList = /* @__PURE__ */ typedMemo(
       dataSource,
       renderItem: renderItemProp
     };
-    return /* @__PURE__ */ React17__namespace.createElement(StateProvider, null, /* @__PURE__ */ React17__namespace.createElement(LegendListInner, { ...processedProps, ref: forwardedRef }));
+    return /* @__PURE__ */ React18__namespace.createElement(StateProvider, null, /* @__PURE__ */ React18__namespace.createElement(LegendListInner, { ...processedProps, ref: forwardedRef }));
   })
 );
 function shouldIgnoreTransientMacOSScrollMeasurement({
@@ -10167,7 +10137,7 @@ function shouldIgnoreTransientMacOSScrollMeasurement({
   }
 }
 var LegendListInner = /* @__PURE__ */ typedForwardRef(function LegendListInner2(props, forwardedRef) {
-  React17.useEffect(subscribeScreenReader, []);
+  React18.useEffect(subscribeScreenReader, []);
   const {
     alignItemsAtEnd = false,
     anchoredEndSpace,
@@ -10249,7 +10219,7 @@ var LegendListInner = /* @__PURE__ */ typedForwardRef(function LegendListInner2(
     numColumnsProp = 1;
   }
   const estimatedItemSize = normalizeLayoutSize(estimatedItemSizeProp, 100);
-  const keyExtractor = React17.useMemo(
+  const keyExtractor = React18.useMemo(
     () => dataSource ? (_item, index2) => dataSource.getKey(index2) : keyExtractorProp ?? ((_item, index2) => index2.toString()),
     [dataSource, keyExtractorProp]
   );
@@ -10309,7 +10279,7 @@ var LegendListInner = /* @__PURE__ */ typedForwardRef(function LegendListInner2(
     initialScrollProp = {
       index: Math.max(0, dataLength - 1),
       kind: "end",
-      ka: true,
+      ja: true,
       viewOffset: getEndAlignedViewOffset(stylePaddingEndState),
       viewPosition: 1
     };
@@ -10322,7 +10292,7 @@ var LegendListInner = /* @__PURE__ */ typedForwardRef(function LegendListInner2(
     initialScrollProp = {
       index: numeric ? initialScrollIndexProp : initialScrollIndexProp.index ?? 0,
       kind: "index",
-      ka: alignEnd && viewOffset === void 0 ? true : void 0,
+      ja: alignEnd && viewOffset === void 0 ? true : void 0,
       viewOffset: viewOffset ?? (alignEnd ? getEndAlignedViewOffset(stylePaddingEndState) : 0),
       viewPosition,
       viewPositionFallback
@@ -10335,16 +10305,15 @@ var LegendListInner = /* @__PURE__ */ typedForwardRef(function LegendListInner2(
       viewOffset: 0
     };
   }
-  const [, scheduleCommit] = React17__namespace.useReducer((value) => value + 1, 0);
+  const [, scheduleCommit] = React18__namespace.useReducer((value) => value + 1, 0);
   const columnStyle = columnWrapperStyle || createColumnWrapperStyle(contentContainerStyle);
   const scrollAxisGap = horizontal ? columnStyle?.columnGap ?? columnStyle?.gap : columnStyle?.rowGap ?? columnStyle?.gap;
   const nextScrollAxisGap = typeof scrollAxisGap === "number" && Number.isFinite(scrollAxisGap) ? scrollAxisGap : 0;
-  const refScroller = React17.useRef(null);
-  const resolveScrollTagRef = React17.useRef(null);
+  const refScroller = React18.useRef(null);
   const combinedRef = useCombinedRef(refScroller, refScrollView);
   const stickyHeaderIndices = stickyHeaderIndicesProp;
   const contentInsetEndAdjustmentResolved = contentInsetEndAdjustment ;
-  const alwaysRenderIndices = React17.useMemo(() => {
+  const alwaysRenderIndices = React18.useMemo(() => {
     const indices = getAlwaysRenderIndices(alwaysRender, indexedData, anchoredEndSpace?.anchorIndex);
     return { key: indices.join(","), set: new Set(indices) };
   }, [
@@ -10362,16 +10331,11 @@ var LegendListInner = /* @__PURE__ */ typedForwardRef(function LegendListInner2(
   const scrollElementResolved = !renderScrollComponent ? scrollElement : void 0;
   const useWindowScrollResolved = !!useWindowScroll && scrollElementResolved === void 0 && !renderScrollComponent;
   const hasExternalScroll = useWindowScrollResolved || scrollElementResolved !== void 0;
-  const sizeCacheOwnerRef = React17.useRef(void 0);
+  const sizeCacheOwnerRef = React18.useRef(void 0);
   const sizeCacheOwner = dataSource || props.ItemSeparatorComponent ? void 0 : keyExtractorProp ?? dataProp;
-  const adapter = void 0;
-  const Controller = React17.useMemo(() => adapter?.getController(), [adapter]);
-  const canSeedViewport = false;
-  const viewportOwner = void 0;
   if (!ctx.state) {
-    const cachedHeight = void 0;
     const initialScrollLength = (estimatedListSize ?? (!showImmediately ? { height: 0, width: 0 } : getWindowSize()))[horizontal ? "width" : "height"];
-    const hasEstimatedInitialLayout = (showImmediately || cachedHeight !== void 0) && Number.isFinite(initialScrollLength) && initialScrollLength > 0;
+    const hasEstimatedInitialLayout = showImmediately && Number.isFinite(initialScrollLength) && initialScrollLength > 0;
     ctx.values.set("adaptiveRender", experimental_adaptiveRender?.initialMode ?? "normal");
     ctx.state = {
       qa: {},
@@ -10385,29 +10349,29 @@ var LegendListInner = /* @__PURE__ */ typedForwardRef(function LegendListInner2(
       D: false,
       o: false,
       lb: false,
-      didSeedViewport: canSeedViewport,
       endBuffered: -1,
       R: -1,
       Ma: void 0,
-      ma: -1,
+      la: -1,
       Q: 0,
       eb: 0,
       S: hasEstimatedInitialLayout,
       bb: dataLength > 0,
       f: [],
-      ha: [],
+      ga: [],
       indexByKey: /* @__PURE__ */ new Map(),
       indexedData,
       initialScroll: initialScrollProp,
       isEndReached: null,
-      ia: true,
+      ha: true,
       isStartReached: null,
-      X: void 0,
+      Y: void 0,
       nb: 0,
       sb: Date.now(),
       nativeContentInset: void 0,
       $: void 0,
       r: void 0,
+      prewarmAfterFirstPaint: false,
       props: {},
       h: refScroller,
       a: new ScheduledWork(),
@@ -10441,8 +10405,8 @@ var LegendListInner = /* @__PURE__ */ typedForwardRef(function LegendListInner2(
     }
   }
   const state = ctx.state;
-  const [canRender, setCanRender] = React17__namespace.useState(!!state.S);
-  const isFirstLocal = state.ia;
+  const [canRender, setCanRender] = React18__namespace.useState(!!state.S);
+  const isFirstLocal = state.ha;
   const wrappedGetFixedItemSize = useWrapIfItem(getFixedItemSize);
   const wrappedGetItemType = useWrapIfItem(getItemType);
   const throttleScrollFn = useThrottledOnScroll(onScrollProp, scrollEventThrottle ?? 0);
@@ -10450,7 +10414,7 @@ var LegendListInner = /* @__PURE__ */ typedForwardRef(function LegendListInner2(
     adaptiveRender: experimental_adaptiveRender,
     alignItemsAtEnd,
     alignItemsAtEndPaddingEnabled: useAlignItemsAtEndPadding,
-    alwaysRenderIndicesSet: React17.useMemo(() => alwaysRenderIndices.set, [alwaysRenderIndices.key]),
+    alwaysRenderIndicesSet: React18.useMemo(() => alwaysRenderIndices.set, [alwaysRenderIndices.key]),
     anchoredEndSpace,
     anchoredEndSpaceOwner,
     animatedProps: animatedPropsInternal,
@@ -10503,7 +10467,7 @@ var LegendListInner = /* @__PURE__ */ typedForwardRef(function LegendListInner2(
     showImmediately,
     snapToIndices,
     stickyHeaderIndicesArr: stickyHeaderIndices ?? [],
-    stickyHeaderIndicesSet: React17.useMemo(() => new Set(stickyHeaderIndices ?? []), [stickyHeaderIndices?.join(",")]),
+    stickyHeaderIndicesSet: React18.useMemo(() => new Set(stickyHeaderIndices ?? []), [stickyHeaderIndices?.join(",")]),
     stylePaddingBottom: stylePaddingBottomState,
     stylePaddingLeft: stylePaddingLeftState,
     stylePaddingRight: stylePaddingRightState,
@@ -10579,7 +10543,7 @@ var LegendListInner = /* @__PURE__ */ typedForwardRef(function LegendListInner2(
     if (previous.adaptiveRender && !experimental_adaptiveRender) resetAdaptiveRender(ctx);
     if (previous.hideItemsUntilMeasured && !experimental_hideItemsUntilMeasured) resetContainerLayoutReady(ctx);
   };
-  const memoizedLastItemKeys = React17.useMemo(() => {
+  const memoizedLastItemKeys = React18.useMemo(() => {
     if (!dataLength) return [];
     return Array.from(
       { length: Math.min(numColumnsProp, dataLength) },
@@ -10596,7 +10560,7 @@ var LegendListInner = /* @__PURE__ */ typedForwardRef(function LegendListInner2(
     }
     syncLayoutStoreState(ctx);
   }
-  const [initialContentOffset] = React17__namespace.useState(() => {
+  const [initialContentOffset] = React18__namespace.useState(() => {
     const initialScroll = state.initialScroll;
     if (!initialScroll) {
       return void 0;
@@ -10604,9 +10568,9 @@ var LegendListInner = /* @__PURE__ */ typedForwardRef(function LegendListInner2(
     const resolvedOffset = initialScroll.contentOffset ?? resolveInitialScrollOffset(ctx, initialScroll);
     return usesBootstrapInitialScroll && initialScroll.kind !== "offset" && true ? void 0 : resolvedOffset;
   });
-  React17.useLayoutEffect(() => {
+  React18.useLayoutEffect(() => {
     state.isUnmounted = false;
-    if (state.I !== void 0 || state.Y) armUserScrollSettle(ctx);
+    if (state.I !== void 0 || state.Z) armUserScrollSettle(ctx);
     return () => {
       saveItemSizeEstimates(ctx, sizeCacheOwnerRef.current);
       state.isUnmounted = true;
@@ -10618,7 +10582,7 @@ var LegendListInner = /* @__PURE__ */ typedForwardRef(function LegendListInner2(
       state.a.dispose();
     };
   }, [ctx, state]);
-  React17.useLayoutEffect(() => {
+  React18.useLayoutEffect(() => {
     initializeInitialScrollOnMount(ctx, {
       alwaysDispatchInitialScroll: shouldInitializeHorizontalRTL,
       hasFooterComponent: !!ListFooterComponent,
@@ -10626,8 +10590,7 @@ var LegendListInner = /* @__PURE__ */ typedForwardRef(function LegendListInner2(
     });
   }, []);
   devChecks?.useDevChecks(ctx, props);
-  React17.useLayoutEffect(() => {
-    resolveScrollTagRef.current?.();
+  React18.useLayoutEffect(() => {
     const didDataChange = !!state.o;
     const didStartFreshData = state.eb !== freshDataTransitionEpoch;
     state.eb = freshDataTransitionEpoch;
@@ -10640,7 +10603,7 @@ var LegendListInner = /* @__PURE__ */ typedForwardRef(function LegendListInner2(
     if (didDataChange) {
       restoreItemSizeEstimates(
         ctx,
-        state.X?.[horizontal ? "height" : "width"] ?? estimatedListSize?.[horizontal ? "height" : "width"],
+        state.Y?.[horizontal ? "height" : "width"] ?? estimatedListSize?.[horizontal ? "height" : "width"],
         sizeCacheOwnerRef.current
       );
     }
@@ -10666,7 +10629,7 @@ var LegendListInner = /* @__PURE__ */ typedForwardRef(function LegendListInner2(
     stylePaddingEndState,
     usesBootstrapInitialScroll
   ]);
-  const onLayoutFooter = React17.useCallback(
+  const onLayoutFooter = React18.useCallback(
     (layout) => {
       if (!usesBootstrapInitialScroll) {
         return;
@@ -10680,7 +10643,7 @@ var LegendListInner = /* @__PURE__ */ typedForwardRef(function LegendListInner2(
     },
     [dataLength, initialScrollAtEnd, horizontal, stylePaddingEndState, usesBootstrapInitialScroll]
   );
-  const onLayoutChange = React17.useCallback(
+  const onLayoutChange = React18.useCallback(
     (layout, fromLayoutEffect) => {
       if (shouldIgnoreTransientMacOSScrollMeasurement({ horizontal, layout, usesBootstrapInitialScroll })) {
         return;
@@ -10699,16 +10662,7 @@ var LegendListInner = /* @__PURE__ */ typedForwardRef(function LegendListInner2(
       }
       advanceCurrentInitialScrollSession(ctx);
     },
-    [
-      dataLength,
-      dataKey,
-      dataVersion2,
-      viewportOwner,
-      horizontal,
-      initialScrollAtEnd,
-      stylePaddingEndState,
-      usesBootstrapInitialScroll
-    ]
+    [dataLength, horizontal, initialScrollAtEnd, stylePaddingEndState, usesBootstrapInitialScroll]
   );
   const { onLayout } = useOnLayoutSync({
     onLayoutChange,
@@ -10717,7 +10671,7 @@ var LegendListInner = /* @__PURE__ */ typedForwardRef(function LegendListInner2(
     // the type of ScrollView doesn't include measure?
     webExternalScroll: hasExternalScroll
   });
-  React17.useLayoutEffect(() => {
+  React18.useLayoutEffect(() => {
     const previous = previousInputs;
     if (!previous) return;
     previousInputs = void 0;
@@ -10728,7 +10682,7 @@ var LegendListInner = /* @__PURE__ */ typedForwardRef(function LegendListInner2(
       refreshFixedSizes,
       refreshGeometry);
   });
-  React17.useLayoutEffect(() => {
+  React18.useLayoutEffect(() => {
     if (!indexedData.source || dataSourceRevision === void 0) {
       return;
     }
@@ -10751,7 +10705,7 @@ var LegendListInner = /* @__PURE__ */ typedForwardRef(function LegendListInner2(
     };
     return observeDataSource(indexedData, receive, dataLength, dataSourceRevision);
   }, [dataSource]);
-  React17.useEffect(() => {
+  React18.useEffect(() => {
     if (!onMetricsChange) {
       return;
     }
@@ -10774,7 +10728,7 @@ var LegendListInner = /* @__PURE__ */ typedForwardRef(function LegendListInner2(
       }
     };
   }, [ctx, !!onMetricsChange]);
-  React17.useEffect(() => {
+  React18.useEffect(() => {
     const previous = state.T;
     const wasActive = hasViewabilityConsumers(ctx);
     const pairs = setupViewability(
@@ -10796,26 +10750,26 @@ var LegendListInner = /* @__PURE__ */ typedForwardRef(function LegendListInner2(
       doInitialAllocateContainers(ctx);
     }
   });
-  React17.useImperativeHandle(forwardedRef, () => createImperativeHandle(ctx, scheduleCommit), []);
-  React17.useEffect(() => {
+  React18.useImperativeHandle(forwardedRef, () => createImperativeHandle(ctx, scheduleCommit), []);
+  React18.useEffect(() => {
     return () => {
       state.T = void 0;
     };
   }, [state]);
-  React17.useLayoutEffect(() => {
+  React18.useLayoutEffect(() => {
     state.b?.pendingEnd?.();
   });
-  React17.useEffect(() => {
+  React18.useEffect(() => {
     if (usesBootstrapInitialScroll) {
       return;
     }
     advanceCurrentInitialScrollSession(ctx);
   }, [ctx, usesBootstrapInitialScroll]);
-  const fns = React17.useMemo(
+  const fns = React18.useMemo(
     () => ({
       getRenderedItem: (key2, containerId, onReadIndex) => getRenderedItem(ctx, key2, containerId, onReadIndex),
       onMomentumScrollBegin: (event) => {
-        state.Y = true;
+        state.Z = true;
         set$(ctx, "isScrollActive", true);
         armUserScrollSettle(ctx);
         state.props.onMomentumScrollBegin?.(event);
@@ -10828,11 +10782,11 @@ var LegendListInner = /* @__PURE__ */ typedForwardRef(function LegendListInner2(
       },
       onScroll: (event) => onScroll(ctx, event),
       onScrollBeginDrag: (event) => {
-        state.Y = false;
+        state.Z = false;
         state.I = void 0;
         state.a.cancel("j" /* endFollowRearm */);
         state.U = true;
-        if (resumeJumpBuffer(state)) state.C?.();
+        if (resumeJumpBuffer()) state.C?.();
         if (state.A) clearInitialScrollAnchor(state);
         recordViewabilityInteraction(ctx);
         interruptUserScroll(ctx);
@@ -10858,7 +10812,7 @@ var LegendListInner = /* @__PURE__ */ typedForwardRef(function LegendListInner2(
     ctx,
     fns.onScroll,
     combinedRef);
-  const containerStyle = React17.useMemo(
+  const containerStyle = React18.useMemo(
     () => ({
       anchoredEndSpace: !!anchoredEndSpace,
       animatedScrollY,
@@ -10871,7 +10825,7 @@ var LegendListInner = /* @__PURE__ */ typedForwardRef(function LegendListInner2(
       rtl,
       showImmediately: nextProps.showImmediately,
       stickyHeaderIndicesSet: nextProps.stickyHeaderIndicesSet,
-      synchronous: !!Controller
+      synchronous: false
     }),
     [
       !!anchoredEndSpace,
@@ -10888,11 +10842,11 @@ var LegendListInner = /* @__PURE__ */ typedForwardRef(function LegendListInner2(
       rtl,
       nextProps.showImmediately,
       nextProps.stickyHeaderIndicesSet,
-      !!Controller
+      false
     ]
   );
   const refreshControlElement = refreshControl;
-  return /* @__PURE__ */ React17__namespace.createElement(ContainerStyleContext.Provider, { value: containerStyle }, /* @__PURE__ */ React17__namespace.createElement(CommitListInputs, { commit: commitInputs }), /* @__PURE__ */ React17__namespace.createElement(
+  return /* @__PURE__ */ React18__namespace.createElement(ContainerStyleContext.Provider, { value: containerStyle }, /* @__PURE__ */ React18__namespace.createElement(CommitListInputs, { commit: commitInputs }), /* @__PURE__ */ React18__namespace.createElement(
     ListComponent,
     {
       ...scrollHandler,
@@ -10921,9 +10875,9 @@ var LegendListInner = /* @__PURE__ */ typedForwardRef(function LegendListInner2(
       onMomentumScrollBegin: fns.onMomentumScrollBegin,
       onMomentumScrollEnd: fns.onMomentumScrollEnd,
       recycleItems,
-      refreshControl: refreshControlElement ? stylePaddingTopState > 0 ? React17__namespace.cloneElement(refreshControlElement, {
+      refreshControl: refreshControlElement ? stylePaddingTopState > 0 ? React18__namespace.cloneElement(refreshControlElement, {
         progressViewOffset: (refreshControlElement.props.progressViewOffset ?? 0) + stylePaddingTopState
-      }) : refreshControlElement : onRefresh && /* @__PURE__ */ React17__namespace.createElement(
+      }) : refreshControlElement : onRefresh && /* @__PURE__ */ React18__namespace.createElement(
         RefreshControl,
         {
           onRefresh,
@@ -10944,7 +10898,7 @@ var LegendListInner = /* @__PURE__ */ typedForwardRef(function LegendListInner2(
   ));
 });
 function CommitListInputs({ commit }) {
-  React17.useLayoutEffect(commit);
+  React18.useLayoutEffect(commit);
   return null;
 }
 

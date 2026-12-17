@@ -1,6 +1,6 @@
 {
   "name": "@legendapp/list",
-  "version": "4.0.0-next.5-sync.cc39b5d3",
+  "version": "4.0.0-next.5-sync.69d17f1a",
   "description": "Legend List is a drop-in replacement for FlatList with much better performance and supporting dynamically sized items.",
   "sideEffects": false,
   "private": true,
@@ -62,13 +62,17 @@
     "**"
   ],
   "peerDependencies": {
-    "react": ">=18"
+    "react": ">=18",
+    "@legendapp/list-synchronous-scroll": "0.1.0"
   },
   "peerDependenciesMeta": {
     "react-dom": {
       "optional": true
     },
     "react-native": {
+      "optional": true
+    },
+    "@legendapp/list-synchronous-scroll": {
       "optional": true
     }
   },

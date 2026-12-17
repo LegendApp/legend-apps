@@ -561,13 +561,15 @@
     },
     "packages/legend-list-sparse-layout": {
       "name": "@legendapp/list",
-      "version": "4.0.0-next.5-sync.cc39b5d3",
+      "version": "4.0.0-next.5-sync.69d17f1a",
       "peerDependencies": {
+        "@legendapp/list-synchronous-scroll": "0.1.0",
         "react": ">=18",
         "react-dom": "*",
         "react-native": "*",
       },
       "optionalPeers": [
+        "@legendapp/list-synchronous-scroll",
         "react-dom",
         "react-native",
       ],
@@ -1067,7 +1069,7 @@
     "uniwind": "1.6.3",
   },
   "catalog": {
-    "@legendapp/list": "4.0.0-next.5-sync.cc39b5d3",
+    "@legendapp/list": "4.0.0-next.5-sync.69d17f1a",
     "@legendapp/motion": "^2.5.3",
     "@legendapp/spark": "0.0.9",
     "@legendapp/state": "^3.0.0-beta.42",
