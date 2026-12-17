@@ -21,8 +21,8 @@ describe("LegendList in a hidden tab", () => {
     // Fabric measures every view inside a display: none subtree, such as a hidden Markdown tab, as 0×0.
     let hidden = false;
     const createNodeMock = (element: { type: unknown }) => ({
-      measure: (callback: Measure) => element.type === "ScrollView" ? callback(0, 0, 400, 716)
-        : hidden ? callback(0, 0, 0, 0) : callback(0, 0, 400, 40),
+      measure: (callback: Measure) => hidden ? callback(0, 0, 0, 0)
+        : callback(0, 0, 400, element.type === "ScrollView" ? 716 : 40),
     });
     const keyExtractor = (item: string) => item;
     const data = Array.from({ length: 1000 }, (_, index) => `row-${index}`);
@@ -46,6 +46,10 @@ describe("LegendList in a hidden tab", () => {
     hidden = true;
     act(() => renderer.update(renderList(1)));
 
+    expect(mountedRows()).toBe(visibleRows);
+
+    hidden = false;
+    act(() => renderer.update(renderList(2)));
     expect(mountedRows()).toBe(visibleRows);
     act(() => renderer.unmount());
   });

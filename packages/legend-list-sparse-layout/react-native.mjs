@@ -53,8 +53,8 @@ function resolveIndexedData(previous, data2, dataSource, keyExtractor) {
 function getDataItem(state, index2, containerId) {
   const data2 = state.indexedData;
   if (containerId !== void 0 && data2.source) {
-    const item = state.T[containerId]?.item;
-    if (item?.dataSource === data2.source && item.itemIndex === index2 && (item.g === state.g || state.U?.batches))
+    const item = state.R[containerId]?.item;
+    if (item?.dataSource === data2.source && item.itemIndex === index2 && (item.f === state.f || state.S?.batches))
       return item.itemData;
   }
   return data2.getItem(index2);
@@ -92,12 +92,12 @@ function StateProvider({ children }) {
     animatedScrollY: createAnimatedValue(0),
     columnWrapperStyle: void 0,
     listeners: /* @__PURE__ */ new Map(),
-    Sa: /* @__PURE__ */ new Map(),
-    qa: /* @__PURE__ */ new Map(),
-    Ta: /* @__PURE__ */ new Map(),
-    da: /* @__PURE__ */ new Map(),
-    ra: void 0,
-    Ea: /* @__PURE__ */ new Map(),
+    Oa: /* @__PURE__ */ new Map(),
+    na: /* @__PURE__ */ new Map(),
+    Pa: /* @__PURE__ */ new Map(),
+    $: /* @__PURE__ */ new Map(),
+    oa: void 0,
+    Ba: /* @__PURE__ */ new Map(),
     scrollAxisGap: 0,
     state: void 0,
     values: /* @__PURE__ */ new Map([
@@ -192,19 +192,19 @@ function subscribeToKey(map, key2, cb, onEmpty) {
   };
 }
 function listenPosition$(ctx, key2, cb) {
-  return subscribeToKey(ctx.Ea, key2, cb, () => ctx.state.layout?.Ua?.delete(key2));
+  return subscribeToKey(ctx.Ba, key2, cb, () => ctx.state.layout?.Qa?.delete(key2));
 }
 function notifyPosition$(ctx, key2, offset) {
   var _a;
-  const listeners = ctx.Ea.get(key2);
+  const listeners = ctx.Ba.get(key2);
   if (!listeners) return;
   const layout = ctx.state.layout;
   if (layout) {
     if (offset === void 0) {
-      layout.Ua?.delete(key2);
+      layout.Qa?.delete(key2);
     } else {
-      layout[_a = "Ua"] ?? (layout[_a] = /* @__PURE__ */ new Map());
-      const offsets = layout.Ua;
+      layout[_a = "Qa"] ?? (layout[_a] = /* @__PURE__ */ new Map());
+      const offsets = layout.Qa;
       if (offsets.get(key2) === offset) return;
       offsets.set(key2, offset);
     }
@@ -293,7 +293,7 @@ function extractPadding(style, contentContainerStyle, type) {
   return getPadding(style, type) + getPadding(contentContainerStyle, type);
 }
 function findContainerId(ctx, key2) {
-  const directMatch = ctx.state?.M?.get(key2);
+  const directMatch = ctx.state?.J?.get(key2);
   if (directMatch !== void 0) {
     return directMatch;
   }
@@ -339,7 +339,7 @@ function scheduleViewabilityConfigWarning(ctx, configId) {
   let cancelled = false;
   Promise.resolve().then(() => {
     if (cancelled || !ctx.state) return;
-    const pairs = ctx.state._;
+    const pairs = ctx.state.X;
     const name = configId === void 0 ? "useViewabilityAmount" : "useViewability";
     if (!pairs?.length) {
       warnDevOnce(
@@ -465,14 +465,14 @@ function recordItemSize(state, key2, size, fixed) {
   if (state.sizes.size) state.sizes.delete(key2);
   state.l.set(key2, size);
   if (fixed) {
-    state[_a = "ja"] ?? (state[_a] = /* @__PURE__ */ new Set());
-    state.ja.add(key2);
-  } else state.ja?.delete(key2);
+    state[_a = "ga"] ?? (state[_a] = /* @__PURE__ */ new Set());
+    state.ga.add(key2);
+  } else state.ga?.delete(key2);
 }
 function forgetItemSize(state, key2) {
   state.l.delete(key2);
   state.sizes.delete(key2);
-  state.ja?.delete(key2);
+  state.ga?.delete(key2);
 }
 function resolveFixedItemLayoutSize(ctx, index2, data2, key2, resolved) {
   const size = resolveFixedItemSize(ctx.state, index2, data2, resolved);
@@ -488,15 +488,15 @@ function createContainerAllocation(state, itemIndex) {
 }
 function getContainerSlot(state, id) {
   var _a;
-  (_a = state.T)[id] ?? (_a[id] = { generation: 0 });
-  return state.T[id];
+  (_a = state.R)[id] ?? (_a[id] = { generation: 0 });
+  return state.R[id];
 }
 function createContainerItemMetadata(state, itemIndex, itemData, itemType = itemData === void 0 ? void 0 : state.props.getItemType?.(itemData, itemIndex)) {
   const { data: data2, dataSource, getItemType } = state.props;
   return {
     containerIndex: -1,
     data: data2,
-    g: state.g,
+    f: state.f,
     dataSource,
     getItemType,
     itemData,
@@ -508,7 +508,7 @@ function updateContainerItemMetadata(state, containerId, itemIndex, itemData) {
   const { getItemType } = state.props;
   const slot = getContainerSlot(state, containerId);
   const previousMetadata = slot.item;
-  if (previousMetadata?.g === state.g && previousMetadata.getItemType === getItemType && previousMetadata.itemData === itemData && previousMetadata.itemIndex === itemIndex) {
+  if (previousMetadata?.f === state.f && previousMetadata.getItemType === getItemType && previousMetadata.itemData === itemData && previousMetadata.itemIndex === itemIndex) {
     return previousMetadata;
   }
   slot.item = createContainerItemMetadata(state, itemIndex, itemData);
@@ -522,16 +522,16 @@ function resolveContainerItemMetadata(state, containerId, itemIndex, itemData) {
 function clearItemSizeHistory(state, mode2 = "full") {
   if (mode2 === "full") {
     state.sizes.clear();
-    state.ja?.clear();
+    state.ga?.clear();
   } else if (state.layout) {
     for (const [key2, size] of state.l) state.sizes.set(key2, size);
   }
   state.l.clear();
-  state.ya = {};
+  state.ua = {};
   invalidateFixedItemSizes(state);
 }
 function clearChangedFixedSizes(state, previous) {
-  const keys = state.ja;
+  const keys = state.ga;
   if (!keys?.size) return;
   const data2 = state.props.data;
   for (const key2 of keys) {
@@ -550,7 +550,7 @@ function invalidateFixedItemSizes(state) {
       if (resolveFixedItemSize(state, index2, data2.getItem(index2)) !== void 0) forgetItemSize(state, key2);
     }
   }
-  for (const slot of state.T) {
+  for (const slot of state.R) {
     const metadata = slot?.item;
     if (!metadata) continue;
     metadata.getFixedItemSize = void 0;
@@ -558,7 +558,7 @@ function invalidateFixedItemSizes(state) {
   }
 }
 function invalidateContainerMeasurements(state) {
-  for (const slot of state.T) {
+  for (const slot of state.R) {
     if (!slot) continue;
     slot.generation++;
     slot.item = void 0;
@@ -579,7 +579,7 @@ function getHorizontalMaxOffset(state, contentWidth) {
   return Math.max(0, contentWidth - state.scrollLength);
 }
 function getNativeHorizontalRTLScrollType(state) {
-  return state?.za ?? ("inverted");
+  return state?.va ?? ("inverted");
 }
 function isHorizontalRTL(state) {
   return isHorizontalRTLProps(state?.props);
@@ -641,13 +641,13 @@ function peekLogicalHorizontalOffset(state, rawOffset, maxOffset) {
 }
 function toLogicalHorizontalOffset(state, rawOffset, contentWidth) {
   if (!isHorizontalRTL(state)) {
-    state.za = void 0;
+    state.va = void 0;
     return rawOffset;
   }
   const maxOffset = getHorizontalMaxOffset(state, contentWidth);
   const mode2 = getNativeHorizontalRTLScrollType(state);
   if (rawOffset < 0 || mode2 === "negative") {
-    state.za = "negative";
+    state.va = "negative";
     return clampHorizontalOffset(-rawOffset, maxOffset);
   }
   if (maxOffset === void 0) {
@@ -656,25 +656,25 @@ function toLogicalHorizontalOffset(state, rawOffset, contentWidth) {
   const normalOffset = rawOffset;
   const invertedOffset = maxOffset - rawOffset;
   if (!Number.isFinite(invertedOffset)) {
-    state.za = "normal";
+    state.va = "normal";
     return normalOffset;
   }
-  const previousMode = state.za;
+  const previousMode = state.va;
   if (previousMode === "inverted") {
     return clampHorizontalOffset(invertedOffset, maxOffset);
   }
   if (previousMode === "normal") {
     return clampHorizontalOffset(normalOffset, maxOffset);
   }
-  if (!state.ka) {
-    state.za = "inverted";
+  if (!state.ha) {
+    state.va = "inverted";
     return clampHorizontalOffset(invertedOffset, maxOffset);
   }
   const referenceScroll = state.scroll;
   const distanceNormal = Math.abs(normalOffset - referenceScroll);
   const distanceInverted = Math.abs(invertedOffset - referenceScroll);
   const useInverted = distanceInverted + 0.5 < distanceNormal;
-  state.za = useInverted ? "inverted" : "normal";
+  state.va = useInverted ? "inverted" : "normal";
   return clampHorizontalOffset(useInverted ? invertedOffset : normalOffset, maxOffset);
 }
 
@@ -715,7 +715,7 @@ function getContentSize(ctx, includeContentContainerMinSize = true) {
 
 // src/core/clampScrollOffset.ts
 function androidPixel(state, offset, scale) {
-  const point = toNativeHorizontalOffset(state, offset, state.Fa?.content);
+  const point = toNativeHorizontalOffset(state, offset, state.Ca?.content);
   return Math.round(Math.fround(Math.fround(point) * scale));
 }
 function isAtTargetPixel(state, scroll, target) {
@@ -740,9 +740,9 @@ function getEndTargetOffset(ctx, viewOffset = 0) {
 function clampScrollOffset(ctx, offset, scrollTarget) {
   const state = ctx.state;
   const minOffset = 0 - getContentInsetTop(ctx);
-  const contentSize = getContentSize(ctx, !scrollTarget || !!scrollTarget.$);
+  const contentSize = getContentSize(ctx, !scrollTarget || !!scrollTarget.Y);
   let clampedOffset = offset;
-  if (Number.isFinite(contentSize) && Number.isFinite(state.scrollLength) && (Platform.OS !== "android" || state.ea)) {
+  if (Number.isFinite(contentSize) && Number.isFinite(state.scrollLength) && (Platform.OS !== "android" || state.aa)) {
     const baseMaxOffset = getScrollRangeEnd(ctx, contentSize);
     const viewOffset = scrollTarget?.viewOffset;
     const extraEndOffset = typeof viewOffset === "number" && viewOffset < 0 ? -viewOffset : 0;
@@ -797,7 +797,7 @@ function calculateOffsetWithOffsetPosition(ctx, offset, params, index2 = params.
     const space = state.scrollLength - leading - getContentInsetEnd(ctx) - Math.max(0, size);
     offset += getViewPositionOffset(space, viewPosition, viewPositionFallback);
   }
-  if (params.$) offset += getContentSize(ctx) - getContentSize(ctx, false);
+  if (params.Y) offset += getContentSize(ctx) - getContentSize(ctx, false);
   return offset;
 }
 
@@ -920,7 +920,7 @@ var ScheduledWork = class {
 
 // src/core/doScrollParams.ts
 function needsAndroidExtent(ctx, offset) {
-  const { Aa: androidContentSize, scrollLength, scrollingTo } = ctx.state;
+  const { wa: androidContentSize, scrollLength, scrollingTo } = ctx.state;
   return androidContentSize !== void 0 && !!scrollingTo?.o && Math.min(offset + scrollLength, getContentSize(ctx)) > androidContentSize + 1;
 }
 function scheduleAndroidScroll(ctx) {
@@ -946,19 +946,12 @@ function getNativeScrollPoint(ctx, offset, horizontal = ctx.state.props.horizont
   } : { x: 0, y: offset };
 }
 
-// src/constants.ts
-var POSITION_OUT_OF_VIEW = -1e7;
-var EDGE_POSITION_EPSILON = 1;
-var MAX_ANIMATED_SCROLL_VIEWPORTS = 6;
-var USER_MOMENTUM_WAIT_TIMEOUT_MS = 100;
-var USER_MOMENTUM_STALL_TIMEOUT_MS = 500;
-
 // src/core/endOfContentTarget.ts
 function getEndAlignedViewOffset(stylePaddingEnd, footerSize = 0) {
   return -stylePaddingEnd - footerSize;
 }
 function isEndOfContentTarget(target, dataLength) {
-  return !!target && dataLength > 0 && target.viewPosition === 1 && !!target.sa && target.index !== void 0 && target.index >= dataLength - 1;
+  return !!target && dataLength > 0 && target.viewPosition === 1 && !!target.pa && target.index !== void 0 && target.index >= dataLength - 1;
 }
 
 // src/core/cancelImperativeScroll.ts
@@ -970,12 +963,12 @@ function replaceScrollTarget(state, next) {
   scheduledWork.cancel("x" /* platformScrollCompletion */);
   {
     scheduledWork.cancel("b" /* androidScroll */);
-    scrollingTo?.j?.jump?.restore();
+    scrollingTo?.h?.jump?.restore();
     if (scrollingTo?.r) {
       const { event, issued } = scrollingTo.r;
       scrollingTo.r = void 0;
       if (event && (state.props.onMomentumScrollEnd || state.props.onProgrammaticMomentumInternal)) {
-        const pending = issued !== void 0 && !isAtTargetPixel(state, state.u ?? state.scroll, issued);
+        const pending = issued !== void 0 && !isAtTargetPixel(state, state.t ?? state.scroll, issued);
         queueMicrotask(() => {
           if (state.isUnmounted) return;
           const { onMomentumScrollEnd, onProgrammaticMomentumInternal } = state.props;
@@ -992,8 +985,8 @@ function replaceScrollTarget(state, next) {
     }
   }
   if (next) {
-    next.j = scrollingTo?.j;
-  } else state.la = void 0;
+    next.h = scrollingTo?.h;
+  } else state.ia = void 0;
   state.scrollingTo = next;
 }
 function syncScrollActive(ctx) {
@@ -1001,7 +994,7 @@ function syncScrollActive(ctx) {
   set$(
     ctx,
     "isScrollActive",
-    !!state.H || !!state.N || !!state.scrollingTo || !!state.b
+    !!state.F || !!state.K || !!state.scrollingTo || !!state.b
   );
 }
 function detachScrollRequest(state, request) {
@@ -1012,7 +1005,7 @@ function detachScrollRequest(state, request) {
 }
 function cancelImperativeScroll(state) {
   replaceScrollTarget(state);
-  state.ta = void 0;
+  state.qa = void 0;
   detachScrollRequest(state, state.b)?.();
 }
 
@@ -1030,8 +1023,15 @@ function getObservedScrollOffset(ctx, fallbackOffset = ctx.state.scroll) {
     const observed = readScrollOffset(state, scroller, !!state.props.horizontal);
     if (Number.isFinite(observed)) return observed;
   }
-  return state.u ?? fallbackOffset;
+  return state.t ?? fallbackOffset;
 }
+
+// src/constants.ts
+var POSITION_OUT_OF_VIEW = -1e7;
+var EDGE_POSITION_EPSILON = 1;
+var MAX_ANIMATED_SCROLL_VIEWPORTS = 6;
+var USER_MOMENTUM_WAIT_TIMEOUT_MS = 100;
+var USER_MOMENTUM_STALL_TIMEOUT_MS = 500;
 
 // src/core/updateContentMetricsState.ts
 function getRawContentLength(ctx) {
@@ -1049,10 +1049,10 @@ function updateContentMetricsState(ctx) {
   const nextPadding = getAlignItemsAtEndPadding(ctx);
   if (previousPadding !== nextPadding) {
     const isAnimatedMaintainActive = state.i === "pending-animated" || state.i === "animated";
-    const isMaintainExpected = state.v && state.props.maintainScrollAtEnd?.animated && (isAnimatedMaintainActive || previousPadding > nextPadding && peek$(ctx, "isWithinMaintainScrollAtEndThreshold"));
-    if (isMaintainExpected && !isAnimatedMaintainActive && !state.h) {
+    const isMaintainExpected = state.A && state.props.maintainScrollAtEnd?.animated && (isAnimatedMaintainActive || previousPadding > nextPadding && peek$(ctx, "isWithinMaintainScrollAtEndThreshold"));
+    if (isMaintainExpected && !isAnimatedMaintainActive && !state.g) {
       state.a.microtask(() => {
-        if (!state.i && !state.h) {
+        if (!state.i && !state.g) {
           set$(ctx, "a" /* alignItemsAtEndPadding */, getAlignItemsAtEndPadding(ctx));
         }
       }, "c" /* alignItemsAtEndPaddingFallback */);
@@ -1078,35 +1078,35 @@ function requestAdjust(ctx, positionDiff, source) {
     state._la = (state._la ?? 0) + 1;
     const doit = () => {
       if (preservesOffsetTarget(ctx, source)) return;
-      state.V.requestAdjust(scrollCorrection);
+      state.T.requestAdjust(scrollCorrection);
     };
     state.scroll = scroll + modelCorrection;
-    if (state.G !== void 0) {
-      state.G += positionDiff;
+    if (state.E !== void 0) {
+      state.E += positionDiff;
     }
-    state.k = void 0;
+    state.j = void 0;
     const readyToRender = peek$(ctx, "readyToRender");
     if (readyToRender) {
       doit();
       if (source !== "item-size") {
         const threshold = state.scroll - positionDiff / 2;
-        if (!state.O) {
-          state.O = {};
+        if (!state.L) {
+          state.L = {};
         }
         if (positionDiff > 0) {
-          state.O.lt = threshold;
+          state.L.lt = threshold;
         } else {
-          state.O.gt = threshold;
+          state.L.gt = threshold;
         }
         const delay = 100;
         state.a.timeout(
           () => {
-            state.O = void 0;
-            const shouldForceUpdate = state.db && state.eb !== false;
+            state.L = void 0;
+            const shouldForceUpdate = state.$a && state.ab !== false;
             if (shouldForceUpdate) {
-              state.db = false;
-              state.e = state.scroll;
-              state.tb?.();
+              state.$a = false;
+              state.d = state.scroll;
+              state.pb?.();
             }
           },
           delay,
@@ -1114,16 +1114,16 @@ function requestAdjust(ctx, positionDiff, source) {
         );
       }
     } else {
-      if (!state.Ga?.length) {
-        state.Ga = [];
+      if (!state.Da?.length) {
+        state.Da = [];
         requestAnimationFrame(() => flushInitialMountAdjusts(state));
       }
-      state.Ga.push(doit);
+      state.Da.push(doit);
     }
   }
 }
 function flushInitialMountAdjusts(state) {
-  const adjusts = state.Ga;
+  const adjusts = state.Da;
   while (adjusts?.length) {
     adjusts[0]();
     adjusts.shift();
@@ -1134,13 +1134,13 @@ function flushInitialMountAdjusts(state) {
 function interruptMaintainScrollAtEnd(ctx) {
   const { state } = ctx;
   const maintaining = state.i;
-  state.W = true;
+  state.U = true;
   set$(ctx, "isFollowingEnd", false);
   if (maintaining === "animated" || maintaining === "instant" || maintaining && state.scrollingTo?.o) {
     cancelImperativeScroll(state);
     syncScrollActive(ctx);
   }
-  if (maintaining || state.h) {
+  if (maintaining || state.g) {
     finishMaintainScrollAtEnd(ctx);
   }
 }
@@ -1153,8 +1153,8 @@ function armAppScrollRearm(ctx) {
 }
 function rearmEndFollowIfSettled(ctx) {
   const { state } = ctx;
-  if (state.W && (!state.J || state.J.sizeOnly) && !state.H && state.G === void 0 && !state.a.has("d" /* appScrollRearm */) && !state.scrollingTo && !state.b && peek$(ctx, "isWithinMaintainScrollAtEndThreshold")) {
-    state.W = false;
+  if (state.U && (!state.H || state.H.sizeOnly) && !state.F && state.E === void 0 && !state.a.has("d" /* appScrollRearm */) && !state.scrollingTo && !state.b && peek$(ctx, "isWithinMaintainScrollAtEndThreshold")) {
+    state.U = false;
     if (state.props.maintainScrollAtEnd) set$(ctx, "isFollowingEnd", true);
   }
 }
@@ -1163,14 +1163,14 @@ function finishMaintainScrollAtEnd(ctx) {
   const currentPadding = peek$(ctx, "a" /* alignItemsAtEndPadding */) || 0;
   const nextPadding = getAlignItemsAtEndPadding(ctx);
   state.i = void 0;
-  state.h = false;
-  for (const key2 of state.P ?? []) {
-    if (!state.M.has(key2)) state.P.delete(key2);
+  state.g = false;
+  for (const key2 of state.M ?? []) {
+    if (!state.J.has(key2)) state.M.delete(key2);
   }
   if (currentPadding !== nextPadding) {
     set$(ctx, "a" /* alignItemsAtEndPadding */, nextPadding);
-    state.k = void 0;
-    state.C?.({ forceFullItemPositions: true });
+    state.j = void 0;
+    state.v?.({ forceFullItemPositions: true });
     const nextScroll = clampScrollOffset(ctx, state.scroll + nextPadding - currentPadding);
     const nativeScroll = Platform.OS === "ios" ? clampScrollOffset(ctx, state.scroll) : state.scroll;
     state.scroll = nativeScroll;
@@ -1185,7 +1185,7 @@ function isOutsideThresholdHysteresis(distance, atThreshold, threshold) {
   return !atThreshold && threshold > 0 && absDistance >= threshold * HYSTERESIS_MULTIPLIER || !atThreshold && threshold <= 0 && absDistance > 0;
 }
 function thresholdSnapshotKey(edge) {
-  return edge === "start" ? /* @__KEY__ */ "Va" : /* @__KEY__ */ "Wa";
+  return edge === "start" ? /* @__KEY__ */ "Ra" : /* @__KEY__ */ "Sa";
 }
 function checkThreshold(ctx, edge, distance, threshold, allowedEdge, endContentSize, allowEmptyDataChange = false) {
   const { state } = ctx;
@@ -1208,12 +1208,12 @@ function checkThreshold(ctx, edge, distance, threshold, allowedEdge, endContentS
   }
   const reached = state[reachedKey];
   if (reached == null) state[reachedKey] = false;
-  if (start ? !props.onStartReached || state.ta || state.b?.waiting : !props.onEndReached) {
+  if (start ? !props.onStartReached || state.qa || state.b?.waiting : !props.onEndReached) {
     return;
   }
   const { dataSource } = props;
   const data2 = state.indexedData.array ?? dataSource;
-  const blocked = reached || state.Q && allowedEdge !== "both" && allowedEdge !== edge;
+  const blocked = reached || state.N && allowedEdge !== "both" && allowedEdge !== edge;
   let changed = false;
   let contentSize = endContentSize;
   let dataRevision;
@@ -1236,8 +1236,8 @@ function checkThreshold(ctx, edge, distance, threshold, allowedEdge, endContentS
     didRearmForData: changed,
     scroll
   };
-  state.Q = "closed";
-  state.ub = scroll;
+  state.N = "closed";
+  state.qb = scroll;
   state[reachedKey] = true;
   state[snapshotKey] = next;
   dispatchReachedEdge(ctx, edge, distance, next);
@@ -1256,7 +1256,7 @@ function dispatchReachedEdge(ctx, edge, distance, snapshot) {
     const settle = () => {
       snapshot.isRequestPending = false;
       if (!ctx.state.isUnmounted) {
-        ctx.state.a.frame(() => ctx.state.tb?.(), "B" /* reachedEdgeSettle */);
+        ctx.state.a.frame(() => ctx.state.pb?.(), "B" /* reachedEdgeSettle */);
       }
     };
     result.then(settle, settle);
@@ -1271,20 +1271,20 @@ function getDistanceFromStart(ctx, offset = ctx.state.scroll) {
 }
 function takeStartEdgeSeekAllowance(ctx) {
   const { state } = ctx;
-  const offset = state.ta?.observedOffset;
+  const offset = state.qa?.observedOffset;
   if (state.scrollingTo) return;
   if (offset === void 0 || !(Math.abs(getDistanceFromStart(ctx, offset)) <= EDGE_POSITION_EPSILON)) return;
-  state.ta = void 0;
-  if (!state.w && Math.abs(getDistanceFromStart(ctx)) <= EDGE_POSITION_EPSILON) {
+  state.qa = void 0;
+  if (!state.u && Math.abs(getDistanceFromStart(ctx)) <= EDGE_POSITION_EPSILON) {
     return "start";
   }
 }
 function resetSharedEdgeGateIfOutsideHysteresis(ctx, contentSize) {
   const state = ctx.state;
-  if (!state.Q || state.ub === state.scroll) {
+  if (!state.N || state.qb === state.scroll) {
     return;
   }
-  state.ub = state.scroll;
+  state.qb = state.scroll;
   contentSize ?? (contentSize = getContentSize(ctx));
   const endDistance = contentSize - state.scroll - state.scrollLength;
   const isContentLess = contentSize < state.scrollLength;
@@ -1293,25 +1293,25 @@ function resetSharedEdgeGateIfOutsideHysteresis(ctx, contentSize) {
   const isOutsideStart = isOutsideThresholdHysteresis(getDistanceFromStart(ctx), false, startThreshold);
   const isOutsideEnd = isOutsideThresholdHysteresis(endDistance, isContentLess, endThreshold);
   if (isOutsideStart && isOutsideEnd) {
-    state.Q = void 0;
+    state.N = void 0;
   }
 }
 function prepareReachedEdgeForNextUserScroll(ctx) {
-  if (ctx.state.Q) {
-    ctx.state.Q = "prepared";
+  if (ctx.state.N) {
+    ctx.state.N = "prepared";
   }
 }
 function beginReachedEdgeUserScroll(ctx, scrollDelta) {
   const state = ctx.state;
   const allowedEdge = scrollDelta < 0 ? "start" : "end";
-  if (state.Q !== "prepared" && state.Q !== (allowedEdge === "start" ? "consumed-end" : "consumed-start")) {
+  if (state.N !== "prepared" && state.N !== (allowedEdge === "start" ? "consumed-end" : "consumed-start")) {
     return void 0;
   }
   const snapshotKey = thresholdSnapshotKey(allowedEdge);
   const snapshot = state[snapshotKey];
   if (snapshot?.didRearmForData && snapshot.data === (state.indexedData.array ?? state.props.dataSource) && snapshot.dataRevision === state.props.dataSource?.getRevision()) {
     snapshot.didRearmForData = false;
-    state.Q = state.Q === "prepared" ? `consumed-${allowedEdge}` : "closed";
+    state.N = state.N === "prepared" ? `consumed-${allowedEdge}` : "closed";
     return void 0;
   }
   state[allowedEdge === "start" ? "isStartReached" : "isEndReached"] = false;
@@ -1331,7 +1331,7 @@ function checkAtBottom(ctx, allowedEdge, contentSize) {
     return;
   }
   const {
-    ma: queuedInitialLayout,
+    ja: queuedInitialLayout,
     scrollLength,
     scroll,
     i: maintainingScrollAtEnd,
@@ -1340,7 +1340,7 @@ function checkAtBottom(ctx, allowedEdge, contentSize) {
   const dataLength = getDataLength(state);
   contentSize ?? (contentSize = getContentSize(ctx));
   const distanceFromEnd = contentSize - scroll - scrollLength;
-  const allowEmptyDataChange = dataLength === 0 && !!state.Wa?.dataLength && contentSize - (peek$(ctx, "a" /* alignItemsAtEndPadding */) || 0) > state.totalSize;
+  const allowEmptyDataChange = dataLength === 0 && !!state.Sa?.dataLength && contentSize - (peek$(ctx, "a" /* alignItemsAtEndPadding */) || 0) > state.totalSize;
   resetSharedEdgeGateIfOutsideHysteresis(ctx, contentSize);
   if (dataLength === 0 && scrollLength > 0 && contentSize <= scrollLength && !allowEmptyDataChange) {
     set$(ctx, "isAtEnd", true);
@@ -1351,7 +1351,7 @@ function checkAtBottom(ctx, allowedEdge, contentSize) {
   if (contentSize > 0 && queuedInitialLayout) {
     const isContentLess = contentSize < scrollLength;
     const isAtEnd = isContentLess || distanceFromEnd <= EDGE_POSITION_EPSILON;
-    const deferEndExit = !isAtEnd && state.Kb && (maintainingScrollAtEnd === "pending-instant" || maintainingScrollAtEnd === "pending-animated") && !state.W && peek$(ctx, "isAtEnd");
+    const deferEndExit = !isAtEnd && state.Eb && (maintainingScrollAtEnd === "pending-instant" || maintainingScrollAtEnd === "pending-animated") && !state.U && peek$(ctx, "isAtEnd");
     if (!deferEndExit) set$(ctx, "isAtEnd", isAtEnd);
     set$(ctx, "isNearEnd", isContentLess || distanceFromEnd <= onEndReachedThreshold * scrollLength);
     set$(
@@ -1359,7 +1359,7 @@ function checkAtBottom(ctx, allowedEdge, contentSize) {
       "isWithinMaintainScrollAtEndThreshold",
       isContentLess || // A zero threshold still includes fractional offsets considered
       // at the end; otherwise following can stop after rounding/layout.
-      distanceFromEnd <= Math.max(EDGE_POSITION_EPSILON, maintainScrollAtEndThreshold * scrollLength) || state.h || !!maintainingScrollAtEnd || !!peek$(ctx, "isFollowingEnd")
+      distanceFromEnd <= Math.max(EDGE_POSITION_EPSILON, maintainScrollAtEndThreshold * scrollLength) || state.g || !!maintainingScrollAtEnd || !!peek$(ctx, "isFollowingEnd")
     );
     if (!hasActiveInitialScroll(state) && !maintainingScrollAtEnd) {
       checkThreshold(
@@ -1390,7 +1390,7 @@ function checkAtTop(ctx, allowedEdge) {
   resetSharedEdgeGateIfOutsideHysteresis(ctx);
   set$(ctx, "isAtStart", distanceFromStart <= EDGE_POSITION_EPSILON);
   set$(ctx, "isNearStart", distanceFromStart <= threshold);
-  if (state.ma && !hasActiveInitialScroll(state) && (!state.scrollingTo || state.Va && isOutsideThresholdHysteresis(distanceFromStart, false, threshold))) {
+  if (state.ja && !hasActiveInitialScroll(state) && (!state.scrollingTo || state.Ra && isOutsideThresholdHysteresis(distanceFromStart, false, threshold))) {
     checkThreshold(ctx, "start", distanceFromStart, threshold, allowedEdge);
   }
 }
@@ -1399,7 +1399,7 @@ function checkAtTop(ctx, allowedEdge) {
 function isSettledAwayFromEdges(ctx, contentSize) {
   const { state } = ctx;
   const { props, scrollLength } = state;
-  if (!state.ma || getDataLength(state) === 0 || state.Q || state.isEndReached || state.isStartReached || state.Wa || state.Va || state.i || state.h || peek$(ctx, "isFollowingEnd") || peek$(ctx, "isAtEnd") || peek$(ctx, "isNearEnd") || peek$(ctx, "isWithinMaintainScrollAtEndThreshold") || peek$(ctx, "isAtStart") || peek$(ctx, "isNearStart")) {
+  if (!state.ja || getDataLength(state) === 0 || state.N || state.isEndReached || state.isStartReached || state.Sa || state.Ra || state.i || state.g || peek$(ctx, "isFollowingEnd") || peek$(ctx, "isAtEnd") || peek$(ctx, "isNearEnd") || peek$(ctx, "isWithinMaintainScrollAtEndThreshold") || peek$(ctx, "isAtStart") || peek$(ctx, "isNearStart")) {
     return false;
   }
   const endThreshold = Math.max(props.onEndReachedThreshold, props.maintainScrollAtEndThreshold ?? 0);
@@ -1408,7 +1408,7 @@ function isSettledAwayFromEdges(ctx, contentSize) {
 function checkThresholds(ctx, allowedEdge) {
   const contentSize = getContentSize(ctx);
   if (isSettledAwayFromEdges(ctx, contentSize)) return;
-  const allowance = ctx.state.Q ? allowedEdge : "both";
+  const allowance = ctx.state.N ? allowedEdge : "both";
   checkAtBottom(ctx, allowance, contentSize);
   checkAtTop(ctx, allowance);
   rearmEndFollowIfSettled(ctx);
@@ -1418,7 +1418,7 @@ function checkThresholds(ctx, allowedEdge) {
 function recalculateSettledScroll(ctx) {
   const state = ctx.state;
   if (state.props?.data) {
-    state.C?.({ forceFullItemPositions: true });
+    state.v?.({ forceFullItemPositions: true });
   }
   checkThresholds(ctx, takeStartEdgeSeekAllowance(ctx));
 }
@@ -1515,21 +1515,27 @@ function getEffectiveDrawDistance(ctx, mode2) {
   if (shouldCapDrawDistance) {
     return Math.min(drawDistance, INITIAL_DRAW_DISTANCE);
   }
-  return needsFullInitialDrawDistance ? drawDistance : Math.min(drawDistance, ctx.state.Ha ?? drawDistance);
+  return needsFullInitialDrawDistance ? drawDistance : Math.min(drawDistance, ctx.state.ka ?? drawDistance);
 }
 function isSparePoolPending(state) {
-  return !state.fb && state.props.drawDistance > INITIAL_DRAW_DISTANCE;
+  return !state.bb && state.props.drawDistance > INITIAL_DRAW_DISTANCE;
 }
-function scheduleFullDrawDistancePrewarm(ctx) {
+function resumeJumpBuffer(state) {
+  if (state.ka !== 0) return false;
+  state.ka = void 0;
+  state.j = void 0;
+  return true;
+}
+function scheduleFullDrawDistancePrewarm(ctx, afterJump = false) {
   const { state } = ctx;
-  if (state.props.drawDistance <= INITIAL_DRAW_DISTANCE || state.a.has("k" /* fullDrawDistancePrewarm */)) {
+  if (state.props.drawDistance <= INITIAL_DRAW_DISTANCE || !afterJump && state.a.has("k" /* fullDrawDistancePrewarm */)) {
     return;
   }
   const widen = () => {
-    if (state.props.hasExternalScroll && !hasActiveInitialScroll(state) && !state.scrollingTo && !state.w) {
+    if (state.props.hasExternalScroll && !hasActiveInitialScroll(state) && !state.scrollingTo && !state.u) {
       const offset = state.q.current?.getRawScrollOffset?.();
       if (offset !== void 0) {
-        state.scroll = state.e = state.props.horizontal ? toLogicalHorizontalOffset(state, offset, state.totalSize) : offset;
+        state.scroll = state.d = state.props.horizontal ? toLogicalHorizontalOffset(state, offset, state.totalSize) : offset;
       }
     }
     if (isSparePoolPending(state)) {
@@ -1538,18 +1544,24 @@ function scheduleFullDrawDistancePrewarm(ctx) {
         set$(ctx, "numContainersPooled", pooled);
       }
     }
-    state.fb = peek$(ctx, "readyToRender");
-    if (state.Ha !== void 0) {
-      state.Ha += Math.max(1, state.scrollLength / 2);
-      if (state.Ha >= state.props.drawDistance) {
-        state.Ha = void 0;
+    state.bb = peek$(ctx, "readyToRender");
+    if (afterJump) {
+      if (!resumeJumpBuffer(state)) return;
+    } else if (state.ka !== void 0) {
+      state.ka += Math.max(1, state.scrollLength / 2);
+      if (state.ka >= state.props.drawDistance) {
+        state.ka = void 0;
       } else {
         state.a.timeout(widen, DRAW_DISTANCE_STEP_DELAY, "k" /* fullDrawDistancePrewarm */);
       }
     }
-    state.C?.();
+    state.v?.();
   };
-  state.a.timeout(widen, FULL_DRAW_DISTANCE_PREWARM_DELAY, "k" /* fullDrawDistancePrewarm */);
+  if (afterJump) state.a.frame(widen, "k" /* fullDrawDistancePrewarm */);
+  else {
+    const delay = state.didSeedViewport ? DRAW_DISTANCE_STEP_DELAY : FULL_DRAW_DISTANCE_PREWARM_DELAY;
+    state.a.timeout(widen, delay, "k" /* fullDrawDistancePrewarm */);
+  }
 }
 
 // src/utils/setInitialRenderState.ts
@@ -1559,21 +1571,22 @@ function resetInitialRenderState(ctx, {
 }) {
   const { state } = ctx;
   if (resetLayout) {
-    state.v = false;
-    state.ma = false;
-    state.Ia = void 0;
-    state.Ba.length = 0;
+    state.A = false;
+    state.ja = false;
+    state.Ea = void 0;
+    state.xa.length = 0;
     state.a.cancel("C" /* renderRangeProjection */);
-    state.Q = void 0;
+    state.N = void 0;
     state.isStartReached = null;
     state.isEndReached = null;
-    state.Va = void 0;
-    state.Wa = void 0;
+    state.Ra = void 0;
+    state.Sa = void 0;
   }
   if (resetInitialScroll) {
     state.p = false;
   }
-  state.fb = false;
+  state.didSeedViewport = false;
+  state.bb = false;
   set$(ctx, "readyToRender", false);
   resetAdaptiveRender(ctx);
 }
@@ -1583,26 +1596,26 @@ function setInitialRenderState(ctx, {
 }) {
   const { state } = ctx;
   const {
-    Bb: loadStartTime,
+    vb: loadStartTime,
     props: { onLoad, onReady }
   } = state;
   if (didLayout) {
-    state.v = true;
+    state.A = true;
   }
   if (didInitialScroll) {
     state.p = true;
   }
-  const isReadyToRender = Boolean(state.v && state.p);
+  const isReadyToRender = Boolean(state.A && state.p);
   if (isReadyToRender && !peek$(ctx, "readyToRender")) {
     flushInitialMountAdjusts(state);
     set$(ctx, "readyToRender", true);
     setAdaptiveRender(ctx, "normal", "ready");
     if (state.props.drawDistance > INITIAL_DRAW_DISTANCE) {
-      state.Ha = INITIAL_DRAW_DISTANCE;
+      state.ka = INITIAL_DRAW_DISTANCE;
       scheduleFullDrawDistancePrewarm(ctx);
     }
-    if (!state.vb) {
-      state.vb = true;
+    if (!state.rb) {
+      state.rb = true;
       if (onLoad) {
         onLoad({ elapsedTimeInMs: Date.now() - loadStartTime });
       }
@@ -1614,16 +1627,16 @@ function setInitialRenderState(ctx, {
 // src/core/finishInitialScroll.ts
 function syncInitialScrollOffset(state, offset) {
   state.scroll = offset;
-  state.e = offset;
+  state.d = offset;
 }
 function clearInitialScrollAnchor(state) {
   state.a.cancel("A" /* preservedInitialScroll */);
   state.a.cancel("s" /* initialScrollAlignment */);
-  state.R = void 0;
+  state.O = void 0;
 }
 function preserveInitialScrollAnchor(state, target) {
   const { bootstrap: _, completion: __, ...anchor } = target;
-  state.R = { ...anchor, contentOffset: state.e ?? state.scroll };
+  state.O = { ...anchor, contentOffset: state.d ?? state.scroll };
   state.a.timeout(() => clearInitialScrollAnchor(state), 2e3, "A" /* preservedInitialScroll */);
 }
 function clearPreservedInitialScrollTarget(state) {
@@ -1633,7 +1646,7 @@ function clearPreservedInitialScrollTarget(state) {
 }
 function supersedeInitialScroll(ctx) {
   const state = ctx.state;
-  if (state.initialScroll || state.R || state.scrollingTo?.c) {
+  if (state.initialScroll || state.O || state.scrollingTo?.c) {
     state.a.cancel("p" /* initialScrollFrame */);
     state.a.cancel("r" /* initialScrollLayout */);
     if (state.scrollingTo?.c) {
@@ -1644,7 +1657,7 @@ function supersedeInitialScroll(ctx) {
 }
 function finishInitialScroll(ctx, options) {
   const state = ctx.state;
-  const freshDataTransitionEpoch = state.X;
+  const freshDataTransitionEpoch = state.V;
   const target = state.initialScroll;
   state.a.cancel("q" /* initialScrollCompletion */);
   if (options?.resolvedOffset !== void 0) {
@@ -1659,15 +1672,15 @@ function finishInitialScroll(ctx, options) {
     if (state.isUnmounted) {
       return;
     }
-    if (freshDataTransitionEpoch !== state.X) {
+    if (freshDataTransitionEpoch !== state.V) {
       options?.onFinished?.();
       return;
     }
     if (state.initialScroll !== target) return;
-    if (isEndOfContentTarget(state.initialScroll, getDataLength(state)) && state.props.maintainScrollAtEnd && !state.W) {
+    if (isEndOfContentTarget(state.initialScroll, getDataLength(state)) && state.props.maintainScrollAtEnd && !state.U) {
       set$(ctx, "isFollowingEnd", true);
     }
-    options?.resolvedOffset ?? state.e ?? state.scroll ?? 0;
+    options?.resolvedOffset ?? state.d ?? state.scroll ?? 0;
     if (options?.preserveTarget && state.initialScroll && getDataLength(state) === 0) {
       state.initialScroll.bootstrap = void 0;
       state.initialScroll.completion = void 0;
@@ -1691,7 +1704,7 @@ function finishInitialScroll(ctx, options) {
 
 // src/core/LayoutStore.ts
 function createListLayout(store, propEstimatedSize = store.getEstimatedSize()) {
-  return Object.assign(store, { fa: false, Ja: 0, gb: propEstimatedSize });
+  return Object.assign(store, { ba: false, Fa: 0, cb: propEstimatedSize });
 }
 function sameSpanInputs(prev, next) {
   return !!prev && prev.data === next.data && Object.is(prev.dataKey, next.dataKey) && Object.is(prev.dataVersion, next.dataVersion) && Object.is(prev.extraData, next.extraData) && prev.numColumns === next.numColumns && prev.overrideItemLayout === next.overrideItemLayout;
@@ -1733,551 +1746,411 @@ function normalizeSize(size) {
   return size;
 }
 
+// src/core/Samples.ts
+function sampleSize(size, measured) {
+  return measured ? Math.abs(size) : -Math.abs(size);
+}
+function isMeasured(value) {
+  return value !== void 0 && (value > 0 || Object.is(value, 0));
+}
+var Samples = class {
+  constructor() {
+    this.count = 0;
+    this.positive = 0;
+    this.sum = 0;
+    this.total = 0;
+  }
+  add(value, delta) {
+    this.total += delta * Math.abs(value);
+    if (isMeasured(value)) {
+      this.count += delta;
+      this.positive += value > 0 ? delta : 0;
+      this.sum = this.positive ? this.sum + delta * value : 0;
+    }
+  }
+};
+
 // src/core/PrefixLayoutStore.ts
-var PIECE_UNKNOWN = 0;
-var PIECE_KNOWN = 1;
-var SIZE_CACHED = 1;
-var SIZE_MEASURED = 2;
-var KNOWN_BLOCK_CAPACITY = 128;
-var nextNodeId = 1;
-var SparseSequenceLayoutStore = class {
+var CAPACITY = 128;
+var seed = 1;
+var Run = class extends Samples {
+  constructor(n, cells) {
+    super();
+    this.n = n;
+    this.cells = cells;
+    this.local = new Samples();
+    seed ^= seed << 13;
+    seed ^= seed >>> 17;
+    seed ^= seed << 5;
+    this.priority = seed;
+    this.length = n;
+    this.gaps = cells ? 0 : n;
+    if (cells) {
+      for (let i = 0; i < n; i++) this.local.add(cells[i], 1);
+      this.refresh();
+    }
+  }
+  refresh() {
+    const { left = empty, right = empty, local } = this;
+    this.length = left.length + this.n + right.length;
+    this.gaps = left.gaps + (this.cells ? 0 : this.n) + right.gaps;
+    this.total = left.total + local.total + right.total;
+    this.sum = left.sum + local.sum + right.sum;
+    this.count = left.count + local.count + right.count;
+    this.positive = left.positive + local.positive + right.positive;
+    return this;
+  }
+  prefix(end, estimate) {
+    if (!this.cells) return end * estimate;
+    if (end === this.n) return this.local.total;
+    let y = 0;
+    for (let i = 0; i < end; i++) y += Math.abs(this.cells[i]);
+    return y;
+  }
+  grow(size) {
+    const cells = this.cells;
+    if (size > cells.length) {
+      this.cells = new Float64Array(Math.min(CAPACITY, Math.max(size, cells.length * 2)));
+      this.cells.set(cells);
+    }
+    return this.cells;
+  }
+};
+var empty = new Run(0);
+function gap(n) {
+  return n ? new Run(n) : void 0;
+}
+function extent(run, estimate) {
+  return run ? run.total + run.gaps * estimate : 0;
+}
+function merge(a, b) {
+  if (!a || !b) return a ?? b;
+  if (a.priority < b.priority) {
+    a.right = merge(a.right, b);
+    return a.refresh();
+  }
+  b.left = merge(a, b.left);
+  return b.refresh();
+}
+function split(root, index2) {
+  if (!root || !index2) return [void 0, root];
+  if (index2 === root.length) return [root, void 0];
+  const at = index2 - (root.left?.length ?? 0);
+  if (at <= 0) {
+    const [a, b] = split(root.left, index2);
+    root.left = void 0;
+    return [a, merge(b, root.refresh())];
+  }
+  if (at >= root.n) {
+    const [a, b] = split(root.right, at - root.n);
+    root.right = void 0;
+    return [merge(root.refresh(), a), b];
+  }
+  const tail = new Run(root.n - at, root.cells?.slice(at, root.n));
+  const head = new Run(at, root.cells?.slice(0, at));
+  return [merge(root.left, head), merge(tail, root.right)];
+}
+function join(a, b) {
+  if (!a || !b) return a ?? b;
+  let left = a;
+  let right = b;
+  while (left.right) left = left.right;
+  while (right.left) right = right.left;
+  const n = left.n + right.n;
+  if (left.cells ? !right.cells || n > CAPACITY : !!right.cells) return merge(a, b);
+  const [before] = split(a, a.length - left.n);
+  const [, after] = split(b, right.n);
+  if (left.cells) left.grow(n).set(right.cells.subarray(0, right.n), left.n);
+  return merge(merge(before, new Run(n, left.cells)), after);
+}
+function replace(root, index2, count, withRun) {
+  const [before, rest] = split(root, index2);
+  const [, after] = split(rest, count);
+  return join(join(before, withRun), after);
+}
+function nextMissing(run, start, from, includeCached) {
+  if (!run || start + run.length <= from || (includeCached ? run.count === run.length : !run.gaps)) return;
+  const left = nextMissing(run.left, start, from, includeCached);
+  if (left !== void 0) return left;
+  const first = start + (run.left?.length ?? 0);
+  if (first + run.n > from) {
+    if (!run.cells) return Math.max(first, from);
+    if (includeCached && run.local.count < run.n) {
+      for (let i = Math.max(0, from - first); i < run.n; i++) if (!isMeasured(run.cells[i])) return first + i;
+    }
+  }
+  return nextMissing(run.right, first + run.n, from, includeCached);
+}
+function locate(run, index2, path) {
+  for (; ; ) {
+    path?.push(run);
+    const local = index2 - (run.left?.length ?? 0);
+    if (local < 0) run = run.left;
+    else if (local < run.n) return [run, local];
+    else {
+      index2 = local - run.n;
+      run = run.right;
+    }
+  }
+}
+function update(path) {
+  for (let i = path.length - 1; i >= 0; i--) path[i].refresh();
+}
+function extend(root, index2, value, prepend) {
+  const path = [];
+  const [run] = locate(root, index2, path);
+  if (!run.cells || run.n === CAPACITY) return false;
+  const cells = run.grow(run.n + 1);
+  if (prepend) cells.copyWithin(1, 0, run.n);
+  cells[prepend ? 0 : run.n] = value;
+  run.n++;
+  run.local.add(value, 1);
+  update(path);
+  return true;
+}
+var PrefixLayoutStore = class {
   constructor(length, estimatedSize) {
-    this.z = 0;
-    normalizeLength(length);
-    this.f = normalizeSize(estimatedSize);
-    this.root = createUnknownNode(length);
+    this.k = estimatedSize;
+    this.B = 0;
+    this.root = gap(normalizeLength(length));
+    normalizeSize(estimatedSize);
   }
   get length() {
-    return getLogicalCount(this.root);
+    return this.root?.length ?? 0;
   }
-  findIndexAtOffset(offset) {
-    if (Number.isNaN(offset)) return;
-    const estimate = this.f;
-    let node = this.root;
-    let logicalIndex = 0;
-    let prefixSize = 0;
-    while (node) {
-      const { left, piece } = node;
-      const leftEnd = prefixSize + getEffectiveSize(left, estimate);
-      if (!isLessThanOrEqualOffset(leftEnd, offset)) {
-        if (!left) return logicalIndex;
-        node = left;
-      } else {
-        logicalIndex += getLogicalCount(left);
-        prefixSize = leftEnd + getPieceEffectiveSize(piece, estimate);
-        if (!isLessThanOrEqualOffset(prefixSize, offset)) {
-          return logicalIndex + findIndexInPiece(piece, leftEnd, offset, estimate);
-        }
-        logicalIndex += piece.count;
-        node = node.right;
-      }
-    }
-  }
-  findIndexRangeAtOffsets(startOffset, endOffset) {
-    let range;
-    if (this.length > 0) {
-      const start = this.findIndexAtOffset(startOffset) ?? this.length - 1;
-      const end = this.findIndexAtOffset(endOffset) ?? this.length - 1;
-      range = { end: Math.max(start, end), start };
-    }
-    return range;
-  }
-  everyKnownIndex(matches) {
-    const check = (node, start) => {
-      if (!node?.knownCount) return true;
-      if (!check(node.left, start)) return false;
-      const first = start + getLogicalCount(node.left);
-      const end = first + node.piece.count;
-      if (node.piece.type === PIECE_KNOWN) {
-        for (let i = first; i < end; i++) if (!matches(i)) return false;
-      }
-      return check(node.right, end);
-    };
-    return check(this.root, 0);
-  }
-  findFirstUnmeasuredIndex(fromIndex = 0) {
-    return findFirstUnresolvedIndex(this.root, 0, fromIndex, true);
-  }
-  findFirstUnknownIndex(fromIndex = 0) {
-    return findFirstUnresolvedIndex(this.root, 0, fromIndex, false);
-  }
-  clearKnownSizes() {
-    this.z++;
-    this.root = createUnknownNode(this.length);
-  }
-  clearKnownSize(index2) {
-    this.K(index2);
-    const size = readKnownSize(this.root, index2);
-    if (size === void 0) return false;
-    const didChange = size !== this.f;
-    this.root = replaceRange(this.root, index2, 1, createUnknownNode(1));
-    if (didChange) this.z++;
-    return didChange;
-  }
-  setEstimatedSize(estimatedSize) {
-    const size = normalizeSize(estimatedSize);
-    if (size !== this.f) this.z++;
-    this.f = size;
+  getTotalSize() {
+    return extent(this.root, this.k);
   }
   getEstimatedSize() {
-    return this.f;
-  }
-  getMeasuredAverageSize() {
-    const measuredCount = this.getMeasuredCount();
-    return measuredCount > 0 ? this.root.A / measuredCount : void 0;
-  }
-  getPositiveMeasuredAverageSize() {
-    const count = this.root?.D ?? 0;
-    return count > 0 ? this.root.A / count : void 0;
+    return this.k;
   }
   getMeasuredCount() {
-    return this.root?.s ?? 0;
+    return this.root?.count ?? 0;
+  }
+  getMeasuredAverageSize() {
+    return this.root?.count ? this.root.sum / this.root.count : void 0;
+  }
+  getPositiveMeasuredAverageSize() {
+    return this.root?.positive ? this.root.sum / this.root.positive : void 0;
   }
   hasIndex(index2) {
     return index2 !== void 0 && Number.isInteger(index2) && index2 >= 0 && index2 < this.length;
   }
-  getOffset(index2) {
-    this.K(index2);
-    let node = this.root;
-    let offset = 0;
-    while (true) {
-      const left = node.left;
-      if (left) {
-        if (index2 < left.aa) {
-          node = left;
-          continue;
-        }
-        offset += getEffectiveSize(left, this.f);
-        index2 -= left.aa;
+  P(index2) {
+    if (!this.hasIndex(index2))
+      throw new RangeError(`PrefixLayoutStore index ${index2} is out of bounds for length ${this.length}`);
+  }
+  findFirstUnmeasuredIndex(from = 0) {
+    return nextMissing(this.root, 0, from, true);
+  }
+  findFirstUnknownIndex(from = 0) {
+    return nextMissing(this.root, 0, from, false);
+  }
+  everyKnownIndex(matches) {
+    const visit = (run, start) => {
+      if (!run || run.gaps === run.length) return true;
+      if (!visit(run.left, start)) return false;
+      const first = start + (run.left?.length ?? 0);
+      if (run.cells) {
+        for (let i = first; i < first + run.n; i++) if (!matches(i)) return false;
       }
-      const piece = node.piece;
-      if (index2 < piece.count) return offset + getPiecePrefixSize(piece, index2, this.f);
-      offset += getPieceEffectiveSize(piece, this.f);
-      index2 -= piece.count;
-      node = node.right;
-    }
+      return visit(run.right, first + run.n);
+    };
+    return visit(this.root, 0);
   }
   getSize(index2) {
-    this.K(index2);
-    return readKnownSize(this.root, index2) ?? this.f;
+    this.P(index2);
+    const [run, i] = locate(this.root, index2);
+    return run.cells ? Math.abs(run.cells[i]) : this.k;
   }
-  getTotalSize() {
-    return getEffectiveSize(this.root, this.f);
+  getOffset(index2) {
+    this.P(index2);
+    let run = this.root;
+    let top = 0;
+    for (; ; ) {
+      const i = index2 - (run.left?.length ?? 0);
+      if (i < 0) run = run.left;
+      else {
+        top += extent(run.left, this.k);
+        if (i < run.n) return top + run.prefix(i, this.k);
+        top += run.prefix(run.n, this.k);
+        index2 = i - run.n;
+        run = run.right;
+      }
+    }
   }
-  forEachLayout(startIndex, endIndex, callback, maxOffset) {
+  findIndexAtOffset(offset) {
+    if (Number.isNaN(offset)) return;
+    const estimate = this.k;
+    let top = 0;
+    let index2 = 0;
+    let run = this.root;
+    while (run) {
+      const start = top + extent(run.left, estimate);
+      if (!passed(start, offset)) {
+        if (!run.left) return index2;
+        run = run.left;
+        continue;
+      }
+      index2 += run.left?.length ?? 0;
+      top = start + run.prefix(run.n, estimate);
+      if (!passed(top, offset)) {
+        let i = 0;
+        if (run.cells) {
+          let y = 0;
+          for (; i < run.n - 1; i++) {
+            y += Math.abs(run.cells[i]);
+            if (!passed(start + y, offset)) break;
+          }
+        } else if (estimate) {
+          i = Math.min(run.n - 1, Math.max(0, Math.floor((offset - start) / estimate)));
+          while (i + 1 < run.n && passed(start + (i + 1) * estimate, offset)) i++;
+          while (i > 0 && !passed(start + i * estimate, offset)) i--;
+        }
+        return index2 + i;
+      }
+      index2 += run.n;
+      run = run.right;
+    }
+  }
+  findIndexRangeAtOffsets(top, bottom) {
+    if (!this.length) return;
+    const start = this.findIndexAtOffset(top) ?? this.length - 1;
+    return { end: Math.max(start, this.findIndexAtOffset(bottom) ?? this.length - 1), start };
+  }
+  forEachLayout(startIndex, endIndex, callback, maxOffset = Infinity) {
     const start = Math.max(0, Math.trunc(startIndex));
     const end = Math.min(this.length - 1, Math.trunc(endIndex));
-    let after = Infinity;
-    if (start <= end) {
-      const visit = (node, baseIndex, base) => {
-        if (!node) return false;
-        const pieceStart = baseIndex + getLogicalCount(node.left);
-        const pieceEnd = pieceStart + node.piece.count;
-        if (start < pieceStart && visit(node.left, baseIndex, base)) return true;
-        const first = Math.max(start, pieceStart);
-        const last = Math.min(end, pieceEnd - 1);
-        const pieceOffset = base + getEffectiveSize(node.left, this.f);
-        let prefix = first > last ? 0 : getPiecePrefixSize(node.piece, first - pieceStart, this.f);
-        for (let index2 = first; index2 <= last; index2++) {
-          const offset = pieceOffset + prefix;
-          if (maxOffset !== void 0 && offset > maxOffset) {
-            after = offset;
-            return true;
-          }
-          const size = node.piece.type === PIECE_KNOWN ? node.piece.sizes[index2 - pieceStart] : this.f;
-          callback(index2, offset, size);
-          prefix = node.piece.type === PIECE_UNKNOWN ? (index2 - pieceStart + 1) * this.f : prefix + size;
-        }
-        return end >= pieceEnd && visit(node.right, pieceEnd, pieceOffset + getPieceEffectiveSize(node.piece, this.f));
-      };
-      visit(this.root, 0, 0);
-    }
-    return after;
-  }
-  replaceKnownSizeEntries(entries, estimatedSize = this.f) {
-    const normalizedEstimate = normalizeSize(estimatedSize);
-    let ordered = true;
-    for (let i = 0; i < entries.length; i++) {
-      const entry = entries[i];
-      this.K(entry.index);
-      normalizeSize(entry.size);
-      if (i && entries[i - 1].index >= entry.index) ordered = false;
-    }
-    if (!ordered) {
-      const byIndex = /* @__PURE__ */ new Map();
-      for (const entry of entries) {
-        if (entry.type === "measured" || byIndex.get(entry.index)?.type !== "measured") {
-          byIndex.set(entry.index, entry);
+    const estimate = this.k;
+    const walk = (run, base, top) => {
+      if (!run) return Infinity;
+      const first = base + (run.left?.length ?? 0);
+      if (start < first) {
+        const after = walk(run.left, base, top);
+        if (after !== Infinity) return after;
+      }
+      const y = top + extent(run.left, estimate);
+      const last = Math.min(run.n - 1, end - first);
+      let i = Math.max(0, start - first);
+      if (i <= last) {
+        let prefix = run.prefix(i, estimate);
+        for (; i <= last; i++) {
+          const pos = y + prefix;
+          if (pos > maxOffset) return pos;
+          const size = run.cells ? Math.abs(run.cells[i]) : estimate;
+          callback(first + i, pos, size);
+          prefix = run.cells ? prefix + size : (i + 1) * estimate;
         }
       }
-      entries = Array.from(byIndex.values()).sort((a, b) => a.index - b.index);
+      return end < first + run.n ? Infinity : walk(run.right, first + run.n, y + run.prefix(run.n, estimate));
+    };
+    return start <= end ? walk(this.root, 0, 0) : Infinity;
+  }
+  setEstimatedSize(size) {
+    if (normalizeSize(size) !== this.k) this.B++;
+    this.k = size;
+  }
+  clearKnownSizes() {
+    this.root = gap(this.length);
+    this.B++;
+  }
+  clearKnownSize(index2) {
+    this.P(index2);
+    const [run, i] = locate(this.root, index2);
+    if (!run.cells) return false;
+    const changed = Math.abs(run.cells[i]) !== this.k;
+    this.root = replace(this.root, index2, 1, gap(1));
+    if (changed) this.B++;
+    return changed;
+  }
+  setCachedSize(index2, size) {
+    return this.write(index2, sampleSize(normalizeSize(size), false));
+  }
+  setMeasuredSize(index2, size) {
+    return this.write(index2, sampleSize(normalizeSize(size), true));
+  }
+  write(index2, value) {
+    this.P(index2);
+    const path = [];
+    const root = this.root;
+    const [run, i] = locate(root, index2, path);
+    const old = run.cells?.[i] ?? this.k;
+    const changed = Math.abs(old) !== Math.abs(value);
+    if (run.cells) {
+      if (Object.is(old, value)) return false;
+      run.local.add(old, -1);
+      run.local.add(value, 1);
+      run.cells[i] = value;
+      update(path);
+    } else if (run.n > 1 && (i === 0 && index2 > 0 && extend(root, index2 - 1, value, false) || i === run.n - 1 && index2 + 1 < this.length && extend(root, index2 + 1, value, true))) {
+      run.n--;
+      update(path);
+    } else this.root = replace(root, index2, 1, new Run(1, Float64Array.of(value)));
+    if (changed) this.B++;
+    return changed;
+  }
+  replaceKnownSizeEntries(entries, estimate = this.k) {
+    normalizeSize(estimate);
+    let ordered = true;
+    for (let i = 0; i < entries.length; i++) {
+      const { index: index2, size } = entries[i];
+      this.P(index2);
+      normalizeSize(size);
+      if (i && entries[i - 1].index >= index2) ordered = false;
+    }
+    if (!ordered) {
+      const unique = /* @__PURE__ */ new Map();
+      for (const e of entries)
+        if (e.type === "measured" || unique.get(e.index)?.type !== "measured") unique.set(e.index, e);
+      entries = [...unique.values()].sort((a, b) => a.index - b.index);
     }
     let root;
     let cursor = 0;
     for (let i = 0; i < entries.length; ) {
-      const start = entries[i].index;
-      if (start > cursor) root = mergeTreesRaw(root, createUnknownNode(start - cursor));
+      const first = entries[i].index;
+      root = merge(root, gap(first - cursor));
       let count = 1;
-      while (count < KNOWN_BLOCK_CAPACITY && entries[i + count]?.index === start + count) count++;
-      const sizes = new Float64Array(count);
-      const kinds = new Uint8Array(count);
+      while (count < CAPACITY && entries[i + count]?.index === first + count) count++;
+      const cells = new Float64Array(count);
       for (let j = 0; j < count; j++) {
-        const entry = entries[i++];
-        sizes[j] = entry.size;
-        kinds[j] = entry.type === "measured" ? SIZE_MEASURED : SIZE_CACHED;
+        const e = entries[i++];
+        cells[j] = sampleSize(e.size, e.type === "measured");
       }
-      root = mergeTreesRaw(root, createNode(createKnownPiece(sizes, kinds, count)));
-      cursor = start + count;
+      root = merge(root, new Run(count, cells));
+      cursor = first + count;
     }
-    if (cursor < this.length) root = mergeTreesRaw(root, createUnknownNode(this.length - cursor));
-    this.f = normalizedEstimate;
-    this.root = root;
-    this.z++;
+    this.root = merge(root, gap(this.length - cursor));
+    this.k = estimate;
+    this.B++;
+  }
+  resize(length) {
+    normalizeLength(length);
+    const at = Math.min(length, this.length);
+    this.splice(at, this.length - at, length - at);
+  }
+  splice(index2, remove, insert) {
+    assertMutationRange(this.length, index2, remove, "splice");
+    normalizeLength(insert);
+    if (remove || insert) {
+      this.root = replace(this.root, index2, remove, gap(insert));
+      this.B++;
+    }
   }
   invalidateRange(index2, count) {
     assertMutationRange(this.length, index2, count, "invalidateRange");
-    if (count > 0) {
-      this.root = replaceRange(this.root, index2, count, createUnknownNode(count));
-      this.z++;
-    }
+    this.splice(index2, count, count);
   }
   move(from, to, count) {
     assertMoveRange(this.length, from, to, count);
-    if (count > 0 && from !== to) {
-      const [before, fromIndex] = splitTree(this.root, from);
-      const [moved, after] = splitTree(fromIndex, count);
-      const withoutMoved = joinTrees(before, after);
-      const [atDestination, afterDestination] = splitTree(withoutMoved, to);
-      this.root = joinTrees(joinTrees(atDestination, moved), afterDestination);
-      this.z++;
-    }
-  }
-  resize(length) {
-    const normalizedLength = normalizeLength(length);
-    if (normalizedLength > this.length) {
-      this.splice(this.length, 0, normalizedLength - this.length);
-    } else if (normalizedLength < this.length) {
-      this.splice(normalizedLength, this.length - normalizedLength, 0);
-    }
-  }
-  splice(index2, deleteCount, insertCount) {
-    assertMutationRange(this.length, index2, deleteCount, "splice");
-    normalizeLength(insertCount);
-    if (deleteCount > 0 || insertCount > 0) {
-      this.root = replaceRange(this.root, index2, deleteCount, createUnknownNode(insertCount));
-      this.z++;
-    }
-  }
-  setCachedSize(index2, size) {
-    return this.wb(index2, size, SIZE_CACHED);
-  }
-  setMeasuredSize(index2, size) {
-    return this.wb(index2, size, SIZE_MEASURED);
-  }
-  wb(index2, size, kind) {
-    this.K(index2);
-    const normalizedSize = normalizeSize(size);
-    const path = [];
-    const { piece, offset } = findPieceAtIndex(this.root, index2, path);
-    const previous = piece.type === PIECE_KNOWN ? piece.sizes[offset] : this.f;
-    const changed = previous !== normalizedSize;
-    if (piece.type === PIECE_KNOWN) {
-      if (!changed && piece.kinds[offset] === kind) return false;
-      const wasMeasured = piece.kinds[offset] === SIZE_MEASURED;
-      const prior = wasMeasured ? previous : 0;
-      const measured = kind === SIZE_MEASURED ? normalizedSize : 0;
-      piece.sizes[offset] = normalizedSize;
-      piece.kinds[offset] = kind;
-      piece.Y += normalizedSize - previous;
-      piece.s += Number(kind === SIZE_MEASURED) - Number(wasMeasured);
-      piece.A += measured - prior;
-      piece.D += Number(measured > 0) - Number(prior > 0);
-      updatePath(path);
-    } else if (piece.count > 1 && (offset === 0 && index2 > 0 && extendBlock(this.root, index2 - 1, normalizedSize, kind, false) || offset === piece.count - 1 && index2 + 1 < this.length && extendBlock(this.root, index2 + 1, normalizedSize, kind, true))) {
-      piece.count--;
-      updatePath(path);
-    } else {
-      const sizes = new Float64Array(1);
-      const kinds = new Uint8Array(1);
-      sizes[0] = normalizedSize;
-      kinds[0] = kind;
-      this.root = replaceRange(this.root, index2, 1, createNode(createKnownPiece(sizes, kinds, 1)));
-    }
-    if (changed) this.z++;
-    return changed;
-  }
-  K(index2) {
-    if (!this.hasIndex(index2)) {
-      throw new RangeError(`PrefixLayoutStore index ${index2} is out of bounds for length ${this.length}`);
-    }
+    if (!count || from === to) return;
+    const [left, rest] = split(this.root, from);
+    const [moved, right] = split(rest, count);
+    const [before, after] = split(join(left, right), to);
+    this.root = join(join(before, moved), after);
+    this.B++;
   }
 };
-function extendBlock(root, index2, size, kind, prepend) {
-  const path = [];
-  const { piece } = findPieceAtIndex(root, index2, path);
-  if (piece.type !== PIECE_KNOWN || piece.count === KNOWN_BLOCK_CAPACITY) return false;
-  ensureKnownPieceCapacity(piece, piece.count + 1);
-  if (prepend) {
-    piece.sizes.copyWithin(1, 0, piece.count);
-    piece.kinds.copyWithin(1, 0, piece.count);
-  }
-  const at = prepend ? 0 : piece.count;
-  piece.sizes[at] = size;
-  piece.kinds[at] = kind;
-  piece.count++;
-  piece.Y += size;
-  if (kind === SIZE_MEASURED) {
-    piece.s++;
-    piece.D += Number(size > 0);
-    piece.A += size;
-  }
-  updatePath(path);
-  return true;
-}
-function findFirstUnresolvedIndex(node, index2, fromIndex, includeCached) {
-  if (!node || index2 + node.aa <= fromIndex || (includeCached ? node.s : node.knownCount) === node.aa) {
-    return void 0;
-  }
-  const left = findFirstUnresolvedIndex(node.left, index2, fromIndex, includeCached);
-  if (left !== void 0) return left;
-  index2 += getLogicalCount(node.left);
-  const piece = node.piece;
-  if (index2 + piece.count > fromIndex) {
-    if (piece.type === PIECE_UNKNOWN) return Math.max(index2, fromIndex);
-    if (includeCached && piece.s < piece.count) {
-      for (let offset = Math.max(0, fromIndex - index2); offset < piece.count; offset++) {
-        if (piece.kinds[offset] !== SIZE_MEASURED) return index2 + offset;
-      }
-    }
-  }
-  return findFirstUnresolvedIndex(node.right, index2 + piece.count, fromIndex, includeCached);
-}
-function createUnknownNode(count) {
-  return count > 0 ? createNode({ count, type: PIECE_UNKNOWN }) : void 0;
-}
-var empty = {
-  knownCount: 0,
-  Y: 0,
-  aa: 0,
-  s: 0,
-  A: 0,
-  D: 0
-};
-function createNode(piece) {
-  return updateNode({ ...empty, left: void 0, piece, priority: getNodePriority(nextNodeId++), right: void 0 });
-}
-function updateNode(node) {
-  const { left = empty, piece, right = empty } = node;
-  const known = piece.type === PIECE_KNOWN ? piece : empty;
-  node.aa = left.aa + piece.count + right.aa;
-  node.knownCount = left.knownCount + (piece.type === PIECE_KNOWN ? piece.count : 0) + right.knownCount;
-  node.Y = left.Y + known.Y + right.Y;
-  node.s = left.s + known.s + right.s;
-  node.D = left.D + known.D + right.D;
-  node.A = left.A + known.A + right.A;
-  return node;
-}
-function getLogicalCount(node) {
-  return node ? node.aa : 0;
-}
-function getEffectiveSize(node, estimatedSize) {
-  return node ? node.Y + (node.aa - node.knownCount) * estimatedSize : 0;
-}
-function getPieceEffectiveSize(piece, estimatedSize) {
-  return piece.type === PIECE_KNOWN ? piece.Y : piece.count * estimatedSize;
-}
-function getPiecePrefixSize(piece, count, estimatedSize) {
-  if (piece.type === PIECE_UNKNOWN) return count * estimatedSize;
-  let size = 0;
-  const sizes = piece.sizes;
-  for (let i = 0; i < count; i++) size += sizes[i];
-  return size;
-}
-function readKnownSize(node, index2) {
-  const { piece, offset } = findPieceAtIndex(node, index2);
-  return piece.type === PIECE_KNOWN ? piece.sizes[offset] : void 0;
-}
-function findPieceAtIndex(root, index2, path) {
-  let node = root;
-  while (true) {
-    if (path) path.push(node);
-    const left = getLogicalCount(node.left);
-    if (index2 < left) {
-      node = node.left;
-    } else if (index2 < left + node.piece.count) {
-      return { offset: index2 - left, piece: node.piece };
-    } else {
-      index2 -= left + node.piece.count;
-      node = node.right;
-    }
-  }
-}
-function updatePath(path) {
-  for (let index2 = path.length - 1; index2 >= 0; index2--) {
-    updateNode(path[index2]);
-  }
-}
-function ensureKnownPieceCapacity(piece, count) {
-  if (piece.sizes.length < count) {
-    const sizes = new Float64Array(KNOWN_BLOCK_CAPACITY);
-    const kinds = new Uint8Array(KNOWN_BLOCK_CAPACITY);
-    sizes.set(piece.sizes.subarray(0, piece.count));
-    kinds.set(piece.kinds.subarray(0, piece.count));
-    piece.sizes = sizes;
-    piece.kinds = kinds;
-  }
-}
-function findIndexInPiece(piece, prefixSize, offset, estimatedSize) {
-  let index2 = 0;
-  if (piece.type === PIECE_KNOWN) {
-    const { sizes, count } = piece;
-    let end = 0;
-    for (; index2 + 3 < count; index2 += 4) {
-      const next = end + sizes[index2] + sizes[index2 + 1] + sizes[index2 + 2] + sizes[index2 + 3];
-      if (prefixSize + next > offset) break;
-      end = next;
-    }
-    for (; index2 < count; index2++) {
-      end += sizes[index2];
-      if (!isLessThanOrEqualOffset(prefixSize + end, offset)) return index2;
-    }
-    return count - 1;
-  } else if (estimatedSize > 0) {
-    index2 = Math.max(0, Math.min(piece.count - 1, Math.floor((offset - prefixSize) / estimatedSize)));
-    while (index2 < piece.count - 1 && isLessThanOrEqualOffset(prefixSize + (index2 + 1) * estimatedSize, offset)) {
-      index2++;
-    }
-    while (index2 > 0 && !isLessThanOrEqualOffset(prefixSize + index2 * estimatedSize, offset)) {
-      index2--;
-    }
-  }
-  return index2;
-}
-function replaceRange(root, index2, count, replacement) {
-  const [before, fromIndex] = splitTree(root, index2);
-  const [, after] = splitTree(fromIndex, count);
-  return joinTrees(joinTrees(before, replacement), after);
-}
-function splitTree(root, leftLogicalCount) {
-  if (!root || leftLogicalCount === 0) return [void 0, root];
-  if (leftLogicalCount === root.aa) return [root, void 0];
-  const leftCount = getLogicalCount(root.left);
-  if (leftLogicalCount < leftCount) {
-    const [before, after] = splitTree(root.left, leftLogicalCount);
-    root.left = after;
-    return [before, updateNode(root)];
-  }
-  if (leftLogicalCount > leftCount + root.piece.count) {
-    const [before, after] = splitTree(root.right, leftLogicalCount - leftCount - root.piece.count);
-    root.right = before;
-    return [updateNode(root), after];
-  }
-  if (leftLogicalCount === leftCount) {
-    const before = root.left;
-    root.left = void 0;
-    return [before, updateNode(root)];
-  }
-  if (leftLogicalCount === leftCount + root.piece.count) {
-    const after = root.right;
-    root.right = void 0;
-    return [updateNode(root), after];
-  }
-  const pieceOffset = leftLogicalCount - leftCount;
-  const [leftPiece, rightPiece] = splitPiece(root.piece, pieceOffset);
-  return [joinTrees(root.left, createNode(leftPiece)), joinTrees(createNode(rightPiece), root.right)];
-}
-function splitPiece(piece, count) {
-  return piece.type === PIECE_UNKNOWN ? [
-    { count, type: PIECE_UNKNOWN },
-    { count: piece.count - count, type: PIECE_UNKNOWN }
-  ] : [
-    createKnownPiece(piece.sizes.slice(0, count), piece.kinds.slice(0, count), count),
-    createKnownPiece(
-      piece.sizes.slice(count, piece.count),
-      piece.kinds.slice(count, piece.count),
-      piece.count - count
-    )
-  ];
-}
-function joinTrees(left, right) {
-  if (!left) {
-    return right;
-  }
-  if (!right) {
-    return left;
-  }
-  let first = right;
-  while (first.left) first = first.left;
-  if (mergeIntoLast(left, first.piece)) right = removeFirst(right);
-  return mergeTreesRaw(left, right);
-}
-function removeFirst(node) {
-  if (!node.left) return node.right;
-  node.left = removeFirst(node.left);
-  return updateNode(node);
-}
-function mergeIntoLast(node, right) {
-  const left = node.piece;
-  if (node.right) {
-    if (!mergeIntoLast(node.right, right)) return false;
-  } else if (left.type === PIECE_UNKNOWN && right.type === PIECE_UNKNOWN) {
-    left.count += right.count;
-  } else if (left.type === PIECE_KNOWN && right.type === PIECE_KNOWN && left.count + right.count <= KNOWN_BLOCK_CAPACITY) {
-    ensureKnownPieceCapacity(left, left.count + right.count);
-    left.sizes.set(right.sizes.subarray(0, right.count), left.count);
-    left.kinds.set(right.kinds.subarray(0, right.count), left.count);
-    left.count += right.count;
-    left.Y += right.Y;
-    left.s += right.s;
-    left.A += right.A;
-    left.D += right.D;
-  } else {
-    return false;
-  }
-  updateNode(node);
-  return true;
-}
-function createKnownPiece(sizes, kinds, count) {
-  let knownSizeTotal = 0;
-  let measuredCount = 0;
-  let positiveMeasuredCount = 0;
-  let measuredSizeTotal = 0;
-  for (let index2 = 0; index2 < count; index2++) {
-    const size = sizes[index2];
-    knownSizeTotal += size;
-    if (kinds[index2] === SIZE_MEASURED) {
-      measuredCount++;
-      positiveMeasuredCount += Number(size > 0);
-      measuredSizeTotal += size;
-    }
-  }
-  return {
-    count,
-    kinds,
-    Y: knownSizeTotal,
-    s: measuredCount,
-    A: measuredSizeTotal,
-    D: positiveMeasuredCount,
-    sizes,
-    type: PIECE_KNOWN
-  };
-}
-function mergeTreesRaw(left, right) {
-  if (!left || !right) return left ?? right;
-  if (left.priority < right.priority) {
-    left.right = mergeTreesRaw(left.right, right);
-    return updateNode(left);
-  }
-  right.left = mergeTreesRaw(left, right.left);
-  return updateNode(right);
-}
-function getNodePriority(id) {
-  let value = id + 2654435769 >>> 0;
-  value = Math.imul(value ^ value >>> 16, 2246822507) >>> 0;
-  value = Math.imul(value ^ value >>> 13, 3266489909) >>> 0;
-  return (value ^ value >>> 16) >>> 0;
-}
-function isLessThanOrEqualOffset(prefixSize, offset) {
+function passed(prefixSize, offset) {
   return prefixSize <= offset || Number.isFinite(prefixSize) && Number.isFinite(offset) && Math.abs(prefixSize - offset) <= Number.EPSILON * Math.max(1, Math.abs(prefixSize), Math.abs(offset)) * 16;
 }
 
@@ -2289,7 +2162,7 @@ function getRenderScrollOffset(ctx, itemOffset, totalSize, startOffset = getStar
   return itemOffset + startOffset > end ? Math.max(0, end) - startOffset : itemOffset;
 }
 function getRenderBufferMultiplier(state, scroll, drawDistance) {
-  return state.props.hasExternalScroll && scroll < 0 || state.Ia === 1 || state.Ia === void 0 && scroll < Math.max(50, drawDistance) ? 1.5 : 0.5;
+  return state.props.hasExternalScroll && scroll < 0 || state.Ea === 1 || state.Ea === void 0 && scroll < Math.max(50, drawDistance) ? 1.5 : 0.5;
 }
 function getRenderViewportEnd(state, scroll, scrollStart, nativeScroll) {
   const overscroll = state.props.hasExternalScroll ? 0 : Math.max(0, -nativeScroll);
@@ -2297,13 +2170,13 @@ function getRenderViewportEnd(state, scroll, scrollStart, nativeScroll) {
 }
 function getBufferedRenderEnd(state, viewportEnd, scrollStart, bufferTop, bufferBottom, projection = 0) {
   const end = viewportEnd + bufferBottom + projection;
-  return scrollStart >= 0 && scrollStart - bufferTop + projection < 0 && state.fb ? Math.max(end, state.scrollLength + bufferTop + bufferBottom + (state.props.estimatedItemSize ?? 0)) : end;
+  return scrollStart >= 0 && scrollStart - bufferTop + projection < 0 && state.bb ? Math.max(end, state.scrollLength + bufferTop + bufferBottom + (state.props.estimatedItemSize ?? 0)) : end;
 }
 
 // src/core/fixedLayoutMaterialization.ts
 function materializeLayoutStoreItem(ctx, store, index2, averageSizeMode, prepared) {
   const { state } = ctx;
-  const existingKey = state.d[index2];
+  const existingKey = state.e[index2];
   const knownSize = existingKey === void 0 ? void 0 : state.l.get(existingKey);
   if (knownSize !== void 0) return store.setMeasuredSize(index2, knownSize);
   const request = prepared && (prepared.get(index2) ?? createContainerAllocation(state, index2));
@@ -2318,8 +2191,8 @@ function materializeLayoutStoreItem(ctx, store, index2, averageSizeMode, prepare
   );
   if (request && fixedSize !== 0) prepared.set(index2, request);
   if (fixedSize !== void 0) return store.setMeasuredSize(index2, fixedSize);
-  if (itemType !== void 0 && store instanceof SparseSequenceLayoutStore) {
-    const average = state.ya[itemType];
+  if (itemType !== void 0 && store instanceof PrefixLayoutStore) {
+    const average = state.ua[itemType];
     if (average?.num > 0) {
       const size = roundSize(average.avg);
       if (averageSizeMode === "replace" || size > store.getSize(index2)) {
@@ -2337,7 +2210,7 @@ function materializeLayoutStoreItem(ctx, store, index2, averageSizeMode, prepare
 function materializePrependedPredecessor(ctx, index2) {
   const { state } = ctx;
   const store = state.layout;
-  const didChange = store instanceof SparseSequenceLayoutStore && store.findFirstUnknownIndex(index2) === index2 && materializeLayoutStoreItem(ctx, store, index2, "grow");
+  const didChange = store instanceof PrefixLayoutStore && store.findFirstUnknownIndex(index2) === index2 && materializeLayoutStoreItem(ctx, store, index2, "grow");
   return didChange;
 }
 function materializeFixedLayoutStoreRange(ctx, startIndex, endIndex, prepared) {
@@ -2349,7 +2222,7 @@ function materializeFixedLayoutStoreRange(ctx, startIndex, endIndex, prepared) {
     const end = Math.min(store.length - 1, Math.trunc(endIndex));
     let unresolved = -1;
     for (let index2 = start; index2 <= end; index2++) {
-      const key2 = state.d[index2];
+      const key2 = state.e[index2];
       if (key2 !== void 0 && state.l.has(key2)) {
         if (index2 > unresolved) unresolved = store.findFirstUnmeasuredIndex(index2) ?? store.length;
         if (index2 < unresolved) continue;
@@ -2418,7 +2291,7 @@ function getPublicStartSeekBufferedEnd(ctx, targetOffset, itemOffset) {
 function materializeStartSeekPrefix(ctx, range) {
   const { state } = ctx;
   const store = state.layout;
-  if (!state.props.dataSource || !state.props.getItemType || !(store instanceof SparseSequenceLayoutStore) || store.getEstimatedSize() === 0 || Object.keys(state.ya).length === 0) {
+  if (!state.props.dataSource || !state.props.getItemType || !(store instanceof PrefixLayoutStore) || store.getEstimatedSize() === 0 || Object.keys(state.ua).length === 0) {
     return false;
   }
   const bufferedEnd = typeof range === "number" ? range : getPublicStartSeekBufferedEnd(ctx, range.targetOffset, range.itemOffset);
@@ -2461,12 +2334,12 @@ function calculateOffsetForIndex(ctx, index2) {
 // src/core/checkStructuralDataChange.ts
 function checkStructuralDataChange(state, dataProp, previousData) {
   var _a;
-  state.ga = void 0;
+  state.ca = void 0;
   if (!previousData || !dataProp || dataProp.length !== previousData.length) {
     return true;
   }
   const {
-    d: idCache,
+    e: idCache,
     props: { itemsAreEqual, keyExtractor }
   } = state;
   const slots = Object.keys(idCache);
@@ -2477,26 +2350,26 @@ function checkStructuralDataChange(state, dataProp, previousData) {
     if (!keyExtractor || !itemsAreEqual || (idCache[i] ?? keyExtractor(previousData[i], i)) !== keyExtractor(dataProp[i], i))
       return true;
     const equal = itemsAreEqual(previousData[i], dataProp[i], i, dataProp);
-    state[_a = "ga"] ?? (state[_a] = { byIndex: [], nextData: dataProp, ba: previousData });
-    state.ga.byIndex[i] = equal ? 1 : 2;
+    state[_a = "ca"] ?? (state[_a] = { byIndex: [], nextData: dataProp, Z: previousData });
+    state.ca.byIndex[i] = equal ? 1 : 2;
     if (!equal) return true;
   }
-  state.ga = void 0;
+  state.ca = void 0;
   const store = state.layout;
   return !!(state.props.getFixedItemSize && store && !store.everyKnownIndex((i) => previousData[i] === dataProp[i] || idCache[i] !== void 0));
 }
 function getDataComparison(state, data2) {
-  const { ba: previousData, ga: existing } = state;
+  const { Z: previousData, ca: existing } = state;
   if (!previousData) return;
-  if (existing?.ba === previousData && existing.nextData === data2) return existing;
-  state.ga = { byIndex: [], nextData: data2, ba: previousData };
-  return state.ga;
+  if (existing?.Z === previousData && existing.nextData === data2) return existing;
+  state.ca = { byIndex: [], nextData: data2, Z: previousData };
+  return state.ca;
 }
 
 // src/core/shouldMaintainScrollAtEndOnDataChange.ts
-function shouldMaintainScrollAtEndOnDataChange(state, didColumnsChange = state.I) {
+function shouldMaintainScrollAtEndOnDataChange(state, didColumnsChange = state.G) {
   const {
-    ba: previousData,
+    Z: previousData,
     props: { data: data2, keyExtractor, maintainScrollAtEnd }
   } = state;
   const onDataChange = maintainScrollAtEnd?.onDataChange;
@@ -2512,7 +2385,7 @@ function shouldMaintainScrollAtEndOnDataChange(state, didColumnsChange = state.I
 
 // src/core/scrollCorrection.ts
 function canFollowEnd(state) {
-  return state.p && !state.W && !state.b?.waiting && (!state.scrollingTo || state.scrollingTo.o);
+  return state.p && !state.U && !state.b?.waiting && (!state.scrollingTo || state.scrollingTo.o);
 }
 function getScrollCorrectionMode(ctx, dataChanged, source) {
   const { state } = ctx;
@@ -2522,7 +2395,7 @@ function getScrollCorrectionMode(ctx, dataChanged, source) {
   if (!follow || !canFollowEnd(state) || !peek$(ctx, "isFollowingEnd")) return "anchor";
   if (follow.animated) {
     return "anchor";
-  } else if (state.H || state.G !== void 0 || state.J || state.scrollingTo) {
+  } else if (state.F || state.E !== void 0 || state.H || state.scrollingTo) {
     return "anchor";
   }
   const followsChange = dataChanged ? shouldMaintainScrollAtEndOnDataChange(state) : source === "item-size" ? follow.onItemLayout : source === "layout" && !follow.animated && follow.onLayout;
@@ -2532,7 +2405,7 @@ function getScrollCorrectionMode(ctx, dataChanged, source) {
 function getEndCorrection(ctx) {
   const { state } = ctx;
   const end = getScrollRangeEnd(ctx);
-  if (state.scroll > end) state.scroll = state.e = end;
+  if (state.scroll > end) state.scroll = state.d = end;
   return end - state.scroll;
 }
 
@@ -2543,171 +2416,185 @@ function getId(state, index2) {
   }
   const data2 = state.indexedData;
   const id = index2 < data2.getLength() ? data2.getKey(index2) : null;
-  state.d[index2] = id;
+  state.e[index2] = id;
   return id;
 }
+
+// src/core/packRows.ts
+function spanArrayType(columns) {
+  return columns < 256 ? Uint8Array : columns < 65536 ? Uint16Array : Float64Array;
+}
+function normalizeSpan(span2, columns) {
+  return span2 !== void 0 && Number.isFinite(span2) ? Math.max(1, Math.min(columns, Math.round(span2))) : 1;
+}
+var PackedRows = class {
+  constructor(length, columns, buffer) {
+    this.first = [];
+    const Width = spanArrayType(columns);
+    this.row = new Uint32Array(length);
+    this.column = new Width(length);
+    this.span = buffer ?? new Width(length);
+  }
+  pack(columns, input, from = 0) {
+    const { first, row, column: column2, span: span2 } = this;
+    const start = first[from] ?? 0;
+    first.length = from;
+    let used = columns;
+    for (let i = start; i < row.length; i++) {
+      const width = normalizeSpan(typeof input === "function" ? input(i) : input[i], columns);
+      if (used + width > columns) {
+        first.push(i);
+        used = 0;
+      }
+      row[i] = first.length - 1;
+      column2[i] = used;
+      span2[i] = width;
+      used += width;
+    }
+  }
+};
 
 // src/core/RowLayoutStore.ts
 var RowLayoutStore = class {
   constructor(options) {
-    this.z = 0;
-    this.m = /* @__PURE__ */ new Map();
-    this.s = 0;
-    this.D = 0;
-    this.A = 0;
-    this.Ka = normalizeLength(options.length);
-    this.f = normalizeSize(options.f);
+    this.B = 0;
+    this.s = /* @__PURE__ */ new Map();
+    this.samples = new Samples();
+    this.Ga = normalizeLength(options.length);
+    this.k = normalizeSize(options.k);
     this.numColumns = normalizeNumColumns(options.numColumns);
-    this.t = this.Xa(options.spans);
-    this.B = new SparseSequenceLayoutStore(this.Ya(), this.f);
+    this.z = this.Ta(options.spans);
+    this.w = new PrefixLayoutStore(this.Ua(), this.k);
   }
   get spans() {
-    return this.t?.spans;
+    return this.z?.span;
   }
   get length() {
-    return this.Ka;
+    return this.Ga;
   }
   clearKnownSizes() {
     this.replaceKnownSizeEntries([]);
   }
   findIndexRangeAtOffsets(startOffset, endOffset) {
-    const rowRange = this.B.findIndexRangeAtOffsets(startOffset, endOffset);
+    const rowRange = this.w.findIndexRangeAtOffsets(startOffset, endOffset);
     return rowRange ? {
-      end: this.Za(rowRange.end),
-      start: this.La(rowRange.start)
+      end: this.Va(rowRange.end),
+      start: this.Ha(rowRange.start)
     } : void 0;
   }
   forEachLayout(startIndex, endIndex, callback, maxOffset) {
     const start = Math.max(0, Math.trunc(startIndex));
     const end = Math.min(this.length - 1, Math.trunc(endIndex));
     if (!(start <= end)) return Infinity;
-    return this.B.forEachLayout(
+    return this.w.forEachLayout(
       this.getRowIndex(start),
       this.getRowIndex(end),
       (row, offset) => {
-        const last = Math.min(end, this.Za(row));
-        for (let i = Math.max(start, this.La(row)); i <= last; i++) {
-          callback(i, offset, this.m.get(i)?.size ?? this.f);
+        const last = Math.min(end, this.Va(row));
+        for (let i = Math.max(start, this.Ha(row)); i <= last; i++) {
+          callback(i, offset, Math.abs(this.s.get(i) ?? this.k));
         }
       },
       maxOffset
     );
   }
   getColumn(index2) {
-    this.K(index2);
-    return this.t?.columns[index2] || index2 % this.numColumns + 1;
+    this.P(index2);
+    return (this.z?.column[index2] ?? index2 % this.numColumns) + 1;
   }
   getOffset(index2) {
-    this.K(index2);
-    return this.B.getOffset(this.getRowIndex(index2));
+    this.P(index2);
+    return this.w.getOffset(this.getRowIndex(index2));
   }
   getSize(index2) {
-    this.K(index2);
-    return this.m.get(index2)?.size ?? this.f;
+    this.P(index2);
+    return Math.abs(this.s.get(index2) ?? this.k);
   }
   getSpan(index2) {
-    this.K(index2);
-    return this.t?.spans[index2] || 1;
+    this.P(index2);
+    return this.z?.span[index2] || 1;
   }
   getTotalSize() {
-    return this.B.getTotalSize();
+    return this.w.getTotalSize();
   }
   getMeasuredAverageSize() {
-    return this.s > 0 ? this.A / this.s : void 0;
+    return this.samples.count > 0 ? this.samples.sum / this.samples.count : void 0;
   }
   getPositiveMeasuredAverageSize() {
-    return this.D > 0 ? this.A / this.D : void 0;
+    return this.samples.positive > 0 ? this.samples.sum / this.samples.positive : void 0;
   }
   everyKnownIndex(matches) {
-    for (const index2 of this.m.keys()) if (!matches(index2)) return false;
+    for (const index2 of this.s.keys()) if (!matches(index2)) return false;
     return true;
   }
   findFirstUnmeasuredIndex(fromIndex = 0) {
-    if (fromIndex < this.length && this.s < this.length) {
-      let row = this.B.findFirstUnmeasuredIndex(this.getRowIndex(fromIndex));
+    if (fromIndex < this.length && this.samples.count < this.length) {
+      let row = this.w.findFirstUnmeasuredIndex(this.getRowIndex(fromIndex));
       while (row !== void 0) {
-        for (let index2 = Math.max(fromIndex, this.La(row)); index2 <= this.Za(row); index2++) {
-          if (this.m.get(index2)?.type !== "measured") return index2;
+        for (let index2 = Math.max(fromIndex, this.Ha(row)); index2 <= this.Va(row); index2++) {
+          if (!isMeasured(this.s.get(index2))) return index2;
         }
-        row = this.B.findFirstUnmeasuredIndex(row + 1);
+        row = this.w.findFirstUnmeasuredIndex(row + 1);
       }
     }
     return void 0;
   }
   getMeasuredCount() {
-    return this.s;
+    return this.samples.count;
   }
   getEstimatedSize() {
-    return this.f;
+    return this.k;
   }
   hasIndex(index2) {
     return index2 !== void 0 && Number.isInteger(index2) && index2 >= 0 && index2 < this.length;
   }
-  replaceKnownSizeEntries(entries, estimatedSize = this.f) {
+  replaceKnownSizeEntries(entries, estimatedSize = this.k) {
     const normalizedEstimate = normalizeSize(estimatedSize);
     const knownSizes = /* @__PURE__ */ new Map();
-    let count = 0;
-    let positive = 0;
-    let total = 0;
+    const samples = new Samples();
     let ordered = true;
     for (const entry of entries) {
-      const { index: index2, size } = entry;
-      this.K(index2);
-      normalizeSize(size);
-      const measured = entry.type === "measured";
+      const { index: index2, size, type } = entry;
+      this.P(index2);
+      const value = sampleSize(normalizeSize(size), type === "measured");
       if (index2 !== knownSizes.size) ordered = false;
-      const previous = ordered ? void 0 : knownSizes.get(index2);
-      if (previous?.type === "measured") {
-        if (!measured) continue;
-        count--;
-        positive -= Number(previous.size > 0);
-        total -= previous.size;
+      const old = ordered ? void 0 : knownSizes.get(index2);
+      if (old !== void 0) {
+        if (isMeasured(old) && !isMeasured(value)) continue;
+        samples.add(old, -1);
       }
-      if (measured) {
-        count++;
-        positive += Number(size > 0);
-        total += size;
-      }
-      knownSizes.set(index2, { size, type: entry.type });
+      samples.add(value, 1);
+      knownSizes.set(index2, value);
     }
-    this.f = normalizedEstimate;
-    this.m = knownSizes;
-    this.s = count;
-    this.D = positive;
-    this.A = total;
-    this._a(ordered && entries.length === this.length ? entries : void 0);
+    this.k = normalizedEstimate;
+    this.s = knownSizes;
+    this.samples = samples;
+    this.Wa(ordered && entries.length === this.length ? entries : void 0);
   }
   invalidateRange(index2, count) {
     assertMutationRange(this.length, index2, count, "invalidateRange");
     this.applyMutations([{ count, index: index2, layout: "invalidate", type: "update" }]);
   }
-  hb(index2, count, changedRows) {
+  db(index2, count, changedRows) {
     const end = index2 + count;
     const invalidate = (knownIndex) => {
-      const entry = this.m.get(knownIndex);
-      if (entry) {
-        this.m.delete(knownIndex);
-        this.xb(entry);
+      const entry = this.s.get(knownIndex);
+      if (entry !== void 0) {
+        this.s.delete(knownIndex);
+        this.samples.add(entry, -1);
         changedRows?.add(this.getRowIndex(knownIndex));
       }
     };
-    if (count < this.m.size) {
+    if (count < this.s.size) {
       for (let knownIndex = index2; knownIndex < end; knownIndex++) {
         invalidate(knownIndex);
       }
     } else {
-      for (const knownIndex of this.m.keys()) {
+      for (const knownIndex of this.s.keys()) {
         if (knownIndex >= index2 && knownIndex < end) {
           invalidate(knownIndex);
         }
       }
-    }
-  }
-  xb(entry) {
-    if (entry.type === "measured") {
-      this.s--;
-      this.D -= Number(entry.size > 0);
-      this.A = this.D ? this.A - entry.size : 0;
     }
   }
   move(from, to, count) {
@@ -2722,7 +2609,7 @@ var RowLayoutStore = class {
   // Operations are validated against successive lengths before reaching the store.
   applyMutations(operations) {
     let length = this.length;
-    let spans = this.t?.spans;
+    let spans = this.z?.span;
     let first = Infinity;
     let retained = length;
     let remap = false;
@@ -2761,38 +2648,38 @@ var RowLayoutStore = class {
     if (first === Infinity) return;
     if (remap) {
       const next = /* @__PURE__ */ new Map();
-      this.m.forEach((entry, index2) => {
+      this.s.forEach((entry, index2) => {
         let dest = index2;
         for (let i = 0; dest >= first && i < operations.length; i++) {
           dest = transformIndex(dest, operations[i], true);
         }
-        if (dest < 0) this.xb(entry);
+        if (dest < 0) this.samples.add(entry, -1);
         else next.set(dest, entry);
       });
-      this.m = next;
-      this.Ka = length;
-      if (spans) this.t = this.Xa(spans, spans === this.spans ? 0 : void 0, spans);
-      this._a();
+      this.s = next;
+      this.Ga = length;
+      if (spans) this.z = this.Ta(spans, spans === this.spans ? 0 : void 0, spans);
+      this.Wa();
     } else {
-      if (retained < this.length || length > retained) this.yb(retained, length);
+      if (retained < this.length || length > retained) this.sb(retained, length);
       let rows;
       for (const op of operations) {
         if (op.type === "update" && op.layout === "invalidate") {
           rows ?? (rows = /* @__PURE__ */ new Set());
-          this.hb(op.index, op.count, rows);
+          this.db(op.index, op.count, rows);
         }
       }
-      if (rows) for (const row of rows) this.ua(row);
+      if (rows) for (const row of rows) this.ya(row);
     }
     return first;
   }
-  yb(retained, length) {
-    if (retained < this.length) this.hb(retained, this.length - retained);
-    this.Ka = length;
+  sb(retained, length) {
+    if (retained < this.length) this.db(retained, this.length - retained);
+    this.Ga = length;
     const boundary = Math.ceil(retained / this.numColumns);
-    this.B.splice(boundary, this.B.length - boundary, this.Ya() - boundary);
-    if (retained % this.numColumns) this.ua(boundary - 1);
-    this.z++;
+    this.w.splice(boundary, this.w.length - boundary, this.Ua() - boundary);
+    if (retained % this.numColumns) this.ya(boundary - 1);
+    this.B++;
   }
   resize(length, spans, numColumns = this.numColumns, topologyInvalidationIndex) {
     normalizeLength(length);
@@ -2800,79 +2687,76 @@ var RowLayoutStore = class {
     const before = this.length;
     const sameColumns = numColumns === this.numColumns;
     const sameGrid = sameColumns && length === before;
-    if (sameGrid && spans === this.t?.input && topologyInvalidationIndex === void 0) return;
-    if (sameColumns && !spans && !this.t) {
-      this.yb(Math.min(before, length), length);
+    if (sameGrid && spans === this.spanInput && topologyInvalidationIndex === void 0) return;
+    if (sameColumns && !spans && !this.z) {
+      this.sb(Math.min(before, length), length);
       return;
     }
-    if (length < before) this.hb(length, before - length);
-    this.Ka = length;
+    if (length < before) this.db(length, before - length);
+    this.Ga = length;
     this.numColumns = numColumns;
-    if (sameGrid && spans && this.t && topologyInvalidationIndex !== void 0) {
+    if (sameGrid && spans && this.z && topologyInvalidationIndex !== void 0) {
       const at = Math.max(0, Math.min(length - 1, topologyInvalidationIndex));
-      const row = Math.max(0, (this.t.itemRowIndexes[at] ?? 0) - 1);
-      this.Xa(spans, row);
-      if (length - this.La(row) < this.m.size) {
-        this.B.resize(this.Ya());
-        for (let i = row; i < this.B.length; i++) this.ua(i);
-        this.z++;
+      const row = Math.max(0, (this.z.row[at] ?? 0) - 1);
+      this.Ta(spans, row);
+      if (length - this.Ha(row) < this.s.size) {
+        this.w.resize(this.Ua());
+        for (let i = row; i < this.w.length; i++) this.ya(i);
+        this.B++;
         return;
       }
     } else {
-      this.t = this.Xa(spans);
+      this.z = this.Ta(spans);
     }
-    this._a();
+    this.Wa();
   }
   setEstimatedSize(estimatedSize) {
     const normalizedSize = normalizeSize(estimatedSize);
-    if (normalizedSize !== this.f) {
-      this.f = normalizedSize;
-      if (!this.m.size || this.m.size === this.length) {
-        this.B.setEstimatedSize(normalizedSize);
-        this.z++;
-      } else this._a();
+    if (normalizedSize !== this.k) {
+      this.k = normalizedSize;
+      if (!this.s.size || this.s.size === this.length) {
+        this.w.setEstimatedSize(normalizedSize);
+        this.B++;
+      } else this.Wa();
     }
   }
   setCachedSize(index2, size) {
-    this.K(index2);
-    const previous = this.m.get(index2);
-    if (previous?.type === "measured" || previous?.size === size) return false;
-    this.m.set(index2, { size: normalizeSize(size), type: "cached" });
-    return this.ua(this.getRowIndex(index2));
+    return this.write(index2, size, false);
   }
   setMeasuredSize(index2, size) {
-    this.K(index2);
-    const normalizedSize = normalizeSize(size);
-    const previous = this.m.get(index2);
-    if (previous?.type === "measured" && previous.size === normalizedSize) return false;
-    const rowIndex = this.getRowIndex(index2);
-    const oldSize = previous?.type === "measured" ? previous.size : 0;
-    if (previous?.type !== "measured") this.s++;
-    this.A += normalizedSize - oldSize;
-    this.D += Number(normalizedSize > 0) - Number(oldSize > 0);
-    this.m.set(index2, { size: normalizedSize, type: "measured" });
-    return this.ua(rowIndex);
+    return this.write(index2, size, true);
   }
-  K(index2) {
+  write(index2, size, measured) {
+    this.P(index2);
+    const old = this.s.get(index2);
+    if (!measured && isMeasured(old)) return false;
+    const value = sampleSize(normalizeSize(size), measured);
+    if (Object.is(old, value)) return false;
+    if (old !== void 0) this.samples.add(old, -1);
+    this.samples.add(value, 1);
+    this.s.set(index2, value);
+    return this.ya(this.getRowIndex(index2));
+  }
+  P(index2) {
     if (!this.hasIndex(index2)) {
       throw new RangeError(`RowLayoutStore index ${index2} is out of bounds for length ${this.length}`);
     }
   }
-  Ya() {
-    return this.t?.rowStartIndexes.length ?? Math.ceil(this.length / this.numColumns);
+  Ua() {
+    return this.z?.first.length ?? Math.ceil(this.length / this.numColumns);
   }
-  Za(rowIndex) {
-    return this.t ? (this.t.rowStartIndexes[rowIndex + 1] ?? this.length) - 1 : Math.min(this.length, (rowIndex + 1) * this.numColumns) - 1;
+  Va(rowIndex) {
+    return this.z ? (this.z.first[rowIndex + 1] ?? this.length) - 1 : Math.min(this.length, (rowIndex + 1) * this.numColumns) - 1;
   }
   getRowIndex(index2) {
-    return this.t?.itemRowIndexes[index2] ?? Math.floor(index2 / this.numColumns);
+    return this.z?.row[index2] ?? Math.floor(index2 / this.numColumns);
   }
-  La(rowIndex) {
-    return this.t?.rowStartIndexes[rowIndex] ?? rowIndex * this.numColumns;
+  Ha(rowIndex) {
+    return this.z?.first[rowIndex] ?? rowIndex * this.numColumns;
   }
   // Apply a staged override result only after every user callback has returned.
   applySpans(length, numColumns, start, values) {
-    const current = this.t?.spans;
+    const current = this.z?.span;
     if (current && length === this.length && numColumns === this.numColumns) {
       let changed = -1;
       for (let i = start; i < length; i++) {
@@ -2885,107 +2769,70 @@ var RowLayoutStore = class {
       if (changed >= 0) this.resize(length, current, numColumns, changed);
     } else {
       this.resize(length, values, numColumns);
-      this.t.input = this.t.spans;
+      this.spanInput = this.z.span;
     }
   }
-  Xa(input, row, buffer) {
+  Ta(input, row, buffer) {
+    this.spanInput = input;
     if (!input) return;
-    const { length, numColumns } = this;
-    let topology = this.t;
-    if (topology && row !== void 0) {
-      topology.input = input;
-    } else {
-      const ArrayType = spanArrayType(numColumns);
-      topology = {
-        columns: new ArrayType(length),
-        input,
-        itemRowIndexes: new Uint32Array(length),
-        rowStartIndexes: [],
-        spans: buffer ?? new ArrayType(length)
-      };
-    }
-    const { columns, itemRowIndexes, rowStartIndexes, spans } = topology;
-    row ?? (row = 0);
-    const start = rowStartIndexes[row] ?? 0;
-    rowStartIndexes.length = row;
-    let column2 = numColumns;
-    for (let index2 = start; index2 < length; index2++) {
-      const span2 = normalizeSpan(input[index2], numColumns);
-      if (column2 + span2 > numColumns) {
-        rowStartIndexes.push(index2);
-        column2 = 0;
-      }
-      columns[index2] = column2 + 1;
-      itemRowIndexes[index2] = rowStartIndexes.length - 1;
-      spans[index2] = span2;
-      column2 += span2;
-    }
-    return topology;
+    const rows = row === void 0 ? new PackedRows(this.length, this.numColumns, buffer) : this.z;
+    rows.pack(this.numColumns, input, row);
+    return rows;
   }
-  _a(dense) {
-    this.z++;
-    this.B = new SparseSequenceLayoutStore(this.Ya(), this.f);
-    if (!this.m.size) return;
+  Wa(dense) {
+    this.B++;
+    this.w = new PrefixLayoutStore(this.Ua(), this.k);
+    if (!this.s.size) return;
     const rows = [];
-    if (this.m.size * 2 < this.length) {
+    if (this.s.size * 2 < this.length) {
       const sparseRows = /* @__PURE__ */ new Set();
-      for (const index2 of this.m.keys()) sparseRows.add(this.getRowIndex(index2));
-      for (const row of sparseRows) this.ua(row, rows);
+      for (const index2 of this.s.keys()) sparseRows.add(this.getRowIndex(index2));
+      for (const row of sparseRows) this.ya(row, rows);
     } else {
-      for (let row = 0; row < this.B.length; row++) this.ua(row, rows, dense);
+      for (let row = 0; row < this.w.length; row++) this.ya(row, rows, dense);
     }
-    this.B.replaceKnownSizeEntries(rows);
+    this.w.replaceKnownSizeEntries(rows);
   }
-  ua(rowIndex, rows, dense) {
-    const start = this.La(rowIndex);
-    const end = this.Za(rowIndex);
+  ya(rowIndex, rows, dense) {
+    const start = this.Ha(rowIndex);
+    const end = this.Va(rowIndex);
     let knownCount = 0;
     let measuredCount = 0;
     let maxKnownSize = 0;
     for (let index2 = start; index2 <= end; index2++) {
-      const entry = dense ? dense[index2] : this.m.get(index2);
-      if (entry) {
+      const value = dense ? sampleSize(dense[index2].size, dense[index2].type === "measured") : this.s.get(index2);
+      if (value !== void 0) {
         knownCount++;
-        if (entry.type === "measured") measuredCount++;
-        maxKnownSize = Math.max(maxKnownSize, entry.size);
+        if (isMeasured(value)) measuredCount++;
+        maxKnownSize = Math.max(maxKnownSize, Math.abs(value));
       }
     }
     const count = end - start + 1;
     const measured = measuredCount === count;
-    const known = knownCount === count || maxKnownSize > this.f;
+    const known = knownCount === count || maxKnownSize > this.k;
     if (rows) {
       if (known) rows.push({ index: rowIndex, size: maxKnownSize, type: measured ? "measured" : "cached" });
       return false;
     }
-    const changed = measured ? this.B.setMeasuredSize(rowIndex, maxKnownSize) : known ? this.B.setCachedSize(rowIndex, maxKnownSize) : this.B.clearKnownSize(rowIndex);
-    if (changed) this.z++;
+    const changed = measured ? this.w.setMeasuredSize(rowIndex, maxKnownSize) : known ? this.w.setCachedSize(rowIndex, maxKnownSize) : this.w.clearKnownSize(rowIndex);
+    if (changed) this.B++;
     return changed;
   }
 };
-function spanArrayType(numColumns) {
-  return numColumns < 256 ? Uint8Array : numColumns < 65536 ? Uint16Array : Float64Array;
-}
 function normalizeNumColumns(numColumns) {
   if (!Number.isInteger(numColumns) || numColumns < 1) {
     throw new RangeError(`RowLayoutStore numColumns must be a positive integer. Received ${numColumns}`);
   }
   return numColumns;
 }
-function normalizeSpan(span2, numColumns) {
-  let normalizedSpan = 1;
-  if (span2 !== void 0 && Number.isFinite(span2)) {
-    normalizedSpan = Math.max(1, Math.min(numColumns, Math.round(span2)));
-  }
-  return normalizedSpan;
-}
 
 // src/core/setTotalSize.ts
 function setTotalSize(ctx, totalSize, notifyTotalSize = true) {
   const state = ctx.state;
   const prevTotalSize = state.totalSize;
-  if (state.ib) {
-    clearTimeout(state.ib);
-    state.ib = void 0;
+  if (state.eb) {
+    clearTimeout(state.eb);
+    state.eb = void 0;
   }
   if (prevTotalSize !== totalSize) {
     state.totalSize = totalSize;
@@ -3002,7 +2849,7 @@ function setTotalSize(ctx, totalSize, notifyTotalSize = true) {
 var MAX_SCROLL_VELOCITY_WINDOW_MS = 1e3;
 var SCROLL_VELOCITY_HALF_LIFE_MS = 200;
 var getScrollVelocity = (state) => {
-  const { Ba: scrollHistory } = state;
+  const { xa: scrollHistory } = state;
   const newestIndex = scrollHistory.length - 1;
   if (newestIndex < 1) {
     return 0;
@@ -3043,12 +2890,12 @@ var getScrollVelocity = (state) => {
 
 // src/utils/hasActiveMVCPAnchorLock.ts
 function hasActiveMVCPAnchorLock(state) {
-  const lock = state.ha;
+  const lock = state.da;
   if (!lock) {
     return false;
   }
   if (Date.now() > lock.expiresAt) {
-    state.ha = void 0;
+    state.da = void 0;
     return false;
   }
   return true;
@@ -3064,9 +2911,9 @@ function updateSnapToOffsets(ctx) {
   const contentSize = rtlMode ? getContentSize(ctx, false) : void 0;
   if (store) {
     const { snap } = store;
-    if (snap && snap.indices === indices && snap.version === store.z && snap.contentSize === contentSize && snap.scrollLength === scrollLength && snap.rtlMode === rtlMode)
+    if (snap && snap.indices === indices && snap.version === store.B && snap.contentSize === contentSize && snap.scrollLength === scrollLength && snap.rtlMode === rtlMode)
       return;
-    store.snap = { contentSize, indices, rtlMode, scrollLength, version: store.z };
+    store.snap = { contentSize, indices, rtlMode, scrollLength, version: store.B };
   }
   const snapToOffsets = Array(indices.length);
   for (let i = 0; i < indices.length; i++) {
@@ -3088,8 +2935,8 @@ function clearLayoutStoreKnownSizes(ctx) {
   resetLayoutTracking(ctx.state);
 }
 function resetLayoutIdentities(state) {
-  const previous = state.d;
-  state.d = [];
+  const previous = state.e;
+  state.e = [];
   state.indexByKey.clear();
   resetLayoutTracking(state);
   return previous;
@@ -3102,9 +2949,9 @@ function materializeLayoutStoreRange(ctx, startIndex, endIndex) {
   const end = Math.min(store.length - 1, Math.trunc(endIndex));
   if (!(start <= end)) return;
   for (let index2 = start; index2 <= end; index2++) {
-    const id = state.d[index2] ?? getId(state, index2);
+    const id = state.e[index2] ?? getId(state, index2);
     state.indexByKey.set(id, index2);
-    if (ctx.Ea.has(id)) notifyPosition$(ctx, id, store.getOffset(index2));
+    if (ctx.Ba.has(id)) notifyPosition$(ctx, id, store.getOffset(index2));
   }
   return { end, start };
 }
@@ -3113,12 +2960,15 @@ function getMaterializeRange(state, fallbackStart, fallbackEnd) {
   const end = typeof state.endBuffered === "number" && state.endBuffered >= start ? state.endBuffered : fallbackEnd;
   return { end, start };
 }
+function canLearnEstimate(state, average) {
+  return !state.scrollLength || average <= 2 * state.scrollLength;
+}
 function flushLayoutStoreEstimate(ctx, estimatedSize, anchorIndex, options) {
   const state = ctx.state;
   const store = state.layout;
   let didFlush = false;
-  if (store && store.length > 0 && Math.abs(estimatedSize - store.getEstimatedSize()) > INITIAL_ESTIMATE_FLUSH_THRESHOLD) {
-    const canCorrectAnchor2 = state.v && state.props.maintainVisibleContentPosition.size;
+  if (store && store.length > 0 && canLearnEstimate(state, estimatedSize) && Math.abs(estimatedSize - store.getEstimatedSize()) > INITIAL_ESTIMATE_FLUSH_THRESHOLD) {
+    const canCorrectAnchor2 = state.A && state.props.maintainVisibleContentPosition.size;
     if (!options?.requireAnchorCorrection || anchorIndex === 0 || canCorrectAnchor2) {
       const clampedAnchorIndex = Math.min(Math.max(anchorIndex, 0), store.length - 1);
       const adjust = canCorrectAnchor2 && options?.adjustAnchor !== false;
@@ -3143,47 +2993,47 @@ function maybeFlushInitialLayoutStoreEstimate(ctx, options) {
   const state = ctx.state;
   const store = state.layout;
   let didFlush = false;
-  const startNoBuffer = state.E;
-  const endNoBuffer = state.S;
-  if (store && !store.fa && !state.scrollingTo && typeof startNoBuffer === "number" && typeof endNoBuffer === "number" && startNoBuffer >= 0 && endNoBuffer >= startNoBuffer) {
+  const startNoBuffer = state.C;
+  const endNoBuffer = state.Q;
+  if (store && !store.ba && !state.scrollingTo && typeof startNoBuffer === "number" && typeof endNoBuffer === "number" && startNoBuffer >= 0 && endNoBuffer >= startNoBuffer) {
     let totalMeasuredSize = 0;
     let measuredCount = 0;
     let areAllVisibleSizesKnown = true;
     for (let index2 = startNoBuffer; index2 <= endNoBuffer; index2++) {
-      const id = state.d[index2] ?? getId(state, index2);
+      const id = state.e[index2] ?? getId(state, index2);
       const size = state.l.get(id);
       if (size === void 0) {
         areAllVisibleSizesKnown = false;
         break;
       }
-      if (size > 0 && !state.ja?.has(id)) {
+      if (size > 0 && !state.ga?.has(id)) {
         totalMeasuredSize += size;
         measuredCount++;
       }
     }
     if (areAllVisibleSizesKnown && measuredCount >= INITIAL_ESTIMATE_FLUSH_MIN_MEASUREMENTS) {
       const nextEstimate = totalMeasuredSize / measuredCount;
-      store.fa = true;
-      store.Ja = 0;
+      store.ba = true;
+      store.Fa = 0;
       didFlush = flushLayoutStoreEstimate(ctx, nextEstimate, startNoBuffer, options);
     }
   }
   return didFlush;
 }
 function hasEnoughNewMeasurementsForPeriodicFlush(store) {
-  return store.Ja >= PERIODIC_ESTIMATE_FLUSH_MIN_NEW_MEASUREMENTS;
+  return store.Fa >= PERIODIC_ESTIMATE_FLUSH_MIN_NEW_MEASUREMENTS;
 }
 function shouldDeferPeriodicEstimateFlush(state) {
-  const recentScrollAge = state.jb > 0 ? Date.now() - state.jb : Number.POSITIVE_INFINITY;
-  return !state.v || hasActiveInitialScroll(state) || !!state.ma || !!state.scrollingTo || !!state.b || !!state.w || !!state.F?.keys.size || hasActiveMVCPAnchorLock(state) || recentScrollAge < PERIODIC_ESTIMATE_FLUSH_DELAY || Math.abs(getScrollVelocity(state)) > PERIODIC_ESTIMATE_FLUSH_MAX_VELOCITY;
+  const recentScrollAge = state.fb > 0 ? Date.now() - state.fb : Number.POSITIVE_INFINITY;
+  return !state.A || hasActiveInitialScroll(state) || !!state.ja || !!state.scrollingTo || !!state.b || !!state.u || !!state.D?.keys.size || hasActiveMVCPAnchorLock(state) || recentScrollAge < PERIODIC_ESTIMATE_FLUSH_DELAY || Math.abs(getScrollVelocity(state)) > PERIODIC_ESTIMATE_FLUSH_MAX_VELOCITY;
 }
 function getEstimateFlushAnchorIndex(state) {
   const dataLength = getDataLength(state);
   let anchorIndex;
-  if (typeof state.va === "number" && state.va >= 0) {
-    anchorIndex = state.va;
-  } else if (typeof state.E === "number" && state.E >= 0) {
-    anchorIndex = state.E;
+  if (typeof state.ra === "number" && state.ra >= 0) {
+    anchorIndex = state.ra;
+  } else if (typeof state.C === "number" && state.C >= 0) {
+    anchorIndex = state.C;
   } else if (typeof state.startBuffered === "number" && state.startBuffered >= 0) {
     anchorIndex = state.startBuffered;
   }
@@ -3199,7 +3049,7 @@ function flushPeriodicLayoutStoreEstimate(ctx) {
     } else {
       const measuredAverage = store.getPositiveMeasuredAverageSize();
       const anchorIndex = getEstimateFlushAnchorIndex(state);
-      store.Ja = 0;
+      store.Fa = 0;
       if (measuredAverage !== void 0 && anchorIndex !== void 0) {
         didFlush = flushLayoutStoreEstimate(ctx, measuredAverage, anchorIndex, {
           requireAnchorCorrection: true
@@ -3227,9 +3077,9 @@ function resetLayoutTracking(state) {
   state.a.cancel("o" /* layoutStoreEstimateFlush */);
   const store = state.layout;
   if (store) {
-    store.fa = false;
-    store.Ja = 0;
-    store.Ua = void 0;
+    store.ba = false;
+    store.Fa = 0;
+    store.Qa = void 0;
   }
 }
 function setLayoutStoreMeasuredSize(ctx, index2, size, notifyTotalSize = true, previousSize) {
@@ -3239,24 +3089,24 @@ function setLayoutStoreMeasuredSize(ctx, index2, size, notifyTotalSize = true, p
   previousSize ?? (previousSize = store.getSize(index2));
   const didChange = store.setMeasuredSize(index2, size);
   if (previousSize !== size || store.getMeasuredCount() !== previousCount) {
-    store.Ja++;
+    store.Fa++;
   }
   if (didChange) {
-    ctx.state.k = void 0;
+    ctx.state.j = void 0;
     syncLayoutStoreState(ctx, notifyTotalSize);
-  } else if (previousSize !== size && ctx.state.k) {
-    ctx.state.k.containsVisibleRange = void 0;
+  } else if (previousSize !== size && ctx.state.j) {
+    ctx.state.j.containsVisibleRange = void 0;
   }
 }
 function reconcileLayoutStoreDataChange(ctx) {
   const state = ctx.state;
   const store = state.layout;
   if (!store) return false;
-  const { ba: previousData, indexedData, d: idCache, props } = state;
-  const { fa: didFlushInitialEstimate } = store;
+  const { Z: previousData, indexedData, e: idCache, props } = state;
+  const { ba: didFlushInitialEstimate } = store;
   const data2 = indexedData.array;
   const slots = Object.keys(idCache);
-  const previous = !state.I && previousData !== data2 ? previousData : void 0;
+  const previous = !state.G && previousData !== data2 ? previousData : void 0;
   const fixed = props.getFixedItemSize;
   let changes;
   let keysMatch = true;
@@ -3266,8 +3116,8 @@ function reconcileLayoutStoreDataChange(ctx) {
       const i = Number(slot);
       if (i >= data2.length || previous[i] !== data2[i]) {
         aligned = false;
-        if (!state.Ma) break;
-      } else if (state.Ma && indexedData.getKey(i) !== idCache[i]) {
+        if (!state.Ia) break;
+      } else if (state.Ia && indexedData.getKey(i) !== idCache[i]) {
         keysMatch = false;
         break;
       }
@@ -3283,7 +3133,7 @@ function reconcileLayoutStoreDataChange(ctx) {
   }
   clearChangedFixedSizes(state, keysMatch ? previous : void 0);
   if (!seedLayoutStore(ctx, slots, !!changes && store.getMeasuredCount() > 0)) return false;
-  const start = state.E ?? 0;
+  const start = state.C ?? 0;
   if (changes) {
     for (const i of changes) if (i < start) materializeFixedLayoutStoreRange(ctx, i, i);
   }
@@ -3298,8 +3148,8 @@ function syncActiveRowLayoutStoreSpans(ctx) {
     const extraData = peek$(ctx, "f" /* extraData */);
     const cacheInput = getRowSpanCacheInput(state, extraData);
     const dataLength = data2.getLength();
-    const cachedSpans = store.spans?.length === dataLength && sameSpanInputs(store.Na, cacheInput);
-    const spanInvalidationIndex = state.Ca;
+    const cachedSpans = store.spans?.length === dataLength && sameSpanInputs(store.Ja, cacheInput);
+    const spanInvalidationIndex = state.za;
     if (!cachedSpans || spanInvalidationIndex !== void 0) {
       const layoutConfig = { span: 1 };
       const startIndex = cachedSpans ? Math.max(0, Math.min(spanInvalidationIndex ?? 0, dataLength)) : 0;
@@ -3313,19 +3163,19 @@ function syncActiveRowLayoutStoreSpans(ctx) {
         spans[index2 - startIndex] = layoutConfig.span;
       }
       store.applySpans(dataLength, numColumns, startIndex, spans);
-      store.Na = cacheInput;
-      state.Ca = void 0;
+      store.Ja = cacheInput;
+      state.za = void 0;
       return true;
     }
   } else if (store) {
-    store.Na = void 0;
+    store.Ja = void 0;
   }
   return false;
 }
 function commitEstimateChange(ctx) {
   const store = ctx.state.layout;
-  if (store && (store.fa || store.getMeasuredCount() >= INITIAL_ESTIMATE_FLUSH_MIN_MEASUREMENTS && store.getPositiveMeasuredAverageSize())) {
-    store.gb = getLayoutStorePropEstimatedSize(ctx);
+  if (store && (store.ba || store.getMeasuredCount() >= INITIAL_ESTIMATE_FLUSH_MIN_MEASUREMENTS && store.getPositiveMeasuredAverageSize())) {
+    store.cb = getLayoutStorePropEstimatedSize(ctx);
   } else if (ctx.state.scrollLength && peek$(ctx, "numContainers")) {
     return true;
   } else {
@@ -3342,28 +3192,28 @@ function syncLayoutStoreStructure(ctx) {
   let store = state.layout;
   if (store && store instanceof RowLayoutStore === rows) {
     if (store instanceof RowLayoutStore) {
-      if (!state.U?.batches || state.I) {
-        const reuse = store.length === dataLength && state.props.overrideItemLayout && sameSpanInputs(store.Na, getRowSpanCacheInput(state, peek$(ctx, "f" /* extraData */)));
-        if (!reuse) store.Na = void 0;
+      if (!state.S?.batches || state.G) {
+        const reuse = store.length === dataLength && state.props.overrideItemLayout && sameSpanInputs(store.Ja, getRowSpanCacheInput(state, peek$(ctx, "f" /* extraData */)));
+        if (!reuse) store.Ja = void 0;
         store.resize(dataLength, reuse ? store.spans : void 0, state.props.numColumns);
       }
     } else {
       store.resize(dataLength);
     }
-    if (estimatedSize !== store.gb) {
+    if (estimatedSize !== store.cb) {
       store.setEstimatedSize(estimatedSize);
     }
   } else {
     const geometry = rows ? new RowLayoutStore({
-      f: estimatedSize,
+      k: estimatedSize,
       length: dataLength,
       numColumns: state.props.numColumns
-    }) : new SparseSequenceLayoutStore(dataLength, estimatedSize);
+    }) : new PrefixLayoutStore(dataLength, estimatedSize);
     store = createListLayout(geometry, estimatedSize);
     state.layout = store;
     if (state.l.size || state.sizes.size) seedLayoutStore(ctx);
   }
-  store.gb = estimatedSize;
+  store.cb = estimatedSize;
   return state.layout;
 }
 function getRowSpanCacheInput(state, extraData) {
@@ -3389,8 +3239,8 @@ function syncLayoutStoreState(ctx, notifyTotalSize = true) {
   if (!store) return false;
   setTotalSize(ctx, store.getTotalSize(), notifyTotalSize);
   if (notifyTotalSize && ctx.state.props.snapToIndices) updateSnapToOffsets(ctx);
-  if (ctx.Ea.size) {
-    for (const key2 of ctx.Ea.keys()) {
+  if (ctx.Ba.size) {
+    for (const key2 of ctx.Ba.keys()) {
       const index2 = ctx.state.indexByKey.get(key2);
       if (store.hasIndex(index2)) notifyPosition$(ctx, key2, store.getOffset(index2));
     }
@@ -3418,14 +3268,14 @@ function locateRetainedKeys(state, ids, slots, previous) {
 function seedLayoutStore(ctx, slots, patch = false) {
   const { state } = ctx;
   const store = state.layout;
-  const didFlush = store.fa;
+  const didFlush = store.ba;
   const previousIds = slots && resetLayoutIdentities(state);
-  const { ba: previousData, props, sizes, l: sizesKnown, indexByKey, d: idCache, ga: pendingDataComparison } = state;
+  const { Z: previousData, props, sizes, l: sizesKnown, indexByKey, e: idCache, ca: pendingDataComparison } = state;
   slots ?? (slots = sizesKnown.size || sizes.size ? Object.keys(idCache) : []);
   const length = getDataLength(state);
   const { data: data2 } = props;
-  const previous = previousData !== data2 && !state.Ma ? previousData : void 0;
-  const compared = pendingDataComparison?.ba === previous && pendingDataComparison?.nextData === data2 ? pendingDataComparison?.byIndex : void 0;
+  const previous = previousData !== data2 && !state.Ia ? previousData : void 0;
+  const compared = pendingDataComparison?.Z === previous && pendingDataComparison?.nextData === data2 ? pendingDataComparison?.byIndex : void 0;
   const delta = previousData ? length - previousData.length : 0;
   const entries = [];
   let retained;
@@ -3479,20 +3329,20 @@ function seedLayoutStore(ctx, slots, patch = false) {
     }
   }
   if (patch) {
-    store.fa = didFlush;
+    store.ba = didFlush;
     return true;
   }
-  const fixed = previousIds && previous && !state.I && props.getFixedItemSize;
+  const fixed = previousIds && previous && !state.G && props.getFixedItemSize;
   const settled = didFlush && (entries.length > 0 || !!fixed);
-  let estimate = settled ? void 0 : count >= INITIAL_ESTIMATE_FLUSH_MIN_MEASUREMENTS ? total / count : fixed ? void 0 : getLayoutStorePropEstimatedSize(ctx);
-  const start = state.E;
-  if (previousIds) store.fa = settled;
+  let estimate = settled ? void 0 : count >= INITIAL_ESTIMATE_FLUSH_MIN_MEASUREMENTS && canLearnEstimate(state, total / count) ? total / count : fixed ? void 0 : getLayoutStorePropEstimatedSize(ctx);
+  const start = state.C;
+  if (previousIds) store.ba = settled;
   if (fixed && start != null && start > slots.length && start < length && (store.findFirstUnmeasuredIndex() ?? length) >= start) {
     const rows = store instanceof RowLayoutStore ? store.getRowIndex(start) : start;
     const size = store.getOffset(start);
     if (rows && size > 0) {
       estimate = size / rows;
-      store.fa = true;
+      store.ba = true;
     }
   }
   store.replaceKnownSizeEntries(entries, estimate);
@@ -3502,8 +3352,8 @@ function seedLayoutStore(ctx, slots, patch = false) {
 // src/utils/getItemSize.ts
 function getKnownOrFixedItemSize(ctx, index2, key2) {
   const state = ctx.state;
-  if (key2 === void 0 && state.props.dataSource && !state.L && !state.n) {
-    key2 = state.d[index2];
+  if (key2 === void 0 && state.props.dataSource && !state.I && !state.m) {
+    key2 = state.e[index2];
   }
   key2 ?? (key2 = getId(state, index2));
   const known = state.l.get(key2);
@@ -3558,7 +3408,7 @@ function getProgressTowardAmount(targetDelta, nativeDelta) {
 }
 function settlePendingNativeMVCPAdjust(ctx, remainingAfterManual, nativeDelta) {
   const state = ctx.state;
-  state.w = void 0;
+  state.u = void 0;
   const remaining = remainingAfterManual - nativeDelta;
   if (Math.abs(remaining) > MVCP_POSITION_EPSILON) {
     requestAdjust(ctx, remaining, "data");
@@ -3566,7 +3416,7 @@ function settlePendingNativeMVCPAdjust(ctx, remainingAfterManual, nativeDelta) {
 }
 function maybeApplyPredictedNativeMVCPAdjust(ctx) {
   const state = ctx.state;
-  const pending = state.w;
+  const pending = state.u;
   if (!pending || Math.abs(pending.manualApplied) > MVCP_POSITION_EPSILON) {
     return;
   }
@@ -3585,7 +3435,7 @@ function maybeApplyPredictedNativeMVCPAdjust(ctx) {
 }
 function resolvePendingNativeMVCPAdjust(ctx, newScroll) {
   const state = ctx.state;
-  const pending = state.w;
+  const pending = state.u;
   if (!pending) {
     return false;
   }
@@ -3594,11 +3444,11 @@ function resolvePendingNativeMVCPAdjust(ctx, newScroll) {
   const isWrongDirection = remainingAfterManual < 0 && nativeDelta > MVCP_POSITION_EPSILON || remainingAfterManual > 0 && nativeDelta < -MVCP_POSITION_EPSILON;
   const progressTowardAmount = getProgressTowardAmount(remainingAfterManual, nativeDelta);
   if (Math.abs(remainingAfterManual) <= MVCP_POSITION_EPSILON) {
-    state.w = void 0;
+    state.u = void 0;
     return true;
   }
   if (isWrongDirection) {
-    state.w = void 0;
+    state.u = void 0;
     return false;
   }
   if (progressTowardAmount + MVCP_POSITION_EPSILON >= Math.abs(remainingAfterManual)) {
@@ -3612,7 +3462,7 @@ function resolvePendingNativeMVCPAdjust(ctx, newScroll) {
     settlePendingNativeMVCPAdjust(ctx, remainingAfterManual, nativeDelta);
     return true;
   }
-  if (state.h && peek$(ctx, "isWithinMaintainScrollAtEndThreshold") && progressTowardAmount > MVCP_POSITION_EPSILON) {
+  if (state.g && peek$(ctx, "isWithinMaintainScrollAtEndThreshold") && progressTowardAmount > MVCP_POSITION_EPSILON) {
     settlePendingNativeMVCPAdjust(ctx, remainingAfterManual, nativeDelta);
     return true;
   }
@@ -3621,12 +3471,12 @@ function resolvePendingNativeMVCPAdjust(ctx, newScroll) {
     return false;
   }
   if (pending.furthestProgressTowardAmount > MVCP_POSITION_EPSILON && progressTowardAmount < pending.furthestProgressTowardAmount - MVCP_POSITION_EPSILON) {
-    state.w = void 0;
+    state.u = void 0;
     return false;
   }
   return false;
 }
-function prepareMVCP(ctx, dataChanged, adjustmentSource, prependedCount = 0, idsInView = ctx.state.na) {
+function prepareMVCP(ctx, dataChanged, adjustmentSource, prependedCount = 0, idsInView = ctx.state.la) {
   const state = ctx.state;
   const { props } = state;
   const {
@@ -3652,16 +3502,16 @@ function prepareMVCP(ctx, dataChanged, adjustmentSource, prependedCount = 0, ids
   const scrollTarget = scrollingTo?.index;
   const scrollingToViewPosition = scrollingTo?.viewPosition;
   const isEndAnchoredScrollTarget = scrollTarget !== void 0 && getDataLength(state) > 0 && scrollTarget >= getDataLength(state) - 1 && (scrollingToViewPosition ?? 0) > 0;
-  if (dataChanged && state.J?.sizeOnly) {
-    state.J = void 0;
+  if (dataChanged && state.H?.sizeOnly) {
+    state.H = void 0;
   }
-  const explicitAnchor = state.J;
+  const explicitAnchor = state.H;
   const shouldMVCP = !!explicitAnchor || (dataChanged ? mvcpData : mvcpScroll);
   const indexByKey = state.indexByKey;
   const prevScroll = state.scroll;
   const prevTotalSize = getContentSize(ctx);
   if (shouldMVCP) {
-    if (state.w && scrollTarget === void 0) {
+    if (state.u && scrollTarget === void 0) {
       maybeApplyPredictedNativeMVCPAdjust(ctx);
       return void 0;
     }
@@ -3670,14 +3520,14 @@ function prepareMVCP(ctx, dataChanged, adjustmentSource, prependedCount = 0, ids
       prevPosition = state.scroll - explicitAnchor.offset;
     } else if (scrollTarget !== void 0) {
       targetId = scrollingTo?.key ?? getId(state, scrollTarget);
-    } else if (idsInView.length > 0 && state.v && !dataChanged) {
+    } else if (idsInView.length > 0 && state.A && !dataChanged) {
       targetId = anchorCandidateIds.find((id) => indexByKey.get(id) !== void 0);
     }
-    if (dataChanged && idsInView.length > 0 && state.v) {
+    if (dataChanged && idsInView.length > 0 && state.A) {
       for (const id of anchorCandidateIds) {
         const index2 = indexByKey.get(id);
         if (index2 !== void 0) {
-          const previousSourcePosition = state.U?.anchors?.get(id);
+          const previousSourcePosition = state.S?.anchors?.get(id);
           if (anchorsRetainedPrepend && (index2 < prependedCount || previousSourcePosition === void 0)) {
             continue;
           }
@@ -3691,7 +3541,7 @@ function prepareMVCP(ctx, dataChanged, adjustmentSource, prependedCount = 0, ids
     if (targetId !== void 0 && prevPosition === void 0) {
       const targetIndex = indexByKey.get(targetId);
       if (targetIndex !== void 0) {
-        prevPosition = state.U?.anchors?.get(targetId) ?? getLayoutOffset(ctx, targetIndex);
+        prevPosition = state.S?.anchors?.get(targetId) ?? getLayoutOffset(ctx, targetIndex);
       }
     }
     return (materializeAnchorRange) => {
@@ -3742,7 +3592,7 @@ function prepareMVCP(ctx, dataChanged, adjustmentSource, prependedCount = 0, ids
             } else {
               const maxScroll = getScrollRangeEnd(ctx, totalSize);
               state.scroll = maxScroll;
-              state.e = maxScroll;
+              state.d = maxScroll;
               diff = 0;
             }
           }
@@ -3789,12 +3639,12 @@ function prepareMVCP(ctx, dataChanged, adjustmentSource, prependedCount = 0, ids
         if (state.scroll > maxScroll + MVCP_POSITION_EPSILON) {
           const targetScroll = Math.max(0, Math.min(state.scroll + positionDiff, maxScroll));
           state.scroll = maxScroll;
-          state.e = maxScroll;
+          state.d = maxScroll;
           positionDiff = targetScroll - maxScroll;
         }
       }
       if (shouldQueueNativeMVCPAdjust(dataChanged, state, positionDiff, prevTotalSize, prevScroll, scrollTarget)) {
-        state.w = {
+        state.u = {
           amount: positionDiff,
           furthestProgressTowardAmount: 0,
           manualApplied: 0,
@@ -3822,16 +3672,16 @@ var flushSync = (fn) => {
 
 // src/utils/isInMVCPActiveMode.native.ts
 function isInMVCPActiveMode(state) {
-  return state.kb;
+  return state.gb;
 }
 
 // src/core/updateScroll.ts
 function updateScroll(ctx, newScroll, forceUpdate, options) {
   const state = ctx.state;
-  const { O: ignoreScrollFromMVCP, Cb: lastScrollAdjustForHistory, V: scrollAdjustHandler, Ba: scrollHistory, scrollingTo } = state;
+  const { L: ignoreScrollFromMVCP, wb: lastScrollAdjustForHistory, T: scrollAdjustHandler, xa: scrollHistory, scrollingTo } = state;
   const prevScroll = state.scroll;
   if (options?.markHasScrolled !== false) {
-    state.ka = true;
+    state.ha = true;
   }
   const currentTime = Date.now();
   const adjust = scrollAdjustHandler.getAdjust();
@@ -3840,9 +3690,9 @@ function updateScroll(ctx, newScroll, forceUpdate, options) {
     scrollHistory.length = 0;
   }
   if (options?.nativeGeometryChanged) {
-    state.k = void 0;
+    state.j = void 0;
   }
-  state.Cb = adjust;
+  state.wb = adjust;
   if (scrollingTo === void 0 && !(scrollHistory.length === 0 && newScroll === state.scroll)) {
     if (!adjustChanged && !options?.nativeGeometryChanged) {
       scrollHistory.push({ scroll: newScroll, time: currentTime });
@@ -3854,18 +3704,19 @@ function updateScroll(ctx, newScroll, forceUpdate, options) {
   if (ignoreScrollFromMVCP && !scrollingTo) {
     const { lt, gt } = ignoreScrollFromMVCP;
     if (lt && newScroll < lt || gt && newScroll > gt) {
-      state.db = true;
+      state.$a = true;
       return;
     }
   }
   state.scroll = newScroll;
-  state.jb = currentTime;
+  state.fb = currentTime;
   const scrollDelta = Math.abs(newScroll - prevScroll);
-  const isUserScrollEvent = !!options?.fromNativeScrollEvent && scrollDelta > 0.1 && true && !adjustChanged && scrollingTo === void 0 && !state.w;
+  if (scrollDelta > 1) resumeJumpBuffer(state);
+  const isUserScrollEvent = !!options?.fromNativeScrollEvent && scrollDelta > 0.1 && true && !adjustChanged && scrollingTo === void 0 && !state.u;
   if (isUserScrollEvent && !options?.nativeGeometryChanged) {
-    state.Ia = newScroll > prevScroll ? 1 : -1;
+    state.Ea = newScroll > prevScroll ? 1 : -1;
   }
-  const didCancelMaintainScrollAtEnd = !!(state.i || state.h || peek$(ctx, "isFollowingEnd")) && (isUserScrollEvent && !options?.nativeGeometryChanged && !state.i && !state.h && !state.H && state.G === void 0 && getContentSize(ctx) - newScroll - state.scrollLength > Math.max(
+  const didCancelMaintainScrollAtEnd = !!(state.i || state.g || peek$(ctx, "isFollowingEnd")) && (isUserScrollEvent && !options?.nativeGeometryChanged && !state.i && !state.g && !state.F && state.E === void 0 && getContentSize(ctx) - newScroll - state.scrollLength > Math.max(
     EDGE_POSITION_EPSILON,
     (state.props.maintainScrollAtEndThreshold ?? 0) * state.scrollLength
   ));
@@ -3875,13 +3726,13 @@ function updateScroll(ctx, newScroll, forceUpdate, options) {
     }
   }
   if (isUserScrollEvent) {
-    state.J = void 0;
-    if (!state.H && !state.N && state.G === void 0 && newScroll > prevScroll && getContentSize(ctx) - newScroll - state.scrollLength <= 1) {
-      state.W = false;
+    state.H = void 0;
+    if (!state.F && !state.K && state.E === void 0 && newScroll > prevScroll && getContentSize(ctx) - newScroll - state.scrollLength <= 1) {
+      state.U = false;
       if (state.props.maintainScrollAtEnd) set$(ctx, "isFollowingEnd", true);
     }
   }
-  const pendingStartEdgeSeek = state.ta;
+  const pendingStartEdgeSeek = state.qa;
   let allowedEdge;
   if (options?.fromNativeScrollEvent && pendingStartEdgeSeek) {
     pendingStartEdgeSeek.observedOffset = newScroll;
@@ -3891,17 +3742,17 @@ function updateScroll(ctx, newScroll, forceUpdate, options) {
   }
   const didResolvePendingNativeMVCPAdjust = resolvePendingNativeMVCPAdjust(ctx, newScroll);
   const scrollLength = state.scrollLength;
-  const isLargeUserScrollJump = scrollLength > 0 && scrollingTo === void 0 && scrollDelta > scrollLength && !state.w;
+  const isLargeUserScrollJump = scrollLength > 0 && scrollingTo === void 0 && scrollDelta > scrollLength && !state.u;
   if (state.synchronousScrollActive && isLargeUserScrollJump) scrollHistory.length = 0;
-  const shouldUpdate = isInMVCPActiveMode(state) || state.scroll !== state.Db || !!state.ca || state.props.stickyHeaderIndicesArr.length > 0 || didResolvePendingNativeMVCPAdjust || didCancelMaintainScrollAtEnd || allowedEdge !== void 0 || options?.nativeGeometryChanged || forceUpdate;
+  const shouldUpdate = isInMVCPActiveMode(state) || state.scroll !== state.xb || !!state._ || state.props.stickyHeaderIndicesArr.length > 0 || didResolvePendingNativeMVCPAdjust || didCancelMaintainScrollAtEnd || allowedEdge !== void 0 || options?.nativeGeometryChanged || forceUpdate;
   const scrollVelocity = shouldUpdate || state.props.adaptiveRender ? getScrollVelocity(state) : 0;
   updateAdaptiveRender(ctx, scrollVelocity, { forceLight: isLargeUserScrollJump });
   if (shouldUpdate) {
-    state.Db = state.scroll;
-    state.db = false;
+    state.xb = state.scroll;
+    state.$a = false;
     if (scrollingTo?.animated && options?.fromNativeScrollEvent) {
-      if (Platform.OS === "ios") scrollingTo.previousScrollDelta = state.$a;
-      state.$a = scrollDelta;
+      if (Platform.OS === "ios") scrollingTo.previousScrollDelta = state.Xa;
+      state.Xa = scrollDelta;
     }
     const runCalculateItems = () => {
       const calculateItemsParams = {
@@ -3912,11 +3763,11 @@ function updateScroll(ctx, newScroll, forceUpdate, options) {
       if (isLargeUserScrollJump) {
         calculateItemsParams.drawDistanceMode = "visible-first";
         const previousNativeScroll = options?.previousNativeScroll;
-        if (isUserScrollEvent && true && state.p && !state.props.hasExternalScroll && !options?.nativeGeometryChanged && !ignoreScrollFromMVCP && !pendingStartEdgeSeek && (!state.n || state.wa === state.g) && previousNativeScroll !== void 0 && previousNativeScroll - newScroll > scrollLength && Math.abs(getDistanceFromStart(ctx, newScroll)) <= EDGE_POSITION_EPSILON && getDistanceFromStart(ctx, previousNativeScroll) > EDGE_POSITION_EPSILON) {
+        if (isUserScrollEvent && true && state.p && !state.props.hasExternalScroll && !options?.nativeGeometryChanged && !ignoreScrollFromMVCP && !pendingStartEdgeSeek && (!state.m || state.sa === state.f) && previousNativeScroll !== void 0 && previousNativeScroll - newScroll > scrollLength && Math.abs(getDistanceFromStart(ctx, newScroll)) <= EDGE_POSITION_EPSILON && getDistanceFromStart(ctx, previousNativeScroll) > EDGE_POSITION_EPSILON) {
           calculateItemsParams.nativeStartEdgeJump = true;
           const firstPosition = getLayoutOffset(ctx, 0);
           if (state.props.maintainVisibleContentPosition.size && firstPosition !== void 0) {
-            state.J = {
+            state.H = {
               key: getDataKey(state, 0),
               offset: newScroll - firstPosition,
               sizeOnly: true
@@ -3924,13 +3775,13 @@ function updateScroll(ctx, newScroll, forceUpdate, options) {
           }
         }
       }
-      state.C?.(calculateItemsParams);
+      state.v?.(calculateItemsParams);
       checkThresholds(ctx, allowedEdge);
     };
     if (isLargeUserScrollJump) {
-      state.ha = void 0;
-      state.w = void 0;
-      state.F = { keys: /* @__PURE__ */ new Set() };
+      state.da = void 0;
+      state.u = void 0;
+      state.D = { keys: /* @__PURE__ */ new Set() };
       state.a.cancel("v" /* mvcpRecalculate */);
       if (options?.fromLayoutClamp) runCalculateItems();
       else flushSync(runCalculateItems);
@@ -3938,12 +3789,12 @@ function updateScroll(ctx, newScroll, forceUpdate, options) {
     } else {
       runCalculateItems();
     }
-    const shouldMaintainScrollAtEndAfterPendingSettle = !!state.h || !!state.props.maintainScrollAtEnd?.onDataChange;
+    const shouldMaintainScrollAtEndAfterPendingSettle = !!state.g || !!state.props.maintainScrollAtEnd?.onDataChange;
     if (didResolvePendingNativeMVCPAdjust && shouldMaintainScrollAtEndAfterPendingSettle) {
-      state.h = false;
+      state.g = false;
       ctx.doMaintainScrollAtEnd();
     }
-    state.kb = false;
+    state.gb = false;
   } else {
     checkThresholds(ctx, allowedEdge);
   }
@@ -3952,23 +3803,23 @@ function updateScroll(ctx, newScroll, forceUpdate, options) {
 // src/core/cancelScroll.ts
 function cancelScroll(ctx, stopAnimation = true, commitAdjust = true, inputDelta = 0, cancelledOffset) {
   const { state } = ctx;
-  const source = state.scrollingTo?.j ;
+  const source = state.scrollingTo?.h ;
   const observed = cancelledOffset ?? getObservedScrollOffset(
     ctx,
-    source?.origin?.offset ?? source?.offset ?? (peek$(ctx, "c" /* scrollAdjustPending */) ? state.e : void 0)
+    source?.origin?.offset ?? source?.offset ?? (peek$(ctx, "c" /* scrollAdjustPending */) ? state.d : void 0)
   );
   const wasAnimating = cancelledOffset !== void 0 || !!state.scrollingTo?.animated || !!state.b?.stopAnimation;
   const stopped = wasAnimating && stopAnimation;
   const stopOffset = stopped && inputDelta ? clampScrollOffset(ctx, observed + inputDelta) : observed;
   releaseScrollOwners(ctx, true);
-  state.e = stopOffset;
-  const ignoreScrollFromMVCP = state.O;
-  if (peek$(ctx, "c" /* scrollAdjustPending */)) state.O = void 0;
+  state.d = stopOffset;
+  const ignoreScrollFromMVCP = state.L;
+  if (peek$(ctx, "c" /* scrollAdjustPending */)) state.L = void 0;
   updateScroll(ctx, stopOffset, true, { markHasScrolled: false });
-  state.O = ignoreScrollFromMVCP;
+  state.L = ignoreScrollFromMVCP;
   if (stopped) stopScrollAnimation(ctx, observed, inputDelta);
-  if (commitAdjust) state.V.commitPendingAdjust();
-  else state.V.supersedePendingAdjust();
+  if (commitAdjust) state.T.commitPendingAdjust();
+  else state.T.supersedePendingAdjust();
   return stopped;
 }
 function stopScrollAnimation(ctx, observed = getObservedScrollOffset(ctx), inputDelta = 0) {
@@ -3982,8 +3833,8 @@ function releaseScrollOwners(ctx, supersedeInitial) {
   const { state } = ctx;
   interruptMaintainScrollAtEnd(ctx);
   cancelImperativeScroll(state);
-  state.P = void 0;
-  state.J = void 0;
+  state.M = void 0;
+  state.H = void 0;
   if (supersedeInitial) supersedeInitialScroll(ctx);
   clearPreservedInitialScrollTarget(state);
   syncScrollActive(ctx);
@@ -3999,14 +3850,14 @@ function interruptUserScroll(ctx, inputDelta = 0, cancelledAnimationOffset) {
 // src/core/scrollRequestTracker.ts
 function supersedeInstantScroll(ctx, request) {
   const { state } = ctx;
-  const source = state.scrollingTo?.j;
-  const prior = state.b?.xa;
-  if (source?.oa) {
+  const source = state.scrollingTo?.h;
+  const prior = state.b?.ta;
+  if (source?.ea) {
     cancelScroll(ctx, false, false, 0, source.offset);
-    request.xa = prior;
+    request.ta = prior;
   } else if (source) {
     const { scroll } = state;
-    request.xa = {
+    request.ta = {
       max: prior ? Math.max(prior.max, scroll) : scroll,
       min: prior ? Math.min(prior.min, scroll) : scroll,
       origin: prior?.origin ?? source.offset
@@ -4019,7 +3870,7 @@ function startScrollRequest(ctx, resolve, isInternal = false) {
   const request = { resolve, waiting: true };
   if (!isInternal) {
     state.scrollPreparation?.release();
-    state.ta = void 0;
+    state.qa = void 0;
     if (state.scrollingTo?.animated) {
       request.stopAnimation = true;
       const sent = state.scrollingTo?.r?.issued ;
@@ -4028,7 +3879,7 @@ function startScrollRequest(ctx, resolve, isInternal = false) {
         if (!state.q.current?.getCurrentScrollOffset) request.motionOrigin = sent;
         const origin = state.scroll;
         if (Math.abs(sent - origin) > 1) {
-          request.xa = {
+          request.ta = {
             max: Math.max(origin, sent),
             min: Math.min(origin, sent),
             origin
@@ -4039,14 +3890,14 @@ function startScrollRequest(ctx, resolve, isInternal = false) {
       if (previous?.stopAnimation) {
         request.stopAnimation = true;
         request.motionOrigin = previous.motionOrigin;
-        request.xa = previous.xa;
+        request.ta = previous.ta;
       }
       supersedeInstantScroll(ctx, request);
     }
     state.a.cancel("d" /* appScrollRearm */);
-    state.P = void 0;
-    state.J = void 0;
-    state.F = void 0;
+    state.M = void 0;
+    state.H = void 0;
+    state.D = void 0;
     interruptMaintainScrollAtEnd(ctx);
   }
   if (state.b && state.b !== previous) {
@@ -4070,7 +3921,7 @@ function dispatchScrollRequest(ctx, request, run) {
     request.stopAnimation = false;
     if (started !== true) {
       stopScrollAnimation(ctx);
-      state.V.commitPendingAdjust();
+      state.T.commitPendingAdjust();
       if (request !== state.b) return;
     }
   }
@@ -4093,27 +3944,27 @@ function runScrollIfIdle(ctx, run) {
 function doMaintainScrollAtEnd(ctx, options) {
   const state = ctx.state;
   if (state.isUnmounted) return false;
-  if (state.H || state.G !== void 0 || state.q.current?.isScrollInRange?.() === false) {
+  if (state.F || state.E !== void 0 || state.q.current?.isScrollInRange?.() === false) {
     finishMaintainScrollAtEnd(ctx);
     return false;
   }
   const {
-    v: didContainersLayout,
+    A: didContainersLayout,
     p: didFinishInitialScroll,
-    w: pendingNativeMVCPAdjust,
+    u: pendingNativeMVCPAdjust,
     props: { maintainScrollAtEnd }
   } = state;
   const initialEndScrollOwnsViewport = state.scrollingTo?.c || false;
-  if (initialEndScrollOwnsViewport && maintainScrollAtEnd && !state.W && !state.b?.waiting && isEndOfContentTarget(state.initialScroll, getDataLength(state))) {
-    state.h = true;
+  if (initialEndScrollOwnsViewport && maintainScrollAtEnd && !state.U && !state.b?.waiting && isEndOfContentTarget(state.initialScroll, getDataLength(state))) {
+    state.g = true;
     return false;
   }
   const immediate = options?.immediate && false;
   const isWithinMaintainScrollAtEndThreshold = peek$(ctx, "isWithinMaintainScrollAtEndThreshold");
-  const isReplayingPendingMaintain = !!state.h;
+  const isReplayingPendingMaintain = !!state.g;
   const shouldMaintainScrollAtEnd = !!(canFollowEnd(state) && (peek$(ctx, "isFollowingEnd") || isWithinMaintainScrollAtEndThreshold || isReplayingPendingMaintain || state.scrollingTo?.o) && maintainScrollAtEnd);
   if (!shouldMaintainScrollAtEnd) {
-    if (pendingNativeMVCPAdjust) state.h = false;
+    if (pendingNativeMVCPAdjust) state.g = false;
     else finishMaintainScrollAtEnd(ctx);
     return false;
   }
@@ -4123,8 +3974,8 @@ function doMaintainScrollAtEnd(ctx, options) {
     const nativeMax = scroller?.getMaxScrollOffset?.();
     const observed = scroller?.getCurrentScrollOffset?.();
     if (nativeMax !== void 0 && observed !== void 0 && nativeMax < state.scroll - 1 && Math.abs(observed - nativeMax) <= 1) {
-      state.h = true;
-      state.e = observed;
+      state.g = true;
+      state.d = observed;
       updateScroll(ctx, observed, true, { fromLayoutClamp: true, markHasScrolled: false });
     }
   }
@@ -4134,19 +3985,19 @@ function doMaintainScrollAtEnd(ctx, options) {
   if (state.scrollPreparation?.holdEnd || !didContainersLayout || // Wait for the anchored tail to be measured.
   anchorIndex !== void 0 && anchorIndex >= 0 && anchorIndex < dataLength && !areKnownOrFixedItemSizesAvailable(ctx, anchorIndex, dataLength - 1) || // Native MVCP must finish its clamp before end following takes ownership.
   pendingNativeMVCPAdjust) {
-    state.h = true;
+    state.g = true;
     return false;
   }
   if (state.scrollingTo || state.b) {
     if (options?.immediate && !maintainScrollAtEnd.animated && state.scrollingTo?.o && !state.scrollingTo.animated) {
-      state.h = false;
+      state.g = false;
       ctx.scrollToEnd({ animated: false, viewOffset: state.scrollingTo.viewOffset });
       return true;
     }
-    state.h = true;
+    state.g = true;
     return false;
   }
-  state.h = false;
+  state.g = false;
   const contentSize = getContentSize(ctx);
   if (contentSize < state.scrollLength) {
     state.scroll = clampScrollOffset(ctx, 0);
@@ -4158,14 +4009,14 @@ function doMaintainScrollAtEnd(ctx, options) {
     state.i = pendingState;
     const run = () => {
       if (state.i !== pendingState) return;
-      if (state.H || state.G !== void 0 || state.q.current?.isScrollInRange?.() === false || // Layout may move the end beyond the threshold. Only web offset changes
+      if (state.F || state.E !== void 0 || state.q.current?.isScrollInRange?.() === false || // Layout may move the end beyond the threshold. Only web offset changes
       // cancel here; native user input is canceled by its drag handler.
       !isReplayingPendingMaintain && !peek$(ctx, "isWithinMaintainScrollAtEndThreshold") && false) {
         finishMaintainScrollAtEnd(ctx);
       } else if (state.scrollPreparation?.holdEnd || state.scrollingTo || state.b) {
-        state.h = true;
+        state.g = true;
         state.i = void 0;
-      } else if (state.O ? isAtTargetPixel(state, state.scroll, getEndTargetOffset(ctx, options?.viewOffset)) : options?.viewOffset !== void 0 && state.u !== void 0 && isAtTargetPixel(state, state.u, getEndTargetOffset(ctx, options.viewOffset))) {
+      } else if (state.L ? isAtTargetPixel(state, state.scroll, getEndTargetOffset(ctx, options?.viewOffset)) : options?.viewOffset !== void 0 && state.t !== void 0 && isAtTargetPixel(state, state.t, getEndTargetOffset(ctx, options.viewOffset))) {
         finishMaintainScrollAtEnd(ctx);
       } else {
         state.i = activeState;
@@ -4175,7 +4026,7 @@ function doMaintainScrollAtEnd(ctx, options) {
         );
         void scrollPromise.then(() => {
           if (state.i === activeState && !state.scrollingTo && !state.b) {
-            if (state.h) {
+            if (state.g) {
               state.i = void 0;
               doMaintainScrollAtEnd(ctx);
             } else {
@@ -4191,8 +4042,8 @@ function doMaintainScrollAtEnd(ctx, options) {
       state.a.frame(run, "t" /* maintainScrollAtEnd */);
     }
   } else if (state.i === "animated" || state.i === "instant" || // Only scrollers without size events lack the Android extent check before dispatch.
-  Platform.OS === "android" && state.Aa === void 0 && state.i === "pending-instant") {
-    state.h = true;
+  Platform.OS === "android" && state.wa === void 0 && state.i === "pending-instant") {
+    state.g = true;
   }
   return true;
 }
@@ -4208,11 +4059,11 @@ function finishScrollTo(ctx) {
     const finishesInitialScroll = scrollingTo.c || state.initialScroll !== void 0;
     const waitForCompletionFrame = finishesInitialScroll && !!scrollingTo.waitForInitialScrollCompletionFrame;
     const resolve = waitForCompletionFrame ? void 0 : detachScrollRequest(state, request);
-    state.Ba.length = 0;
+    state.xa.length = 0;
     replaceScrollTarget(state);
     syncScrollActive(ctx);
     if (PlatformAdjustBreaksScroll || Platform.OS === "macos") {
-      state.V.commitPendingAdjust(scrollingTo);
+      state.T.commitPendingAdjust(scrollingTo);
     }
     const complete = () => {
       if (waitForCompletionFrame) {
@@ -4222,7 +4073,7 @@ function finishScrollTo(ctx) {
       } else {
         resolve?.();
       }
-      if (state.h) {
+      if (state.g) {
         state.i = void 0;
         doMaintainScrollAtEnd(ctx, {
           immediate: !!scrollingTo.c,
@@ -4242,6 +4093,10 @@ function finishScrollTo(ctx) {
       });
       return;
     }
+    if (scrollingTo.deferJumpBuffer && state.props.drawDistance > INITIAL_DRAW_DISTANCE) {
+      state.ka = 0;
+      scheduleFullDrawDistancePrewarm(ctx, true);
+    }
     recalculateSettledScroll(ctx);
     complete();
   }
@@ -4257,14 +4112,14 @@ function reissueClampedNativeEndScroll(ctx, size) {
   const state = ctx.state;
   const target = state.scrollingTo;
   if (Platform.OS === "android" && size !== void 0) {
-    state.Aa = size;
-    if (scheduleAndroidScroll(ctx) || target?.j?.oa) return;
+    state.wa = size;
+    if (scheduleAndroidScroll(ctx) || target?.h?.ea) return;
   }
   if (!target?.o || target.animated) return;
   const retry = (waitForScroll) => {
     if (state.scrollingTo !== target || state.b?.waiting) return;
     const targetOffset = getCurrentTargetOffset(ctx, target);
-    const needsRetry = state.u === void 0 ? targetOffset > 1 || Math.abs(targetOffset - state.scroll) > 1 : isNativeOffsetBehind(state.u, targetOffset);
+    const needsRetry = state.t === void 0 ? targetOffset > 1 || Math.abs(targetOffset - state.scroll) > 1 : isNativeOffsetBehind(state.t, targetOffset);
     if (!needsRetry || target.endRetry?.offset === targetOffset && target.endRetry.size === size) return;
     if (waitForScroll && state.scroll === targetOffset) {
       state.a.frame(() => retry(false), "x" /* platformScrollCompletion */);
@@ -4281,13 +4136,13 @@ function reissueClampedNativeEndScroll(ctx, size) {
 function getLanding(ctx, target) {
   const { state } = ctx;
   const webInitial = false;
-  const scroll = state.e;
+  const scroll = state.d;
   const offset = getCurrentTargetOffset(ctx, target);
   const indexed = isIndexScrollTarget(ctx, target) && state.layout?.hasIndex(target.index);
   const issued = getIssuedOffset(target);
-  const adjusted = offset + state.V.getAdjust();
+  const adjusted = offset + state.T.getAdjust();
   const allowAdjust = !webInitial && !indexed && (!target.animated || Platform.OS === "ios");
-  const waitingForEnd = target.o && !state.i && !target.c && !target.animated && state.u !== void 0 && isNativeOffsetBehind(state.u, Math.min(offset, adjusted));
+  const waitingForEnd = target.o && !state.i && !target.c && !target.animated && state.t !== void 0 && isNativeOffsetBehind(state.t, Math.min(offset, adjusted));
   return {
     aligned: !waitingForEnd && (Math.abs(scroll - offset) < 1 || allowAdjust && Math.abs(scroll - adjusted) < 1) && Math.abs(scroll - clampScrollOffset(ctx, scroll, target)) < 1,
     indexed,
@@ -4305,8 +4160,8 @@ function checkFinishedScroll(ctx, options) {
 }
 function checkFinishedScrollFrame(ctx, settled = false) {
   const { state } = ctx;
-  const { scrollingTo: target, a: scheduledWork, e: scrollPending } = state;
-  if (!target || target.j) return;
+  const { scrollingTo: target, a: scheduledWork, d: scrollPending } = state;
+  if (!target || target.h) return;
   const { aligned, indexed, issued, moved, offset } = getLanding(ctx, target);
   const animated = target.animated && !target.c;
   if (moved && target.r && Math.abs(scrollPending - issued) < 1 && !scheduledWork.has("x" /* platformScrollCompletion */)) {
@@ -4324,10 +4179,10 @@ function checkFinishedScrollFrame(ctx, settled = false) {
     }
     if (indexed && !isEndAlignedLastItemTarget(ctx, target)) return;
   }
-  if (!aligned || target.c && !state.ka && offset > 1) return;
+  if (!aligned || target.c && !state.ha && offset > 1) return;
   if (animated && !settled && !isAtTargetPixel(state, scrollPending, offset)) {
-    const quiet = state.N ? USER_MOMENTUM_STALL_TIMEOUT_MS : NATIVE_SCROLL_SETTLE_MS;
-    const remaining = quiet - (Date.now() - (state.ab ?? 0));
+    const quiet = state.K ? USER_MOMENTUM_STALL_TIMEOUT_MS : NATIVE_SCROLL_SETTLE_MS;
+    const remaining = quiet - (Date.now() - (state.Ya ?? 0));
     if (remaining > 0) {
       scheduledWork.timeout(
         () => checkFinishedScrollFrame(ctx, true),
@@ -4341,7 +4196,7 @@ function checkFinishedScrollFrame(ctx, settled = false) {
 }
 function retryScroll(ctx, target, offset, animated = false) {
   {
-    ctx.state.Ga = void 0;
+    ctx.state.Da = void 0;
     if (target.r) target.r.issued = offset;
   }
   if (!target.c) target.targetOffset = offset;
@@ -4353,52 +4208,52 @@ function hasPendingInitialOffset(state) {
 function canFinishInitial(ctx, target) {
   if (!target.c) return false;
   const { state } = ctx;
-  if (state.e <= 1 && getDataLength(state) > 0 && getContentSize(ctx) <= state.scrollLength) return true;
+  if (state.d <= 1 && getDataLength(state) > 0 && getContentSize(ctx) <= state.scrollLength) return true;
   const initial = state.initialScroll;
   const offset = getIssuedOffset(target);
-  return !target.animated && state.v && (!initial || initial.kind === "offset") && (state.ka || !initial?.completion?.Oa) && offset > 1 && Math.abs(state.scroll - offset) <= 1 && Math.abs(state.e - offset) <= 1 && (target.waitForInitialScrollCompletionFrame || hasPendingInitialOffset(state));
+  return !target.animated && state.A && (!initial || initial.kind === "offset") && (state.ha || !initial?.completion?.Ka) && offset > 1 && Math.abs(state.scroll - offset) <= 1 && Math.abs(state.d - offset) <= 1 && (target.waitForInitialScrollCompletionFrame || hasPendingInitialOffset(state));
 }
 function initialRetryOffset(ctx, target, landing = getLanding(ctx, target)) {
   const { state } = ctx;
   const completion = state.initialScroll?.completion;
-  const offset = landing.indexed ? landing.offset : completion?.pendingOffset ?? target.targetOffset ?? state.e;
+  const offset = landing.indexed ? landing.offset : completion?.pendingOffset ?? target.targetOffset ?? state.d;
   if (completion?.pendingOffset !== void 0) completion.pendingOffset = offset;
   return offset;
 }
 function checkFinishedScrollFallback(ctx) {
   const { state } = ctx;
-  const { a: scheduledWork, scrollingTo: target, Fa: geometry } = state;
+  const { a: scheduledWork, scrollingTo: target, Ca: geometry } = state;
   if (!target || scheduledWork.has("f" /* checkFinishedScrollFallback */) || scheduledWork.has("b" /* androidScroll */)) {
     return;
   }
-  const silent = target.c && state.initialScroll?.completion?.Oa && !state.ka;
-  const waitForNative = target.j?.jump?.dispatch || state.i === "instant" && geometry && state.u !== void 0 && state.u + geometry.length >= geometry.content - 1 || target.animated;
+  const silent = target.c && state.initialScroll?.completion?.Ka && !state.ha;
+  const waitForNative = target.h?.jump?.dispatch || state.i === "instant" && geometry && state.t !== void 0 && state.t + geometry.length >= geometry.content - 1 || target.animated;
   const nativeRequest = !target.c;
   let checks = 0;
-  let previousScroll = state.e;
+  let previousScroll = state.d;
   const schedule = (delay) => {
     if (state.scrollingTo === target) scheduledWork.timeout(check, delay, "f" /* checkFinishedScrollFallback */);
   };
   const check = () => {
     if (state.scrollingTo !== target) return;
-    if (target.j?.jump?.dispatch) return target.j.jump.dispatch();
+    if (target.h?.jump?.dispatch) return target.h.jump.dispatch();
     const landing = getLanding(ctx, target);
     const { aligned, indexed, moved, offset } = landing;
     const following = target.o && state.i;
-    const progress = target.animated && following === "animated" && Math.abs(state.e - previousScroll) > 0.1;
-    previousScroll = state.e;
-    const moving = nativeRequest && target.animated && Date.now() - (state.ab ?? 0) < USER_MOMENTUM_STALL_TIMEOUT_MS;
+    const progress = target.animated && following === "animated" && Math.abs(state.d - previousScroll) > 0.1;
+    previousScroll = state.d;
+    const moving = nativeRequest && target.animated && Date.now() - (state.Ya ?? 0) < USER_MOMENTUM_STALL_TIMEOUT_MS;
     if ((progress || moving) && (!aligned || moved || scheduledWork.has("g" /* checkFinishedScrollFrame */))) {
       checks = 0;
       return schedule(100);
     }
-    const pending = !state.ka && hasPendingInitialOffset(state);
+    const pending = !state.ha && hasPendingInitialOffset(state);
     const exhausted = ++checks > (pending && !silent ? 20 : 5);
     const silentLanding = Platform.OS === "android" && silent && aligned;
     const completion = state.initialScroll?.completion;
-    if (silentLanding && completion && completion.Oa !== "retried") {
+    if (silentLanding && completion && completion.Ka !== "retried") {
       const end = initialRetryOffset(ctx, target, landing);
-      completion.Oa = "retried";
+      completion.Ka = "retried";
       retryScroll(ctx, target, end >= 1 ? end - 1 : end + 1);
       if (state.scrollingTo !== target) return;
       scheduledWork.frame(
@@ -4408,14 +4263,14 @@ function checkFinishedScrollFallback(ctx) {
       return schedule(SILENT_INITIAL_SCROLL_RETRY_DELAY_MS);
     }
     const retry = !exhausted && (target.r ? scheduledWork.has("x" /* platformScrollCompletion */) || moved : nativeRequest && !aligned && (isEndAlignedLastItemTarget(ctx, target) || indexed && (moved || Platform.OS === "ios" && !target.animated)));
-    const retryJump = Platform.OS === "ios" && checks === 1 && !target.o && target.j?.jump && !state.b?.waiting;
+    const retryJump = Platform.OS === "ios" && checks === 1 && !target.o && target.h?.jump && !state.b?.waiting;
     if (retry || retryJump) {
       if (target.r) scheduledWork.cancel("x" /* platformScrollCompletion */);
       const animated = !!target.animated && !target.r;
       retryScroll(ctx, target, offset, animated);
       return schedule(animated ? USER_MOMENTUM_STALL_TIMEOUT_MS : 100);
     }
-    if (exhausted || silentLanding || state.ka && (!target.c || aligned) || canFinishInitial(ctx, target)) {
+    if (exhausted || silentLanding || state.ha && (!target.c || aligned) || canFinishInitial(ctx, target)) {
       if (nativeRequest && !following && !state.b?.waiting && !aligned) {
         cancelScroll(ctx, false);
       } else {
@@ -4430,19 +4285,19 @@ function checkFinishedScrollFallback(ctx) {
   };
   if (canFinishInitial(ctx, target)) return schedule(0);
   if (silent) return schedule(SILENT_INITIAL_SCROLL_RETRY_DELAY_MS);
-  const slow = waitForNative || target.c || !state.v;
+  const slow = waitForNative || target.c || !state.A;
   schedule(slow ? USER_MOMENTUM_STALL_TIMEOUT_MS : 100);
 }
 
 // src/core/stickyHeaders.ts
 function haveStickyHeadersChanged(state) {
   const headers = state.props.stickyHeaderIndicesSet;
-  return state.ca?.indices !== (headers?.size ? headers : void 0);
+  return state._?.indices !== (headers?.size ? headers : void 0);
 }
 function notifyStickyHeaderChange(state, index2) {
   const { onStickyHeaderChange } = state.props;
   if (index2 >= 0 && onStickyHeaderChange) {
-    const item = getDataItem(state, index2, state.M.get(state.d[index2]));
+    const item = getDataItem(state, index2, state.J.get(state.e[index2]));
     if (item !== void 0) onStickyHeaderChange({ index: index2, item });
   }
 }
@@ -4460,7 +4315,7 @@ function lastAtOrBefore(indices, value, layout) {
 }
 function getStickyHeaderPosition(state, index2) {
   const indices = state.props.stickyHeaderIndicesArr;
-  if (!state.ca?.sorted || state.ca.indices !== state.props.stickyHeaderIndicesSet) {
+  if (!state._?.sorted || state._.indices !== state.props.stickyHeaderIndicesSet) {
     return indices.indexOf(index2);
   }
   const position2 = lastAtOrBefore(indices, index2);
@@ -4489,7 +4344,7 @@ function motionFrames(distance, length) {
   return Math.max(MIN_MOTION_FRAMES, Math.ceil(Math.PI * distance / (MOTION_LEAD_VIEWPORTS * length)));
 }
 function getScrollStart(ctx, offset) {
-  const { Aa: androidContentSize, scrollingTo, scrollLength } = ctx.state;
+  const { wa: androidContentSize, scrollingTo, scrollLength } = ctx.state;
   if (androidContentSize === void 0 || !scrollingTo?.animated || scrollingTo.c || scrollingTo.r || scrollLength <= 0)
     return;
   const scroll = ctx.state.b?.motionOrigin ?? ctx.state.scroll;
@@ -4500,7 +4355,7 @@ function getScrollStart(ctx, offset) {
     return offset - Math.sign(offset - scroll) * scrollLength;
 }
 function captureSource(ctx, start, end) {
-  const { d: idCache, scroll } = ctx.state;
+  const { e: idCache, scroll } = ctx.state;
   const keys = /* @__PURE__ */ new Set();
   for (let i = start; i <= end; i++) keys.add(idCache[i]);
   const stickyIndex = peek$(ctx, "activeStickyIndex");
@@ -4509,13 +4364,13 @@ function captureSource(ctx, start, end) {
 }
 function prepareScroll(ctx, target, dispatch) {
   const state = ctx.state;
-  const android = state.Aa !== void 0;
+  const android = state.wa !== void 0;
   if (!android && (target.animated || Math.abs(target.targetOffset - state.scroll) < state.scrollLength)) {
     return dispatch(false);
   }
   const issued = ctx.state.b?.motionOrigin;
   if (target.animated && issued !== void 0 && Math.abs(issued - state.scroll) > 1) {
-    target.j = captureSource(ctx, state.startBuffered, state.endBuffered);
+    target.h = captureSource(ctx, state.startBuffered, state.endBuffered);
     state.scroll = issued;
   }
   const { scroll, scrollLength } = state;
@@ -4540,29 +4395,29 @@ function prepareScroll(ctx, target, dispatch) {
         target.targetOffset = getCurrentTargetOffset(ctx, target);
       if (target.animated && (target.targetOffset !== startOffset || scroll !== state.scroll || scrollLength !== state.scrollLength)) {
         planMotion();
-        state.k = void 0;
-        state.C?.();
+        state.j = void 0;
+        state.v?.();
         if (state.scrollingTo !== target) return;
       }
     }
-    const { E: startNoBuffer, S: endNoBuffer } = state;
-    if (target.j?.oa) return dispatch(prepared);
+    const { C: startNoBuffer, Q: endNoBuffer } = state;
+    if (target.h?.ea) return dispatch(prepared);
     const distance = Math.abs(state.scroll - target.targetOffset);
     if (!target.animated && startNoBuffer !== null && endNoBuffer !== null && distance > 1) {
-      const prior = ctx.state.b?.xa;
+      const prior = ctx.state.b?.ta;
       const source = captureSource(ctx, startNoBuffer, endNoBuffer);
-      if (prior) source.origin = { offset: state.u ?? prior.origin, stickyIndex: -1 };
-      source.oa = (!android || !!ctx.syncStickyOffset) && distance >= state.scrollLength;
-      target.j = source;
+      if (prior) source.origin = { offset: state.t ?? prior.origin, stickyIndex: -1 };
+      source.ea = (!android || !!ctx.syncStickyOffset) && distance >= state.scrollLength;
+      target.h = source;
     }
     dispatch(prepared);
   };
   const waitForExtent = needsAndroidExtent(ctx, target.targetOffset);
   if (!waitForExtent && !long) return send(false);
-  state.C?.();
+  state.v?.();
   if (state.scrollingTo !== target) return;
   state.a.timeout(send, USER_MOMENTUM_STALL_TIMEOUT_MS, "b" /* androidScroll */);
-  if (!waitForExtent && ctx.ra === void 0) scheduleAndroidScroll(ctx);
+  if (!waitForExtent && ctx.oa === void 0) scheduleAndroidScroll(ctx);
 }
 function doScrollTo(ctx, params) {
   var _a, _b, _c;
@@ -4572,12 +4427,17 @@ function doScrollTo(ctx, params) {
   const { q: refScroller, scrollingTo: target } = state;
   const scroller = refScroller.current;
   if (!scroller) {
+    if (isInitialScroll && target) {
+      state.a.frame(() => {
+        if (state.scrollingTo === target && refScroller.current) doScrollTo(ctx, params);
+      }, "x" /* platformScrollCompletion */);
+    }
     return;
   }
   const point = getNativeScrollPoint(ctx, offset, horizontal);
-  const source = !isAnimated ? target?.j : void 0;
-  state.G = void 0;
-  state.Ga = void 0;
+  const source = !isAnimated ? target?.h : void 0;
+  state.E = void 0;
+  state.Da = void 0;
   if (!isAnimated && !source) ctx.syncStickyOffset?.(horizontal ? point.x : point.y);
   if (isAnimated) {
     const motion = target?.r;
@@ -4594,8 +4454,8 @@ function doScrollTo(ctx, params) {
           target.targetOffset = end;
           motion.frames = motionFrames(Math.abs(end - issued), state.scrollLength);
           frame = progress = 0;
-          state.k = void 0;
-          state.C?.();
+          state.j = void 0;
+          state.v?.();
           if (state.scrollingTo !== target) return;
           state.a.frame(tick, "x" /* platformScrollCompletion */);
           return;
@@ -4634,30 +4494,30 @@ function doScrollTo(ctx, params) {
       if (state.scrollingTo !== target) return;
     }
   }
-  const sticky = source?.oa ? state.ca?.currentIndex ?? -1 : void 0;
-  if (source && sticky !== void 0 && (state.Aa === void 0 || sticky >= 0 || source.stickyIndex >= 0)) {
+  const sticky = source?.ea ? state._?.currentIndex ?? -1 : void 0;
+  if (source && sticky !== void 0 && (state.wa === void 0 || sticky >= 0 || source.stickyIndex >= 0)) {
     const refresh = () => set$(ctx, "e" /* stickySettle */, (peek$(ctx, "e" /* stickySettle */) ?? 0) + 1);
     const project = (index2) => {
       source.jump = {
         dispatch() {
           this.dispatch = void 0;
-          if (ctx.syncStickyOffset && state.ca?.indices !== state.props.stickyHeaderIndicesSet) {
-            state.C?.();
-            if (state.scrollingTo?.j?.jump !== this) return;
+          if (ctx.syncStickyOffset && state._?.indices !== state.props.stickyHeaderIndicesSet) {
+            state.v?.();
+            if (state.scrollingTo?.h?.jump !== this) return;
           }
           if (target?.o && getCurrentTargetOffset(ctx, target) !== offset) {
             ctx.scrollToEnd({ animated: false, viewOffset: target.viewOffset });
             return;
           }
-          const current = state.ca?.currentIndex ?? -1;
+          const current = state._?.currentIndex ?? -1;
           if (current !== index2 && current >= 0) {
             project(current);
             return;
           }
-          source.oa = false;
+          source.ea = false;
           scroller.scrollTo({ animated: false, ...point });
           if (state.scrollingTo === target) checkFinishedScrollFallback(ctx);
-          if (state.scrollingTo?.j === source && current !== source.stickyIndex) {
+          if (state.scrollingTo?.h === source && current !== source.stickyIndex) {
             set$(ctx, "activeStickyIndex", current);
             notifyStickyHeaderChange(state, current);
           }
@@ -4674,12 +4534,12 @@ function doScrollTo(ctx, params) {
     project(sticky);
     return;
   }
-  if (source) source.oa = false;
+  if (source) source.ea = false;
   scroller.scrollTo({ animated: isAnimated, ...point });
   if (state.scrollingTo !== target) return;
   if (isInitialScroll && state.initialScroll) {
     (_a = state.initialScroll).completion ?? (_a.completion = {});
-    (_b = state.initialScroll.completion)[_c = "Oa"] ?? (_b[_c] = "sent");
+    (_b = state.initialScroll.completion)[_c = "Ka"] ?? (_b[_c] = "sent");
   }
   if (isAnimated && Math.abs(state.scroll - offset) <= 1) {
     checkFinishedScroll(ctx);
@@ -4780,7 +4640,7 @@ function getInitialScrollTargetOffset(ctx, initialScroll) {
   const baseOffset = calculateOffsetForIndex(ctx, initialScroll.index);
   const target = {
     ...initialScroll,
-    $: isEndOfContentTarget(initialScroll, getDataLength(ctx.state))
+    Y: isEndOfContentTarget(initialScroll, getDataLength(ctx.state))
   };
   return alignScrollTarget(ctx, target, baseOffset);
 }
@@ -4807,7 +4667,7 @@ function getScrollTargetViewport(ctx, target, targetOffset) {
 function pinScrollTargetRenderRange(ctx, target, targetOffset) {
   const { state } = ctx;
   const { end, itemOffset, start } = getScrollTargetViewport(ctx, target, targetOffset);
-  const didChangePrefix = !target.animated && target.index === void 0 && target.$ && getDistanceFromStart(ctx, target.offset) <= EDGE_POSITION_EPSILON && materializeStartSeekPrefix(ctx, { itemOffset, targetOffset });
+  const didChangePrefix = !target.animated && target.index === void 0 && target.Y && getDistanceFromStart(ctx, target.offset) <= EDGE_POSITION_EPSILON && materializeStartSeekPrefix(ctx, { itemOffset, targetOffset });
   const materialized = materializeFixedLayoutStoreRangeAtOffsets(ctx, start, end);
   if (target.o) {
     prepareEndScroll(ctx, target);
@@ -4815,8 +4675,8 @@ function pinScrollTargetRenderRange(ctx, target, targetOffset) {
     syncLayoutStoreState(ctx);
   }
   if (target !== state.scrollingTo) return;
-  state.la = materialized.range;
-  if (materialized.range) state.k = void 0;
+  state.ia = materialized.range;
+  if (materialized.range) state.j = void 0;
 }
 function scrollTo(ctx, params) {
   const state = ctx.state;
@@ -4826,17 +4686,17 @@ function scrollTo(ctx, params) {
   const requestedOffset = precomputedWithViewOffset || scrollTarget.o ? rawOffset : calculateOffsetWithOffsetPosition(ctx, rawOffset, scrollTarget);
   const shouldPreserveRawInitialOffsetRequest = !!isInitialScroll && state.initialScroll?.kind === "offset";
   const destination = getCurrentTargetOffset(ctx, scrollTarget, requestedOffset);
-  state.Ba.length = 0;
-  state.$a = 0;
+  state.xa.length = 0;
+  state.Xa = 0;
   const target = noScrollingTo ? void 0 : Object.assign(scrollTarget, { targetOffset: destination });
   replaceScrollTarget(state, noScrollingTo ? state.scrollingTo : target);
   const prepareIndex = target?.index !== void 0 && target.landingRetries === void 0 && !!state.props.getFixedItemSize;
   if (target) {
-    state.ta = void 0;
+    state.qa = void 0;
     if (isInitialScroll && state.initialScroll?.completion)
-      state.initialScroll.completion.Oa = void 0;
+      state.initialScroll.completion.Ka = void 0;
     if (!isInitialScroll) {
-      state.w = void 0;
+      state.u = void 0;
       const pinOffset = target.landingRetries !== void 0 && target.index !== void 0 ? getCurrentTargetOffset(ctx, target) : destination;
       pinScrollTargetRenderRange(ctx, target, pinOffset);
       if (target !== state.scrollingTo) return;
@@ -4852,12 +4712,12 @@ function scrollTo(ctx, params) {
     const targetOffset = target?.targetOffset ?? destination;
     let offset = shouldPreserveRawInitialOffsetRequest ? requestedOffset : targetOffset;
     if (!animated || isInitialScroll) {
-      state.e = targetOffset;
+      state.d = targetOffset;
     }
     const initial = state.initialScroll;
     if (!state.p && (isInitialScroll || initial?.completion?.pendingOffset !== void 0)) {
       if (targetOffset > 1) {
-        state.ka = false;
+        state.ha = false;
         if (initial) {
           initial.completion ?? (initial.completion = {});
           initial.completion.pendingOffset = targetOffset;
@@ -4868,7 +4728,8 @@ function scrollTo(ctx, params) {
     }
     if (!isInitialScroll && target && Math.abs(state.scroll - targetOffset) > 1) {
       if (animated) {
-        if (!prepared && state.la) state.C?.();
+        if (resumeJumpBuffer(state) || !prepared && state.ia)
+          state.v?.();
       } else {
         updateScroll(ctx, targetOffset, true, { markHasScrolled: false, preparingIndex: prepareIndex });
       }
@@ -4881,7 +4742,7 @@ function scrollTo(ctx, params) {
     }
     if (forceScroll || !isInitialScroll || Platform.OS === "android") {
       if (scrollTarget.canSeekToStartEdge && target === state.scrollingTo && !state.b?.waiting && state.q.current && Math.abs(getDistanceFromStart(ctx, offset)) <= EDGE_POSITION_EPSILON) {
-        state.ta = {};
+        state.qa = {};
       }
       doScrollTo(ctx, { animated, horizontal, c: isInitialScroll, offset });
     } else {
@@ -4922,7 +4783,7 @@ function dispatchInitialScroll(ctx, params) {
   const itemSize = getItemSizeAtIndex(ctx, index2);
   scrollTo(ctx, {
     animated: false,
-    $: ctx.state.initialScroll?.kind === "offset" || isEndOfContentTarget(target, getDataLength(ctx.state)),
+    Y: ctx.state.initialScroll?.kind === "offset" || isEndOfContentTarget(target, getDataLength(ctx.state)),
     forceScroll,
     index: index2 !== void 0 && index2 >= 0 ? index2 : void 0,
     c: true,
@@ -4947,16 +4808,16 @@ function setInitialScrollTarget(ctx, target, options) {
 }
 function advanceCurrentInitialScrollSession(ctx, options) {
   const state = ctx.state;
-  const { initialScroll, ma: queuedInitialLayout, scrollingTo } = state;
+  const { initialScroll, ja: queuedInitialLayout, scrollingTo } = state;
   const isInitialScrollInProgress = !!scrollingTo?.c;
   const isOffset = initialScroll?.kind === "offset";
-  if (!initialScroll || state.Z || state.p || scrollingTo && !isInitialScrollInProgress || !isOffset && !queuedInitialLayout && !isInitialScrollInProgress)
+  if (!initialScroll || state.W || state.p || scrollingTo && !isInitialScrollInProgress || !isOffset && !queuedInitialLayout && !isInitialScrollInProgress)
     return false;
   const resolvedOffset = resolveInitialScrollOffset(ctx, initialScroll);
   const didOffsetChange = initialScroll.contentOffset === void 0 || Math.abs(initialScroll.contentOffset - resolvedOffset) > 1;
   if (!isOffset && (!options?.forceScroll || true) && !didOffsetChange && scrollingTo?.c && Math.abs(getIssuedOffset(scrollingTo) - resolvedOffset) <= 1)
     return false;
-  if (options?.forceScroll && (isOffset || isInitialScrollInProgress) && Math.abs(state.scroll - resolvedOffset) <= 1 && Math.abs(state.e - resolvedOffset) <= 1 && Math.abs(getObservedScrollOffset(ctx) - resolvedOffset) <= 1) {
+  if (options?.forceScroll && (isOffset || isInitialScrollInProgress) && Math.abs(state.scroll - resolvedOffset) <= 1 && Math.abs(state.d - resolvedOffset) <= 1 && Math.abs(getObservedScrollOffset(ctx) - resolvedOffset) <= 1) {
     if (isOffset && !scrollingTo) {
       finishInitialScroll(ctx, {
         preserveTarget: getDataLength(state) === 0,
@@ -4969,7 +4830,7 @@ function advanceCurrentInitialScrollSession(ctx, options) {
   if (!isOffset && didOffsetChange) {
     setInitialScrollTarget(ctx, { ...initialScroll, contentOffset: resolvedOffset });
   }
-  const forceScroll = options?.forceScroll ?? (!!queuedInitialLayout || (isOffset ? !!state.ea && state.scrollLength > 0 : isInitialScrollInProgress && didOffsetChange));
+  const forceScroll = options?.forceScroll ?? (!!queuedInitialLayout || (isOffset ? !!state.aa && state.scrollLength > 0 : isInitialScrollInProgress && didOffsetChange));
   dispatchInitialScroll(ctx, { forceScroll, resolvedOffset, target: initialScroll });
   return true;
 }
@@ -4982,24 +4843,24 @@ function retargetInitialScroll(target, dataLength, footerSize, padding, atEnd) {
     ...target,
     contentOffset: void 0,
     index: atEnd ? Math.max(0, dataLength - 1) : target.index,
-    sa: true,
-    viewOffset: -padding - (atEnd || isEndOfContentTarget(target, dataLength) || target.ia ? footerSize : 0),
+    pa: true,
+    viewOffset: -padding - (atEnd || isEndOfContentTarget(target, dataLength) || target.fa ? footerSize : 0),
     viewPosition: 1
   };
 }
 function canCorrectAnchor(ctx, anchor) {
   const { state } = ctx;
   const length = getDataLength(state);
-  return !state.isUnmounted && !state.scrollingTo && !state.b && !state.i && !state.H && length > 0 && (anchor.index === void 0 || anchor.index < length);
+  return !state.isUnmounted && !state.scrollingTo && !state.b && !state.i && !state.F && length > 0 && (anchor.index === void 0 || anchor.index < length);
 }
 function schedulePreservedEndAnchorCorrection(ctx) {
   const { state } = ctx;
-  const anchor = state.R;
+  const anchor = state.O;
   if (!anchor || state.a.has("s" /* initialScrollAlignment */) || !canCorrectAnchor(ctx, anchor))
     return false;
   const correct = () => {
-    if (state.R !== anchor || !canCorrectAnchor(ctx, anchor)) return;
-    const observed = typeof state.u === "number" && Number.isFinite(state.u) ? state.u : getObservedScrollOffset(ctx, state.e);
+    if (state.O !== anchor || !canCorrectAnchor(ctx, anchor)) return;
+    const observed = typeof state.t === "number" && Number.isFinite(state.t) ? state.t : getObservedScrollOffset(ctx, state.d);
     const offset = resolveInitialScrollOffset(ctx, anchor);
     if (Math.abs(offset - observed) <= 1) {
       anchor.lastRequestOffset = void 0;
@@ -5008,15 +4869,15 @@ function schedulePreservedEndAnchorCorrection(ctx) {
     }
     const scroller = state.q.current;
     if (!scroller) return;
-    if ((anchor.lastRequestTime === void 0 || (state.ab ?? 0) > anchor.lastRequestTime)) {
+    if ((anchor.lastRequestTime === void 0 || (state.Ya ?? 0) > anchor.lastRequestTime)) {
       anchor.lastRequestTime = Date.now();
       anchor.lastRequestOffset = observed;
       anchor.contentOffset = offset;
       state.scroll = offset;
       scroller.scrollTo({ animated: false, ...getNativeScrollPoint(ctx, offset) });
-      state.C?.();
+      state.v?.();
     }
-    if (state.R === anchor) state.a.frame(correct, "s" /* initialScrollAlignment */);
+    if (state.O === anchor) state.a.frame(correct, "s" /* initialScrollAlignment */);
   };
   {
     state.a.frame(correct, "s" /* initialScrollAlignment */);
@@ -5025,9 +4886,9 @@ function schedulePreservedEndAnchorCorrection(ctx) {
 }
 function clearFinishedBootstrapInitialScrollTargetIfMovedAway(ctx, observedOffset, nativeGeometryChanged) {
   const { state } = ctx;
-  const anchor = state.R;
+  const anchor = state.O;
   if (!anchor || state.scrollingTo) return;
-  const observed = observedOffset ?? getObservedScrollOffset(ctx, state.e);
+  const observed = observedOffset ?? getObservedScrollOffset(ctx, state.d);
   const target = anchor.contentOffset ?? resolveInitialScrollOffset(ctx, anchor);
   if (state.a.has("s" /* initialScrollAlignment */)) {
     if (nativeGeometryChanged) return;
@@ -5037,30 +4898,30 @@ function clearFinishedBootstrapInitialScrollTargetIfMovedAway(ctx, observedOffse
     if (observed >= Math.min(from, to) - overshoot - 1 && observed <= Math.max(from, to) + 1) return;
   }
   if (Math.abs(observed - target) <= 1) return;
-  if ((anchor.sa || anchor.ia) && peek$(ctx, "isAtEnd")) return;
+  if ((anchor.pa || anchor.fa) && peek$(ctx, "isAtEnd")) return;
   clearInitialScrollAnchor(state);
 }
 function updateInitialScrollAnchor(ctx, options) {
   const { state } = ctx;
-  const target = state.R;
+  const target = state.O;
   if (!target) return;
-  const { dataLength, initialScrollAtEnd, stylePaddingEnd, n: didDataChange, footerSize } = options;
+  const { dataLength, initialScrollAtEnd, stylePaddingEnd, m: didDataChange, footerSize } = options;
   if (didDataChange && !initialScrollAtEnd) {
     clearInitialScrollAnchor(state);
     return;
   }
-  if (!dataLength || footerSize !== void 0 && target.kind !== "end" && !target.ia && !isEndOfContentTarget(target, dataLength))
+  if (!dataLength || footerSize !== void 0 && target.kind !== "end" && !target.fa && !isEndOfContentTarget(target, dataLength))
     return;
   if (Math.abs(
-    getObservedScrollOffset(ctx, state.e) - (target.contentOffset ?? resolveInitialScrollOffset(ctx, target))
+    getObservedScrollOffset(ctx, state.d) - (target.contentOffset ?? resolveInitialScrollOffset(ctx, target))
   ) > 1) {
-    if (target.ia) {
-      target.ia = void 0;
-      target.sa = true;
+    if (target.fa) {
+      target.fa = void 0;
+      target.pa = true;
     }
     return;
   }
-  if (initialScrollAtEnd || target.sa) {
+  if (initialScrollAtEnd || target.pa) {
     const next = retargetInitialScroll(
       target,
       dataLength,
@@ -5069,11 +4930,11 @@ function updateInitialScrollAnchor(ctx, options) {
       initialScrollAtEnd
     );
     if (footerSize !== void 0 && next.index === target.index && next.viewOffset === target.viewOffset) {
-      next.ia = void 0;
+      next.fa = void 0;
     }
-    next.contentOffset = target.contentOffset ?? getObservedScrollOffset(ctx, state.e);
+    next.contentOffset = target.contentOffset ?? getObservedScrollOffset(ctx, state.d);
     state.a.cancel("s" /* initialScrollAlignment */);
-    state.R = next;
+    state.O = next;
     schedulePreservedEndAnchorCorrection(ctx);
   }
 }
@@ -5084,11 +4945,11 @@ function checkAllSizesKnown(state, start, end) {
     return false;
   }
   let hasMountedIndex = false;
-  for (const key2 of state.M.keys()) {
+  for (const key2 of state.J.keys()) {
     const index2 = state.indexByKey.get(key2);
     if (index2 !== void 0 && index2 >= start && index2 <= end) {
       hasMountedIndex = true;
-      const id = state.d[index2] ?? getId(state, index2);
+      const id = state.e[index2] ?? getId(state, index2);
       if (id === void 0 || !state.l.has(id)) {
         return false;
       }
@@ -5122,7 +4983,7 @@ function abortBootstrapRevealIfNeeded(ctx, bootstrap) {
 }
 function ensureBootstrapInitialScrollFrameTicker(ctx) {
   const { state } = ctx;
-  if (state.Z || !state.initialScroll?.bootstrap || state.a.has("p" /* initialScrollFrame */))
+  if (state.W || !state.initialScroll?.bootstrap || state.a.has("p" /* initialScrollFrame */))
     return;
   state.a.frame(() => {
     const bootstrap = state.initialScroll?.bootstrap;
@@ -5131,7 +4992,7 @@ function ensureBootstrapInitialScrollFrameTicker(ctx) {
     if (abortBootstrapRevealIfNeeded(ctx, bootstrap)) return;
     if (bootstrap.needsReevaluation) {
       bootstrap.needsReevaluation = false;
-      state.C?.({ forceFullItemPositions: true });
+      state.v?.({ forceFullItemPositions: true });
     }
     ensureBootstrapInitialScrollFrameTicker(ctx);
   }, "p" /* initialScrollFrame */);
@@ -5167,7 +5028,7 @@ function startBootstrapInitialScrollOnMount(ctx) {
 }
 function handleBootstrapInitialScrollDataChange(ctx, options) {
   const { state } = ctx;
-  const { dataLength, n: didDataChange, initialScrollAtEnd, replay, stylePaddingEnd } = options;
+  const { dataLength, m: didDataChange, initialScrollAtEnd, replay, stylePaddingEnd } = options;
   const initial = state.initialScroll;
   if (!initial) {
     updateInitialScrollAnchor(ctx, options);
@@ -5175,7 +5036,7 @@ function handleBootstrapInitialScrollDataChange(ctx, options) {
   }
   if (initial.kind === "offset") return;
   const hadFinished = !!state.p;
-  const retarget = dataLength > 0 && (initialScrollAtEnd || initial.sa);
+  const retarget = dataLength > 0 && (initialScrollAtEnd || initial.pa);
   if (!didDataChange && !replay && !retarget) return;
   const next = retarget ? retargetInitialScroll(initial, dataLength, peek$(ctx, "footerSize") || 0, stylePaddingEnd, initialScrollAtEnd) : initial;
   const changed = next.index !== initial.index || next.viewOffset !== initial.viewOffset;
@@ -5184,19 +5045,19 @@ function handleBootstrapInitialScrollDataChange(ctx, options) {
     armBootstrap(
       ctx,
       resolveInitialScrollOffset(ctx, next),
-      replay && hadFinished && !initial.bootstrap ? getObservedScrollOffset(ctx, state.e) : void 0
+      replay && hadFinished && !initial.bootstrap ? getObservedScrollOffset(ctx, state.d) : void 0
     );
   }
 }
 function handleBootstrapInitialScrollFooterLayout(ctx, options) {
   const { state } = ctx;
-  const target = state.initialScroll ?? state.R;
+  const target = state.initialScroll ?? state.O;
   if (!options.dataLength || !options.initialScrollAtEnd && !isEndOfContentTarget(target, options.dataLength))
     return;
   const initial = state.initialScroll;
   if (!initial) {
     updateInitialScrollAnchor(ctx, options);
-  } else if (initial.kind !== "offset" && (initial.bootstrap || initial.ia || state.scrollingTo?.c)) {
+  } else if (initial.kind !== "offset" && (initial.bootstrap || initial.fa || state.scrollingTo?.c)) {
     const next = retargetInitialScroll(
       initial,
       options.dataLength,
@@ -5211,7 +5072,7 @@ function handleBootstrapInitialScrollFooterLayout(ctx, options) {
       setInitialScrollTarget(ctx, next);
       armBootstrap(ctx, resolveInitialScrollOffset(ctx, next));
     } else {
-      initial.ia = void 0;
+      initial.fa = void 0;
     }
   }
 }
@@ -5245,10 +5106,10 @@ function evaluateBootstrapInitialScroll(ctx) {
   if (Math.abs(bootstrap.scroll - resolvedOffset) > 1) {
     bootstrap.scroll = resolvedOffset;
   } else {
-    if (!buffered || !visible.length || !visible.every((index2) => state.l.has(state.d[index2] ?? getId(state, index2))))
+    if (!buffered || !visible.length || !visible.every((index2) => state.l.has(state.e[index2] ?? getId(state, index2))))
       return;
     if (previous?.length === visible.length && visible.every((index2, i) => previous[i] === index2)) {
-      const landed = Platform.OS !== "android" && Math.abs(bootstrap.seedContentOffset - resolvedOffset) <= 1 && Math.abs(getObservedScrollOffset(ctx, state.e) - resolvedOffset) <= 1;
+      const landed = Platform.OS !== "android" && Math.abs(bootstrap.seedContentOffset - resolvedOffset) <= 1 && Math.abs(getObservedScrollOffset(ctx, state.d) - resolvedOffset) <= 1;
       settleBootstrap(ctx, resolvedOffset, !landed);
       return;
     }
@@ -5287,14 +5148,14 @@ function syncMountedContainer(ctx, containerIndex, itemIndex, options) {
   const {
     props: { itemsAreEqual, keyExtractor }
   } = state;
-  const assigned = options?.assigned ? state.T[containerIndex]?.item : void 0;
+  const assigned = options?.assigned ? state.R[containerIndex]?.item : void 0;
   const indexedData = state.indexedData;
   const item = assigned ? assigned.itemData : getDataItem(state, itemIndex, containerIndex);
   if (item === void 0 && indexedData.array) {
     return { didChangePosition: false, didRefreshData: false };
   }
   if (!assigned) updateContainerItemMetadata(state, containerIndex, itemIndex, item);
-  const itemKey = state.d[itemIndex] ?? getId(state, itemIndex);
+  const itemKey = state.e[itemIndex] ?? getId(state, itemIndex);
   const deferred = options?.deferred;
   const updateLayout = options?.updateLayout ?? true;
   let didChangePosition = false;
@@ -5322,7 +5183,7 @@ function syncMountedContainer(ctx, containerIndex, itemIndex, options) {
   if (assigned) return { didChangePosition, didRefreshData };
   set$(ctx, index(containerIndex), itemIndex, deferred);
   const prevData = peek$(ctx, data(containerIndex));
-  if (state.U?.batches === null && Object.is(prevData, item)) {
+  if (state.S?.batches === null && Object.is(prevData, item)) {
     refreshContainerData(ctx, containerIndex, deferred);
     didRefreshData = true;
   } else if (prevData !== item) {
@@ -5360,10 +5221,10 @@ function setupViewability(props, ctx) {
     devChecks?.duplicateConfig();
   }
   if (ctx) {
-    for (const id of ctx.da.keys()) {
+    for (const id of ctx.$.keys()) {
       if (!configIds.has(id)) {
         ctx.state.a.cancel(`viewability:${id}`);
-        ctx.da.delete(id);
+        ctx.$.delete(id);
       }
     }
   }
@@ -5385,19 +5246,19 @@ function getViewabilityStartOffset(config) {
   const startOffset = config?.startOffset ?? 0;
   return Number.isFinite(startOffset) && startOffset > 0 ? startOffset : 0;
 }
-function hasViewabilityConsumers(ctx, pairs = ctx.state?._) {
-  return !!ctx.Ta?.size || !!ctx.Sa?.size || !!pairs?.some((pair) => pair.onViewableItemsChanged);
+function hasViewabilityConsumers(ctx, pairs = ctx.state?.X) {
+  return !!ctx.Pa?.size || !!ctx.Oa?.size || !!pairs?.some((pair) => pair.onViewableItemsChanged);
 }
 function requestViewabilityRecalculation(ctx) {
   const state = ctx.state;
   if (state) {
-    state.k = void 0;
-    state.C?.();
+    state.j = void 0;
+    state.v?.();
   }
 }
 function recordViewabilityInteraction(ctx) {
-  if (!ctx.state.zb) {
-    ctx.state.zb = true;
+  if (!ctx.state.tb) {
+    ctx.state.tb = true;
     requestViewabilityRecalculation(ctx);
   }
 }
@@ -5433,22 +5294,22 @@ function updateViewableItems(ctx, pairs, scrollSize, start, end, startBuffered =
   let rows;
   for (const pair of pairs) {
     const { id, waitForInteraction } = pair.viewabilityConfig;
-    let current = ctx.da.get(id);
-    if (waitForInteraction && !ctx.state.zb) {
+    let current = ctx.$.get(id);
+    if (waitForInteraction && !ctx.state.tb) {
       ctx.state.a.cancel(`viewability:${id}`);
       if (current) current.minimumViewTime = void 0;
       continue;
     }
     if (!current) {
       current = { byContainer: [], end, endBuffered, start, startBuffered, viewableItems: [] };
-      ctx.da.set(id, current);
+      ctx.$.set(id, current);
     } else {
       current.start = start;
       current.end = end;
       current.startBuffered = startBuffered;
       current.endBuffered = endBuffered;
     }
-    rows ?? (rows = readRows(ctx, start, end, ctx.state.d));
+    rows ?? (rows = readRows(ctx, start, end, ctx.state.e));
     publishViewability(ctx, pair, current, rows, scrollSize, pair === pairs[pairs.length - 1]);
   }
 }
@@ -5461,11 +5322,11 @@ function publishViewability(ctx, pair, current, rows, scrollSize, publishAmounts
   const configId = config.id;
   const { start } = current;
   const startOffset = getViewabilityStartOffset(config);
-  scrollSize = Math.max(0, scrollSize - (state.lb ?? 0) - startOffset);
+  scrollSize = Math.max(0, scrollSize - (state.hb ?? 0) - startOffset);
   const area = config.viewAreaCoveragePercentThreshold;
   const threshold = area ?? config.itemVisiblePercentThreshold ?? 0;
   const minimumViewTime = Math.max(0, Number(config.minimumViewTime) || 0);
-  const allowsZeroCoverage = !minimumViewTime && !startOffset && !state.lb;
+  const allowsZeroCoverage = !minimumViewTime && !startOffset && !state.hb;
   const timerKey = `viewability:${configId}`;
   let timing = current.minimumViewTime;
   const { dataSource, dataKey } = state.props;
@@ -5482,7 +5343,7 @@ function publishViewability(ctx, pair, current, rows, scrollSize, publishAmounts
   const since = timing ? /* @__PURE__ */ new Map() : void 0;
   let nextDeadline;
   const indexOf = (token) => rows[token.index - start]?.key === token.key ? token.index : state.indexByKey.get(token.key);
-  const amounts = ctx.qa;
+  const amounts = ctx.na;
   if (publishAmounts) {
     for (const last of amounts.values()) {
       const index2 = indexOf(last);
@@ -5552,7 +5413,7 @@ function publishViewability(ctx, pair, current, rows, scrollSize, publishAmounts
           () => {
             if (current.minimumViewTime !== timing) return;
             timing.deadline = void 0;
-            const pairs = state._;
+            const pairs = state.X;
             const latest = pairs ? pairs.find((p) => p.viewabilityConfig.id === configId) : pair;
             if (latest && hasViewabilityConsumers(ctx, pairs ?? [latest])) {
               publishViewability(
@@ -5571,8 +5432,8 @@ function publishViewability(ctx, pair, current, rows, scrollSize, publishAmounts
       }
     }
   }
-  const sameSource = dataSource && current.g === state.g;
-  current.g = state.g;
+  const sameSource = dataSource && current.f === state.f;
+  current.f = state.f;
   if (!viewableItems && prefix === previous.length) return;
   viewableItems ?? (viewableItems = previous.slice(0, prefix));
   current.viewableItems = viewableItems;
@@ -5600,7 +5461,7 @@ function publishViewability(ctx, pair, current, rows, scrollSize, publishAmounts
 }
 function updateViewabilityAfterMutation(ctx, sourceLength, transformClampedIndex, contentUpdates) {
   const { state } = ctx;
-  const hasReset = () => state.L?.batches === null;
+  const hasReset = () => state.I?.batches === null;
   const transformViewabilityIndex = (index2) => index2 < 0 || !sourceLength ? -1 : transformClampedIndex(index2);
   function refresh(token) {
     if (contentUpdates && !contentUpdates.has(token.key)) return token;
@@ -5609,7 +5470,7 @@ function updateViewabilityAfterMutation(ctx, sourceLength, transformClampedIndex
     const item = getDataItem(state, index2, token.containerId);
     return index2 === token.index && item === token.item ? token : { ...token, index: index2, item };
   }
-  for (const [configId, current] of ctx.da) {
+  for (const [configId, current] of ctx.$) {
     if (hasReset()) return;
     for (const key2 of current.minimumViewTime?.since.keys() ?? []) {
       if (!state.indexByKey.has(key2)) current.minimumViewTime.since.delete(key2);
@@ -5634,7 +5495,7 @@ function updateViewabilityAfterMutation(ctx, sourceLength, transformClampedIndex
       }
     }
     if (removed.length) {
-      const pair = state._?.find((p) => p.viewabilityConfig.id === configId);
+      const pair = state.X?.find((p) => p.viewabilityConfig.id === configId);
       reportViewabilityChanges(current, removed, pair?.onViewableItemsChanged);
     }
     if (contentUpdates) continue;
@@ -5643,13 +5504,13 @@ function updateViewabilityAfterMutation(ctx, sourceLength, transformClampedIndex
     current.startBuffered = transformViewabilityIndex(current.startBuffered);
     current.endBuffered = transformViewabilityIndex(current.endBuffered);
   }
-  for (const [containerId, token] of ctx.qa) {
+  for (const [containerId, token] of ctx.na) {
     if (hasReset()) return;
     const next = refresh(token);
     if (!next) clearViewabilityAmount(ctx, token);
     else if (next !== token) {
       if (contentUpdates) publishViewabilityAmount(ctx, next);
-      else ctx.qa.delete(containerId);
+      else ctx.na.delete(containerId);
     }
   }
 }
@@ -5660,12 +5521,12 @@ function reportViewabilityChanges(current, changed, callback) {
   }
 }
 function publishViewabilityAmount(ctx, amount) {
-  ctx.qa.set(amount.containerId, amount);
-  notify(ctx.Sa, amount.containerId, amount);
+  ctx.na.set(amount.containerId, amount);
+  notify(ctx.Oa, amount.containerId, amount);
 }
 function clearViewabilityAmount(ctx, token) {
-  ctx.qa.delete(token.containerId);
-  notify(ctx.Sa, token.containerId, {
+  ctx.na.delete(token.containerId);
+  notify(ctx.Oa, token.containerId, {
     ...token,
     isViewable: false,
     percentOfScroller: 0,
@@ -5681,16 +5542,16 @@ function viewabilityKey(id, configId) {
   return `${id}:${configId}`;
 }
 function publishViewabilityToken(ctx, configId, token) {
-  const current = ctx.da.get(configId);
+  const current = ctx.$.get(configId);
   if (current) current.byContainer[token.containerId] = token;
-  if (ctx.Ta.size)
-    notify(ctx.Ta, viewabilityKey(token.containerId, configId), token);
+  if (ctx.Pa.size)
+    notify(ctx.Pa, viewabilityKey(token.containerId, configId), token);
 }
 function areViewabilityConfigsEqual(a, b) {
   return a?.id === b?.id && a?.itemVisiblePercentThreshold === b?.itemVisiblePercentThreshold && a?.minimumViewTime === b?.minimumViewTime && a?.startOffset === b?.startOffset && a?.viewAreaCoveragePercentThreshold === b?.viewAreaCoveragePercentThreshold && a?.waitForInteraction === b?.waitForInteraction;
 }
 function resetViewabilityTimers(ctx) {
-  for (const [configId, value] of ctx.da) {
+  for (const [configId, value] of ctx.$) {
     if (!value.minimumViewTime) continue;
     value.minimumViewTime = void 0;
     ctx.state.a.cancel(`viewability:${configId}`);
@@ -5698,8 +5559,8 @@ function resetViewabilityTimers(ctx) {
 }
 function clearViewability(ctx) {
   resetViewabilityTimers(ctx);
-  ctx.da.clear();
-  ctx.qa.clear();
+  ctx.$.clear();
+  ctx.na.clear();
 }
 
 // src/core/DataSourceMutationCoordinator.ts
@@ -5741,7 +5602,7 @@ function getDataSourcePrepend(batches) {
   }
 }
 function collectUpdates(ctx, operations, updated, invalidated) {
-  const { d: idCache, indexByKey } = ctx.state;
+  const { e: idCache, indexByKey } = ctx.state;
   let missing = false;
   let count = 0;
   for (const operation of operations) {
@@ -5767,7 +5628,7 @@ function collectUpdates(ctx, operations, updated, invalidated) {
   return true;
 }
 function snapshotAnchorPositions(ctx) {
-  const { d: idCache, na: idsInView, indexByKey, scrollingTo } = ctx.state;
+  const { e: idCache, la: idsInView, indexByKey, scrollingTo } = ctx.state;
   const positions = /* @__PURE__ */ new Map();
   const snapshot = (key2, index2) => {
     const offset = getLayoutOffset(ctx, index2);
@@ -5793,7 +5654,7 @@ function applyDataSourceMutationBatches(ctx, source, batches) {
   if (operations.some((operation) => operation.type === "reset")) {
     return "the data source requested a reset";
   }
-  const { d: idCache, indexByKey } = state;
+  const { e: idCache, indexByKey } = state;
   const updated = /* @__PURE__ */ new Map();
   const invalidatedKeys = /* @__PURE__ */ new Set();
   const removedKeys = /* @__PURE__ */ new Set();
@@ -5845,14 +5706,14 @@ function applyDataSourceMutationBatches(ctx, source, batches) {
   }
   if (resetReason) return resetReason;
   if (!contentUpdates) {
-    if (state.L?.batches) {
-      for (const batch of batches) state.L.batches.push(batch);
-    } else state.L = { anchors: snapshotAnchorPositions(ctx), batches: batches.slice() };
+    if (state.I?.batches) {
+      for (const batch of batches) state.I.batches.push(batch);
+    } else state.I = { anchors: snapshotAnchorPositions(ctx), batches: batches.slice() };
     const store = state.layout;
     if (!store || store instanceof RowLayoutStore) {
       const first = store ? store.applyMutations(operations) : 0;
       if (state.props.numColumns > 1 && state.props.overrideItemLayout && first !== void 0) {
-        state.Ca = Math.min(state.Ca ?? first, first);
+        state.za = Math.min(state.za ?? first, first);
       }
     } else {
       for (const op of operations) {
@@ -5863,19 +5724,19 @@ function applyDataSourceMutationBatches(ctx, source, batches) {
     }
   }
   if (!direct) {
-    state.d.length = 0;
+    state.e.length = 0;
     state.indexByKey = nextIndexByKey;
-    for (const [key2, index2] of nextIndexByKey) state.d[index2] = key2;
+    for (const [key2, index2] of nextIndexByKey) state.e[index2] = key2;
   }
   for (const key2 of removedKeys) {
     forgetItemSize(state, key2);
-    state.M.delete(key2);
-    state.F?.keys.delete(key2);
+    state.J.delete(key2);
+    state.D?.keys.delete(key2);
     notifyPosition$(ctx, key2, void 0);
   }
   for (const key2 of invalidatedKeys) forgetItemSize(state, key2);
-  for (const key2 of (updatesOnly ? updated : state.M).keys()) {
-    const containerId = state.M.get(key2);
+  for (const key2 of (updatesOnly ? updated : state.J).keys()) {
+    const containerId = state.J.get(key2);
     const index2 = nextIndexByKey.get(key2);
     if (containerId !== void 0 && index2 !== void 0) {
       const changed = updatesOnly || updated.has(key2);
@@ -5900,18 +5761,18 @@ function applyDataSourceMutationBatches(ctx, source, batches) {
   }
   const finalLength = batches.at(-1)?.length ?? source.getLength();
   const transformClampedIndex = (index2) => finalLength > 0 ? Math.min(finalLength - 1, Math.max(0, transformDataSourceIndex(index2, operations))) : 0;
-  if (!contentUpdates) state.k = void 0;
+  if (!contentUpdates) state.j = void 0;
   if (!updatesOnly) {
-    state.na = state.na.filter((key2) => nextIndexByKey.has(key2));
-    if (state.Pa) {
-      const index2 = nextIndexByKey.get(state.Pa.key);
-      state.Pa = index2 === void 0 ? void 0 : { ...state.Pa, index: index2 };
+    state.la = state.la.filter((key2) => nextIndexByKey.has(key2));
+    if (state.La) {
+      const index2 = nextIndexByKey.get(state.La.key);
+      state.La = index2 === void 0 ? void 0 : { ...state.La, index: index2 };
     }
     const activeStickyIndex = peek$(ctx, "activeStickyIndex");
     if (activeStickyIndex >= 0) {
       set$(ctx, "activeStickyIndex", finalLength > 0 ? transformClampedIndex(activeStickyIndex) : -1);
     }
-    state.la = void 0;
+    state.ia = void 0;
     const { scrollingTo, initialScroll } = state;
     if (scrollingTo?.index !== void 0) scrollingTo.index = transformClampedIndex(scrollingTo.index);
     if (initialScroll?.index !== void 0) initialScroll.index = transformClampedIndex(initialScroll.index);
@@ -5921,9 +5782,9 @@ function applyDataSourceMutationBatches(ctx, source, batches) {
     }
     state.startBuffered = finalLength > 0 ? transformClampedIndex(state.startBuffered) : -1;
     state.endBuffered = finalLength > 0 ? transformClampedIndex(state.endBuffered) : -1;
-    state.E = state.E === null || finalLength === 0 ? null : transformClampedIndex(state.E);
-    state.S = state.S === null || finalLength === 0 ? null : transformClampedIndex(state.S);
-    state.va = state.va === void 0 ? void 0 : transformClampedIndex(state.va);
+    state.C = state.C === null || finalLength === 0 ? null : transformClampedIndex(state.C);
+    state.Q = state.Q === null || finalLength === 0 ? null : transformClampedIndex(state.Q);
+    state.ra = state.ra === void 0 ? void 0 : transformClampedIndex(state.ra);
   }
   updateViewabilityAfterMutation(ctx, finalLength, transformClampedIndex, contentUpdates);
 }
@@ -5936,17 +5797,17 @@ function resetLayoutCachesForDataChange(state) {
 
 // src/core/scheduleContainerLayout.ts
 function getContainerLayoutEffectScope(ctx) {
-  const scheduledIds = ctx.ra;
-  ctx.ra = void 0;
+  const scheduledIds = ctx.oa;
+  ctx.oa = void 0;
   if (scheduledIds === void 0) {
     return void 0;
   }
   const state = ctx.state;
   let targetContainerIds = scheduledIds;
-  if (targetContainerIds && state.F?.keys.size) {
+  if (targetContainerIds && state.D?.keys.size) {
     targetContainerIds = new Set(targetContainerIds);
-    for (const itemKey of state.F.keys) {
-      const containerId = state.M.get(itemKey);
+    for (const itemKey of state.D.keys) {
+      const containerId = state.J.get(itemKey);
       if (containerId !== void 0) {
         targetContainerIds.add(containerId);
       }
@@ -5955,10 +5816,10 @@ function getContainerLayoutEffectScope(ctx) {
   return targetContainerIds;
 }
 function scheduleContainerLayout(ctx, target) {
-  const isAlreadyScheduled = ctx.ra !== void 0;
-  const previousIds = ctx.ra;
+  const isAlreadyScheduled = ctx.oa !== void 0;
+  const previousIds = ctx.oa;
   if (target === void 0) {
-    ctx.ra = null;
+    ctx.oa = null;
   } else if (previousIds !== null) {
     let nextIds = previousIds;
     if (!nextIds) {
@@ -5970,7 +5831,7 @@ function scheduleContainerLayout(ctx, target) {
         nextIds.add(containerId);
       }
     }
-    ctx.ra = nextIds;
+    ctx.oa = nextIds;
   }
   if (!isAlreadyScheduled) {
     const nextEpoch = (peek$(ctx, "b" /* containerLayoutEpoch */) ?? 0) + 1;
@@ -5978,9 +5839,9 @@ function scheduleContainerLayout(ctx, target) {
   }
 }
 function measureRowsSkippedWhileHidden(ctx) {
-  const containerIds = ctx.mb;
+  const containerIds = ctx.ib;
   if (containerIds) {
-    ctx.mb = void 0;
+    ctx.ib = void 0;
     scheduleContainerLayout(ctx, containerIds);
   }
 }
@@ -5993,7 +5854,7 @@ function prepareFreshLayoutStore(ctx) {
   const state = ctx.state;
   const { l: sizesKnown, sizes, props } = state;
   const previous = resetLayoutIdentities(state);
-  if (state.I) clearItemSizeHistory(state);
+  if (state.G) clearItemSizeHistory(state);
   else clearChangedFixedSizes(state);
   const hasHistory = sizesKnown.size || sizes.size;
   const needsPrefix = state.initialScroll && state.initialScroll.kind !== "offset";
@@ -6014,7 +5875,7 @@ function prepareFreshLayoutStore(ctx) {
           return;
         }
         if (sizesKnown.has(key2) || sizes.has(key2)) {
-          state.d[index2] = key2;
+          state.e[index2] = key2;
           state.indexByKey.set(key2, index2);
         }
       };
@@ -6030,7 +5891,7 @@ function prepareFreshLayoutStore(ctx) {
         const index2 = Number(key2);
         if (index2 < length) {
           sizes.set(key2, size);
-          state.d[index2] = key2;
+          state.e[index2] = key2;
           state.indexByKey.set(key2, index2);
         }
       }
@@ -6040,17 +5901,17 @@ function prepareFreshLayoutStore(ctx) {
   rebuildLayoutStoreExact(ctx);
   syncActiveRowLayoutStoreSpans(ctx);
   if (props.getFixedItemSize) sampleFixedItemSizes(ctx);
-  state.wa = state.g;
-  state.k = void 0;
+  state.sa = state.f;
+  state.j = void 0;
   syncLayoutStoreState(ctx);
 }
 function prepareDataLayout(ctx) {
   const state = ctx.state;
   syncLayoutStoreStructure(ctx);
   syncActiveRowLayoutStoreSpans(ctx);
-  state.wa = state.g;
-  if (state.U?.batches) return false;
-  if (!state.U && reconcileLayoutStoreDataChange(ctx)) return true;
+  state.sa = state.f;
+  if (state.S?.batches) return false;
+  if (!state.S && reconcileLayoutStoreDataChange(ctx)) return true;
   clearItemSizeHistory(state);
   resetLayoutCachesForDataChange(state);
   state.layout?.setEstimatedSize(getLayoutStorePropEstimatedSize(ctx));
@@ -6086,8 +5947,8 @@ function initializeInitialScrollOnMount(ctx, options) {
   const offset = options.initialContentOffset ?? 0;
   if (target && target.kind !== "offset") {
     const preserveForFooterLayout = target.kind === "end" && options.hasFooterComponent;
-    if (target.contentOffset === void 0 || !!target.ia !== preserveForFooterLayout) {
-      setInitialScrollTarget(ctx, { contentOffset: offset, index: target.index, ia: preserveForFooterLayout });
+    if (target.contentOffset === void 0 || !!target.fa !== preserveForFooterLayout) {
+      setInitialScrollTarget(ctx, { contentOffset: offset, index: target.index, fa: preserveForFooterLayout });
     }
     startBootstrapInitialScrollOnMount(ctx);
   } else if (!options.alwaysDispatchInitialScroll && !offset) {
@@ -6098,7 +5959,7 @@ function initializeInitialScrollOnMount(ctx, options) {
 function handleInitialScrollDataChange(ctx, options) {
   const {
     dataLength,
-    n: didDataChange,
+    m: didDataChange,
     didStartFreshData,
     initialScrollAtEnd,
     latestInitialScroll,
@@ -6106,20 +5967,20 @@ function handleInitialScrollDataChange(ctx, options) {
     useBootstrapInitialScroll
   } = options;
   const state = ctx.state;
-  const replay = dataLength > 0 && (!state.nb || !!didStartFreshData);
+  const replay = dataLength > 0 && (!state.jb || !!didStartFreshData);
   if (didStartFreshData) {
     cancelImperativeScroll(state);
     syncScrollActive(ctx);
-    state.W = false;
-    state.G = void 0;
-    state.J = void 0;
-    state.P = void 0;
+    state.U = false;
+    state.E = void 0;
+    state.H = void 0;
+    state.M = void 0;
     set$(ctx, "isFollowingEnd", false);
     state.i = void 0;
-    state.h = false;
+    state.g = false;
   }
   if (replay) {
-    state.nb = true;
+    state.jb = true;
     state.a.cancel("p" /* initialScrollFrame */);
     state.a.cancel("r" /* initialScrollLayout */);
     clearPreservedInitialScrollTarget(state);
@@ -6129,12 +5990,12 @@ function handleInitialScrollDataChange(ctx, options) {
   if (useBootstrapInitialScroll) {
     handleBootstrapInitialScrollDataChange(ctx, {
       dataLength,
-      n: didDataChange,
+      m: didDataChange,
       initialScrollAtEnd,
       replay,
       stylePaddingEnd
     });
-  } else if (replay && !didStartFreshData && state.initialScroll && state.ma) {
+  } else if (replay && !didStartFreshData && state.initialScroll && state.ja) {
     if (state.p) {
       if (state.initialScroll.kind !== "offset") return;
       resetInitialRenderState(ctx, { resetInitialScroll: true });
@@ -6144,121 +6005,96 @@ function handleInitialScrollDataChange(ctx, options) {
 }
 
 // src/utils/findAvailableContainers.ts
-function findAvailableContainers(ctx, needNewContainers, startBuffered, endBuffered, pendingRemoval, protectedKeys, reverseItemOrder = false, pinned, prepared) {
-  const numNeeded = needNewContainers.length;
-  if (numNeeded === 0) {
-    return [];
-  }
-  const numContainers = peek$(ctx, "numContainers");
-  const state = ctx.state;
-  const { T: containerSlots, ob: stickyContainerPool } = state;
-  const { stickyHeaderIndicesSet, recycleItems } = state.props;
-  const canReuseAssigned = !recycleItems || !state.props.hasItemLayoutAnimationInternal;
-  const focusedContainerIndex = void 0;
-  const allocations = new Array(numNeeded);
-  const createPool = () => ({
+function pool() {
+  return {
+    cursor: 0,
     free: [],
-    groups: /* @__PURE__ */ new Map(),
-    next: 0
+    groups: /* @__PURE__ */ new Map()
+  };
+}
+function findAvailableContainers(ctx, needNewContainers, startBuffered, endBuffered, pendingRemoval, protectedKeys, reverseItemOrder = false, pinned, prepared) {
+  if (!needNewContainers.length) return [];
+  const { state } = ctx;
+  const { R: containerSlots, kb: stickyContainerPool, indexByKey, props } = state;
+  const { stickyHeaderIndicesSet, recycleItems } = props;
+  const normal = pool();
+  const sticky = stickyHeaderIndicesSet.size ? pool() : void 0;
+  const owner = (i) => sticky && stickyHeaderIndicesSet.has(i) ? sticky : normal;
+  const allocations = needNewContainers.map((index2) => {
+    const row = prepared?.get(index2) ?? createContainerAllocation(state, index2);
+    if (row.itemType !== void 0) row.itemType = String(row.itemType);
+    const { groups } = owner(index2);
+    const group = groups.get(row.itemType);
+    if (group) group.rows.push(row);
+    else groups.set(row.itemType, { rows: [row], slots: [] });
+    return row;
   });
-  const normal = createPool();
-  const sticky = stickyHeaderIndicesSet.size ? createPool() : void 0;
+  const numContainers = peek$(ctx, "numContainers");
+  const focused = void 0;
+  const candidates = [];
   const fallback = [];
-  const forIndex = (index2) => sticky && stickyHeaderIndicesSet.has(index2) ? sticky : normal;
-  for (let order = 0; order < numNeeded; order++) {
-    const itemIndex = needNewContainers[order];
-    const request = prepared?.get(itemIndex) ?? createContainerAllocation(state, itemIndex);
-    if (request.itemType !== void 0) request.itemType = String(request.itemType);
-    allocations[order] = request;
-    const { groups } = forIndex(itemIndex);
-    const group = groups.get(request.itemType);
-    if (group) group.requests.push(request);
-    else groups.set(request.itemType, { next: 0, requests: [request] });
-  }
-  const reserve = (pool, slot) => {
+  const reserve = (target, slot) => {
     const type = containerSlots[slot]?.item?.itemType;
-    if (type === void 0) pool.free.push(slot);
+    if (type === void 0) target.free.push(slot);
     else {
-      const group = pool.groups.get(type);
-      if (group && group.next < group.requests.length) group.requests[group.next++].containerIndex = slot;
-      else if (pool === normal) fallback.push(slot);
+      const group = target.groups.get(type);
+      if (group && group.slots.length < group.rows.length) group.slots.push(slot);
+      else if (target === normal) fallback.push(slot);
     }
   };
-  const normalCandidates = [];
-  for (let containerIndex = 0; containerIndex < numContainers; containerIndex++) {
-    const key2 = peek$(ctx, key(containerIndex));
-    const isPendingRemoval = !!pendingRemoval?.has(containerIndex);
-    if (key2 !== void 0 && (protectedKeys?.has(key2) || containerIndex === focusedContainerIndex && !isPendingRemoval) && state.indexByKey.has(key2))
-      continue;
-    if (stickyContainerPool.has(containerIndex)) {
-      if (sticky && (key2 === void 0 || isPendingRemoval)) reserve(sticky, containerIndex);
-    } else if (key2 === void 0 || isPendingRemoval) {
-      normalCandidates.push({
-        containerIndex,
-        distance: isPendingRemoval || !recycleItems ? Number.POSITIVE_INFINITY : 0
-      });
-    } else if (canReuseAssigned) {
-      const index2 = state.indexByKey.get(key2);
-      if (index2 !== void 0 && (index2 < startBuffered || index2 > endBuffered) && !pinned?.has(index2)) {
-        const distance = index2 < startBuffered ? startBuffered - index2 : index2 - endBuffered;
-        normalCandidates.push({ containerIndex, distance });
-      }
+  for (let slot = 0; slot < numContainers; slot++) {
+    const key2 = peek$(ctx, key(slot));
+    const removed = pendingRemoval?.has(slot);
+    const index2 = key2 === void 0 ? void 0 : indexByKey.get(key2);
+    if (index2 !== void 0 && (protectedKeys?.has(key2) || slot === focused && !removed)) continue;
+    const free = removed || key2 === void 0;
+    if (stickyContainerPool.has(slot)) {
+      if (free && sticky) reserve(sticky, slot);
+    } else if (free) {
+      candidates.push({ distance: removed || !recycleItems ? Infinity : 0, slot });
+    } else if (index2 !== void 0 && (!recycleItems || !props.hasItemLayoutAnimationInternal) && !pinned?.has(index2)) {
+      const distance = Math.max(startBuffered - index2, index2 - endBuffered);
+      if (distance > 0) candidates.push({ distance, slot });
     }
   }
   if (normal.groups.size) {
-    normalCandidates.sort(comparatorByDistance);
-    for (const { containerIndex } of normalCandidates) reserve(normal, containerIndex);
+    candidates.sort((a, b) => b.distance - a.distance);
+    for (const { slot } of candidates) reserve(normal, slot);
   }
-  let nextNewContainerIndex = numContainers;
-  let nextFallback = 0;
-  for (const request of allocations) {
-    if (request.containerIndex < 0) {
-      const target = forIndex(request.itemIndex);
-      const slot = target.free[target.next++] ?? (target === normal ? fallback[nextFallback++] : void 0);
-      if (slot === void 0) {
-        request.containerIndex = nextNewContainerIndex++;
-        if (target === sticky) stickyContainerPool.add(request.containerIndex);
-        continue;
-      }
-      request.containerIndex = slot;
+  let next = numContainers;
+  let spare = 0;
+  for (const row of allocations) {
+    const target = owner(row.itemIndex);
+    const group = target.groups.get(row.itemType);
+    if (group.rows[group.slots.length] !== row) continue;
+    let slot = target.free[target.cursor++] ?? (target === normal ? fallback[spare++] : void 0);
+    if (slot === void 0) {
+      slot = next++;
+      if (target === sticky) stickyContainerPool.add(slot);
     }
-    pendingRemoval?.delete(request.containerIndex);
+    group.slots.push(slot);
   }
-  if (numNeeded > 1) {
-    const containerIndices = [];
-    const buffered = (index2) => index2 >= startBuffered && index2 <= endBuffered;
-    const compare = (a, b) => Number(buffered(b.itemIndex)) - Number(buffered(a.itemIndex)) || (reverseItemOrder ? b.itemIndex - a.itemIndex : a.itemIndex - b.itemIndex);
-    const reorder = (group) => {
-      if (group.length < 2) return;
-      let slotsSorted = true;
-      let itemsSorted = true;
-      for (let i = 1; i < group.length; i++) {
-        if (group[i - 1].containerIndex > group[i].containerIndex) slotsSorted = false;
-        if (itemsSorted && compare(group[i - 1], group[i]) > 0) itemsSorted = false;
+  const buffered = (i) => i >= startBuffered && i <= endBuffered;
+  const compare = (a, b) => Number(buffered(b.itemIndex)) - Number(buffered(a.itemIndex)) || (reverseItemOrder ? b.itemIndex - a.itemIndex : a.itemIndex - b.itemIndex);
+  const pair = (target) => {
+    for (const { rows, slots } of target.groups.values()) {
+      if (rows.length > 1) {
+        slots.sort((a, b) => a - b);
+        rows.sort(compare);
       }
-      if (slotsSorted && itemsSorted) return;
-      containerIndices.length = 0;
-      for (const request of group) containerIndices.push(request.containerIndex);
-      if (!slotsSorted) containerIndices.sort(comparatorByIndex);
-      if (!itemsSorted) group.sort(compare);
-      for (let i = 0; i < group.length; i++) group[i].containerIndex = containerIndices[i];
-    };
-    for (const group of normal.groups.values()) reorder(group.requests);
-    if (sticky) for (const group of sticky.groups.values()) reorder(group.requests);
-  }
+      for (let i = 0; i < rows.length; i++) {
+        rows[i].containerIndex = slots[i];
+        pendingRemoval?.delete(slots[i]);
+      }
+    }
+  };
+  pair(normal);
+  if (sticky) pair(sticky);
   if (devChecks && !isSparePoolPending(state)) {
-    const numContainersPooled = peek$(ctx, "numContainersPooled") ?? Number.POSITIVE_INFINITY;
-    if (nextNewContainerIndex > numContainersPooled) {
-      devChecks?.poolExhausted(numContainers, numContainersPooled, numNeeded, nextNewContainerIndex);
-    }
+    const pooled = peek$(ctx, "numContainersPooled") ?? Infinity;
+    if (next > pooled) devChecks.poolExhausted(numContainers, pooled, allocations.length, next);
   }
   return allocations;
-}
-function comparatorByDistance(a, b) {
-  return b.distance - a.distance;
-}
-function comparatorByIndex(a, b) {
-  return a - b;
 }
 
 // src/core/reconcileContainers.ts
@@ -6267,7 +6103,7 @@ function releaseDistantHeaders(ctx, range, remove) {
   const { state } = ctx;
   const layout = state.layout;
   const stickyArray = state.props.stickyHeaderIndicesArr;
-  for (const containerIndex of state.ob) {
+  for (const containerIndex of state.kb) {
     const itemKey = peek$(ctx, key(containerIndex));
     if (itemKey === void 0 || protectedContainerKeys?.has(itemKey)) continue;
     const itemIndex = state.indexByKey.get(itemKey);
@@ -6287,7 +6123,7 @@ function reconcileContainers(ctx, range) {
   const { state } = ctx;
   const {
     dataLength,
-    n: didDataChange,
+    m: didDataChange,
     pinned,
     prevNumContainers,
     protectedContainerKeys,
@@ -6295,11 +6131,11 @@ function reconcileContainers(ctx, range) {
     stickyHeadersChanged
   } = range;
   const {
-    M: containerItemKeys,
-    d: idCache,
+    J: containerItemKeys,
+    e: idCache,
     indexByKey,
     props: { keyExtractor, stickyHeaderIndicesSet },
-    ob: stickyContainerPool,
+    kb: stickyContainerPool,
     startBuffered,
     endBuffered
   } = state;
@@ -6377,7 +6213,7 @@ function reconcileContainers(ctx, range) {
         set$(ctx, index(containerIndex), i, deferred);
         set$(ctx, data(containerIndex), itemData, deferred);
         containerItemKeys.set(id, containerIndex);
-        state.F?.keys.add(id);
+        state.D?.keys.add(id);
         if (containerIndex >= numContainers) {
           numContainers = containerIndex + 1;
         }
@@ -6393,16 +6229,16 @@ function reconcileContainers(ctx, range) {
         }
       }
     }
-    if (state.F?.keys.size === 0) {
-      state.F = void 0;
+    if (state.D?.keys.size === 0) {
+      state.D = void 0;
     }
   }
   let didChangePositions = false;
   let didChangeIndex = false;
   const canReuse = layout && !isHorizontalRTL(state);
-  const syncOnlyChanged = canReuse && layout.Eb === layout.z && state.pb === scrollAdjustPending && !didDataChange && !state.n && !range.forceFullItemPositions;
-  if (layout) layout.Eb = layout.z;
-  state.pb = canReuse ? scrollAdjustPending : void 0;
+  const syncOnlyChanged = canReuse && layout.yb === layout.B && state.lb === scrollAdjustPending && !didDataChange && !state.m && !range.forceFullItemPositions;
+  if (layout) layout.yb = layout.B;
+  state.lb = canReuse ? scrollAdjustPending : void 0;
   const syncSlot = (i) => {
     const key2 = peek$(ctx, key(i));
     if (key2 === void 0 || pendingRemoval?.has(i)) return;
@@ -6445,38 +6281,231 @@ function reconcileContainers(ctx, range) {
     scheduleContainerLayout(ctx, changedContainerIds);
   }
 }
+
+// src/core/Viewport.ts
+var Viewport = class {
+  constructor(ctx, offset, distance, speed, project) {
+    this.ctx = ctx;
+    this.offset = offset;
+    this.pending = 0;
+    this.scroll = 0;
+    this.end = 0;
+    this.top = 0;
+    this.bottom = 0;
+    const { state } = ctx;
+    const { scrollLength: length, scrollingTo: target } = state;
+    this.includeMinimum = !isHorizontalRTL(state);
+    this.total = this.contentSize();
+    this.inset = getStartOffsetAdjustment(ctx);
+    this.read(offset);
+    if (speed) state.Ea = speed > 0 ? 1 : -1;
+    const bias = getRenderBufferMultiplier(state, this.scroll, distance);
+    let before = distance * (2 - bias);
+    let after = distance * bias;
+    if (target?.animated) {
+      const delta = getIssuedOffset(target) - offset;
+      const travel = Math.abs(delta);
+      const step = state.Xa;
+      const limit = length * MAX_ANIMATED_SCROLL_VIEWPORTS;
+      const lead = target.r ? Math.max(distance * 1.5, Math.min(target.r.lead, travel)) : distance * 1.5 + Math.min(step, travel, limit);
+      if (delta > 0) after = lead;
+      if (delta < 0) before = lead;
+      if (Platform.OS === "ios" && travel > lead) {
+        const acceleration = target.previousScrollDelta ? step - target.previousScrollDelta : length;
+        const ahead = step ? Math.min(2 * step + 3 * acceleration, travel, 2 * limit) : travel / 32;
+        if (ahead > lead && ahead <= 2 * limit) {
+          if (delta > 0) before = distance / 2;
+          else after = distance / 2;
+          this.extra = this.scroll + (delta > 0 ? ahead - length : -ahead);
+        }
+      }
+    }
+    const shift = project ? Math.max(-1, Math.min(1, speed / 4)) * Math.max(0, Math.min(before, after)) : 0;
+    if (state.synchronousScrollActive && shift && !state.scrollPreparation) {
+      const lead = Math.min(Math.abs(speed) * 80, length * 1.5);
+      if (speed > 0) after = Math.max(after, lead - shift);
+      else before = Math.max(before, lead + shift);
+    }
+    this.before = before;
+    this.after = after;
+    this.projection = shift;
+    this.bounds();
+  }
+  contentSize() {
+    return getContentSize(this.ctx, this.includeMinimum);
+  }
+  itemOffset(offset) {
+    return getItemSpaceOffset(this.ctx, offset, this.pending, this.inset);
+  }
+  clamp(scroll) {
+    return getRenderScrollOffset(this.ctx, scroll, this.total, this.inset);
+  }
+  read(offset) {
+    this.offset = offset;
+    this.pending = peek$(this.ctx, "c" /* scrollAdjustPending */) ?? 0;
+    this.scroll = this.clamp(this.itemOffset(offset));
+  }
+  bounds() {
+    const { state } = this.ctx;
+    const start = state.props.hasExternalScroll ? this.scroll : Math.max(0, this.scroll);
+    this.end = getRenderViewportEnd(state, this.scroll, start, this.offset);
+    this.top = start - this.before + this.projection;
+    this.bottom = getBufferedRenderEnd(state, this.end, start, this.before, this.after, this.projection);
+  }
+  move(offset, total = this.total) {
+    this.total = total;
+    this.read(offset);
+    this.bounds();
+  }
+  // Keep any native coverage added by cover() until the model actually moves.
+  settle(offset) {
+    const previous = this.scroll;
+    this.read(offset);
+    if (previous === this.scroll) return false;
+    this.bounds();
+    return true;
+  }
+  cover(observed, adjusted) {
+    const start = observed === void 0 ? this.scroll : this.itemOffset(observed);
+    const end = start + this.ctx.state.scrollLength;
+    if (!adjusted && (observed === void 0 || start >= this.top && end <= this.bottom)) return false;
+    this.top = Math.min(this.top, start);
+    this.bottom = Math.max(this.bottom, end);
+    return true;
+  }
+  fits() {
+    const bounds = this.ctx.state.j;
+    return bounds && (bounds.top !== null || bounds.bottom !== null) && (bounds.top === null || this.top > bounds.top) && (bounds.bottom === null || this.bottom < bounds.bottom);
+  }
+  // Visibility, the anchor, and the mounted window have different edge rules.
+  // Compute all three in one ordered pass. A scroll within an existing buffer
+  // can stop after the last visible row, including all cells sharing its top.
+  sample(layout, range, cached = false) {
+    const { ctx, scroll, end, top, bottom } = this;
+    const { state } = ctx;
+    const { props, A: ready, j: bounds } = state;
+    const offset = getViewabilityStartOffset(props.viewabilityConfig);
+    const threshold = offset >= state.scrollLength ? Infinity : offset > 0 ? scroll + offset : void 0;
+    let start = range?.start ?? 0;
+    let last = range?.end ?? -1;
+    if (cached) {
+      if (threshold === void 0 && bounds?.containsVisibleRange?.(scroll, end)) return state.C;
+      start = state.startBuffered ?? -1;
+      last = state.endBuffered ?? -1;
+      if (start < 0 || last < start) return;
+      if (bounds) bounds.containsVisibleRange = void 0;
+    }
+    let visible = null;
+    let through = null;
+    let first = null;
+    let anchor;
+    let mount = null;
+    let tail = null;
+    let low = null;
+    let high = null;
+    let previousEnd = -Infinity, firstEnd = Infinity, previousRow = -Infinity, anchorTop = Infinity, lastTop = -Infinity;
+    const contentEnd = this.total - this.inset;
+    const fixed = !ready && props.getFixedItemSize;
+    const resolve = fixed || !cached && hasActiveInitialScroll(state);
+    const sample = (index2, y, estimate) => {
+      if (!cached && y > bottom) return;
+      const size = resolve ? getKnownOrFixedItemSize(ctx, index2, state.e[index2]) ?? estimate : estimate;
+      const edge = y + size;
+      if (!cached) {
+        if (mount === null && edge > top) {
+          mount = index2;
+          if (top >= 0) low = y;
+        }
+        if (mount !== null) {
+          tail = index2;
+          if (bottom <= contentEnd) high = edge;
+        }
+      }
+      if (threshold !== void 0 && first === null && edge > threshold) first = index2;
+      if (y > end) return;
+      if (visible === null) {
+        if (edge > scroll) {
+          visible = index2;
+          firstEnd = edge;
+        } else previousEnd = Math.max(previousEnd, edge);
+      }
+      if (visible !== null) through = index2;
+      lastTop = y;
+      if (anchor === void 0) {
+        if (y >= scroll - 10) {
+          anchor = index2;
+          anchorTop = y;
+        } else previousRow = y;
+      }
+    };
+    if (layout && start <= last) {
+      if (cached && fixed) {
+        for (let i = start; i <= last && layout.hasIndex(i); i++) {
+          const y = layout.getOffset(i);
+          if (y > end) break;
+          sample(i, y, layout.getSize(i));
+        }
+      } else {
+        if (!cached && resolve && props.getFixedItemSize && last + 1 < layout.length)
+          getKnownOrFixedItemSize(ctx, last + 1);
+        const after = layout.forEachLayout(start, last, sample, cached ? end : void 0);
+        if (cached && ready && bounds && threshold === void 0 && through !== null && after !== void 0) {
+          bounds.containsVisibleRange = (a, b) => a >= previousEnd && a < firstEnd && a - 10 > previousRow && a - 10 <= anchorTop && b >= lastTop && b < after;
+        }
+      }
+    }
+    if (!cached) {
+      Object.assign(state, { endBuffered: tail, startBuffered: mount });
+      if (mount === null && props.hasExternalScroll) {
+        if (bottom < 0) high = 0;
+        else if (top > contentEnd) low = contentEnd;
+      }
+      state.j = low === null && high === null ? void 0 : { bottom: high, top: low };
+    }
+    const from = anchor ?? visible ?? 0;
+    const to = through ?? -1;
+    if (!cached || through !== state.Q || state.la.length !== to - from + 1) {
+      const ids = [];
+      for (let i = from; i <= to; i++) ids.push(state.e[i] ?? getId(state, i));
+      state.la = ids;
+    }
+    state.C = visible;
+    state.Q = through;
+    state.ra = anchor;
+    return threshold === void 0 ? visible : first;
+  }
+};
 var unstableBatchedUpdates = ReactNative.unstable_batchedUpdates;
 var batchedUpdates = typeof unstableBatchedUpdates === "function" ? unstableBatchedUpdates : (fn) => fn();
 
 // src/utils/setDidLayout.ts
 function setDidLayout(ctx) {
   const state = ctx.state;
-  state.ma = true;
+  state.ja = true;
   checkThresholds(ctx);
   setInitialRenderState(ctx, { didLayout: true });
-  if (state.h) {
+  if (state.g) {
     doMaintainScrollAtEnd(ctx);
   }
 }
 
 // src/core/calculateItemsInView.ts
-var RENDER_RANGE_PROJECTION_FULL_VELOCITY = 4;
 var RENDER_RANGE_PROJECTION_SETTLE_DELAY = 100;
 var EMPTY_INDEX_SET = /* @__PURE__ */ new Set();
 function scheduleRenderRangeProjectionSettle(ctx) {
   const state = ctx.state;
   const key2 = "C" /* renderRangeProjection */;
-  state.Fb = performance.now() + RENDER_RANGE_PROJECTION_SETTLE_DELAY;
+  state.zb = performance.now() + RENDER_RANGE_PROJECTION_SETTLE_DELAY;
   if (state.a.has(key2)) {
     return;
   }
   const settle = () => {
-    const remaining = Math.ceil(state.Fb - performance.now());
+    const remaining = Math.ceil(state.zb - performance.now());
     if (remaining > 0) {
       state.a.timeout(settle, remaining, key2);
     } else {
-      state.Ba.length = 0;
-      state.C?.();
+      state.xa.length = 0;
+      state.v?.();
     }
   };
   state.a.timeout(settle, RENDER_RANGE_PROJECTION_SETTLE_DELAY, key2);
@@ -6484,7 +6513,7 @@ function scheduleRenderRangeProjectionSettle(ctx) {
 function reconcileLayoutStorePinnedIndices(ctx, currentStickyIdx, prepared, renderedRange, destinationStickyIdx = -1, pinRows) {
   const { state } = ctx;
   const { alwaysRenderIndicesSet, stickyHeaderIndicesArr } = state.props;
-  const pin = state.la;
+  const pin = state.ia;
   const preparation = state.scrollPreparation ;
   if (!alwaysRenderIndicesSet.size && !pin && !preparation && currentStickyIdx < 0 && destinationStickyIdx < 0)
     return false;
@@ -6497,7 +6526,7 @@ function reconcileLayoutStorePinnedIndices(ctx, currentStickyIdx, prepared, rend
   };
   for (const index2 of alwaysRenderIndicesSet) prepare(index2, index2, false);
   if (pin) prepare(pin.start, pin.end);
-  if (preparation && preparation.generation === state.g) {
+  if (preparation && preparation.generation === state.f) {
     const store = state.layout;
     const adjustment = (peek$(ctx, "c" /* scrollAdjustPending */) ?? 0) - getStartOffsetAdjustment(ctx);
     const prepareViewport = (offset) => {
@@ -6525,115 +6554,18 @@ function maybeEmitFirstVisibleItemChanged(state, index2) {
   if (!onFirstVisibleItemChanged || index2 === null || index2 < 0 || index2 >= getDataLength(state)) {
     return;
   }
-  const key2 = state.d[index2] ?? getId(state, index2);
-  const previous = state.Pa;
+  const key2 = state.e[index2] ?? getId(state, index2);
+  const previous = state.La;
   if (previous?.index === index2 && previous.key === key2) {
     return;
   }
-  state.Pa = { index: index2, key: key2 };
-  onFirstVisibleItemChanged({ index: index2, item: getDataItem(state, index2, state.M.get(key2)), key: key2 });
-}
-function readVisibleRange(ctx, layout, scroll, scrollBottom, buffer) {
-  const { state } = ctx;
-  let startNoBuffer = null;
-  let endNoBuffer = null;
-  let firstFullyOnScreenIndex;
-  let firstVisibleIndex = null;
-  const offset = getViewabilityStartOffset(state.props.viewabilityConfig);
-  const firstVisibleScroll = offset >= state.scrollLength ? null : offset > 0 ? scroll + offset : void 0;
-  const bounds = state.k;
-  if (!buffer && firstVisibleScroll === void 0 && bounds?.containsVisibleRange?.(scroll, scrollBottom)) {
-    return state.E;
-  }
-  const anchor = scroll - 10;
-  let before = -Infinity, firstEnd = Infinity;
-  let beforeAnchor = -Infinity, anchorTop = Infinity;
-  let lastTop = -Infinity;
-  const track = (index2, top, size) => {
-    const end = top + size;
-    if (typeof firstVisibleScroll === "number" && firstVisibleIndex === null && end > firstVisibleScroll)
-      firstVisibleIndex = index2;
-    if (top > scrollBottom) return;
-    if (startNoBuffer === null) {
-      if (end > scroll) {
-        startNoBuffer = index2;
-        firstEnd = end;
-      } else before = Math.max(before, end);
-    }
-    if (startNoBuffer !== null) endNoBuffer = index2;
-    lastTop = top;
-    if (firstFullyOnScreenIndex === void 0) {
-      if (top >= anchor) {
-        firstFullyOnScreenIndex = index2;
-        anchorTop = top;
-      } else beforeAnchor = top;
-    }
-  };
-  if (buffer) {
-    const { range, contentEnd } = buffer;
-    let startBuffered = null;
-    let endBuffered = null;
-    let nextTop = null;
-    let nextBottom = null;
-    if (range && layout) {
-      const { start, end } = range;
-      const resolveSizes = hasActiveInitialScroll(state) || !state.v && state.props.getFixedItemSize;
-      if (resolveSizes && state.props.getFixedItemSize && end + 1 < layout.length) {
-        getKnownOrFixedItemSize(ctx, end + 1);
-      }
-      layout.forEachLayout(start, end, (index2, top, layoutSize) => {
-        if (top > buffer.bottom) return;
-        const size = resolveSizes ? getKnownOrFixedItemSize(ctx, index2, state.d[index2]) ?? layoutSize : layoutSize;
-        track(index2, top, size);
-        if (startBuffered === null && top + size > buffer.top) {
-          startBuffered = index2;
-          if (buffer.top >= 0) nextTop = top;
-        }
-        if (startBuffered !== null) {
-          endBuffered = index2;
-          if (buffer.bottom <= contentEnd) nextBottom = top + size;
-        }
-      });
-    }
-    Object.assign(state, { endBuffered, startBuffered });
-    if (startBuffered === null && state.props.hasExternalScroll) {
-      if (buffer.bottom < 0) nextBottom = 0;
-      else if (buffer.top > contentEnd) nextTop = contentEnd;
-    }
-    state.k = nextTop === null && nextBottom === null ? void 0 : { bottom: nextBottom, top: nextTop };
-  } else {
-    const { endBuffered, startBuffered } = state;
-    if (startBuffered === null || endBuffered === null || startBuffered < 0 || endBuffered < startBuffered) return;
-    if (bounds) bounds.containsVisibleRange = void 0;
-    if (!state.v && state.props.getFixedItemSize) {
-      for (let i = startBuffered; i <= endBuffered; i++) {
-        const top = getLayoutOffsetForStore(layout, i);
-        if (top === void 0 || top > scrollBottom) break;
-        track(i, top, getKnownOrFixedItemSize(ctx, i, state.d[i]) ?? layout.getSize(i));
-      }
-    } else {
-      const after = layout?.forEachLayout(startBuffered, endBuffered, track, scrollBottom);
-      if (bounds && after !== void 0 && state.v && firstVisibleScroll === void 0 && endNoBuffer !== null) {
-        bounds.containsVisibleRange = (top, bottom) => top >= before && top < firstEnd && top - 10 > beforeAnchor && top - 10 <= anchorTop && bottom >= lastTop && bottom < after;
-      }
-    }
-  }
-  const first = firstFullyOnScreenIndex ?? startNoBuffer ?? 0;
-  const lastIndex = endNoBuffer ?? -1;
-  if (buffer || endNoBuffer !== state.S || state.na.length !== lastIndex - first + 1) {
-    const ids = [];
-    for (let i = first; i <= lastIndex; i++) ids.push(state.d[i] ?? getId(state, i));
-    state.na = ids;
-  }
-  state.E = startNoBuffer;
-  state.S = endNoBuffer;
-  state.va = firstFullyOnScreenIndex;
-  return firstVisibleScroll === void 0 ? startNoBuffer : firstVisibleIndex;
+  state.La = { index: index2, key: key2 };
+  onFirstVisibleItemChanged({ index: index2, item: getDataItem(state, index2, state.J.get(key2)), key: key2 });
 }
 function schedulePendingDataChangeLayout(ctx) {
   const state = ctx.state;
   state.a.microtask(() => {
-    if (!state.isUnmounted && state.n && state.wa !== state.g) {
+    if (!state.isUnmounted && state.m && state.sa !== state.f) {
       calculateItemsInView(ctx, { dataChanged: true, doMVCP: true });
     }
   }, "i" /* dataChangeLayout */);
@@ -6641,10 +6573,10 @@ function schedulePendingDataChangeLayout(ctx) {
 function calculateItemsInView(ctx, params = {}) {
   const state = ctx.state;
   const preparingTarget = params.preparingIndex ? state.scrollingTo : void 0;
-  if (state.n && !state.pa && !params.dataChanged && state.wa !== state.g && !state.U?.batches) {
+  if (state.m && !state.ma && !params.dataChanged && state.sa !== state.f && !state.S?.batches) {
     const indexedData = state.indexedData;
     const count = indexedData.getLength();
-    for (const key2 of state.M.keys()) {
+    for (const key2 of state.J.keys()) {
       const index2 = state.indexByKey.get(key2);
       if (index2 === void 0 || index2 >= count || indexedData.getKey(index2) !== key2) {
         schedulePendingDataChangeLayout(ctx);
@@ -6666,11 +6598,12 @@ function calculateItemsInView(ctx, params = {}) {
     const macOS = Platform.OS === "macos";
     const preparation = macOS ? state.scrollPreparation : void 0;
     const preparingJump = preparation && Math.abs(preparation.destination - preparation.source) > scrollLength;
-    const drawDistance = preparingJump || macOS && state.scrollbarDragging ? 0 : getEffectiveDrawDistance(ctx, params.drawDistanceMode);
+    const jumpSource = Platform.OS === "ios" && !state.scrollingTo?.animated ? state.scrollingTo?.h : void 0;
+    const drawDistance = jumpSource?.ea || jumpSource?.jump || state.scrollingTo?.deferJumpBuffer || preparingJump || macOS && state.scrollbarDragging ? 0 : getEffectiveDrawDistance(ctx, params.drawDistanceMode);
     const { didMeasureEstimatedLayout, forceFullItemPositions, initialLayout } = params;
-    const didDataChange = !!params.dataChanged && !state.pa;
-    const needsDataLayout = didDataChange && (!state.n || state.wa !== state.g);
-    const { Z: hasEstimatedInitialLayout } = state;
+    const didDataChange = !!params.dataChanged && !state.ma;
+    const needsDataLayout = didDataChange && (!state.m || state.sa !== state.f);
+    const { W: hasEstimatedInitialLayout } = state;
     const isInitialLayout = !!initialLayout;
     const bootstrapInitialScrollState = state.initialScroll?.bootstrap;
     const suppressInitialScrollSideEffects = !!bootstrapInitialScrollState;
@@ -6686,13 +6619,10 @@ function calculateItemsInView(ctx, params = {}) {
     let layout = ctx.state.layout;
     const sync = !didDataChange && !deferGeometry && (params.scrollVelocity === void 0 || layout?.length !== dataLength || state.props.overrideItemLayout);
     if (!layout || sync) layout = syncLayoutStoreStructure(ctx);
-    if (sync && syncActiveRowLayoutStoreSpans(ctx) || isInitialLayout && state.pa)
+    if (sync && syncActiveRowLayoutStoreSpans(ctx) || isInitialLayout && state.ma)
       syncLayoutStoreState(ctx);
-    const includeContentContainerMinSize = !isHorizontalRTL(state);
-    let totalSize = getContentSize(ctx, includeContentContainerMinSize);
-    const topPad = getStartOffsetAdjustment(ctx);
     const speed = params.scrollVelocity ?? getScrollVelocity(state);
-    const { initialScroll, ma: queuedInitialLayout } = state;
+    const { initialScroll, ja: queuedInitialLayout } = state;
     const scrollState = suppressInitialScrollSideEffects ? (
       // Measurements can move the end before the evaluator records it; render the
       // window there so this pass does not mount rows the landing never shows.
@@ -6702,57 +6632,54 @@ function calculateItemsInView(ctx, params = {}) {
       // current initial-scroll target instead of transient native adjustments.
       resolveInitialScrollOffset(ctx, initialScroll)
     ) : state.scroll;
-    let scrollAdjustPending = 0;
-    let scroll = 0;
-    let scrollTopBuffered = 0;
-    let scrollBottom = 0;
-    let scrollBottomBuffered = 0;
-    let nativeScrollState = scrollState;
-    const updateScroll2 = (nextScrollState) => {
-      nativeScrollState = nextScrollState;
-      scrollAdjustPending = peek$(ctx, "c" /* scrollAdjustPending */) ?? 0;
-      const itemOffset = getItemSpaceOffset(ctx, nextScrollState, scrollAdjustPending, topPad);
-      scroll = getRenderScrollOffset(ctx, itemOffset, totalSize, topPad);
-    };
-    updateScroll2(scrollState);
     const previousStickyIndex = peek$(ctx, "activeStickyIndex");
     const stickyHeadersChanged = haveStickyHeadersChanged(state);
-    const sorted = !stickyHeaderIndicesArr.length || (!stickyHeadersChanged && state.ca ? state.ca.sorted : stickyHeaderIndicesArr.every(
+    const { scrollingTo } = state;
+    const stable = !didDataChange && !stickyHeadersChanged && !forceFullItemPositions && !suppressInitialScrollSideEffects;
+    const viewport = new Viewport(
+      ctx,
+      scrollState,
+      drawDistance,
+      speed,
+      stable && !hasActiveInitialScroll(state) && !scrollingTo && !state.u && !!peek$(ctx, "readyToRender")
+    );
+    if (viewport.extra !== void 0) state.j = void 0;
+    const sorted = !stickyHeaderIndicesArr.length || (!stickyHeadersChanged && state._ ? state._.sorted : stickyHeaderIndicesArr.every(
       (index2, i) => Number.isInteger(index2) && index2 >= 0 && (i === 0 || index2 > stickyHeaderIndicesArr[i - 1])
     ));
     const currentSticky = () => stickyHeaderIndicesArr.length ? findCurrentStickyIndex(
       layout,
       stickyHeaderIndicesArr,
-      scroll,
+      viewport.scroll,
       sorted,
-      state.ca?.position
+      state._?.position
     ) : -1;
     const publishSticky = (position2) => {
       const index2 = stickyHeaderIndicesArr[position2] ?? -1;
-      state.ca = layout && stickyHeaderIndicesArr.length ? {
+      state._ = layout && stickyHeaderIndicesArr.length ? {
         currentIndex: index2,
         indices: stickyHeaderIndicesSet,
         position: position2,
         sorted
       } : void 0;
       if (index2 !== previousStickyIndex) {
-        if (state.scrollingTo?.j?.oa) return -1;
+        if (state.scrollingTo?.h?.ea) return -1;
         set$(ctx, "activeStickyIndex", index2);
       }
       return index2;
     };
     const publishVisibility = (firstVisible, cached) => {
       if (firstVisible === void 0) return;
-      const { startBuffered, endBuffered, E: startNoBuffer, S: endNoBuffer } = state;
+      const { startBuffered, endBuffered, C: startNoBuffer, Q: endNoBuffer } = state;
       maybeEmitFirstVisibleItemChanged(state, firstVisible);
-      if (!cached && !queuedInitialLayout && !state.v) {
-        const isInitialLayoutReady = !hasActiveInitialScroll(state) && checkAllSizesKnown(state, state.E, state.S) || checkAllSizesKnown(state, state.startBuffered, state.endBuffered);
+      if (!cached && !queuedInitialLayout && !state.A) {
+        const isInitialLayoutReady = !hasActiveInitialScroll(state) && checkAllSizesKnown(state, state.C, state.Q) || checkAllSizesKnown(state, state.startBuffered, state.endBuffered);
         if (isInitialLayoutReady) {
           setDidLayout(ctx);
           handleInitialScrollLayoutReady(ctx);
         }
       }
-      const pairs = state._;
+      const pairs = state.X;
       if (pairs && hasViewabilityConsumers(ctx)) {
         updateViewableItems(
           ctx,
@@ -6768,72 +6695,14 @@ function calculateItemsInView(ctx, params = {}) {
     const notifySticky = (index2) => {
       if (index2 !== previousStickyIndex || didMeasureEstimatedLayout) notifyStickyHeaderChange(state, index2);
     };
-    if (speed !== 0) {
-      state.Ia = speed > 0 ? 1 : -1;
-    }
-    const bufferMultiplier = getRenderBufferMultiplier(state, scroll, drawDistance);
-    let scrollBufferTop = drawDistance * (2 - bufferMultiplier);
-    let scrollBufferBottom = drawDistance * bufferMultiplier;
-    const { scrollingTo } = state;
-    let secondFrameStart;
-    if (scrollingTo?.animated && true) {
-      const remaining = getIssuedOffset(scrollingTo) - scrollState;
-      const distance = Math.abs(remaining);
-      const step = state.$a;
-      const limit = scrollLength * MAX_ANIMATED_SCROLL_VIEWPORTS;
-      const ahead = scrollingTo.r ? Math.max(drawDistance * 1.5, Math.min(scrollingTo.r.lead, distance)) : drawDistance * 1.5 + Math.min(step, distance, limit);
-      if (remaining > 0) scrollBufferBottom = ahead;
-      if (remaining < 0) scrollBufferTop = ahead;
-      if (Platform.OS === "ios" && distance > ahead) {
-        const previous = scrollingTo.previousScrollDelta;
-        const acceleration = previous ? step - previous : scrollLength;
-        const travel = step ? Math.min(2 * step + 3 * acceleration, distance, 2 * limit) : distance / 32;
-        if (travel > ahead && travel <= 2 * limit) {
-          state.k = void 0;
-          if (remaining > 0) {
-            scrollBufferTop = drawDistance / 2;
-            secondFrameStart = scroll + travel - scrollLength;
-          } else {
-            scrollBufferBottom = drawDistance / 2;
-            secondFrameStart = scroll - travel;
-          }
-        }
-      }
-    }
-    const shouldProjectRenderRange = !didDataChange && !stickyHeadersChanged && !forceFullItemPositions && !suppressInitialScrollSideEffects && !hasActiveInitialScroll(state) && !state.scrollingTo && !state.w && !!peek$(ctx, "readyToRender");
-    const projectedBufferAdjustment = shouldProjectRenderRange ? Math.max(-1, Math.min(1, speed / RENDER_RANGE_PROJECTION_FULL_VELOCITY)) * Math.max(0, Math.min(scrollBufferTop, scrollBufferBottom)) : 0;
-    if (state.synchronousScrollActive && projectedBufferAdjustment !== 0 && !state.scrollPreparation) {
-      const ahead = Math.min(Math.abs(speed) * 80, state.scrollLength * 1.5);
-      if (speed > 0) scrollBufferBottom = Math.max(scrollBufferBottom, ahead - projectedBufferAdjustment);
-      else scrollBufferTop = Math.max(scrollBufferTop, ahead + projectedBufferAdjustment);
-    }
-    const updateScrollRange = () => {
-      const scrollStart = state.props.hasExternalScroll ? scroll : Math.max(0, scroll);
-      scrollBottom = getRenderViewportEnd(state, scroll, scrollStart, nativeScrollState);
-      scrollTopBuffered = scrollStart - scrollBufferTop + projectedBufferAdjustment;
-      scrollBottomBuffered = getBufferedRenderEnd(
-        state,
-        scrollBottom,
-        scrollStart,
-        scrollBufferTop,
-        scrollBufferBottom,
-        projectedBufferAdjustment
-      );
-    };
-    updateScrollRange();
-    if (params.nativeStartEdgeJump && materializeStartSeekPrefix(ctx, scrollBottomBuffered)) {
-      state.k = void 0;
+    if (params.nativeStartEdgeJump && materializeStartSeekPrefix(ctx, viewport.bottom)) {
+      state.j = void 0;
       syncLayoutStoreState(ctx);
-      totalSize = getContentSize(ctx, includeContentContainerMinSize);
-      updateScroll2(nativeScrollState);
-      updateScrollRange();
+      viewport.move(viewport.offset, viewport.contentSize());
     }
-    if (projectedBufferAdjustment !== 0) {
-      scheduleRenderRangeProjectionSettle(ctx);
-    }
-    const bounds = state.k;
-    if (bounds && !hasEstimatedInitialLayout && !suppressInitialScrollSideEffects && !didDataChange && !forceFullItemPositions && !stickyHeadersChanged && (bounds.top !== null || bounds.bottom !== null) && (bounds.top === null || scrollTopBuffered > bounds.top) && (bounds.bottom === null || scrollBottomBuffered < bounds.bottom) && true && (stickyHeaderIndicesArr[currentSticky()] ?? -1) === previousStickyIndex) {
-      publishVisibility(readVisibleRange(ctx, layout, scroll, scrollBottom), true);
+    if (viewport.projection) scheduleRenderRangeProjectionSettle(ctx);
+    if (stable && !hasEstimatedInitialLayout && viewport.fits() && true && (stickyHeaderIndicesArr[currentSticky()] ?? -1) === previousStickyIndex) {
+      publishVisibility(viewport.sample(layout, void 0, true), true);
       if (didMeasureEstimatedLayout) notifyStickyHeaderChange(state, previousStickyIndex);
       return;
     }
@@ -6843,15 +6712,15 @@ function calculateItemsInView(ctx, params = {}) {
     }
     const doMVCP = !hasEstimatedInitialLayout && (params.doMVCP || shouldApplyDeferredMVCP);
     const mvcpAdjustmentSource = shouldApplyDeferredMVCP ? "item-size" : params.mvcpAdjustmentSource;
-    const sourceBatches = state.U?.batches;
-    const prepend = doMVCP && didDataChange && sourceBatches && !state.I && state.props.numColumns === 1 && (state.props.getItemType || state.props.alignItemsAtEnd && state.props.maintainScrollAtEnd) ? getDataSourcePrepend(sourceBatches) : void 0;
+    const sourceBatches = state.S?.batches;
+    const prepend = doMVCP && didDataChange && sourceBatches && !state.G && state.props.numColumns === 1 && (state.props.getItemType || state.props.alignItemsAtEnd && state.props.maintainScrollAtEnd) ? getDataSourcePrepend(sourceBatches) : void 0;
     const checkMVCP = doMVCP && !suppressInitialScrollSideEffects ? prepareMVCP(ctx, didDataChange, mvcpAdjustmentSource, prepend?.isRetainedPrepend ? prepend.count : 0) : void 0;
     const fixedSizeAnchorIds = [];
-    const renderedRange = state.Ab ?? state;
-    if (layout && !checkMVCP && !suppressInitialScrollSideEffects && !hasEstimatedInitialLayout && !didDataChange && !params.refreshFixedSizes && !state.w && state.props.getFixedItemSize && state.props.maintainVisibleContentPosition.size && renderedRange.startBuffered !== null && renderedRange.endBuffered !== null) {
+    const renderedRange = state.ub ?? state;
+    if (layout && !checkMVCP && !suppressInitialScrollSideEffects && !hasEstimatedInitialLayout && !didDataChange && !params.refreshFixedSizes && !state.u && state.props.getFixedItemSize && state.props.maintainVisibleContentPosition.size && renderedRange.startBuffered !== null && renderedRange.endBuffered !== null) {
       layout.forEachLayout(renderedRange.startBuffered, renderedRange.endBuffered, (index2, top, size) => {
-        if (top < scrollBottom && top + size > scroll) {
-          fixedSizeAnchorIds.push(state.d[index2] ?? getId(state, index2));
+        if (top < viewport.end && top + size > viewport.scroll) {
+          fixedSizeAnchorIds.push(state.e[index2] ?? getId(state, index2));
         }
       });
     }
@@ -6874,39 +6743,36 @@ function calculateItemsInView(ctx, params = {}) {
     const prepared = source ? /* @__PURE__ */ new Map() : void 0;
     const revision = source?.getRevision();
     const prepareWindow = (start, end) => {
-      const { didChange, range } = materializeFixedLayoutStoreRangeAtOffsets(ctx, start, end, prepared);
+      const { didChange, range: fixed } = materializeFixedLayoutStoreRangeAtOffsets(ctx, start, end, prepared);
       if (didChange) syncLayoutStoreState(ctx);
-      return range && materializeLayoutStoreRange(ctx, range.start, range.end);
+      return fixed && materializeLayoutStoreRange(ctx, fixed.start, fixed.end);
     };
-    const secondFrame = secondFrameStart !== void 0 && !didReconcile ? prepareWindow(secondFrameStart, secondFrameStart + 2 * scrollLength) : void 0;
-    let layoutStoreMaterializedRange = prepareWindow(scrollTopBuffered, scrollBottomBuffered);
+    const secondFrame = viewport.extra !== void 0 && !didReconcile ? prepareWindow(viewport.extra, viewport.extra + 2 * scrollLength) : void 0;
+    const prepare = () => prepareWindow(viewport.top, viewport.bottom);
+    let range = prepare();
     syncLayoutStoreState(ctx);
     const settleViewport = () => {
-      totalSize = getContentSize(ctx, includeContentContainerMinSize);
-      if (state.props.getFixedItemSize && getRenderScrollOffset(ctx, scroll, totalSize, topPad) < scroll) {
+      viewport.total = viewport.contentSize();
+      if (state.props.getFixedItemSize && viewport.clamp(viewport.scroll) < viewport.scroll) {
         prepareEndScroll(ctx);
-        totalSize = getContentSize(ctx, includeContentContainerMinSize);
+        viewport.total = viewport.contentSize();
       }
       for (; ; ) {
-        const previous = scroll;
+        let offset = viewport.offset;
         if (preparingTarget && preparingTarget === state.scrollingTo) {
-          state.scroll = state.e = preparingTarget.targetOffset = getCurrentTargetOffset(ctx, preparingTarget);
-          updateScroll2(state.scroll);
-        } else {
-          updateScroll2(nativeScrollState);
+          offset = state.scroll = state.d = preparingTarget.targetOffset = getCurrentTargetOffset(ctx, preparingTarget);
         }
-        if (scroll === previous) break;
-        updateScrollRange();
-        layoutStoreMaterializedRange = prepareWindow(scrollTopBuffered, scrollBottomBuffered);
-        totalSize = getContentSize(ctx, includeContentContainerMinSize);
+        if (!viewport.settle(offset)) break;
+        range = prepare();
+        viewport.total = viewport.contentSize();
       }
     };
     settleViewport();
-    let protectedContainerKeys = scrollingTo?.j?.keys ;
-    if (didDataChange && doMVCP && state.props.maintainVisibleContentPosition.data && state.v && state.na.length > 0) {
+    let protectedContainerKeys = scrollingTo?.h?.keys ;
+    if (didDataChange && doMVCP && state.props.maintainVisibleContentPosition.data && state.A && state.la.length > 0) {
       const shouldRestorePosition = state.props.maintainVisibleContentPosition.shouldRestorePosition;
       protectedContainerKeys = new Set(protectedContainerKeys);
-      for (const id of state.na) {
+      for (const id of state.la) {
         const index2 = indexByKey.get(id);
         if (index2 === void 0) continue;
         if (shouldRestorePosition) {
@@ -6924,46 +6790,28 @@ function calculateItemsInView(ctx, params = {}) {
       const prependedCount = state.props.getItemType ? prepend?.count ?? 0 : 0;
       applyMVCP(
         !state.scrollingTo && (state.props.getFixedItemSize || prependedCount > 0) ? (readAdjustment, anchorIndex) => {
-          if (prependedCount > 0 && anchorIndex === prependedCount && state.U?.anchors?.has(state.d[anchorIndex]) && materializePrependedPredecessor(ctx, anchorIndex - 1)) {
+          if (prependedCount > 0 && anchorIndex === prependedCount && state.S?.anchors?.has(state.e[anchorIndex]) && materializePrependedPredecessor(ctx, anchorIndex - 1)) {
             syncLayoutStoreState(ctx);
           }
-          const scrollBeforeProjection = nativeScrollState;
-          const projectViewport = () => {
-            totalSize = getContentSize(ctx, includeContentContainerMinSize);
-            updateScroll2(scrollBeforeMVCP + readAdjustment());
-            updateScrollRange();
-          };
-          projectViewport();
-          let needsMaterialization;
-          do {
-            const start = scrollTopBuffered;
-            const end = scrollBottomBuffered;
-            prepareWindow(start, end);
-            projectViewport();
-            const didChangePinnedSizes = reconcileLayoutStorePinnedIndices(
-              ctx,
-              currentSticky(),
-              prepared
-            );
-            if (didChangePinnedSizes) projectViewport();
-            needsMaterialization = didChangePinnedSizes || start !== scrollTopBuffered || end !== scrollBottomBuffered;
-          } while (needsMaterialization);
-          updateScroll2(scrollBeforeProjection);
-          updateScrollRange();
+          const saved = viewport.offset;
+          const project = () => viewport.move(scrollBeforeMVCP + readAdjustment(), viewport.contentSize());
+          project();
+          for (; ; ) {
+            const { top, bottom } = viewport;
+            prepare();
+            project();
+            if (reconcileLayoutStorePinnedIndices(ctx, currentSticky(), prepared)) project();
+            else if (viewport.top === top && viewport.bottom === bottom) break;
+          }
+          viewport.move(saved);
         } : void 0
       );
     }
     const didMVCPAdjustScroll = !!applyMVCP && (state.scroll !== scrollBeforeMVCP || (peek$(ctx, "c" /* scrollAdjustPending */) ?? 0) !== scrollAdjustPendingBeforeMVCP);
-    if (didMVCPAdjustScroll) {
-      updateScroll2(state.scroll);
-      updateScrollRange();
-    }
+    if (didMVCPAdjustScroll) viewport.move(state.scroll);
     const observedNativeScroll = mvcpAdjustmentSource === "item-size" && !state.scrollingTo && state.q.current?.getCurrentScrollOffset ? getObservedScrollOffset(ctx) : void 0;
-    const observedItemOffset = observedNativeScroll === void 0 ? scroll : getItemSpaceOffset(ctx, observedNativeScroll, scrollAdjustPending, topPad);
-    if (didMVCPAdjustScroll || observedNativeScroll !== void 0 && (observedItemOffset < scrollTopBuffered || observedItemOffset + scrollLength > scrollBottomBuffered)) {
-      scrollTopBuffered = Math.min(scrollTopBuffered, observedItemOffset);
-      scrollBottomBuffered = Math.max(scrollBottomBuffered, observedItemOffset + scrollLength);
-      layoutStoreMaterializedRange = prepareWindow(scrollTopBuffered, scrollBottomBuffered);
+    if (viewport.cover(observedNativeScroll, didMVCPAdjustScroll)) {
+      range = prepare();
       settleViewport();
     }
     let pinned = alwaysRenderIndicesSet;
@@ -6973,7 +6821,7 @@ function calculateItemsInView(ctx, params = {}) {
       for (let i = Math.max(0, start); i <= last; i++) pinned.add(i);
     };
     let currentStickyIdx = currentSticky();
-    while (layoutStoreMaterializedRange) {
+    while (range) {
       const target = state.scrollingTo;
       let destinationStickyIdx = -1;
       if (target && !target.c && (target.index !== void 0 || didDataChange || state.props.dataSource)) {
@@ -6982,7 +6830,7 @@ function calculateItemsInView(ctx, params = {}) {
           target,
           getCurrentTargetOffset(ctx, target)
         );
-        state.la = layout?.findIndexRangeAtOffsets(start, end);
+        state.ia = layout?.findIndexRangeAtOffsets(start, end);
         if (target.animated && state.props.getFixedItemSize && stickyHeaderIndicesArr.length) {
           destinationStickyIdx = findCurrentStickyIndex(layout, stickyHeaderIndicesArr, itemOffset, sorted);
         }
@@ -6991,40 +6839,35 @@ function calculateItemsInView(ctx, params = {}) {
         ctx,
         currentStickyIdx,
         prepared,
-        layoutStoreMaterializedRange,
+        range,
         destinationStickyIdx,
         pinRows
       ))
         break;
-      layoutStoreMaterializedRange = prepareWindow(scrollTopBuffered, scrollBottomBuffered);
+      range = prepare();
       settleViewport();
       pinned = alwaysRenderIndicesSet;
       currentStickyIdx = currentSticky();
     }
-    if (!layoutStoreMaterializedRange && state.la) {
-      pinRows(state.la.start, state.la.end);
+    if (!range && state.ia) {
+      pinRows(state.ia.start, state.ia.end);
     }
     if (secondFrame) pinRows(secondFrame.start, secondFrame.end);
-    const origin = scrollingTo?.j?.origin ;
+    const origin = scrollingTo?.h?.origin ;
     if (origin) {
-      const top = getItemSpaceOffset(ctx, origin.offset, scrollAdjustPending, topPad);
-      const range = layout?.findIndexRangeAtOffsets(top, top + scrollLength);
-      if (range) pinRows(range.start, range.end);
+      const top = viewport.itemOffset(origin.offset);
+      const originRange = layout?.findIndexRangeAtOffsets(top, top + scrollLength);
+      if (originRange) pinRows(originRange.start, originRange.end);
       origin.stickyIndex = stickyHeaderIndicesArr[findCurrentStickyIndex(layout, stickyHeaderIndicesArr, top, sorted)] ?? -1;
       if (origin.stickyIndex >= 0) pinRows(origin.stickyIndex);
     }
     const activeStickyIndex = publishSticky(currentStickyIdx);
-    if (state.L) return;
-    const firstVisibleIndex = readVisibleRange(ctx, layout, scroll, scrollBottom, {
-      bottom: scrollBottomBuffered,
-      contentEnd: totalSize - topPad,
-      range: layoutStoreMaterializedRange,
-      top: scrollTopBuffered
-    });
+    if (state.I) return;
+    const firstVisibleIndex = viewport.sample(layout, range);
     reconcileContainers(ctx, {
       currentStickyIdx,
       dataLength,
-      n: didDataChange,
+      m: didDataChange,
       drawDistance,
       forceFullItemPositions,
       pinned,
@@ -7033,9 +6876,9 @@ function calculateItemsInView(ctx, params = {}) {
       prevNumContainers,
       protectedContainerKeys,
       // Initial end alignment has no velocity. After a pause use the last direction.
-      reverse: hasActiveInitialScroll(state) ? initialScroll?.viewPosition === 1 : speed < 0 || speed === 0 && state.Ia === -1,
-      scroll,
-      scrollAdjustPending,
+      reverse: hasActiveInitialScroll(state) ? initialScroll?.viewPosition === 1 : speed < 0 || speed === 0 && state.Ea === -1,
+      scroll: viewport.scroll,
+      scrollAdjustPending: viewport.pending,
       stickyHeadersChanged
     });
     if (hasEstimatedInitialLayout) {
@@ -7055,8 +6898,8 @@ function maybeUpdateAnchoredEndSpace(ctx) {
   const state = ctx.state;
   const anchoredEndSpace = state.props.anchoredEndSpace;
   const previousSize = peek$(ctx, "anchoredEndSpaceSize");
-  const previousReadyAnchorIndex = state.Gb;
-  const previousReadyAnchorKey = state.Hb;
+  const previousReadyAnchorIndex = state.Ab;
+  const previousReadyAnchorKey = state.Bb;
   const nextAnchorIndex = anchoredEndSpace?.anchorIndex;
   let nextAnchorKey;
   let isReady = true;
@@ -7092,8 +6935,8 @@ function maybeUpdateAnchoredEndSpace(ctx) {
   const didEffectiveSizeChange = (previousSize || 0) !== nextSize;
   const canApplySizeChange = canUpdateSize && (isReady || previousSize !== void 0);
   const didReadyAnchorChange = previousReadyAnchorIndex !== nextAnchorIndex || previousReadyAnchorKey !== nextAnchorKey;
-  const didBecomeReady = isReady && state.Ib;
-  state.Ib = !isReady;
+  const didBecomeReady = isReady && state.Cb;
+  state.Cb = !isReady;
   if (canApplySizeChange && didSizeChange) {
     set$(ctx, "anchoredEndSpaceSize", nextSize);
     anchoredEndSpace?.onSizeChanged?.(nextSize);
@@ -7103,8 +6946,8 @@ function maybeUpdateAnchoredEndSpace(ctx) {
     updateScroll(ctx, state.scroll, true, { markHasScrolled: false });
   }
   if (isReady && (didSizeChange || didReadyAnchorChange || didBecomeReady)) {
-    state.Gb = nextAnchorIndex;
-    state.Hb = nextAnchorKey;
+    state.Ab = nextAnchorIndex;
+    state.Bb = nextAnchorKey;
     anchoredEndSpace?.onReady?.({ anchorIndex: nextAnchorIndex, anchorKey: nextAnchorKey, size: nextSize });
   }
   return nextSize;
@@ -7113,10 +6956,10 @@ function maybeUpdateAnchoredEndSpace(ctx) {
 // src/core/updateItemSizes.ts
 function runOrScheduleMVCPRecalculate(ctx, isFollowingEnd) {
   const state = ctx.state;
-  if (state.F !== void 0) {
+  if (state.D !== void 0) {
     calculateItemsInView(ctx);
-    if (state.F?.keys.size === 0) {
-      state.F = void 0;
+    if (state.D?.keys.size === 0) {
+      state.D = void 0;
     }
   } else {
     calculateItemsInView(ctx, { doMVCP: true, mvcpAdjustmentSource: "item-size" });
@@ -7124,7 +6967,7 @@ function runOrScheduleMVCPRecalculate(ctx, isFollowingEnd) {
 }
 function updateOtherAxisSizeIfNeeded(ctx, sizeObj, horizontal) {
   const state = ctx.state;
-  if (state.Qa) {
+  if (state.Ma) {
     const otherAxisSize = horizontal ? sizeObj.height : sizeObj.width;
     const currentOtherAxisSize = peek$(ctx, "otherAxisSize");
     if (!currentOtherAxisSize || otherAxisSize > currentOtherAxisSize) {
@@ -7134,12 +6977,12 @@ function updateOtherAxisSizeIfNeeded(ctx, sizeObj, horizontal) {
 }
 function flushItemSizeUpdates(ctx, result) {
   const state = ctx.state;
-  const pendingLayout = state.n && !state.pa && state.wa !== state.g;
+  const pendingLayout = state.m && !state.ma && state.sa !== state.f;
   if (pendingLayout) schedulePendingDataChangeLayout(ctx);
   if (result.shouldMaintainScrollAtEnd && (pendingLayout || false)) {
-    const epoch = state.g;
+    const epoch = state.f;
     state.a.microtask(() => {
-      if (epoch === state.g && !state.W) {
+      if (epoch === state.f && !state.U) {
         doMaintainScrollAtEnd(ctx, { immediate: true });
       }
     }, "n" /* itemSizeFollow */);
@@ -7152,13 +6995,13 @@ function flushItemSizeUpdates(ctx, result) {
     if (result.didChange) {
       schedulePreservedEndAnchorCorrection(ctx);
     }
-    state.k = void 0;
+    state.j = void 0;
     runOrScheduleMVCPRecalculate(
       ctx,
       result.shouldMaintainScrollAtEnd && (peek$(ctx, "isFollowingEnd") || peek$(ctx, "isWithinMaintainScrollAtEndThreshold"))
     );
-  } else if (result.didMeasureUserScrollAnchorResetItem && state.F?.keys.size === 0) {
-    state.F = void 0;
+  } else if (result.didMeasureUserScrollAnchorResetItem && state.D?.keys.size === 0) {
+    state.D = void 0;
   }
   if (result.didChange) {
     maybeUpdateAnchoredEndSpace(ctx);
@@ -7175,14 +7018,14 @@ function updateItemSizes(ctx, measurement) {
   }
 }
 function ownsContainer(ctx, containerId, itemKey, generation) {
-  return (generation === void 0 || (ctx.state.T[containerId]?.generation ?? 0) === generation) && peek$(ctx, key(containerId)) === itemKey;
+  return (generation === void 0 || (ctx.state.R[containerId]?.generation ?? 0) === generation) && peek$(ctx, key(containerId)) === itemKey;
 }
 function hasCurrentIndex(state, itemKey) {
   const index2 = state.indexByKey.get(itemKey);
   if (index2 === void 0 || index2 >= getDataLength(state)) return false;
-  const cached = state.d[index2];
+  const cached = state.e[index2];
   if (cached !== void 0 && cached !== itemKey) return false;
-  return cached !== void 0 && !state.n || getDataKey(state, index2) === itemKey;
+  return cached !== void 0 && !state.m || getDataKey(state, index2) === itemKey;
 }
 function isContainerItemCurrent(ctx, containerId, itemKey, generation) {
   if (!ownsContainer(ctx, containerId, itemKey, generation)) return false;
@@ -7201,13 +7044,13 @@ function updateItemSizesBatch(ctx, measurements) {
   try {
     for (const measurement of measurements) {
       const { height, width } = measurement.size;
-      if (measurement.containerId !== void 0 && (!Number.isFinite(height) || !Number.isFinite(width) || height === 0 && width === 0))
+      if (measurement.containerId !== void 0 && (!Number.isFinite(height) || !Number.isFinite(width)))
         continue;
       const { containerId, itemKey, generation } = measurement;
       if (containerId === void 0 || isContainerItemCurrent(ctx, containerId, itemKey, generation))
         updateOneItemSize(ctx, itemKey, measurement.size, result, containerId);
     }
-    if (result.didMeasure && !state.v) {
+    if (result.didMeasure && !state.A) {
       const ready = checkAllSizesKnown(state, state.startBuffered, state.endBuffered);
       result.needsRecalculate || (result.needsRecalculate = ready);
       result.shouldMaintainScrollAtEnd && (result.shouldMaintainScrollAtEnd = ready);
@@ -7237,7 +7080,7 @@ function updateOneItemSize(ctx, itemKey, sizeObj, batch, containerId) {
     index2 = findIndexForKey(state, itemKey);
     if (index2 !== void 0) {
       state.indexByKey.set(itemKey, index2);
-      state.d[index2] = itemKey;
+      state.e[index2] = itemKey;
     }
   }
   const itemData = index2 === void 0 ? void 0 : getDataItem(state, index2, containerId);
@@ -7251,15 +7094,15 @@ function updateOneItemSize(ctx, itemKey, sizeObj, batch, containerId) {
     }
   }
   if (!batch) return writeItemSize(ctx, itemKey, index2, itemData, sizeObj, resolved, true);
-  const wasPendingEndMeasurement = !!state.P?.delete(itemKey);
-  if (state.F?.keys.delete(itemKey)) batch.didMeasureUserScrollAnchorResetItem = true;
+  const wasPendingEndMeasurement = !!state.M?.delete(itemKey);
+  if (state.D?.keys.delete(itemKey)) batch.didMeasureUserScrollAnchorResetItem = true;
   const { horizontal, maintainScrollAtEnd } = props;
   const prevSizeKnown = sizesKnown.get(itemKey);
   if (resolved?.fixedItemSize !== void 0 && resolved.fixedItemSize === prevSizeKnown) {
     updateOtherAxisSizeIfNeeded(ctx, sizeObj, horizontal);
     return 0;
   }
-  const didMeasurePendingEnd = prevSizeKnown === void 0 && !!state.h;
+  const didMeasurePendingEnd = prevSizeKnown === void 0 && !!state.g;
   if (!batch.didMeasure && state.props.maintainVisibleContentPosition.size) {
     batch.applyMVCPAdjustment = prepareMVCP(ctx, false, "item-size");
   }
@@ -7268,8 +7111,8 @@ function updateOneItemSize(ctx, itemKey, sizeObj, batch, containerId) {
   if (diff !== 0 && size !== void 0) {
     const { startBuffered, endBuffered } = state;
     batch.didChange = true;
-    if (state.v || state.props.showImmediately) {
-      batch.needsRecalculate || (batch.needsRecalculate = index2 !== void 0 && index2 >= startBuffered && index2 <= endBuffered || state.M.has(itemKey));
+    if (state.A || state.props.showImmediately) {
+      batch.needsRecalculate || (batch.needsRecalculate = index2 !== void 0 && index2 >= startBuffered && index2 <= endBuffered || state.J.has(itemKey));
     }
     props.onItemSizeChanged?.({
       index: index2,
@@ -7281,14 +7124,14 @@ function updateOneItemSize(ctx, itemKey, sizeObj, batch, containerId) {
   }
   updateOtherAxisSizeIfNeeded(ctx, sizeObj, horizontal);
   batch.didMeasure = true;
-  batch.shouldMaintainScrollAtEnd || (batch.shouldMaintainScrollAtEnd = (diff !== 0 && prevSizeKnown !== size || didMeasurePendingEnd) && (!!maintainScrollAtEnd?.onItemLayout || wasPendingEndMeasurement || !!state.h));
+  batch.shouldMaintainScrollAtEnd || (batch.shouldMaintainScrollAtEnd = (diff !== 0 && prevSizeKnown !== size || didMeasurePendingEnd) && (!!maintainScrollAtEnd?.onItemLayout || wasPendingEndMeasurement || !!state.g));
   return diff;
 }
 function writeItemSize(ctx, itemKey, index2, itemData, sizeObj, resolved, notifyTotalSize) {
   const state = ctx.state;
   const {
     l: sizesKnown,
-    ya: averageSizes,
+    ua: averageSizes,
     props: { horizontal, getItemType }
   } = state;
   const layoutStore = state.layout;
@@ -7302,7 +7145,7 @@ function writeItemSize(ctx, itemKey, index2, itemData, sizeObj, resolved, notify
   const referenceSize = prevSizeKnown ?? (Platform.OS === "android" && fixedItemSize !== void 0 ? fixedItemSize + ctx.scrollAxisGap : void 0);
   const size = getMeasuredItemSize(rawSize, referenceSize);
   const fixed = fixedItemSize !== void 0;
-  if (size !== prevSizeKnown || fixed !== !!state.ja?.has(itemKey)) {
+  if (size !== prevSizeKnown || fixed !== !!state.ga?.has(itemKey)) {
     recordItemSize(state, itemKey, size, fixed);
   }
   if (size === prevSizeKnown && prevSize === size) {
@@ -7342,9 +7185,9 @@ function isListHidden(ctx) {
 // src/core/measureContainersInLayoutEffect.native.ts
 function resolveSkippedAnchorReset(ctx, itemKey) {
   const state = ctx.state;
-  const anchorReset = state.F;
+  const anchorReset = state.D;
   if (anchorReset?.keys.delete(itemKey) && anchorReset.keys.size === 0) {
-    state.F = void 0;
+    state.D = void 0;
   }
 }
 function revealMeasuredGeneration(ctx, containerId, itemKey, generation) {
@@ -7367,7 +7210,7 @@ function measureContainersInLayoutEffect(ctx, targetContainerIds = null) {
       const index2 = state.indexByKey.get(itemKey);
       const itemData = state.props.getFixedItemSize && getDataItem(state, index2, containerId);
       const fixedItemSize = itemData !== void 0 ? resolveContainerItemMetadata(state, containerId, index2, itemData)?.fixedItemSize : void 0;
-      const canSkipMeasurement = !state.Qa && fixedItemSize !== void 0 && state.l.get(itemKey) === fixedItemSize + ctx.scrollAxisGap;
+      const canSkipMeasurement = !state.Ma && fixedItemSize !== void 0 && state.l.get(itemKey) === fixedItemSize + ctx.scrollAxisGap;
       if (canSkipMeasurement) {
         resolveSkippedAnchorReset(ctx, itemKey);
         revealMeasuredGeneration(ctx, containerId, itemKey, generation);
@@ -7393,8 +7236,8 @@ function measureContainersInLayoutEffect(ctx, targetContainerIds = null) {
       measured = [];
       for (const measurement of measurements) {
         if (isEmptySize(measurement)) {
-          ctx[_a = "mb"] ?? (ctx[_a] = /* @__PURE__ */ new Set());
-          ctx.mb.add(measurement.containerId);
+          ctx[_a = "ib"] ?? (ctx[_a] = /* @__PURE__ */ new Set());
+          ctx.ib.add(measurement.containerId);
         } else {
           measured.push(measurement);
         }
@@ -7492,9 +7335,8 @@ var PositionViewState = /* @__PURE__ */ typedMemo(function PositionViewState2({
   ...rest
 }) {
   const gridCell = React16.useContext(GridCellStyle);
-  const [position2 = POSITION_OUT_OF_VIEW, _itemKey, layoutReady2 = true] = useArr$([
+  const [position2 = POSITION_OUT_OF_VIEW, layoutReady2 = true] = useArr$([
     position(id),
-    key(id),
     layoutReady(id)
   ]);
   return /* @__PURE__ */ React16.createElement(
@@ -7542,7 +7384,7 @@ var PositionViewSticky = /* @__PURE__ */ typedMemo(function PositionViewSticky2(
     "e" /* stickySettle */
   ]);
   const pushLimit = getStickyPushLimit(ctx, itemIndex, itemKey);
-  const source = ctx.state.scrollingTo?.j;
+  const source = ctx.state.scrollingTo?.h;
   const jump = source?.jump;
   let projectedOffset;
   if (jump) {
@@ -7576,7 +7418,7 @@ var PositionViewSticky = /* @__PURE__ */ typedMemo(function PositionViewSticky2(
           outputRange: [position2, pushLimit ?? position2 + 5e3]
         });
       }
-      const { u: lastNativeScroll, H: isDragging, N: isMomentumScrolling, scrollingTo } = ctx.state;
+      const { t: lastNativeScroll, F: isDragging, K: isMomentumScrolling, scrollingTo } = ctx.state;
       const prior = previous.current?.horizontal === horizontal ? previous.current : void 0;
       let shift = prior?.shift ?? 0;
       if (prior && position2 !== POSITION_OUT_OF_VIEW && lastNativeScroll !== void 0 && !isDragging && !isMomentumScrolling && !scrollingTo) {
@@ -7674,16 +7516,16 @@ function useViewability(callback, configId = "") {
   useRowViewability(
     callback,
     (ctx, id, notify2) => [
-      subscribeToKey(ctx.Ta, viewabilityKey(id, configId), notify2),
-      ctx.da.get(configId)?.byContainer[id]
+      subscribeToKey(ctx.Pa, viewabilityKey(id, configId), notify2),
+      ctx.$.get(configId)?.byContainer[id]
     ],
     configId
   );
 }
 function useViewabilityAmount(callback) {
   useRowViewability(callback, (ctx, id, notify2) => [
-    subscribeToKey(ctx.Sa, id, notify2),
-    ctx.qa.get(id)
+    subscribeToKey(ctx.Oa, id, notify2),
+    ctx.na.get(id)
   ]);
 }
 function useRowViewability(callback, listen, configId) {
@@ -7736,11 +7578,11 @@ function useRecyclingState(valueOrFun) {
     });
     return { value };
   }, [ctx, id, key2]);
-  const [edit, dispatch] = useReducer((prev, update) => {
-    if (!update) return null;
-    if (update.owner !== owner) return prev;
+  const [edit, dispatch] = useReducer((prev, update2) => {
+    if (!update2) return null;
+    if (update2.owner !== owner) return prev;
     const current = prev?.owner === owner ? prev.value : owner.value;
-    const next = isFunction(update.value) ? update.value(current) : update.value;
+    const next = isFunction(update2.value) ? update2.value(current) : update2.value;
     return Object.is(current, next) ? prev : { owner, value: next };
   }, null);
   if (edit && edit.owner !== owner) dispatch(null);
@@ -7807,6 +7649,13 @@ function useOnLayoutSync({
   }, [measureInLayoutEffect]);
   return { onLayout };
 }
+function useContainerOnLayout({ onLayoutChange }) {
+  const onLayout = useCallback(
+    (event) => onLayoutChange(event.nativeEvent.layout),
+    [onLayoutChange]
+  );
+  return { onLayout };
+}
 function cancelMeasurement(state) {
   if (state.pendingMeasure) {
     state.pendingMeasure = void 0;
@@ -7815,11 +7664,11 @@ function cancelMeasurement(state) {
 function processContainerLayout({ containerId, ctx, rectangle, ref, state }) {
   const listState = ctx.state;
   const itemKey = state.itemKey;
-  const generation = listState.T[containerId]?.generation ?? 0;
+  const generation = listState.R[containerId]?.generation ?? 0;
   cancelMeasurement(state);
   measureRowsSkippedWhileHidden(ctx);
   function apply(size = rectangle) {
-    if (state.itemKey !== itemKey || (listState.T[containerId]?.generation ?? 0) !== generation) {
+    if (state.itemKey !== itemKey || (listState.R[containerId]?.generation ?? 0) !== generation) {
       return;
     }
     const measurement = { containerId, generation, itemKey, size };
@@ -7845,22 +7694,17 @@ function useContainerMeasurement({
   horizontal,
   itemKey
 }) {
-  const ref = useMemo(
-    () => ({
+  const ref = useMemo(() => {
+    const row = {
       containerId,
       current: null,
       horizontal,
       itemKey,
+      onLayoutChange: (rectangle) => processContainerLayout({ containerId, ctx, rectangle, ref: row, state: row }),
       triggerLayout: () => scheduleContainerLayout(ctx, containerId)
-    }),
-    [containerId, ctx]
-  );
-  const onLayoutChange = useCallback(
-    (rectangle) => {
-      processContainerLayout({ containerId, ctx, rectangle, ref, state: ref });
-    },
-    [containerId, ctx, ref]
-  );
+    };
+    return row;
+  }, [containerId, ctx]);
   useLayoutEffect(() => {
     ctx.viewRefs.set(containerId, ref);
     return () => {
@@ -7871,16 +7715,15 @@ function useContainerMeasurement({
   useLayoutEffect(() => {
     ref.horizontal = horizontal;
     ref.itemKey = itemKey;
-    scheduleContainerLayout(ctx, containerId);
+    ref.triggerLayout();
   });
-  const { onLayout } = useOnLayoutSync({
-    measureInLayoutEffect: false,
-    onLayoutChange,
-    ref});
+  const { onLayout } = useContainerOnLayout({
+    onLayoutChange: ref.onLayoutChange});
   return { onLayout, ref };
 }
 
 // src/components/Container.tsx
+var verticalItemStyle = { left: 0, position: "absolute", right: 0, top: 0 };
 function getContainerPositionStyle({
   columnWrapperStyle,
   contentContainerAlignItems,
@@ -7893,18 +7736,18 @@ function getContainerPositionStyle({
 }) {
   let paddingStyles;
   if (columnWrapperStyle) {
-    const { columnGap, rowGap, gap } = columnWrapperStyle;
+    const { columnGap, rowGap, gap: gap2 } = columnWrapperStyle;
     if (horizontal) {
       paddingStyles = {
-        paddingBottom: numColumns > 1 ? (rowGap || gap || 0) / 2 : void 0,
-        paddingRight: columnGap || gap || void 0,
-        paddingTop: numColumns > 1 ? (rowGap || gap || 0) / 2 : void 0
+        paddingBottom: numColumns > 1 ? (rowGap || gap2 || 0) / 2 : void 0,
+        paddingRight: columnGap || gap2 || void 0,
+        paddingTop: numColumns > 1 ? (rowGap || gap2 || 0) / 2 : void 0
       };
     } else {
       paddingStyles = {
-        paddingBottom: rowGap || gap || void 0,
-        paddingLeft: numColumns > 1 ? (columnGap || gap || 0) / 2 : void 0,
-        paddingRight: numColumns > 1 ? (columnGap || gap || 0) / 2 : void 0
+        paddingBottom: rowGap || gap2 || void 0,
+        paddingLeft: numColumns > 1 ? (columnGap || gap2 || 0) / 2 : void 0,
+        paddingRight: numColumns > 1 ? (columnGap || gap2 || 0) / 2 : void 0
       };
     }
   }
@@ -7941,16 +7784,15 @@ var Container = /* @__PURE__ */ typedMemo(function Container2({
   const containerStyle = React16.useContext(ContainerStyleContext);
   const { columnWrapperStyle, animatedScrollY } = containerStyle ?? ctx;
   const { contentContainerAlignItems, positionComponentInternal, rtl } = containerStyle ?? ctx.state.props;
-  const isHorizontalRTLList = isHorizontalRTLProps({ horizontal, rtl });
-  const [column2 = 0, span2 = 1, data2, dataVersion2, numColumns = 1, extraData, itemIndex] = useArr$([
-    column(id),
-    span(id),
+  const single = containerStyle?.numColumns === 1;
+  const [data2, dataVersion2, extraData, itemIndex, column2 = 0, span2 = 1, columns = 1] = useArr$([
     data(id),
     dataVersion(id),
-    "h" /* numColumns */,
     "f" /* extraData */,
-    index(id)
+    index(id),
+    ...single ? [] : [column(id), span(id), "h" /* numColumns */]
   ]);
+  const numColumns = containerStyle?.numColumns ?? columns;
   const isSticky = containerStyle?.stickyHeaderIndicesSet.has(itemIndex);
   const { onLayout, ref } = useContainerMeasurement({
     containerId: id,
@@ -7958,32 +7800,28 @@ var Container = /* @__PURE__ */ typedMemo(function Container2({
     horizontal,
     itemKey
   });
-  const resolvedColumn = column2 > 0 ? column2 : 1;
-  const resolvedSpan = Math.min(Math.max(span2 || 1, 1), numColumns);
-  const otherAxisPos = numColumns > 1 ? `${(resolvedColumn - 1) / numColumns * 100}%` : 0;
-  const otherAxisSize = numColumns > 1 ? `${resolvedSpan / numColumns * 100}%` : void 0;
-  const style = useMemo(
-    () => getContainerPositionStyle({
+  const style = useMemo(() => {
+    if (!horizontal && numColumns === 1 && !columnWrapperStyle) return verticalItemStyle;
+    return getContainerPositionStyle({
       columnWrapperStyle,
       contentContainerAlignItems,
       hasItemSeparator: !!ItemSeparatorComponent,
       horizontal,
-      isHorizontalRTLList,
+      isHorizontalRTLList: isHorizontalRTLProps({ horizontal, rtl }),
       numColumns,
-      otherAxisPos,
-      otherAxisSize
-    }),
-    [
-      horizontal,
-      isHorizontalRTLList,
-      otherAxisPos,
-      otherAxisSize,
-      columnWrapperStyle,
-      contentContainerAlignItems,
-      numColumns,
-      ItemSeparatorComponent
-    ]
-  );
+      otherAxisPos: numColumns > 1 ? `${((column2 > 0 ? column2 : 1) - 1) / numColumns * 100}%` : 0,
+      otherAxisSize: numColumns > 1 ? `${Math.min(Math.max(span2 || 1, 1), numColumns) / numColumns * 100}%` : void 0
+    });
+  }, [
+    horizontal,
+    rtl,
+    column2,
+    span2,
+    columnWrapperStyle,
+    contentContainerAlignItems,
+    numColumns,
+    ItemSeparatorComponent
+  ]);
   const renderCache = useMemo(
     () => ({ readsIndex: false, value: void 0 }),
     [itemKey, data2, dataVersion2, extraData]
@@ -8043,9 +7881,7 @@ function ContainerSlotBase({
     }
   );
 }
-var ContainerSlot = /* @__PURE__ */ typedMemo(function ContainerSlot2(props) {
-  return /* @__PURE__ */ React16.createElement(ContainerSlotBase, { ...props });
-});
+var ContainerSlot = /* @__PURE__ */ typedMemo(ContainerSlotBase);
 function useFreshDataTransitionVisibility(readyToRender, transitionEpoch) {
   const [completedTransitionEpoch, setCompletedTransitionEpoch] = useState(transitionEpoch);
   const hasPresentedContent = useRef(false);
@@ -8089,7 +7925,7 @@ var ContainersLayer = /* @__PURE__ */ typedMemo(function ContainersLayer2({
   children,
   contentRowGap,
   footer,
-  X: freshDataTransitionEpoch,
+  V: freshDataTransitionEpoch,
   gridStart,
   horizontal,
   renderRows
@@ -8109,14 +7945,14 @@ var ContainersLayer = /* @__PURE__ */ typedMemo(function ContainersLayer2({
     "e" /* stickySettle */,
     ...gridStart === void 0 ? [] : [position(gridStart)]
   ]);
-  const jump = ctx.state.scrollingTo?.j?.jump;
+  const jump = ctx.state.scrollingTo?.h?.jump;
   React16.useLayoutEffect(() => {
     if (!jump?.dispatch) return;
     if (!ctx.syncStickyOffset) return jump.dispatch();
     ctx.animatedScrollY.stopAnimation(() => {
-      if (ctx.state.scrollingTo?.j?.jump === jump) jump.dispatch?.();
+      if (ctx.state.scrollingTo?.h?.jump === jump) jump.dispatch?.();
     });
-    if (ctx.state.scrollingTo?.j?.jump?.dispatch) checkFinishedScrollFallback(ctx);
+    if (ctx.state.scrollingTo?.h?.jump?.dispatch) checkFinishedScrollFallback(ctx);
   }, [ctx, jump]);
   const showEstimatedItems = !!props.showImmediately && !hasActiveInitialScroll(ctx.state);
   const canShowItems = !!readyToRender || showEstimatedItems;
@@ -8198,7 +8034,7 @@ var Containers = /* @__PURE__ */ typedMemo(function Containers2({
   contentRowGap,
   flowColumns,
   footer,
-  X: freshDataTransitionEpoch,
+  V: freshDataTransitionEpoch,
   horizontal,
   recycleItems,
   renderRows = true,
@@ -8238,7 +8074,7 @@ var Containers = /* @__PURE__ */ typedMemo(function Containers2({
     {
       contentRowGap,
       footer,
-      X: freshDataTransitionEpoch,
+      V: freshDataTransitionEpoch,
       gridStart: order?.[0],
       horizontal,
       renderRows
@@ -8251,7 +8087,7 @@ var ListComponentScrollView = Animated.ScrollView;
 // src/components/listComponentStyles.ts
 function getAutoOtherAxisStyle({
   horizontal,
-  Qa: needsOtherAxisSize,
+  Ma: needsOtherAxisSize,
   otherAxisSize
 }) {
   if (!needsOtherAxisSize || !otherAxisSize || otherAxisSize <= 0) {
@@ -8297,7 +8133,7 @@ function setContentLengthSignal(ctx, signalName, size) {
   return didChange;
 }
 function shouldAdjustForHeaderSizeChange(ctx, previousHeaderSize, nextHeaderSize) {
-  const { v: didContainersLayout, p: didFinishInitialScroll, props, scroll, scrollingTo } = ctx.state;
+  const { A: didContainersLayout, p: didFinishInitialScroll, props, scroll, scrollingTo } = ctx.state;
   props.horizontal ? props.stylePaddingLeft : props.stylePaddingTop;
   return false;
 }
@@ -8305,13 +8141,13 @@ function setHeaderSize(ctx, size) {
   const { state } = ctx;
   const previousHeaderSize = peek$(ctx, "headerSize") || 0;
   const didChange = previousHeaderSize !== size;
-  const hasMeasuredOrEstimatedHeaderBaseline = state.Jb || previousHeaderSize > SCROLL_ADJUST_EPSILON;
+  const hasMeasuredOrEstimatedHeaderBaseline = state.Db || previousHeaderSize > SCROLL_ADJUST_EPSILON;
   if (didChange) {
     set$(ctx, "headerSize", size);
     updateContentMetricsState(ctx);
     if (hasMeasuredOrEstimatedHeaderBaseline && shouldAdjustForHeaderSizeChange(ctx)) ;
   }
-  state.Jb = true;
+  state.Db = true;
   if (didChange) checkThresholds(ctx);
 }
 function setFooterSize(ctx, size) {
@@ -8393,7 +8229,7 @@ var ListComponent = /* @__PURE__ */ typedMemo(function ListComponent2({
   autoscrollToTopThreshold,
   canRender,
   flowColumns,
-  X: freshDataTransitionEpoch,
+  V: freshDataTransitionEpoch,
   listProps,
   style,
   contentContainerStyle,
@@ -8417,7 +8253,8 @@ var ListComponent = /* @__PURE__ */ typedMemo(function ListComponent2({
   onInternalScrollBeginDrag,
   onInternalScrollEndDrag,
   onInternalScrollEnd,
-  V: scrollAdjustHandler,
+  T: scrollAdjustHandler,
+  scrollController,
   snapToIndices,
   stickyHeaderConfig,
   stickyHeaderIndices,
@@ -8440,7 +8277,7 @@ var ListComponent = /* @__PURE__ */ typedMemo(function ListComponent2({
   }
   const autoOtherAxisStyle = getAutoOtherAxisStyle({
     horizontal,
-    Qa: ctx.state.Qa,
+    Ma: ctx.state.Ma,
     otherAxisSize
   });
   const ScrollComponent = renderScrollComponent ? CustomScrollComponent : ListComponentScrollView;
@@ -8519,7 +8356,7 @@ var ListComponent = /* @__PURE__ */ typedMemo(function ListComponent2({
         contentRowGap: typeof rowGap === "number" ? Math.max(0, rowGap) : void 0,
         flowColumns,
         footer: extentFooter,
-        X: freshDataTransitionEpoch,
+        V: freshDataTransitionEpoch,
         getRenderedItem: getRenderedItem2,
         horizontal,
         ItemSeparatorComponent,
@@ -8529,14 +8366,14 @@ var ListComponent = /* @__PURE__ */ typedMemo(function ListComponent2({
       }
     ),
     !extentFooter && footer,
-    false
+    scrollController
   );
 });
 var useNativeScrollCallbacks = function useScrollCallbacks(ctx, onScrollToTop, onContentSizeChange) {
   const onScrollToTopInternal = useCallback(
     (event) => {
       interruptUserScroll(ctx);
-      const accessibility = ctx.state.bb;
+      const accessibility = ctx.state.Za;
       const alreadyReported = isScreenReaderEnabled() && accessibility?.time !== void 0 && !accessibility.blocked && accessibility.direction === -1 && accessibility.scroll <= 1;
       if (accessibility) accessibility.time = void 0;
       if (!alreadyReported) ctx.state.props.onUserScroll?.();
@@ -8556,18 +8393,19 @@ var useNativeScrollCallbacks = function useScrollCallbacks(ctx, onScrollToTop, o
 var PIN_TIMEOUT_MS = 500;
 function SynchronousScroll({
   Controller,
-  ctx
+  ctx,
+  resolveScrollTagRef
 }) {
   const { state } = ctx;
-  const [generation, setGeneration] = React16.useState(state.g);
+  const [generation, setGeneration] = React16.useState(state.f);
   React16.useLayoutEffect(() => {
-    if (generation !== state.g) setGeneration(state.g);
+    if (generation !== state.f) setGeneration(state.f);
   });
   const listener = React16.useMemo(() => {
     const binding = { active: true, Controller, onPrepare, onScrollbarDrag };
     const refresh = () => {
-      state.k = void 0;
-      state.C?.();
+      state.j = void 0;
+      state.v?.();
     };
     const release = (refreshRows = true) => {
       state.a.cancel("D" /* scrollPreparation */);
@@ -8579,16 +8417,16 @@ function SynchronousScroll({
       if (!current?.holdEnd) return;
       current.holdEnd = false;
       if (offset !== void 0 && offset < current.source - 1) interruptMaintainScrollAtEnd(ctx);
-      else if (state.h) doMaintainScrollAtEnd(ctx);
+      else if (state.g) doMaintainScrollAtEnd(ctx);
     };
     function onScrollbarDrag(dragging) {
-      if (!binding.active || state.isUnmounted || state.g !== generation) return;
+      if (!binding.active || state.isUnmounted || state.f !== generation) return;
       if (!!state.scrollbarDragging === dragging) return;
       state.scrollbarDragging = dragging;
       if (!dragging && !state.scrollPreparation) refresh();
     }
     function onPrepare(offset, currentOffset) {
-      if (!binding.active || state.isUnmounted || state.g !== generation) return;
+      if (!binding.active || state.isUnmounted || state.f !== generation) return;
       const current = state.scrollPreparation;
       if (offset === null) {
         if (!current) return;
@@ -8628,7 +8466,7 @@ function SynchronousScroll({
       state.scrollbarDragging = false;
       const current = state.scrollPreparation;
       if (current?.generation === generation) {
-        if (state.isUnmounted || state.g !== generation) current.release(false);
+        if (state.isUnmounted || state.f !== generation) current.release(false);
         else listener.onPrepare(null);
       }
       state.synchronousScrollActive = false;
@@ -8641,54 +8479,55 @@ function SynchronousScroll({
       generation,
       onPrepare: listener.onPrepare,
       onScrollbarDrag: listener.onScrollbarDrag,
+      resolveScrollTagRef,
       scrollViewRef: state.q
     }
   );
 }
 
 // src/core/checkResetContainers.ts
-function checkResetContainers(ctx, dataProp, { I: didColumnsChange = false, refreshFixedSizes } = {}) {
+function checkResetContainers(ctx, dataProp, { G: didColumnsChange = false, refreshFixedSizes } = {}) {
   var _a;
   const state = ctx.state;
-  const { ba: previousData } = state;
+  const { Z: previousData } = state;
   const { maintainScrollAtEnd } = state.props;
-  if (didColumnsChange && (!state.n || state.wa !== state.g)) {
+  if (didColumnsChange && (!state.m || state.sa !== state.f)) {
     clearItemSizeHistory(state);
-    state.k = void 0;
+    state.j = void 0;
   }
   if (state.props.maintainVisibleContentPosition.data) {
-    state.F = void 0;
+    state.D = void 0;
   }
   calculateItemsInView(ctx, {
     dataChanged: true,
     doMVCP: true,
     ...refreshFixedSizes && { refreshFixedSizes: true }
   });
-  if (state.P?.size) {
-    const removedMeasurements = new Set(state.P);
+  if (state.M?.size) {
+    const removedMeasurements = new Set(state.M);
     for (let index2 = 0; index2 < dataProp.length && removedMeasurements.size; index2++) {
       removedMeasurements.delete(getId(state, index2));
     }
     for (const key2 of removedMeasurements) {
-      state.P.delete(key2);
+      state.M.delete(key2);
     }
   }
   const shouldMaintainScrollAtEnd = shouldMaintainScrollAtEndOnDataChange(state, didColumnsChange);
   if (shouldMaintainScrollAtEnd && !maintainScrollAtEnd?.onItemLayout && previousData && dataProp.length > previousData.length) {
-    state[_a = "P"] ?? (state[_a] = /* @__PURE__ */ new Set());
+    state[_a = "M"] ?? (state[_a] = /* @__PURE__ */ new Set());
     for (let index2 = previousData.length; index2 < dataProp.length; index2++) {
       const key2 = getId(state, index2);
-      if (!state.l.has(key2)) state.P.add(key2);
+      if (!state.l.has(key2)) state.M.add(key2);
     }
   }
   const didMaintainScrollAtEnd = shouldMaintainScrollAtEnd && doMaintainScrollAtEnd(ctx);
-  if (!didMaintainScrollAtEnd && !state.h) {
-    state.P = void 0;
+  if (!didMaintainScrollAtEnd && !state.g) {
+    state.M = void 0;
   }
   if (!didMaintainScrollAtEnd) {
     checkThresholds(ctx);
   }
-  delete state.ba;
+  delete state.Z;
 }
 
 // src/core/doInitialAllocateContainers.ts
@@ -8727,14 +8566,14 @@ function doInitialAllocateContainers(ctx) {
       "numContainersPooled",
       isSparePoolPending(state) ? numContainers : getInitialContainerPoolSize(dataLength, numContainers)
     );
-    if (state.ea || state.Z) {
-      if (state.initialScroll && !state.Z) {
+    if (state.aa || state.W) {
+      if (state.initialScroll && !state.W) {
         requestAnimationFrame(() => {
           calculateItemsInView(ctx, { initialLayout: true });
         });
       } else {
         calculateItemsInView(ctx, {
-          ...(state.n || state.I) && { dataChanged: true },
+          ...(state.m || state.G) && { dataChanged: true },
           initialLayout: true
         });
       }
@@ -8767,7 +8606,7 @@ function setPaddingTop(ctx, { stylePaddingTop }) {
     if (stylePaddingTop < prevStylePaddingTop) {
       let prevTotalSize = peek$(ctx, "totalSize") || 0;
       set$(ctx, "totalSize", prevTotalSize + prevStylePaddingTop);
-      state.ib = setTimeout(() => {
+      state.eb = setTimeout(() => {
         prevTotalSize = peek$(ctx, "totalSize") || 0;
         set$(ctx, "totalSize", prevTotalSize - prevStylePaddingTop);
       }, 16);
@@ -8778,9 +8617,9 @@ function setPaddingTop(ctx, { stylePaddingTop }) {
 
 // src/core/commitLayout.ts
 function finishDataChange(state) {
-  state.Ma = false;
-  state.ga = void 0;
-  state.U = void 0;
+  state.Ia = false;
+  state.ca = void 0;
+  state.S = void 0;
 }
 function publishViewport(ctx, lastItemKeys) {
   const { state } = ctx;
@@ -8790,7 +8629,7 @@ function publishViewport(ctx, lastItemKeys) {
   const previous = peek$(ctx, "k" /* stylePaddingTop */);
   setPaddingTop(ctx, { stylePaddingTop });
   updateContentMetricsState(ctx);
-  if (!state.pa && Platform.OS === "ios" && maintainVisibleContentPosition.size && previous !== void 0 && previous !== stylePaddingTop) {
+  if (!state.ma && Platform.OS === "ios" && maintainVisibleContentPosition.size && previous !== void 0 && previous !== stylePaddingTop) {
     requestAdjust(ctx, stylePaddingTop - previous + Math.min(0, state.scroll + getContentInsetTop(ctx)));
   }
 }
@@ -8805,9 +8644,9 @@ function commitLayout(ctx, previous, lastItemKeys, refreshFixedSizes, refreshGeo
     maintainScrollAtEndThreshold,
     maintainScrollAtEnd: follow
   } = nextProps;
-  const first = state.pa;
-  const dataChanged = !!state.n;
-  const columnsChanged = !!state.I;
+  const first = state.ma;
+  const dataChanged = !!state.m;
+  const columnsChanged = !!state.G;
   const inset = previous.contentInset;
   const topChanged = inset?.top !== contentInset?.top;
   const endChanged = previous.contentInsetEndAdjustment !== nextProps.contentInsetEndAdjustment;
@@ -8815,7 +8654,7 @@ function commitLayout(ctx, previous, lastItemKeys, refreshFixedSizes, refreshGeo
   const viewportChanged = first || dataChanged || columnsChanged || paddingChanged || topChanged || inset?.bottom !== contentInset?.bottom || previous.alignItemsAtEndPaddingEnabled !== nextProps.alignItemsAtEndPaddingEnabled || previous.data !== nextProps.data;
   if (viewportChanged) publishViewport(ctx, lastItemKeys);
   if (endChanged && !first) updateContentInsetEndAdjustment(ctx, previous.contentInsetEndAdjustment);
-  if (!first && topChanged && Platform.OS === "ios" && !horizontal && !state.contentInsetOverride && !state.H && !state.N) {
+  if (!first && topChanged && Platform.OS === "ios" && !horizontal && !state.contentInsetOverride && !state.F && !state.K) {
     const offset = -getContentInsetTop(ctx);
     if (!state.p && defaultStart && state.initialScroll?.kind === "offset" && (!state.scrollingTo || state.scrollingTo.c)) {
       state.initialScroll.contentOffset = offset;
@@ -8829,27 +8668,27 @@ function commitLayout(ctx, previous, lastItemKeys, refreshFixedSizes, refreshGeo
     if (!follow) finishMaintainScrollAtEnd(ctx);
     else if (peek$(ctx, "isFollowingEnd")) doMaintainScrollAtEnd(ctx);
   }
-  if (!first && refreshFixedSizes) state.pb = void 0;
+  if (!first && refreshFixedSizes) state.lb = void 0;
   const allocated = (first || dataChanged || columnsChanged) && doInitialAllocateContainers(ctx);
   if (!first && !allocated) {
     if (dataChanged || columnsChanged) {
-      checkResetContainers(ctx, nextProps.data, { I: columnsChanged, refreshFixedSizes });
+      checkResetContainers(ctx, nextProps.data, { G: columnsChanged, refreshFixedSizes });
     } else if (refreshFixedSizes || refreshGeometry || previous.alwaysRenderIndicesSet !== nextProps.alwaysRenderIndicesSet || previous.anchoredEndSpace?.anchorIndex !== anchoredEndSpace?.anchorIndex || previous.stickyHeaderIndicesSet !== nextProps.stickyHeaderIndicesSet) {
-      state.k = void 0;
+      state.j = void 0;
       const geometry = refreshFixedSizes || refreshGeometry;
-      state.C?.({
+      state.v?.({
         doMVCP: geometry,
         forceFullItemPositions: geometry,
         refreshFixedSizes
       });
     }
-    if (refreshFixedSizes && follow?.onItemLayout && !state.h) doMaintainScrollAtEnd(ctx);
+    if (refreshFixedSizes && follow?.onItemLayout && !state.g) doMaintainScrollAtEnd(ctx);
   }
   if (snapToIndices && previous.snapToIndices !== snapToIndices) updateSnapToOffsets(ctx);
   if ((anchoredEndSpace || previous.anchoredEndSpace) && (viewportChanged || endChanged || previous.anchoredEndSpace !== anchoredEndSpace || previous.anchoredEndSpaceOwner !== nextProps.anchoredEndSpaceOwner || previous.contentInset !== contentInset || previous.rtl !== nextProps.rtl || previous.stylePaddingLeft !== nextProps.stylePaddingLeft || previous.stylePaddingRight !== nextProps.stylePaddingRight || refreshFixedSizes || refreshGeometry))
     maybeUpdateAnchoredEndSpace(ctx);
   if (dataChanged) finishDataChange(state);
-  state.I = state.n = state.pa = false;
+  state.G = state.m = state.ma = false;
 }
 
 // src/core/containerLayoutReady.ts
@@ -8944,7 +8783,7 @@ function scrollToIndex(ctx, {
   forceScroll,
   c: isInitialScroll,
   o: isScrollToEnd,
-  $: clampToContentContainerMinSize,
+  Y: clampToContentContainerMinSize,
   viewPosition,
   viewPositionFallback
 }) {
@@ -8955,10 +8794,10 @@ function scrollToIndex(ctx, {
   if (isScrollToEnd ? !!state.props.getFixedItemSize : materializeFixedLayoutStorePrefix(ctx, index2)) {
     syncLayoutStoreState(ctx);
   }
-  state.k = void 0;
+  state.j = void 0;
   scrollTo(ctx, {
     animated,
-    $: clampToContentContainerMinSize,
+    Y: clampToContentContainerMinSize,
     forceScroll,
     index: index2,
     c: isInitialScroll,
@@ -8991,23 +8830,23 @@ function handleLayout(ctx, layoutParam, setCanRender) {
     layout = windowScrollAxisLength > 0 ? { ...layoutParam, [scrollAxis]: windowScrollAxisLength } : layoutParam;
   }
   const measuredLength = layout[scrollAxis];
-  const hadEstimatedInitialLayout = state.Z;
+  const hadEstimatedInitialLayout = state.W;
   if (hadEstimatedInitialLayout && !(measuredLength > 0)) {
     return;
   }
   const previousLength = state.scrollLength;
   const scrollLength = measuredLength > 0 ? measuredLength : previousLength;
   const otherAxisSize = layout[otherAxis];
-  const needsCalculate = !state.ea || scrollLength > state.scrollLength || state.ea.x !== layout.x || state.ea.y !== layout.y;
-  state.ea = layout;
-  if (hadEstimatedInitialLayout) state.Z = false;
+  const needsCalculate = !state.aa || scrollLength > state.scrollLength || state.aa.x !== layout.x || state.aa.y !== layout.y;
+  state.aa = layout;
+  if (hadEstimatedInitialLayout) state.W = false;
   const prevOtherAxisSize = state.otherAxisSize;
   const didChange = scrollLength !== state.scrollLength || otherAxisSize !== prevOtherAxisSize;
   if (didChange || hadEstimatedInitialLayout) {
     state.scrollLength = scrollLength;
     state.otherAxisSize = otherAxisSize;
     updateContentMetricsState(ctx);
-    state.k = void 0;
+    state.j = void 0;
     const didAllocate = scrollLength > 0 && doInitialAllocateContainers(ctx);
     if (needsCalculate && (!didAllocate || state.initialScroll)) {
       calculateItemsInView(ctx, {
@@ -9029,7 +8868,7 @@ function handleLayout(ctx, layoutParam, setCanRender) {
     checkThresholds(ctx);
     if (state) {
       const crossAxisPadding = state.props.horizontal ? (state.props.stylePaddingTop || 0) + (state.props.stylePaddingBottom || 0) : (state.props.stylePaddingLeft || 0) + (state.props.stylePaddingRight || 0);
-      state.Qa = otherAxisSize - crossAxisPadding < 10;
+      state.Ma = otherAxisSize - crossAxisPadding < 10;
     }
     if (measuredLength === 0) {
       devChecks?.zeroLength(state.props.horizontal);
@@ -9088,11 +8927,11 @@ function saveItemSizeEstimates(ctx, owner) {
   itemSizesByOwner.set(owner, cached);
   itemSizesByOwner.set(state.props.data, cached);
   itemSizesByContext.set(ctx, cached);
-  const crossAxisSize = state.ea?.[state.props.horizontal ? "height" : "width"];
+  const crossAxisSize = state.aa?.[state.props.horizontal ? "height" : "width"];
   const inputs = getInputs(ctx);
   for (const [key2, size] of state.l) {
     const index2 = state.indexByKey.get(key2);
-    if (index2 !== void 0 && !state.ja?.has(key2)) {
+    if (index2 !== void 0 && !state.ga?.has(key2)) {
       cached.delete(key2);
       cached.set(key2, {
         crossAxisSize,
@@ -9112,19 +8951,19 @@ function trackInitialScrollNativeProgress(state, newScroll) {
   const completion = state.initialScroll?.completion;
   if (completion?.pendingOffset === void 0) return;
   if (Math.abs(newScroll - completion.pendingOffset) <= 1) completion.pendingOffset = void 0;
-  else state.ka = false;
+  else state.ha = false;
 }
 function isSupersededScroll(ctx, target, offset) {
-  const prior = ctx.state.b?.xa;
-  const min = prior?.min ?? target.j?.offset;
+  const prior = ctx.state.b?.ta;
+  const min = prior?.min ?? target.h?.offset;
   if (min === void 0 || offset < min - 1 || offset > (prior?.max ?? min) + 1) return false;
-  const { Fa: geometry, e: scrollPending } = ctx.state;
+  const { Ca: geometry, d: scrollPending } = ctx.state;
   const end = geometry ? Math.max(0, geometry.content - geometry.length) : Infinity;
   return Math.abs(offset - scrollPending) > 1 && Math.abs(offset - Math.min(getCurrentTargetOffset(ctx, target), end)) > 1;
 }
 function onScroll(ctx, event, notify2 = true) {
   const state = ctx.state;
-  const { eb: scrollProcessingEnabled } = state;
+  const { ab: scrollProcessingEnabled } = state;
   if (scrollProcessingEnabled === false) {
     return;
   }
@@ -9141,7 +8980,7 @@ function onScroll(ctx, event, notify2 = true) {
   }
   const nativeOffset = event.nativeEvent.contentOffset[state.props.horizontal ? "x" : "y"];
   const newScroll = state.props.horizontal ? toLogicalHorizontalOffset(state, nativeOffset, event.nativeEvent.contentSize?.width) : nativeOffset;
-  const isFinishedEndInitialScroll = state.p && state.R?.viewPosition === 1 && state.scroll > state.scrollLength;
+  const isFinishedEndInitialScroll = state.p && state.O?.viewPosition === 1 && state.scroll > state.scrollLength;
   const shouldIgnoreNegativeInsetChange = insetChanged && newScroll < 0 && isFinishedEndInitialScroll;
   if (shouldIgnoreNegativeInsetChange) {
     return;
@@ -9153,16 +8992,16 @@ function onScroll(ctx, event, notify2 = true) {
     const content = event.nativeEvent.contentSize?.[axis];
     const length = event.nativeEvent.layoutMeasurement?.[axis];
     if (content !== void 0 && length !== void 0) {
-      const previousGeometry = state.Fa;
+      const previousGeometry = state.Ca;
       if (!previousGeometry || content !== previousGeometry.content || length !== previousGeometry.length) {
         nativeGeometryChanged || (nativeGeometryChanged = !!previousGeometry);
-        state.Fa = { content, length };
+        state.Ca = { content, length };
       }
       if (nativeScreenReaderEnabled) {
-        const adjust = state.V.getAdjust();
-        const previous = state.bb;
+        const adjust = state.T.getAdjust();
+        const previous = state.Za;
         const time = Date.now();
-        const blocked = !!(state.scrollingTo || state.b || state.i || state.h || state.P?.size || hasActiveInitialScroll(state) || state.a.has("d" /* appScrollRearm */) || state.H || state.N || state.G !== void 0 || state.w || peek$(ctx, "c" /* scrollAdjustPending */) || state.O || insetChanged);
+        const blocked = !!(state.scrollingTo || state.b || state.i || state.g || state.M?.size || hasActiveInitialScroll(state) || state.a.has("d" /* appScrollRearm */) || state.F || state.K || state.E !== void 0 || state.u || peek$(ctx, "c" /* scrollAdjustPending */) || state.L || insetChanged);
         const direction = previous ? Math.sign(newScroll - previous.scroll) : 0;
         const accepted = previous && !blocked && !previous.blocked && content === previous.content && length === previous.length && adjust === previous.adjust && Math.abs(newScroll - previous.scroll) > 1;
         if (accepted) {
@@ -9171,7 +9010,7 @@ function onScroll(ctx, event, notify2 = true) {
             state.props.onUserScroll?.();
           }
         }
-        state.bb = {
+        state.Za = {
           adjust,
           blocked,
           content,
@@ -9183,30 +9022,30 @@ function onScroll(ctx, event, notify2 = true) {
       }
     }
   }
-  if (!nativeScreenReaderEnabled && state.bb) {
-    state.bb = void 0;
+  if (!nativeScreenReaderEnabled && state.Za) {
+    state.Za = void 0;
   }
-  if (!notify2 && !nativeGeometryChanged && state.scrollingTo && !state.scrollingTo.animated && newScroll === state.u && newScroll !== state.scroll)
+  if (!notify2 && !nativeGeometryChanged && state.scrollingTo && !state.scrollingTo.animated && newScroll === state.t && newScroll !== state.scroll)
     return;
   const target = state.scrollingTo ;
-  const superseded = target && !target.animated && (target.j?.oa || !nativeGeometryChanged && !nativeScreenReaderEnabled && !state.H && isSupersededScroll(ctx, target, newScroll));
-  const previousNativeScroll = state.u;
-  if (superseded && !target.j) {
+  const superseded = target && !target.animated && (target.h?.ea || !nativeGeometryChanged && !nativeScreenReaderEnabled && !state.F && isSupersededScroll(ctx, target, newScroll));
+  const previousNativeScroll = state.t;
+  if (superseded && !target.h) {
     target.rejectedNativeOffset = nativeOffset;
   } else {
     if (target?.endRetry) target.endRetry = void 0;
-    state.u = newScroll;
-    state.ab = Date.now();
+    state.t = newScroll;
+    state.Ya = Date.now();
     if (state.a.has("d" /* appScrollRearm */)) armAppScrollRearm(ctx);
     if (notify2) ctx.onStickyScroll?.(nativeOffset);
   }
   if (superseded) {
-    const source = target.j;
+    const source = target.h;
     if (source?.origin && source.origin.offset !== newScroll) {
       const previousHeader = source.origin.stickyIndex;
       source.origin.offset = newScroll;
-      state.k = void 0;
-      state.C?.();
+      state.j = void 0;
+      state.v?.();
       const jump = source.jump;
       if (jump && (previousHeader !== jump.index || source.origin.stickyIndex !== jump.index)) {
         ctx.syncStickyOffset?.(nativeOffset);
@@ -9229,25 +9068,28 @@ function onScroll(ctx, event, notify2 = true) {
       return;
     }
   }
-  const didInteract = newScroll !== state.scroll && state.p && !state.scrollingTo && !state.O;
-  state.e = newScroll;
+  const didInteract = newScroll !== state.scroll && state.p && !state.scrollingTo && !state.L;
+  state.d = newScroll;
   const preparation = state.scrollPreparation ;
   if (preparation?.landing !== void 0 && (newScroll - preparation.landing) * Math.sign(preparation.landing - preparation.source) >= -1) {
     preparation.release(false);
-    state.k = void 0;
+    state.j = void 0;
   }
-  if (target?.j) {
-    target.j = void 0;
+  if (target?.h) {
+    if (Platform.OS === "ios" && target.h.jump && !target.animated && Math.abs(newScroll - state.scroll) <= 1) {
+      target.deferJumpBuffer = true;
+    }
+    target.h = void 0;
     ctx.syncStickyOffset?.(nativeOffset);
   }
-  state.Ab = { endBuffered: state.endBuffered, startBuffered: state.startBuffered };
+  state.ub = { endBuffered: state.endBuffered, startBuffered: state.startBuffered };
   updateScroll(ctx, newScroll, insetChanged, {
     fromNativeScrollEvent: true,
     nativeGeometryChanged,
     previousNativeScroll
   });
   if (didInteract) recordViewabilityInteraction(ctx);
-  state.Ab = void 0;
+  state.ub = void 0;
   trackInitialScrollNativeProgress(state, newScroll);
   clearFinishedBootstrapInitialScrollTargetIfMovedAway(ctx, newScroll, nativeGeometryChanged);
   if (state.scrollingTo) {
@@ -9276,53 +9118,53 @@ function doesPlatformAdjustBreakScroll() {
 }
 var ScrollAdjustHandler = class {
   constructor(ctx) {
-    this.Ra = 0;
-    this.Da = 0;
-    this.cb = 0;
+    this.Na = 0;
+    this.Aa = 0;
+    this._a = 0;
     this.ctx = ctx;
   }
   requestAdjust(add) {
     const scrollingTo = this.ctx.state.scrollingTo;
     const shouldDeferAdjust = doesPlatformAdjustBreakScroll() && !!scrollingTo && !scrollingTo.c && (scrollingTo.animated || Platform.OS === "macos");
     if (shouldDeferAdjust) {
-      this.Da += add;
-      set$(this.ctx, "c" /* scrollAdjustPending */, this.Da);
+      this.Aa += add;
+      set$(this.ctx, "c" /* scrollAdjustPending */, this.Aa);
     } else {
-      this.Ra += add;
-      set$(this.ctx, "i" /* scrollAdjust */, this.Ra);
+      this.Na += add;
+      set$(this.ctx, "i" /* scrollAdjust */, this.Na);
     }
     if (this.ctx.state.scrollingTo) {
       checkFinishedScroll(this.ctx);
     }
   }
   getAdjust() {
-    return this.Ra;
+    return this.Na;
   }
   /** Pending adjust the active animation's destination did not already account for. */
   getUnsupersededPendingAdjust() {
-    return this.Da - this.cb;
+    return this.Aa - this._a;
   }
   /** Keeps the pending adjust of a superseded animation out of its replacement's offset target. */
   supersedePendingAdjust() {
-    this.cb = this.Da;
+    this._a = this.Aa;
   }
   commitPendingAdjust(scrollTarget) {
     if (doesPlatformAdjustBreakScroll()) {
       const state = this.ctx.state;
-      const pending = this.Da;
-      const superseded = scrollTarget ? this.cb : 0;
-      this.Da = 0;
-      this.cb = 0;
+      const pending = this.Aa;
+      const superseded = scrollTarget ? this._a : 0;
+      this.Aa = 0;
+      this._a = 0;
       if (pending !== 0) {
         const targetScroll = scrollTarget?.index !== void 0 ? getCurrentTargetOffset(this.ctx, scrollTarget) : clampScrollOffset(this.ctx, state.scroll + pending - superseded, {
-          $: !scrollTarget || scrollTarget.$
+          Y: !scrollTarget || scrollTarget.Y
         });
-        const adjustment = targetScroll - state.e;
+        const adjustment = targetScroll - state.d;
         if (Math.abs(adjustment) > 0.1 || Math.abs(pending) > 0.1) {
-          this.Ra += adjustment;
+          this.Na += adjustment;
           state.scroll = targetScroll;
-          state.k = void 0;
-          set$(this.ctx, "i" /* scrollAdjust */, this.Ra);
+          state.j = void 0;
+          set$(this.ctx, "i" /* scrollAdjust */, this.Na);
         }
         set$(this.ctx, "c" /* scrollAdjustPending */, 0);
         calculateItemsInView(this.ctx);
@@ -9337,7 +9179,7 @@ function scrollToEnd(ctx, options) {
   if (index2 < 0) return false;
   scrollToIndex(ctx, {
     ...options,
-    $: true,
+    Y: true,
     index: index2,
     o: true,
     viewPosition: 1
@@ -9350,8 +9192,8 @@ function armUserScrollSettle(ctx) {
   ctx.state.a.timeout(
     () => {
       const state = ctx.state;
-      const quiet = state.N ? USER_MOMENTUM_STALL_TIMEOUT_MS : USER_MOMENTUM_WAIT_TIMEOUT_MS;
-      if (Date.now() - (state.ab ?? 0) < quiet) armUserScrollSettle(ctx);
+      const quiet = state.K ? USER_MOMENTUM_STALL_TIMEOUT_MS : USER_MOMENTUM_WAIT_TIMEOUT_MS;
+      if (Date.now() - (state.Ya ?? 0) < quiet) armUserScrollSettle(ctx);
       else settleUserScroll(ctx);
     },
     USER_MOMENTUM_WAIT_TIMEOUT_MS,
@@ -9360,12 +9202,12 @@ function armUserScrollSettle(ctx) {
 }
 function settleUserScroll(ctx) {
   const state = ctx.state;
-  if (state.H) return;
+  if (state.F) return;
   state.a.cancel("j" /* endFollowRearm */);
-  state.N = false;
+  state.K = false;
   syncScrollActive(ctx);
-  const baseline = state.G;
-  state.G = void 0;
+  const baseline = state.E;
+  state.E = void 0;
   if (baseline === void 0) {
     rearmEndFollowIfSettled(ctx);
     return;
@@ -9379,7 +9221,7 @@ function settleUserScroll(ctx) {
     "isWithinMaintainScrollAtEndThreshold",
     distance - credit <= Math.max(EDGE_POSITION_EPSILON, (state.props.maintainScrollAtEndThreshold ?? 0) * state.scrollLength)
   );
-  state.W = true;
+  state.U = true;
   set$(ctx, "isFollowingEnd", false);
   rearmEndFollowIfSettled(ctx);
   if (peek$(ctx, "isFollowingEnd") && credit > 0 && distance > EDGE_POSITION_EPSILON) doMaintainScrollAtEnd(ctx);
@@ -9424,10 +9266,10 @@ function useStickyScrollHandler(stickyHeaderIndices, horizontal, ctx, onScroll2,
   }, []);
   const driver = useMemo(() => {
     const state = ctx.state;
-    const { u: lastNativeScroll } = state;
+    const { t: lastNativeScroll } = state;
     if (!isNativeSticky || lastNativeScroll === void 0) return ctx.animatedScrollY;
     return createAnimatedValue(
-      horizontal ? toNativeHorizontalOffset(state, lastNativeScroll, state.Fa?.content) : lastNativeScroll
+      horizontal ? toNativeHorizontalOffset(state, lastNativeScroll, state.Ca?.content) : lastNativeScroll
     );
   }, [ctx, horizontal, isNativeSticky]);
   const attachRef = useLatestRef((target) => {
@@ -9507,14 +9349,14 @@ function useStickyScrollHandler(stickyHeaderIndices, horizontal, ctx, onScroll2,
 
 // src/utils/createColumnWrapperStyle.ts
 function createColumnWrapperStyle(contentContainerStyle) {
-  const { gap, columnGap, rowGap } = contentContainerStyle;
-  if (gap || columnGap || rowGap) {
+  const { gap: gap2, columnGap, rowGap } = contentContainerStyle;
+  if (gap2 || columnGap || rowGap) {
     contentContainerStyle.gap = void 0;
     contentContainerStyle.columnGap = void 0;
     contentContainerStyle.rowGap = void 0;
     return {
       columnGap,
-      gap,
+      gap: gap2,
       rowGap
     };
   }
@@ -9524,8 +9366,8 @@ function createColumnWrapperStyle(contentContainerStyle) {
 var DEFAULT_AVERAGE_ITEM_SIZE_TYPE = "default";
 function getAverageItemSizes(state) {
   const averageItemSizes = {};
-  for (const itemType in state.ya) {
-    const averageSize = state.ya[itemType];
+  for (const itemType in state.ua) {
+    const averageSize = state.ua[itemType];
     if (averageSize) {
       averageItemSizes[itemType || DEFAULT_AVERAGE_ITEM_SIZE_TYPE] = {
         average: averageSize.avg,
@@ -9539,7 +9381,7 @@ function createImperativeHandle(ctx, scheduleImperativeScrollCommit) {
   const state = ctx.state;
   const IMPERATIVE_SCROLL_SETTLE_MAX_WAIT_MS = 800;
   const IMPERATIVE_SCROLL_SETTLE_STABLE_FRAMES = 2;
-  const isSettlingAfterDataChange = () => !!state.n || !!state.I || state.a.has("v" /* mvcpRecalculate */) || state.O !== void 0;
+  const isSettlingAfterDataChange = () => !!state.m || !!state.G || state.a.has("v" /* mvcpRecalculate */) || state.L !== void 0;
   const findItemIndex = (item) => {
     const data2 = state.indexedData;
     const items = data2.array;
@@ -9567,13 +9409,13 @@ function createImperativeHandle(ctx, scheduleImperativeScrollCommit) {
   };
   const runWhenReady = (request, run, isReady) => {
     if (state.b !== request) return;
-    const waitForFling = request.stopAnimation && state.Aa !== void 0 && request.motionOrigin === void 0;
+    const waitForFling = request.stopAnimation && state.wa !== void 0 && request.motionOrigin === void 0;
     if (!waitForFling && !isSettlingAfterDataChange() && (!isReady || isReady())) {
       dispatchScrollRequest(ctx, request, run);
       return;
     }
     const startedAt = Date.now();
-    const queued = waitForFling && !state.N;
+    const queued = waitForFling && !state.K;
     let stableFrames = 0;
     const check = () => {
       if (state.b !== request) {
@@ -9581,7 +9423,7 @@ function createImperativeHandle(ctx, scheduleImperativeScrollCommit) {
       }
       stableFrames = isSettlingAfterDataChange() || isReady && !isReady() ? 0 : stableFrames + 1;
       const elapsed = Date.now() - startedAt;
-      const moving = waitForFling && (state.N || queued && elapsed < USER_MOMENTUM_WAIT_TIMEOUT_MS);
+      const moving = waitForFling && (state.K || queued && elapsed < USER_MOMENTUM_WAIT_TIMEOUT_MS);
       if (!moving && stableFrames >= IMPERATIVE_SCROLL_SETTLE_STABLE_FRAMES || elapsed >= IMPERATIVE_SCROLL_SETTLE_MAX_WAIT_MS) {
         dispatchScrollRequest(ctx, request, run);
         return;
@@ -9599,7 +9441,7 @@ function createImperativeHandle(ctx, scheduleImperativeScrollCommit) {
         request.pendingEnd = void 0;
         runWhenReady(request, run, isReady);
       };
-      state.W = false;
+      state.U = false;
       if (state.props.maintainScrollAtEnd) set$(ctx, "isFollowingEnd", true);
       scheduleImperativeScrollCommit?.();
     }
@@ -9646,12 +9488,12 @@ function createImperativeHandle(ctx, scheduleImperativeScrollCommit) {
   const clearCaches = (options) => {
     const mode2 = options?.mode ?? "sizes";
     const retainedEstimate = mode2 === "sizes" ? state.layout?.getEstimatedSize() : void 0;
-    if (mode2 === "sizes" && state.v && !peek$(ctx, "isFollowingEnd") && !state.scrollingTo && !state.b?.waiting) {
+    if (mode2 === "sizes" && state.A && !peek$(ctx, "isFollowingEnd") && !state.scrollingTo && !state.b?.waiting) {
       const viewportStart = state.scroll - getStartOffsetAdjustment(ctx);
       const index2 = findVisibleItemIndex(ctx, viewportStart, viewportStart + state.scrollLength);
       const position2 = getLayoutOffset(ctx, index2);
       if (index2 !== void 0 && position2 !== void 0) {
-        state.J = {
+        state.H = {
           key: getId(state, index2),
           offset: state.scroll - position2,
           sizeOnly: true
@@ -9661,13 +9503,13 @@ function createImperativeHandle(ctx, scheduleImperativeScrollCommit) {
     clearItemSizeEstimates(ctx);
     clearItemSizeHistory(state, mode2);
     clearLayoutStoreKnownSizes(ctx);
-    state.k = void 0;
+    state.j = void 0;
     if (mode2 === "full") {
-      state.J = void 0;
+      state.H = void 0;
       state.totalSize = 0;
       set$(ctx, "totalSize", 0);
       state.indexByKey.clear();
-      state.d.length = 0;
+      state.e.length = 0;
     }
     if (retainedEstimate !== void 0 || state.props.getFixedItemSize !== void 0) {
       const store = rebuildLayoutStoreExact(ctx);
@@ -9675,7 +9517,7 @@ function createImperativeHandle(ctx, scheduleImperativeScrollCommit) {
       syncLayoutStoreState(ctx);
     }
     triggerMountedContainerLayouts(ctx);
-    state.C?.({ doMVCP: mode2 === "sizes", forceFullItemPositions: true });
+    state.v?.({ doMVCP: mode2 === "sizes", forceFullItemPositions: true });
   };
   const reportContentInset = (inset, follow = true) => {
     const didChange = setContentInsetOverride(ctx, inset);
@@ -9687,7 +9529,7 @@ function createImperativeHandle(ctx, scheduleImperativeScrollCommit) {
   };
   return {
     anchorVisibleContent: ({ key: key2, hold = true } = {}) => {
-      if (!state.p || state.X !== state.qb)
+      if (!state.p || state.V !== state.mb)
         return void 0;
       const observed = getObservedScrollOffset(ctx);
       const viewportStart = observed - getStartOffsetAdjustment(ctx);
@@ -9699,7 +9541,7 @@ function createImperativeHandle(ctx, scheduleImperativeScrollCommit) {
       if (hold && !(peek$(ctx, "isFollowingEnd") && peek$(ctx, "isAtEnd"))) {
         updateScroll(ctx, observed, true, { markHasScrolled: false });
         interruptMaintainScrollAtEnd(ctx);
-        state.J = { key: id, offset: state.scroll - position2 };
+        state.H = { key: id, offset: state.scroll - position2 };
       }
       return { key: String(id), offset };
     },
@@ -9722,7 +9564,7 @@ function createImperativeHandle(ctx, scheduleImperativeScrollCommit) {
         dataKey: state.props.dataKey,
         distanceFromEnd: Math.max(0, contentLength - getObservedScrollOffset(ctx) - state.scrollLength),
         elementAtIndex: (index2) => ctx.viewRefs.get(findContainerId(ctx, getId(state, index2)))?.current,
-        end: state.S,
+        end: state.Q,
         endBuffered: state.endBuffered,
         getAverageItemSizes: () => getAverageItemSizes(state),
         indexByKey: (key2) => state.indexByKey.get(key2),
@@ -9746,7 +9588,7 @@ function createImperativeHandle(ctx, scheduleImperativeScrollCommit) {
         scrollVelocity: getScrollVelocity(state),
         sizeAtIndex: (index2) => state.l.get(getId(state, index2)),
         sizes: state.l,
-        start: state.E,
+        start: state.C,
         startBuffered: state.startBuffered
       };
     },
@@ -9755,18 +9597,18 @@ function createImperativeHandle(ctx, scheduleImperativeScrollCommit) {
     reportContentInsetForScrollInternal: (inset) => reportContentInset(inset, false),
     reportViewabilityInsetEndInternal: (inset) => {
       const next = Number.isFinite(inset) ? Math.max(0, inset) : 0;
-      if (next === (state.lb ?? 0)) {
+      if (next === (state.hb ?? 0)) {
         return;
       }
-      state.lb = next;
+      state.hb = next;
       if (isScreenReaderEnabled()) armAppScrollRearm(ctx);
-      if (state._ && state.E != null && state.S != null) {
+      if (state.X && state.C != null && state.Q != null) {
         updateViewableItems(
           ctx,
-          state._,
+          state.X,
           state.scrollLength,
-          state.E,
-          state.S,
+          state.C,
+          state.Q,
           state.startBuffered,
           state.endBuffered
         );
@@ -9797,9 +9639,9 @@ function createImperativeHandle(ctx, scheduleImperativeScrollCommit) {
       const lookup = () => {
         const data2 = state.indexedData;
         const revision = state.props.dataSource?.getRevision() ?? state.props.dataVersion;
-        if (data2 !== scanned || epoch !== state.g || version !== revision || length !== data2.getLength() || cachedIndex === void 0 && data2.source && state.indexByKey.has(key2)) {
+        if (data2 !== scanned || epoch !== state.f || version !== revision || length !== data2.getLength() || cachedIndex === void 0 && data2.source && state.indexByKey.has(key2)) {
           scanned = data2;
-          epoch = state.g;
+          epoch = state.f;
           version = revision;
           length = data2.getLength();
           cachedIndex = findIndexForKey(state, key2);
@@ -9825,7 +9667,7 @@ function createImperativeHandle(ctx, scheduleImperativeScrollCommit) {
       scrollTo(ctx, {
         ...params,
         canSeekToStartEdge: !params.animated && getDistanceFromStart(ctx, params.offset) <= EDGE_POSITION_EPSILON && originDistance > EDGE_POSITION_EPSILON && isOutsideThresholdHysteresis(originDistance, false, threshold),
-        $: true
+        Y: true
       });
       return true;
     }),
@@ -9833,7 +9675,7 @@ function createImperativeHandle(ctx, scheduleImperativeScrollCommit) {
       updateItemSizes(ctx, { itemKey, size });
     },
     setScrollProcessingEnabled: (enabled2) => {
-      state.eb = enabled2;
+      state.ab = enabled2;
     },
     setVisibleContentAnchorOffset: (value) => {
       const val = isFunction(value) ? value(peek$(ctx, "d" /* scrollAdjustUserOffset */) || 0) : value;
@@ -9890,8 +9732,8 @@ function getRenderedItem(ctx, key2, containerId, onReadIndex) {
   }
   const { indexByKey, props } = state;
   const { getItemType, renderItem } = props;
-  const metadata = state.T[containerId]?.item;
-  const assigned = metadata && (metadata.dataSource || metadata.g !== state.g) ? metadata : void 0;
+  const metadata = state.R[containerId]?.item;
+  const assigned = metadata && (metadata.dataSource || metadata.f !== state.f) ? metadata : void 0;
   const { data: data2, dataSource } = assigned ?? props;
   const index2 = metadata?.itemIndex ?? indexByKey.get(key2);
   if (index2 === void 0 || dataSource && (!assigned || indexByKey.get(key2) !== index2)) return null;
@@ -10038,6 +9880,7 @@ function shouldIgnoreTransientMacOSScrollMeasurement({
   const windowLength = getWindowSize()[scrollAxis];
   return Number.isFinite(measuredOtherAxisLength) && measuredOtherAxisLength <= 0 || Number.isFinite(measuredLength) && Number.isFinite(windowLength) && windowLength > 0 && measuredLength > windowLength + 1;
 }
+var viewportByData = /* @__PURE__ */ new WeakMap();
 var LegendListInner = /* @__PURE__ */ typedForwardRef(function LegendListInner2(props, forwardedRef) {
   useEffect(subscribeScreenReader, []);
   const {
@@ -10181,7 +10024,7 @@ var LegendListInner = /* @__PURE__ */ typedForwardRef(function LegendListInner2(
     initialScrollProp = {
       index: Math.max(0, dataLength - 1),
       kind: "end",
-      sa: true,
+      pa: true,
       viewOffset: getEndAlignedViewOffset(stylePaddingEndState),
       viewPosition: 1
     };
@@ -10194,7 +10037,7 @@ var LegendListInner = /* @__PURE__ */ typedForwardRef(function LegendListInner2(
     initialScrollProp = {
       index: numeric ? initialScrollIndexProp : initialScrollIndexProp.index ?? 0,
       kind: "index",
-      sa: alignEnd && viewOffset === void 0 ? true : void 0,
+      pa: alignEnd && viewOffset === void 0 ? true : void 0,
       viewOffset: viewOffset ?? (alignEnd ? getEndAlignedViewOffset(stylePaddingEndState) : 0),
       viewPosition,
       viewPositionFallback
@@ -10212,6 +10055,7 @@ var LegendListInner = /* @__PURE__ */ typedForwardRef(function LegendListInner2(
   const scrollAxisGap = horizontal ? columnStyle?.columnGap ?? columnStyle?.gap : columnStyle?.rowGap ?? columnStyle?.gap;
   const nextScrollAxisGap = typeof scrollAxisGap === "number" && Number.isFinite(scrollAxisGap) ? scrollAxisGap : 0;
   const refScroller = useRef(null);
+  const resolveScrollTagRef = useRef(null);
   const combinedRef = useCombinedRef(refScroller, refScrollView);
   const stickyHeaderIndices = stickyHeaderIndicesProp;
   const contentInsetEndAdjustmentResolved = void 0;
@@ -10235,79 +10079,87 @@ var LegendListInner = /* @__PURE__ */ typedForwardRef(function LegendListInner2(
   const hasExternalScroll = scrollElementResolved !== void 0;
   const sizeCacheOwnerRef = useRef(void 0);
   const sizeCacheOwner = dataSource || props.ItemSeparatorComponent ? void 0 : keyExtractorProp ?? dataProp;
+  const adapter = !horizontal && numColumnsProp === 1 ? synchronous : void 0;
+  const Controller = useMemo(() => adapter?.getController(), [adapter]);
+  const canSeedViewport = Platform.OS === "ios" && !horizontal && numColumnsProp === 1 && !!getFixedItemSize && !dataSource && !initialScrollProp && dataLength > 0;
+  const viewportOwner = canSeedViewport && !estimatedListSize && props.showImmediately !== false ? dataProp : void 0;
   if (!ctx.state) {
-    const initialScrollLength = (estimatedListSize ?? (!showImmediately ? { height: 0, width: 0 } : getWindowSize()))[horizontal ? "width" : "height"];
-    const hasEstimatedInitialLayout = showImmediately && Number.isFinite(initialScrollLength) && initialScrollLength > 0;
+    const cached = viewportOwner && viewportByData.get(viewportOwner);
+    const windowSize = cached && getWindowSize();
+    const cachedHeight = cached && windowSize && windowSize.height === cached.windowHeight && windowSize.width === cached.windowWidth && cached.dataKey === dataKey && cached.dataVersion === dataVersion2 ? cached.height : void 0;
+    const initialScrollLength = cachedHeight ?? (estimatedListSize ?? (!showImmediately ? { height: 0, width: 0 } : getWindowSize()))[horizontal ? "width" : "height"];
+    const hasEstimatedInitialLayout = (showImmediately || cachedHeight !== void 0) && Number.isFinite(initialScrollLength) && initialScrollLength > 0;
     ctx.values.set("adaptiveRender", experimental_adaptiveRender?.initialMode ?? "normal");
     ctx.state = {
-      ya: {},
-      rb: dataLength,
-      M: /* @__PURE__ */ new Map(),
-      T: [],
+      ua: {},
+      nb: dataLength,
+      J: /* @__PURE__ */ new Map(),
+      R: [],
       contentInsetOverride: void 0,
-      g: 0,
-      Ma: false,
-      kb: false,
-      I: false,
-      n: false,
-      vb: false,
+      f: 0,
+      Ia: false,
+      gb: false,
+      G: false,
+      m: false,
+      rb: false,
+      didSeedViewport: canSeedViewport && hasEstimatedInitialLayout,
       endBuffered: -1,
-      S: -1,
-      Wa: void 0,
-      va: -1,
-      X: 0,
-      qb: 0,
-      Z: hasEstimatedInitialLayout,
-      nb: dataLength > 0,
-      d: [],
-      na: [],
+      Q: -1,
+      Sa: void 0,
+      ra: -1,
+      V: 0,
+      mb: 0,
+      W: hasEstimatedInitialLayout,
+      jb: dataLength > 0,
+      e: [],
+      la: [],
       indexByKey: /* @__PURE__ */ new Map(),
       indexedData,
       initialScroll: initialScrollProp,
       isEndReached: null,
-      pa: true,
+      ma: true,
       isStartReached: null,
-      ea: void 0,
-      $a: 0,
-      Bb: Date.now(),
+      aa: void 0,
+      Xa: 0,
+      vb: Date.now(),
       nativeContentInset: void 0,
-      ga: void 0,
-      w: void 0,
+      ca: void 0,
+      u: void 0,
       props: {},
       q: refScroller,
       a: new ScheduledWork(),
       scroll: 0,
-      V: new ScrollAdjustHandler(ctx),
-      k: void 0,
-      Ba: [],
+      T: new ScrollAdjustHandler(ctx),
+      j: void 0,
+      xa: [],
       scrollLength: showImmediately && !hasEstimatedInitialLayout ? 0 : initialScrollLength,
-      e: 0,
-      eb: true,
-      jb: 0,
+      d: 0,
+      ab: true,
+      fb: 0,
       sizes: /* @__PURE__ */ new Map(),
       l: /* @__PURE__ */ new Map(),
       startBuffered: -1,
-      E: -1,
-      Va: void 0,
-      ob: /* @__PURE__ */ new Set(),
+      C: -1,
+      Ra: void 0,
+      kb: /* @__PURE__ */ new Set(),
       totalSize: 0,
-      _: void 0
+      X: void 0
     };
     const internalState = ctx.state;
     ctx.doMaintainScrollAtEnd = () => doMaintainScrollAtEnd(ctx);
     ctx.interruptUserScroll = () => interruptUserScroll(ctx);
     ctx.scrollTo = (params) => scrollTo(ctx, params);
     ctx.scrollToEnd = (options) => scrollToEnd(ctx, options);
-    internalState.C = (params) => calculateItemsInView(ctx, params);
-    internalState.tb = () => updateScroll(ctx, internalState.scroll, true);
+    internalState.v = (params) => calculateItemsInView(ctx, params);
+    internalState.pb = () => updateScroll(ctx, internalState.scroll, true);
     set$(ctx, "g" /* maintainVisibleContentPosition */, maintainVisibleContentPositionConfig);
     if (estimatedHeaderSize !== void 0) {
       set$(ctx, "headerSize", estimatedHeaderSize);
     }
   }
   const state = ctx.state;
-  const [canRender, setCanRender] = React16.useState(!!state.Z);
-  const isFirstLocal = state.pa;
+  const [canRender, setCanRender] = React16.useState(!!state.W);
+  const isFirstLocal = state.ma;
   const wrappedGetFixedItemSize = useWrapIfItem(getFixedItemSize);
   const wrappedGetItemType = useWrapIfItem(getItemType);
   const throttleScrollFn = useThrottledOnScroll(onScrollProp, scrollEventThrottle ?? 0);
@@ -10379,9 +10231,9 @@ var LegendListInner = /* @__PURE__ */ typedForwardRef(function LegendListInner2(
   let previousInputs;
   let refreshFixedSizes = false;
   let refreshGeometry = false;
-  const startsFreshData = !isFirstLocal && dataLength > 0 && (state.rb === 0 || state.props.dataKey !== dataKey);
+  const startsFreshData = !isFirstLocal && dataLength > 0 && (state.nb === 0 || state.props.dataKey !== dataKey);
   const preparesFreshArray = startsFreshData && !dataSource;
-  const freshDataTransitionEpoch = state.X + (startsFreshData && state.nb ? 1 : 0);
+  const freshDataTransitionEpoch = state.V + (startsFreshData && state.jb ? 1 : 0);
   const commitInputs = () => {
     const previous = state.props;
     if (previous === nextProps) return;
@@ -10390,36 +10242,36 @@ var LegendListInner = /* @__PURE__ */ typedForwardRef(function LegendListInner2(
       invalidateContainerMeasurements(state);
       resetViewabilityTimers(ctx);
       finishDataChange(state);
-      state.L = void 0;
-      state.Ca = void 0;
+      state.I = void 0;
+      state.za = void 0;
     }
     const axisChanged = !isFirstLocal && (previous.horizontal !== !!horizontal || ctx.scrollAxisGap !== nextScrollAxisGap);
     const keysChanged = previous.hasReliableKeyExtractor !== nextProps.hasReliableKeyExtractor || !dataSource && !!keyExtractorProp && previous.keyExtractor !== wrappedKeyExtractor;
-    const dataChanged = previous.dataKey !== dataKey || sourceChanged || !!state.L || previous.dataVersion !== dataVersion2 || previous.data !== dataProp && checkStructuralDataChange(state, dataProp, previous.data);
+    const dataChanged = previous.dataKey !== dataKey || sourceChanged || !!state.I || previous.dataVersion !== dataVersion2 || previous.data !== dataProp && checkStructuralDataChange(state, dataProp, previous.data);
     if (devChecks && keysChanged && !dataChanged && previous.hasReliableKeyExtractor)
       devChecks.changedKeyExtractor();
     if (dataChanged) {
-      if (!initialScrollAtEnd && state.p && state.R?.viewPosition === 1 && state.rb > 0) {
+      if (!initialScrollAtEnd && state.p && state.O?.viewPosition === 1 && state.nb > 0) {
         clearPreservedInitialScrollTarget(state);
       }
-      state.g++;
-      state.Ma = keysChanged;
-      state.kb = true;
-      state.ba = dataSource ? void 0 : previous.data;
+      state.f++;
+      state.Ia = keysChanged;
+      state.gb = true;
+      state.Z = dataSource ? void 0 : previous.data;
       if (!isFirstLocal && !nextProps.hasReliableKeyExtractor) {
         state.sizes.clear();
         if (!props.childrenMode) devChecks?.missingKeyExtractor();
       }
     }
     if (previous.data !== dataProp || previous.getItemType !== wrappedGetItemType || previous.itemsAreEqual !== itemsAreEqual || previous.keyExtractor !== wrappedKeyExtractor) {
-      state.pb = void 0;
+      state.lb = void 0;
     }
-    state.I = numColumnsProp !== previous.numColumns || axisChanged;
-    state.n = dataChanged;
-    state.U = state.L;
-    state.L = void 0;
-    state.X = freshDataTransitionEpoch;
-    state.rb = dataLength;
+    state.G = numColumnsProp !== previous.numColumns || axisChanged;
+    state.m = dataChanged;
+    state.S = state.I;
+    state.I = void 0;
+    state.V = freshDataTransitionEpoch;
+    state.nb = dataLength;
     previousInputs = previous;
     const extraChanged = !Object.is(peek$(ctx, "f" /* extraData */), extraData);
     const fixed = !!nextProps.getFixedItemSize;
@@ -10431,7 +10283,7 @@ var LegendListInner = /* @__PURE__ */ typedForwardRef(function LegendListInner2(
     ctx.columnWrapperStyle = columnStyle;
     sizeCacheOwnerRef.current = sizeCacheOwner;
     set$(ctx, "f" /* extraData */, extraData);
-    if (!isFirstLocal && !dataChanged && !state.I && !refreshGeometry && !refreshFixedSizes) {
+    if (!isFirstLocal && !dataChanged && !state.G && !refreshGeometry && !refreshFixedSizes) {
       if (previous.hasReliableKeyExtractor !== nextProps.hasReliableKeyExtractor) {
         rebuildLayoutStoreExact(ctx);
         syncLayoutStoreState(ctx);
@@ -10471,12 +10323,12 @@ var LegendListInner = /* @__PURE__ */ typedForwardRef(function LegendListInner2(
   });
   useLayoutEffect(() => {
     state.isUnmounted = false;
-    if (state.G !== void 0 || state.N) armUserScrollSettle(ctx);
+    if (state.E !== void 0 || state.K) armUserScrollSettle(ctx);
     return () => {
       saveItemSizeEstimates(ctx, sizeCacheOwnerRef.current);
       state.isUnmounted = true;
       state.i = void 0;
-      state.h = false;
+      state.g = false;
       cancelImperativeScroll(state);
       syncScrollActive(ctx);
       resetViewabilityTimers(ctx);
@@ -10492,9 +10344,10 @@ var LegendListInner = /* @__PURE__ */ typedForwardRef(function LegendListInner2(
   }, []);
   devChecks?.useDevChecks(ctx, props);
   useLayoutEffect(() => {
-    const didDataChange = !!state.n;
-    const didStartFreshData = state.qb !== freshDataTransitionEpoch;
-    state.qb = freshDataTransitionEpoch;
+    resolveScrollTagRef.current?.();
+    const didDataChange = !!state.m;
+    const didStartFreshData = state.mb !== freshDataTransitionEpoch;
+    state.mb = freshDataTransitionEpoch;
     if (didStartFreshData) {
       resetInitialRenderState(ctx, {
         resetInitialScroll: !!initialScrollProp,
@@ -10504,13 +10357,13 @@ var LegendListInner = /* @__PURE__ */ typedForwardRef(function LegendListInner2(
     if (didDataChange) {
       restoreItemSizeEstimates(
         ctx,
-        state.ea?.[horizontal ? "height" : "width"] ?? estimatedListSize?.[horizontal ? "height" : "width"],
+        state.aa?.[horizontal ? "height" : "width"] ?? estimatedListSize?.[horizontal ? "height" : "width"],
         sizeCacheOwnerRef.current
       );
     }
     handleInitialScrollDataChange(ctx, {
       dataLength,
-      n: didDataChange,
+      m: didDataChange,
       didStartFreshData,
       initialScrollAtEnd,
       latestInitialScroll: initialScrollProp,
@@ -10523,7 +10376,7 @@ var LegendListInner = /* @__PURE__ */ typedForwardRef(function LegendListInner2(
     dataProp,
     dataSource,
     dataSourceRevision,
-    state.L,
+    state.I,
     dataVersion2,
     freshDataTransitionEpoch,
     initialScrollAtEnd,
@@ -10551,11 +10404,25 @@ var LegendListInner = /* @__PURE__ */ typedForwardRef(function LegendListInner2(
       }
       const previousScrollLength = state.scrollLength;
       const previousOtherAxisSize = state.otherAxisSize;
-      const hadEstimatedInitialLayout = state.Z;
+      const hadEstimatedInitialLayout = state.W;
       handleLayout(ctx, layout, setCanRender);
+      if (viewportOwner) {
+        const windowSize = getWindowSize();
+        if (layout.height > 0 && layout.width > 0 && layout.height <= windowSize.height) {
+          viewportByData.set(viewportOwner, {
+            dataKey,
+            dataVersion: dataVersion2,
+            height: layout.height,
+            windowHeight: windowSize.height,
+            windowWidth: windowSize.width
+          });
+        } else {
+          viewportByData.delete(viewportOwner);
+        }
+      }
       maybeUpdateAnchoredEndSpace(ctx);
       const didLayoutAffectBootstrapTarget = previousScrollLength !== state.scrollLength || previousOtherAxisSize !== state.otherAxisSize;
-      if (usesBootstrapInitialScroll && (hadEstimatedInitialLayout && !state.Z || !fromLayoutEffect && didLayoutAffectBootstrapTarget)) {
+      if (usesBootstrapInitialScroll && (hadEstimatedInitialLayout && !state.W || !fromLayoutEffect && didLayoutAffectBootstrapTarget)) {
         handleBootstrapInitialScrollLayoutChange(ctx);
       }
       if (usesBootstrapInitialScroll) {
@@ -10563,7 +10430,16 @@ var LegendListInner = /* @__PURE__ */ typedForwardRef(function LegendListInner2(
       }
       advanceCurrentInitialScrollSession(ctx);
     },
-    [dataLength, horizontal, initialScrollAtEnd, stylePaddingEndState, usesBootstrapInitialScroll]
+    [
+      dataLength,
+      dataKey,
+      dataVersion2,
+      viewportOwner,
+      horizontal,
+      initialScrollAtEnd,
+      stylePaddingEndState,
+      usesBootstrapInitialScroll
+    ]
   );
   const { onLayout } = useOnLayoutSync({
     onLayoutChange,
@@ -10587,19 +10463,19 @@ var LegendListInner = /* @__PURE__ */ typedForwardRef(function LegendListInner2(
       return;
     }
     const receive = (batch, invalid) => {
-      if (state.L?.batches === null) return;
+      if (state.I?.batches === null) return;
       const reset = invalid ?? applyDataSourceMutationBatches(ctx, indexedData.source, [batch]);
       if (reset) {
         invalidateContainerMeasurements(state);
         resetViewabilityTimers(ctx);
-        state.L = { batches: null };
-        state.Ca = 0;
-        if (state.layout) state.layout.Na = void 0;
+        state.I = { batches: null };
+        state.za = 0;
+        if (state.layout) state.layout.Ja = void 0;
         if (reset !== "the data source requested a reset") devChecks?.resetDataSource(!!invalid, reset);
       } else {
-        if (!state.L) return;
+        if (!state.I) return;
         if (!state.layout) syncLayoutStoreStructure(ctx);
-        if (state.Ca === void 0) syncLayoutStoreState(ctx);
+        if (state.za === void 0) syncLayoutStoreState(ctx);
       }
       scheduleCommit();
     };
@@ -10629,13 +10505,13 @@ var LegendListInner = /* @__PURE__ */ typedForwardRef(function LegendListInner2(
     };
   }, [ctx, !!onMetricsChange]);
   useEffect(() => {
-    const previous = state._;
+    const previous = state.X;
     const wasActive = hasViewabilityConsumers(ctx);
     const pairs = setupViewability(
       { onViewableItemsChanged, viewabilityConfig, viewabilityConfigCallbackPairs },
       ctx
     );
-    state._ = pairs;
+    state.X = pairs;
     const active = hasViewabilityConsumers(ctx);
     if (wasActive && !active) clearViewability(ctx);
     const changed = previous && (previous.length !== pairs.length || pairs.some(
@@ -10646,14 +10522,14 @@ var LegendListInner = /* @__PURE__ */ typedForwardRef(function LegendListInner2(
     }
   }, [viewabilityConfig, viewabilityConfigCallbackPairs, onViewableItemsChanged]);
   useInit(() => {
-    if (state.Z) {
+    if (state.W) {
       doInitialAllocateContainers(ctx);
     }
   });
   useImperativeHandle(forwardedRef, () => createImperativeHandle(ctx, scheduleCommit), []);
   useEffect(() => {
     return () => {
-      state._ = void 0;
+      state.X = void 0;
     };
   }, [state]);
   useLayoutEffect(() => {
@@ -10668,7 +10544,7 @@ var LegendListInner = /* @__PURE__ */ typedForwardRef(function LegendListInner2(
     () => ({
       getRenderedItem: (key2, containerId, onReadIndex) => getRenderedItem(ctx, key2, containerId, onReadIndex),
       onMomentumScrollBegin: (event) => {
-        state.N = true;
+        state.K = true;
         set$(ctx, "isScrollActive", true);
         armUserScrollSettle(ctx);
         state.props.onMomentumScrollBegin?.(event);
@@ -10681,11 +10557,12 @@ var LegendListInner = /* @__PURE__ */ typedForwardRef(function LegendListInner2(
       },
       onScroll: (event) => onScroll(ctx, event),
       onScrollBeginDrag: (event) => {
-        state.N = false;
-        state.G = void 0;
+        state.K = false;
+        state.E = void 0;
         state.a.cancel("j" /* endFollowRearm */);
-        state.H = true;
-        if (state.R) clearInitialScrollAnchor(state);
+        state.F = true;
+        if (resumeJumpBuffer(state)) state.v?.();
+        if (state.O) clearInitialScrollAnchor(state);
         recordViewabilityInteraction(ctx);
         interruptUserScroll(ctx);
         state.props.onUserScroll?.();
@@ -10695,9 +10572,9 @@ var LegendListInner = /* @__PURE__ */ typedForwardRef(function LegendListInner2(
       onScrollEnd: () => prepareReachedEdgeForNextUserScroll(ctx),
       onScrollEndDrag: (event) => {
         onScroll(ctx, event, false);
-        state.H = false;
+        state.F = false;
         syncScrollActive(ctx);
-        state.G = getContentSize(ctx);
+        state.E = getContentSize(ctx);
         armUserScrollSettle(ctx);
         state.props.onScrollEndDrag?.(event);
       }
@@ -10713,8 +10590,6 @@ var LegendListInner = /* @__PURE__ */ typedForwardRef(function LegendListInner2(
     !!renderScrollComponent && !nativeAnimatedScrollViewInternal,
     dataLength
   );
-  const adapter = !horizontal && numColumnsProp === 1 ? synchronous : void 0;
-  const Controller = useMemo(() => adapter?.getController(), [adapter]);
   const containerStyle = useMemo(
     () => ({
       anchoredEndSpace: !!anchoredEndSpace,
@@ -10723,6 +10598,7 @@ var LegendListInner = /* @__PURE__ */ typedForwardRef(function LegendListInner2(
       contentContainerAlignItems: contentContainerStyle.alignItems,
       contentExtentComponentInternal,
       horizontal: !!horizontal,
+      numColumns: numColumnsProp,
       positionComponentInternal,
       rtl,
       showImmediately: nextProps.showImmediately,
@@ -10739,6 +10615,7 @@ var LegendListInner = /* @__PURE__ */ typedForwardRef(function LegendListInner2(
       contentContainerStyle.alignItems,
       contentExtentComponentInternal,
       horizontal,
+      numColumnsProp,
       positionComponentInternal,
       rtl,
       nextProps.showImmediately,
@@ -10759,7 +10636,7 @@ var LegendListInner = /* @__PURE__ */ typedForwardRef(function LegendListInner2(
       contentContainerStyle,
       contentInset,
       flowColumns: !horizontal && numColumnsProp > 1 && !getFixedItemSize && !overrideItemLayout && !positionComponentInternal && !stickyHeaderIndices?.length ? numColumnsProp : void 0,
-      X: freshDataTransitionEpoch,
+      V: freshDataTransitionEpoch,
       getRenderedItem: fns.getRenderedItem,
       horizontal,
       initialContentOffset,
@@ -10787,7 +10664,15 @@ var LegendListInner = /* @__PURE__ */ typedForwardRef(function LegendListInner2(
         }
       ),
       renderScrollComponent,
-      V: state.V,
+      T: state.T,
+      scrollController: Controller ? /* @__PURE__ */ React16.createElement(
+        SynchronousScroll,
+        {
+          Controller,
+          ctx,
+          resolveScrollTagRef
+        }
+      ) : null,
       scrollElement: scrollElementResolved,
       scrollEventThrottle: 0,
       snapToIndices,
@@ -10795,7 +10680,7 @@ var LegendListInner = /* @__PURE__ */ typedForwardRef(function LegendListInner2(
       style,
       useWindowScroll: useWindowScrollResolved
     }
-  ), Controller && /* @__PURE__ */ React16.createElement(SynchronousScroll, { Controller, ctx }));
+  ));
 });
 function CommitListInputs({ commit }) {
   useLayoutEffect(commit);

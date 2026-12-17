@@ -311,7 +311,7 @@ var KeyboardAvoidingLegendList = typedForwardRef(function KeyboardAvoidingLegend
           keyboardHeight.set(0);
           if (!horizontal) {
             keyboardInset.set(0);
-            runOnJS(reportContentInset)(0);
+            if (!isAndroid) runOnJS(reportContentInset)(0);
             runOnJS(updateAlignItemsAtEndMinSize)(0);
           }
           return;
@@ -339,7 +339,7 @@ var KeyboardAvoidingLegendList = typedForwardRef(function KeyboardAvoidingLegend
           if (!horizontal) {
             const newInset = calculateKeyboardInset(event.height, safeAreaInsetBottom);
             keyboardInset.set(newInset);
-            runOnJS(reportContentInset)(newInset);
+            if (!isAndroid) runOnJS(reportContentInset)(newInset);
             if (!vIsOpening) {
               runOnJS(updateAlignItemsAtEndMinSize)(newInset);
             }

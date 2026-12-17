@@ -174,7 +174,7 @@ interface AdaptiveRenderConfig {
     onChange?: (mode: AdaptiveRender, reason: AdaptiveRenderChangeReason) => void;
 }
 type BaseScrollViewProps<TScrollView> = Omit<TScrollView, "contentOffset" | "maintainVisibleContentPosition" | "stickyHeaderIndices" | "removeClippedSubviews" | "children" | "onScroll">;
-type DataSourceOperation =
+type DataSourceOperation = 
 /** Removes and inserts logical items at `index`. Inserted items begin with estimated layout. */
 {
     type: "splice";
@@ -579,7 +579,9 @@ interface LegendListSpecificProps<ItemT, TItemType extends string | undefined> {
      * or the window size instead of waiting for layout. Best used with known item sizes.
      * Wrong size estimates or an initial scroll target can shift the first frame once the
      * measured viewport corrects the range.
-     * @default false
+     * When omitted, vertical single-column iOS lists with getFixedItemSize and no initial
+     * scroll target can reuse a measured viewport for the same data array on remount.
+     * Set false to always wait for layout.
      */
     showImmediately?: boolean;
     /**

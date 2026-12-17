@@ -332,7 +332,7 @@ var KeyboardAvoidingLegendList = typedForwardRef(function KeyboardAvoidingLegend
           keyboardHeight.set(0);
           if (!horizontal) {
             keyboardInset.set(0);
-            reactNativeReanimated.runOnJS(reportContentInset)(0);
+            if (!isAndroid) reactNativeReanimated.runOnJS(reportContentInset)(0);
             reactNativeReanimated.runOnJS(updateAlignItemsAtEndMinSize)(0);
           }
           return;
@@ -360,7 +360,7 @@ var KeyboardAvoidingLegendList = typedForwardRef(function KeyboardAvoidingLegend
           if (!horizontal) {
             const newInset = calculateKeyboardInset(event.height, safeAreaInsetBottom);
             keyboardInset.set(newInset);
-            reactNativeReanimated.runOnJS(reportContentInset)(newInset);
+            if (!isAndroid) reactNativeReanimated.runOnJS(reportContentInset)(newInset);
             if (!vIsOpening) {
               reactNativeReanimated.runOnJS(updateAlignItemsAtEndMinSize)(newInset);
             }
