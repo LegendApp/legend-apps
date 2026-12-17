@@ -13,9 +13,9 @@ bundles, ignore container measurements with zero width and height in
 
 The sibling `legend-list-synchronous-scroll` package contains the macOS adapter
 from `packages/synchronous-scroll` at the same commit, plus the scrollbar flush changes
-from `6792dfcd` and `47e42ef4f1a545e95cfce96af0aad44ef64af6ea`. Keep the original
-scroll-view lookup until the JavaScript snapshot also includes the native
-wrapper change from `1276d741`. Keep source, macOS files, license and
+from `6792dfcd`, `47e42ef4`, and `2b01417ba929fd5ec7a622b41eb233ce1e2162fb`.
+Keep the original scroll-view lookup until the JavaScript snapshot also
+includes the native wrapper change from `1276d741`. Keep source, macOS files, license and
 codegen metadata in sync. The local manifest and podspec
 only target macOS. Markdown opts in on its document list.
 
