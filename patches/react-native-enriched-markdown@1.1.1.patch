@@ -309,6 +309,17 @@ diff --git a/ios/EnrichedMarkdown.mm b/ios/EnrichedMarkdown.mm
    }
  
    [super updateProps:props oldProps:oldProps];
+@@ -1334,6 +1387,10 @@
+   if (self.window && _renderedMarkdown != nil) {
++#if TARGET_OS_OSX
++    // RCTUIView skips layoutSubviews while detached. AppKit may have consumed the pending layout.
++    [self setNeedsLayout];
++#endif
+     for (RCTUIView *segment in _segmentViews) {
+       if ([segment isKindOfClass:[EnrichedMarkdownInternalText class]]) {
+         EnrichedMarkdownInternalText *textSegment = (EnrichedMarkdownInternalText *)segment;
+         ENRMRefreshTextViewAfterWindowAttach(textSegment.textView, textSegment.bounds);
+       }
 diff --git a/ios/EnrichedMarkdownText.mm b/ios/EnrichedMarkdownText.mm
 --- a/ios/EnrichedMarkdownText.mm
 +++ b/ios/EnrichedMarkdownText.mm
