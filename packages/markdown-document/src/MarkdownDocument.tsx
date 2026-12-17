@@ -740,10 +740,15 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
       [resolvedMarkdownLayout],
     );
     const resolvedContentMaxWidth = resolvedMarkdownLayout.content?.maxWidth ?? contentMaxWidth;
-    // Keep the scroll view full-width, including the gutters outside the text column.
+    const horizontalPadding = resolvedMarkdownLayout.content?.horizontalPadding ?? contentHorizontalPadding;
+    // Let Yoga center and resize the text in one layout pass. The list still spans both gutters.
+    const columnStyle = useMemo<ViewStyle>(() => ({
+      alignSelf: "center",
+      maxWidth: Math.max(1, resolvedContentMaxWidth - horizontalPadding * 2),
+      width: "100%",
+    }), [horizontalPadding, resolvedContentMaxWidth]);
     const containerWidth = useValue(layoutMetrics$.containerWidth);
-    const resolvedContentHorizontalPadding = (resolvedMarkdownLayout.content?.horizontalPadding ?? contentHorizontalPadding)
-      + Math.max(0, (containerWidth - resolvedContentMaxWidth) / 2);
+    const resolvedContentHorizontalPadding = horizontalPadding + Math.max(0, (containerWidth - resolvedContentMaxWidth) / 2);
     const inactiveOverlayWidth$ = useObservable(contentMaxWidth - contentHorizontalPadding * 2);
     useLayoutEffect(() => {
       if (containerWidth) inactiveOverlayWidth$.set(Math.max(1, containerWidth - resolvedContentHorizontalPadding * 2));
@@ -4028,13 +4033,13 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
       () => [
         styles.contentContainer,
         {
-          paddingHorizontal: resolvedContentHorizontalPadding,
+          paddingHorizontal: horizontalPadding,
           paddingTop: renderScrollHeader ? 0 : resolvedContentVerticalPadding,
           paddingBottom: resolvedContentVerticalPadding,
         },
         contentContainerStyle,
       ],
-      [contentContainerStyle, renderScrollHeader, resolvedContentHorizontalPadding, resolvedContentVerticalPadding],
+      [contentContainerStyle, horizontalPadding, renderScrollHeader, resolvedContentVerticalPadding],
     );
     const blockSelectionOverlayStyle = useMemo(
       () => [styles.blockSelectionOverlay, { backgroundColor: resolveSelectionColor(theme?.selectionColor) }],
@@ -4163,6 +4168,7 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
         <MarkdownBlockRow
           {...props}
           item={props.item}
+          columnStyle={columnStyle}
           onInitialMount={initialRowsPending.current && props.index < initialRows ? finishInitialRows : undefined}
           activeInputRef={activeInputRef}
           documentRenderState$={documentRenderState$}
@@ -4190,6 +4196,7 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
       ) : null,
       [
         activateBlock,
+        columnStyle,
         selectRichBlock,
         handleEditorReady,
         handleTaskListItemPress,
@@ -4459,6 +4466,7 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
           extraData={listExtraData}
           getItemType={getMarkdownBlockItemType}
           ListHeaderComponent={scrollHeaderContent}
+          ListHeaderComponentStyle={columnStyle}
           estimatedHeaderSize={renderScrollHeader ? 60 : undefined}
           ListFooterComponent={selectionToolbarFooter}
           ListFooterComponentStyle={styles.selectionToolbarFooter}

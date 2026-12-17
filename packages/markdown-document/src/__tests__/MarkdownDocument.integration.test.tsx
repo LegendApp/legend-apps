@@ -1,9 +1,10 @@
 import { MarkdownEditorHostCommands } from "@legend-apps/markdown-block-editor";
 import React from "react";
 import TestRenderer, { act } from "react-test-renderer";
-import { View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { LegendList } from "@legendapp/list/react-native";
 import { MarkdownDocument } from "../MarkdownDocument";
-import { defaultMarkdownStyle } from "../styles";
+import { defaultMarkdownLayout, defaultMarkdownStyle } from "../styles";
 import type {
   MarkdownBlockSnapshot,
   MarkdownDocumentAdapter,
@@ -4373,6 +4374,26 @@ describe("MarkdownDocument mounted editing", () => {
     expect(__legendListTestHooks.clearCaches).toHaveBeenCalledTimes(1);
     expect(__legendListTestHooks.clearCaches).toHaveBeenCalledWith({ mode: "sizes" });
     expect(onError).not.toHaveBeenCalled();
+  });
+
+  it("keeps the list gutters fixed and lets the title and text shrink together", async () => {
+    const adapter = new MountedEditorAdapter(snapshot([block("d1:b0", 0, "First")]));
+    const { renderer } = await renderDocument({
+      adapter,
+      autoFocusFirstBlock: false,
+      documentProps: {
+        estimatedListSize: { width: 1200, height: 800 },
+        markdownLayout: { ...defaultMarkdownLayout, content: { maxWidth: 800, horizontalPadding: 30 } },
+        renderScrollHeader: () => <View />,
+      },
+    });
+
+    const list = renderer.root.findByType(LegendList);
+    const row = nearestAncestorWithProp(renderedMarkdownNodes(renderer, "First")[0]!, "onLayout", v => typeof v === "function");
+    const column = { alignSelf: "center", width: "100%", maxWidth: 740 };
+    expect(StyleSheet.flatten(list.props.contentContainerStyle).paddingHorizontal).toBe(30);
+    expect(StyleSheet.flatten(list.props.ListHeaderComponentStyle)).toMatchObject(column);
+    expect(StyleSheet.flatten(row.props.style)).toMatchObject(column);
   });
 
   it("uses measured scroll header height as viewOffset when invalidating layout measurements", async () => {

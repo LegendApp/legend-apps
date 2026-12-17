@@ -254,6 +254,7 @@ function HeadingEditMarker({
 
 export const MarkdownBlockRow = memo(function MarkdownBlockRow({
   activeInputRef,
+  columnStyle,
   getBlockIdAtIndex,
   getBlockMetadata,
   onActivate,
@@ -280,6 +281,7 @@ export const MarkdownBlockRow = memo(function MarkdownBlockRow({
   index: itemIndex,
 }: Omit<LegendListDataSourceRenderItemProps<string>, "item"> & {
   item: string;
+  columnStyle: ViewStyle;
   onInitialMount?: () => void;
   activeInputRef: RefObject<EnrichedMarkdownTextInputInstance | null>;
   getBlockIdAtIndex: (index: number) => string | undefined;
@@ -354,7 +356,7 @@ export const MarkdownBlockRow = memo(function MarkdownBlockRow({
         onLayout={(event) => {
           rowWidth$.set(event.nativeEvent.layout.width);
         }}
-        style={[rowStyle, styles.blockRow]}
+        style={[rowStyle, styles.blockRow, columnStyle]}
       >
         <MarkdownEditorInput
           activeInputRef={activeInputRef}
@@ -446,7 +448,7 @@ export const MarkdownBlockRow = memo(function MarkdownBlockRow({
 
   if (usesNativeEditorOverlay) {
     return (
-      <View style={styles.blockRow}>
+      <View style={[styles.blockRow, columnStyle]}>
         <MarkdownBlockActivationView
           ref={rowRef}
           blockId={block.id}
@@ -479,7 +481,7 @@ export const MarkdownBlockRow = memo(function MarkdownBlockRow({
       onLayout={(event) => {
         rowWidth$.set(event.nativeEvent.layout.width);
       }}
-      style={styles.blockRow}
+      style={[styles.blockRow, columnStyle]}
     >
       <Pressable
         delayHoverIn={0}
