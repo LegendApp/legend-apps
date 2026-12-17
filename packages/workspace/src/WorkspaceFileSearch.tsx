@@ -93,9 +93,12 @@ export function WorkspaceSearchPanel<T extends { path: string; name: string; dir
   useEffect(() => {
     const height = viewportHeight.current;
     if (selectedIndex < 0 || !height) return;
+    // The viewport may still have the loading message's height when matches arrive.
+    // Never scroll past the top of a row to reveal its bottom.
     const top = selectedIndex * rowHeight;
+    const bottomAligned = top + rowHeight - Math.max(height, rowHeight);
     if (top < offset.current) scroll.current?.scrollTo({ animated: false, y: top });
-    else if (top + rowHeight > offset.current + height) scroll.current?.scrollTo({ animated: false, y: top + rowHeight - height });
+    else if (bottomAligned > offset.current) scroll.current?.scrollTo({ animated: false, y: bottomAligned });
   }, [rowHeight, selectedIndex]);
 
   const moveHighlight = (direction: number) => {
@@ -166,8 +169,8 @@ export function WorkspaceSearchPanel<T extends { path: string; name: string; dir
               ? <Text style={[styles.empty, { color: colors.muted }]}>{status}</Text>
               : null}
           </ScrollView>
-          {onPin && (
-            <SearchActions colors={colors} onOpen={selected ? () => onOpen(selected) : undefined} onPin={() => onPin(selected)} />
+          {onPin && selected && (
+            <SearchActions colors={colors} onOpen={() => onOpen(selected)} onPin={() => onPin(selected)} />
           )}
           {onBrowse && <Pressable accessibilityRole="button" onPress={onBrowse} style={[styles.footer, { borderColor: colors.border }]}>
             <Text style={[styles.name, { color: colors.foreground }]}>Browse…</Text>
@@ -180,7 +183,7 @@ export function WorkspaceSearchPanel<T extends { path: string; name: string; dir
 
 type SearchColors = WorkspaceFileSearchProps["colors"];
 
-function SearchActions({ colors, onOpen, onPin }: { colors: SearchColors; onOpen?: () => void; onPin: () => void }) {
+function SearchActions({ colors, onOpen, onPin }: { colors: SearchColors; onOpen: () => void; onPin: () => void }) {
   const [width, setWidth] = useState(440);
   return (
     <View accessibilityRole="toolbar" accessibilityLabel="Search actions"
@@ -193,7 +196,7 @@ function SearchActions({ colors, onOpen, onPin }: { colors: SearchColors; onOpen
 }
 
 function SearchAction({ colors, width, onPress, sidebar }: {
-  colors: SearchColors; width: number; onPress?: () => void; sidebar?: boolean;
+  colors: SearchColors; width: number; onPress: () => void; sidebar?: boolean;
 }) {
   const [hovered, setHovered] = useState(false);
   const label = sidebar ? "Open in sidebar" : "Open";
@@ -203,16 +206,14 @@ function SearchAction({ colors, width, onPress, sidebar }: {
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityHint={sidebar ? "Command-Return" : "Return"}
-      accessibilityState={{ disabled: !onPress }}
-      disabled={!onPress}
       focusable={false}
       onHoverIn={() => setHovered(true)}
       onHoverOut={() => setHovered(false)}
       onPress={onPress}
       tooltip={sidebar ? "Open in sidebar (⌘↩)" : "Open (↩)"}
       style={({ pressed }) => [styles.action, {
-        backgroundColor: hovered && onPress ? colors.surfaceMuted : "transparent",
-        opacity: !onPress ? 0.4 : pressed ? 0.7 : 1,
+        backgroundColor: hovered ? colors.surfaceMuted : "transparent",
+        opacity: pressed ? 0.7 : 1,
       }]}
     >
       <View style={styles.keys} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
@@ -222,7 +223,7 @@ function SearchAction({ colors, width, onPress, sidebar }: {
         </>}
         <View style={keycap}><Text style={[styles.keyText, { color: colors.foreground }]}>Enter</Text></View>
       </View>
-      {width >= 236 && <Text numberOfLines={1} style={[styles.actionLabel, { color: colors.foreground }]}>
+      {width >= 250 && <Text numberOfLines={1} style={[styles.actionLabel, { color: colors.foreground }]}>
         {sidebar && width < 300 ? "Sidebar" : label}
       </Text>}
     </Pressable>
@@ -255,7 +256,7 @@ const styles = StyleSheet.create({
   actions: {
     alignItems: "center",
     flexDirection: "row",
-    gap: 2,
+    gap: 16,
     justifyContent: "flex-end",
     paddingHorizontal: 6,
   },

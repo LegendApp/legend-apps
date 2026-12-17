@@ -209,12 +209,16 @@ it("scopes content matches to workspace Markdown, ignores superseded results and
     await act(() => new Promise(resolve => setTimeout(resolve, 130)));
   };
   expect(view.queryByText(/Search Markdown file contents/)).toBeNull();
-  expect(view.getByLabelText("Open")).toBeDisabled();
-  await fireEvent.press(view.getByLabelText("Open in sidebar"));
-  expect(onPin).toHaveBeenCalledWith(undefined);
+  expect(view.queryByLabelText("Search actions")).toBeNull();
   await change("old");
   expect(multiGrep).toHaveBeenCalledTimes(2);
+  expect(view.queryByLabelText("Open in sidebar")).toBeNull();
+  // The loading message is shorter than a match when results first arrive.
+  await act(async () => mockScrollLayout!({ nativeEvent: { layout: { height: 36 } } }));
+  mockScrollTo.mockClear();
   await change("cat");
+  expect(mockScrollTo).not.toHaveBeenCalled();
+  await act(async () => mockScrollLayout!({ nativeEvent: { layout: { height: 92 } } }));
   await act(async () => finish({ items: [{ ...hit, relativePath: "stale.md" }] }));
   expect(rows(view)).toEqual(["notes/note.md:3, 🦀 cat*", "work/note.md:3, 🦀 cat"]);
   await act(async () => handlers().next());
