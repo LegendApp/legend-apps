@@ -209,7 +209,17 @@ diff --git a/cpp/parser/MD4CParser.hpp b/cpp/parser/MD4CParser.hpp
 diff --git a/ios/EnrichedMarkdown.mm b/ios/EnrichedMarkdown.mm
 --- a/ios/EnrichedMarkdown.mm
 +++ b/ios/EnrichedMarkdown.mm
-@@ -203,8 +203,9 @@
+@@ -37,8 +37,9 @@
+ #import "MarkdownASTNode.h"
+ #import "MarkdownAccessibilityElementBuilder.h"
+ #import "MarkdownExtractor.h"
+ #import "MeasurementCache.h"
++#import "internals/ENRMMeasuredText.h"
+ #import "ParagraphStyleUtils.h"
+ #import "RenderContext.h"
+ #import "RenderedMarkdownSegment.h"
+ #import "RuntimeKeys.h"
+@@ -203,8 +204,9 @@
    flags.highlight = props.highlight;
    flags.hardSoftBreaks = props.hardSoftBreaks;
    flags.preserveBlankLines = props.preserveBlankLines;
@@ -219,7 +229,7 @@ diff --git a/ios/EnrichedMarkdown.mm b/ios/EnrichedMarkdown.mm
  }
  
  - (instancetype)initWithFrame:(CGRect)frame
-@@ -879,16 +880,31 @@
+@@ -879,16 +881,31 @@
  - (void)applyRenderedSegments:(NSArray *)renderedSegments
               renderedMarkdown:(NSString *)renderedMarkdown
        endsInsideOpenCodeFence:(BOOL)endsInsideOpenCodeFence
@@ -252,7 +262,7 @@ diff --git a/ios/EnrichedMarkdown.mm b/ios/EnrichedMarkdown.mm
          return [self->_segmentViewRegistry createViewForSegment:segment];
        }
        updateView:^(RCTUIView *view, ENRMRenderedSegment *segment) {
-@@ -1319,9 +1335,40 @@
+@@ -1319,9 +1336,45 @@
    if (_dirtyFlags & ENRMDirtyRender) {
      _pendingStyleFingerprint =
          computeStyleFingerprint(newViewProps.markdownStyle) ^ std::hash<bool>{}(newViewProps.allowTrailingMargin);
@@ -272,11 +282,16 @@ diff --git a/ios/EnrichedMarkdown.mm b/ios/EnrichedMarkdown.mm
 +    }
 +#endif
 +    // On macOS a single row can fill the viewport on both first mount and reuse.
-+    const NSUInteger synchronousLimit = TARGET_OS_OSX ? 16384 : 4096;
++    const NSUInteger synchronousLimit = enrm::synchronousTextLimit;
 +    if (newViewProps.synchronousFirstRender && !_streamingAnimation && !_renderCoordinator.blockAsyncRender &&
 +        (_cachedMarkdown == nil || replacingBlock) && markdownString.length > 0 &&
 +        markdownString.length <= synchronousLimit) {
-+      NSArray *segments = [self parseAndRenderSegments:markdownString];
++      NSArray *segments = nil;
++#if TARGET_OS_OSX
++      segments = enrm::MeasuredText::shared().take(&newViewProps, markdownString,
++                                                   _fontScaleObserver.effectiveFontScale, _resolvedLayoutDirection);
++#endif
++      if (!segments) segments = [self parseAndRenderSegments:markdownString];
 +      if (segments || replacingBlock) {
 +        if (!replacingBlock) [_renderCoordinator invalidate];
 +        _cachedMarkdown = [markdownString copy];
@@ -504,7 +519,13 @@ diff --git a/ios/input/EnrichedMarkdownTextInput.mm b/ios/input/EnrichedMarkdown
 diff --git a/ios/internals/ENRMViewFreeMeasurement.h b/ios/internals/ENRMViewFreeMeasurement.h
 --- a/ios/internals/ENRMViewFreeMeasurement.h
 +++ b/ios/internals/ENRMViewFreeMeasurement.h
-@@ -94,8 +94,9 @@
+@@ -5,4 +5,5 @@
+ #import "ENRMBlockquoteContainerView.h"
+ #import "ENRMCodeBlockContainerView.h"
+ #import "ENRMFeatureFlags.h"
++#import "ENRMMeasuredText.h"
+ #import "ENRMMarkdownParser.h"
+@@ -94,8 +95,9 @@
    flags.highlight = props.highlight;
    flags.hardSoftBreaks = props.hardSoftBreaks;
    flags.preserveBlankLines = props.preserveBlankLines;
@@ -514,6 +535,128 @@ diff --git a/ios/internals/ENRMViewFreeMeasurement.h b/ios/internals/ENRMViewFre
  }
  
  /**
+@@ -233,12 +235,13 @@
+  * pixel rounding (width capped at maxWidth) and its
+  * (maxWidth × system-16 line height) fallback for empty/failed content.
+  */
+ template <typename PropsT>
+-static inline CGSize ENRMMeasureSegmentedMarkdownViewFree(const PropsT &typedProps, NSString *markdown,
++static inline CGSize ENRMMeasureSegmentedMarkdownViewFree(const std::shared_ptr<const PropsT> &props, NSString *markdown,
+                                                           CGFloat maxWidth, CGFloat fontScale, CGFloat pointScaleFactor,
+                                                           NSWritingDirection resolvedLayoutDirection)
+ {
++  const auto &typedProps = *props;
+   @autoreleasepool {
+     CGSize fallback = CGSizeMake(maxWidth, UIFontLineHeight([UIFont systemFontOfSize:16.0]));
+     if (markdown.length == 0) {
+       return fallback;
+@@ -367,5 +370,10 @@
+     CGFloat measuredWidth = MIN(ceil(maxContentWidth * pointScaleFactor) / pointScaleFactor, maxWidth);
+     CGFloat measuredHeight = ceil(yOffset * pointScaleFactor) / pointScaleFactor;
++#if TARGET_OS_OSX
++    if (typedProps.synchronousFirstRender && !typedProps.streamingAnimation && markdown.length <= enrm::synchronousTextLimit) {
++      enrm::MeasuredText::shared().save(props, markdown, fontScale, resolvedLayoutDirection, segments);
++    }
++#endif
+     return CGSizeMake(measuredWidth, measuredHeight);
+   }
+ }
+diff --git a/ios/internals/EnrichedMarkdownShadowNode.mm b/ios/internals/EnrichedMarkdownShadowNode.mm
+--- a/ios/internals/EnrichedMarkdownShadowNode.mm
++++ b/ios/internals/EnrichedMarkdownShadowNode.mm
+@@ -50,9 +50,8 @@
+ {
+   const auto propsHandle = std::static_pointer_cast<const EnrichedMarkdownProps>(this->getProps());
+   const auto &typedProps = *propsHandle;
+   const int receivedCounter = getStateData().getHeightRecalculationCounter();
+-  const EnrichedMarkdownProps *props = propsHandle.get();
+   CGFloat pointScaleFactor = layoutContext.pointScaleFactor;
+   NSWritingDirection resolvedLayoutDirection = layoutConstraints.layoutDirection == LayoutDirection::RightToLeft
+                                                    ? NSWritingDirectionRightToLeft
+                                                    : NSWritingDirectionLeftToRight;
+@@ -60,8 +59,8 @@
+   return ENRMMeasureMarkdownContent<EnrichedMarkdownProps, EnrichedMarkdown>(
+       typedProps, getStateData().getComponentViewRef(), receivedCounter, lastExactMeasurementCounter_,
+       lastExactMeasurementSize_, MarkdownFlavor::GitHub, layoutContext, layoutConstraints,
+       ^(EnrichedMarkdown *view, NSString *markdown, CGFloat maxWidth, CGFloat fontScale) {
+-        return ENRMMeasureSegmentedMarkdownViewFree(*props, markdown, maxWidth, fontScale, pointScaleFactor,
++        return ENRMMeasureSegmentedMarkdownViewFree(propsHandle, markdown, maxWidth, fontScale, pointScaleFactor,
+                                                     resolvedLayoutDirection);
+       });
+ }
+diff --git a/ios/internals/ENRMMeasuredText.h b/ios/internals/ENRMMeasuredText.h
+new file mode 100644
+--- /dev/null
++++ b/ios/internals/ENRMMeasuredText.h
+@@ -0,0 +1,68 @@
++#pragma once
++
++#include <memory>
++
++namespace enrm {
++inline constexpr size_t synchronousTextLimit = TARGET_OS_OSX ? 16384 : 4096;
++}
++
++#if TARGET_OS_OSX
++#import "ENRMTextRenderer.h"
++#import "RenderedMarkdownSegment.h"
++#include <iterator>
++#include <mutex>
++
++namespace enrm {
++
++// Fabric passes the same immutable props to measurement and mount. Transfer
++// the mutable text result once, after measurement has finished using it.
++class MeasuredText {
++  struct Entry {
++    std::weak_ptr<const void> props;
++    NSString *markdown = nil;
++    CGFloat scale = 0;
++    NSWritingDirection direction = NSWritingDirectionNatural;
++    NSArray *segments = nil;
++  };
++
++  std::mutex mutex;
++  Entry entries[32];
++  size_t next = 0;
++
++public:
++  static MeasuredText &shared()
++  {
++    static MeasuredText instance;
++    return instance;
++  }
++
++  void save(const std::shared_ptr<const void> &props, NSString *markdown, CGFloat scale,
++            NSWritingDirection direction, NSArray<ENRMRenderedSegment *> *segments)
++  {
++    ENRMRenderedSegment *segment = segments.firstObject;
++    if (segments.count != 1 || segment.kind != ENRMSegmentKindText || !segment.textResult ||
++        [segment.textResult.attributedText containsAttachments]) return;
++
++    Entry entry{props, [markdown copy], scale, direction, segments};
++    std::lock_guard lock(mutex);
++    std::swap(entries[next], entry);
++    next = (next + 1) % std::size(entries);
++  }
++
++  NSArray *take(const void *props, NSString *markdown, CGFloat scale, NSWritingDirection direction)
++  {
++    std::lock_guard lock(mutex);
++    for (auto &entry : entries) {
++      if (entry.segments && entry.props.lock().get() == props && entry.scale == scale &&
++          entry.direction == direction && [entry.markdown isEqualToString:markdown]) {
++        NSArray *segments = entry.segments;
++        entry = {};
++        return segments;
++      }
++    }
++    return nil;
++  }
++};
++
++} // namespace enrm
++#endif
 diff --git a/ios/parser/ENRMMarkdownParser.h b/ios/parser/ENRMMarkdownParser.h
 --- a/ios/parser/ENRMMarkdownParser.h
 +++ b/ios/parser/ENRMMarkdownParser.h
