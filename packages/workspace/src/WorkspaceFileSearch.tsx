@@ -2,7 +2,7 @@ import { type HotkeyRouter, useRoutedHotkeys } from "@legendapp/spark/shortcuts/
 import { TextInput, type TextInputRef } from "@legendapp/spark/ui";
 import { SFSymbol } from "@legendapp/spark/ui/symbol";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, View, type ViewStyle } from "react-native";
 import { listWorkspaceFiles } from "./fileTree";
 import { findOpenFileResults } from "./fileSearchResults";
 
@@ -125,8 +125,8 @@ export function WorkspaceSearchPanel<T extends { path: string; name: string; dir
       <Pressable accessible={false} onPress={onDismiss} style={StyleSheet.absoluteFill} />
       {/* The shadow sits outside the clipped panel, which would clip it too. */}
       <View style={[styles.shadow, { backgroundColor: colors.surface }]}>
-        <View accessibilityLabel={label} accessibilityRole="menu" style={[styles.panel, { borderColor: colors.border }]}>
-          <View style={[styles.header, { borderColor: colors.border }]}>
+        <View style={[styles.panel, { borderColor: colors.border }]}>
+          <View style={[styles.header, results.length > 0 || status ? { borderBottomWidth: 1, borderColor: colors.border } : null]}>
             <TextInput
               variant="search"
               macos={{ showFocusRing: false }}
@@ -137,14 +137,10 @@ export function WorkspaceSearchPanel<T extends { path: string; name: string; dir
               style={styles.input}
               value={query}
             />
-            {onPin ? (
-              <Pressable accessibilityRole="button" accessibilityLabel="Show Search in Sidebar (⌘Enter)"
-                onPress={() => onPin(selected)} style={styles.pin}>
-                <SFSymbol name="sidebar.left" size={15} color={colors.foreground} />
-              </Pressable>
-            ) : null}
           </View>
           <ScrollView
+            accessibilityLabel={label}
+            accessibilityRole="menu"
             keyboardShouldPersistTaps="always"
             onLayout={event => { viewportHeight.current = event.nativeEvent.layout.height; }}
             onScroll={event => { offset.current = event.nativeEvent.contentOffset.y; }}
@@ -170,12 +166,66 @@ export function WorkspaceSearchPanel<T extends { path: string; name: string; dir
               ? <Text style={[styles.empty, { color: colors.muted }]}>{status}</Text>
               : null}
           </ScrollView>
+          {onPin && (
+            <SearchActions colors={colors} onOpen={selected ? () => onOpen(selected) : undefined} onPin={() => onPin(selected)} />
+          )}
           {onBrowse && <Pressable accessibilityRole="button" onPress={onBrowse} style={[styles.footer, { borderColor: colors.border }]}>
             <Text style={[styles.name, { color: colors.foreground }]}>Browse…</Text>
           </Pressable>}
         </View>
       </View>
     </View>
+  );
+}
+
+type SearchColors = WorkspaceFileSearchProps["colors"];
+
+function SearchActions({ colors, onOpen, onPin }: { colors: SearchColors; onOpen?: () => void; onPin: () => void }) {
+  const [width, setWidth] = useState(440);
+  return (
+    <View accessibilityRole="toolbar" accessibilityLabel="Search actions"
+      onLayout={event => setWidth(event.nativeEvent.layout.width)}
+      style={[styles.footer, styles.actions, { borderColor: colors.border }]}>
+      <SearchAction colors={colors} width={width} onPress={onOpen} />
+      <SearchAction colors={colors} width={width} onPress={onPin} sidebar />
+    </View>
+  );
+}
+
+function SearchAction({ colors, width, onPress, sidebar }: {
+  colors: SearchColors; width: number; onPress?: () => void; sidebar?: boolean;
+}) {
+  const [hovered, setHovered] = useState(false);
+  const label = sidebar ? "Open in sidebar" : "Open";
+  const keycap = [styles.keycap, { backgroundColor: colors.surfaceMuted, borderColor: colors.border }];
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityHint={sidebar ? "Command-Return" : "Return"}
+      accessibilityState={{ disabled: !onPress }}
+      disabled={!onPress}
+      focusable={false}
+      onHoverIn={() => setHovered(true)}
+      onHoverOut={() => setHovered(false)}
+      onPress={onPress}
+      tooltip={sidebar ? "Open in sidebar (⌘↩)" : "Open (↩)"}
+      style={({ pressed }) => [styles.action, {
+        backgroundColor: hovered && onPress ? colors.surfaceMuted : "transparent",
+        opacity: !onPress ? 0.4 : pressed ? 0.7 : 1,
+      }]}
+    >
+      <View style={styles.keys} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        {sidebar && <>
+          <View style={keycap}><SFSymbol name="command" size={10} color={colors.foreground} /></View>
+          <Text style={[styles.plus, { color: colors.muted }]}>+</Text>
+        </>}
+        <View style={keycap}><Text style={[styles.keyText, { color: colors.foreground }]}>Enter</Text></View>
+      </View>
+      {width >= 236 && <Text numberOfLines={1} style={[styles.actionLabel, { color: colors.foreground }]}>
+        {sidebar && width < 300 ? "Sidebar" : label}
+      </Text>}
+    </Pressable>
   );
 }
 
@@ -196,14 +246,41 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
   },
   header: {
-    borderBottomWidth: 1,
     height: 38,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: 6,
   },
-  pin: { padding: 6 },
+  actions: {
+    alignItems: "center",
+    flexDirection: "row",
+    gap: 2,
+    justifyContent: "flex-end",
+    paddingHorizontal: 6,
+  },
+  action: {
+    alignItems: "center",
+    borderRadius: 5,
+    cursor: "default" as ViewStyle["cursor"],
+    flexDirection: "row",
+    gap: 5,
+    height: 24,
+    paddingHorizontal: 6,
+  },
+  actionLabel: { fontSize: 11 },
+  keys: { alignItems: "center", flexDirection: "row", gap: 3 },
+  keycap: {
+    alignItems: "center",
+    borderRadius: 4,
+    borderWidth: 1,
+    height: 17,
+    justifyContent: "center",
+    minWidth: 19,
+    paddingHorizontal: 4,
+  },
+  keyText: { fontSize: 10, fontWeight: "600" },
+  plus: { fontSize: 10 },
   input: {
     flex: 1,
     height: 28,

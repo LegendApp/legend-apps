@@ -120,7 +120,7 @@ function useSearch(folders: readonly string[], onError: Props["onError"]) {
   }, [finders, folders, query]);
 
   const status = !folders.length ? "Add a folder to this workspace to search its Markdown files."
-    : error ?? (!query.trim() ? "Search Markdown file contents in this workspace"
+    : error ?? (!query.trim() ? undefined
       : !finders ? "Indexing…" : !page ? "Searching…" : page.status);
   return {
     query, results: page?.results ?? [], status,

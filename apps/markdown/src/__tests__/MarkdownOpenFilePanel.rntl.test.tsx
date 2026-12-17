@@ -201,12 +201,17 @@ it("scopes content matches to workspace Markdown, ignores superseded results and
     return { items: [hit] };
   });
   mockCreate.mockResolvedValue({ close, cancelSearches, multiGrep, waitForIndexReady: async () => true });
-  const view = await render(<MarkdownSearchProvider folders={["/notes", "/work"]} onError={jest.fn()}><MarkdownSearchAllFiles onPin={jest.fn()} onOpen={onOpen}
+  const onPin = jest.fn();
+  const view = await render(<MarkdownSearchProvider folders={["/notes", "/work"]} onError={jest.fn()}><MarkdownSearchAllFiles onPin={onPin} onOpen={onOpen}
     onDismiss={jest.fn()} onError={jest.fn()} windowId="w" /></MarkdownSearchProvider>);
   const change = async (text: string) => {
     await act(async () => fireEvent.changeText(view.getByLabelText("Search All Files"), text));
     await act(() => new Promise(resolve => setTimeout(resolve, 130)));
   };
+  expect(view.queryByText(/Search Markdown file contents/)).toBeNull();
+  expect(view.getByLabelText("Open")).toBeDisabled();
+  await fireEvent.press(view.getByLabelText("Open in sidebar"));
+  expect(onPin).toHaveBeenCalledWith(undefined);
   await change("old");
   expect(multiGrep).toHaveBeenCalledTimes(2);
   await change("cat");
@@ -215,6 +220,10 @@ it("scopes content matches to workspace Markdown, ignores superseded results and
   await act(async () => handlers().next());
   await act(async () => handlers().open());
   expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ path: "/work/note.md", sourceByte: 10, query: "cat" }));
+  await fireEvent.press(view.getByLabelText("Open"));
+  await fireEvent.press(view.getByLabelText("Open in sidebar"));
+  expect(onOpen).toHaveBeenCalledTimes(2);
+  expect(onPin).toHaveBeenLastCalledWith(onOpen.mock.calls[0][0]);
   expect(cancelSearches).toHaveBeenCalledTimes(2);
   await view.unmount();
   expect(close).toHaveBeenCalledTimes(2);
