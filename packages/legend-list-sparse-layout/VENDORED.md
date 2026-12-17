@@ -3,7 +3,7 @@
 All apps resolve `@legendapp/list` here through the root Bun catalog and override.
 Both snapshots come from LegendApp/legend-list branch `synchronous-on-sparse-layout-63`.
 
-The JavaScript, declarations and macOS adapter use `69d17f1a3dacd84d0be5b624ef870c0afe975c36`.
+The JavaScript, declarations and macOS adapter use `d73c139c96f8d84094f6002deb38656c3ef7d483`.
 
 To refresh, run `bun run build` in Legend List and copy the JavaScript,
 declarations, license and package manifest from `dist`. Keep the package private

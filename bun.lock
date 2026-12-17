@@ -561,7 +561,7 @@
     },
     "packages/legend-list-sparse-layout": {
       "name": "@legendapp/list",
-      "version": "4.0.0-next.5-sync.69d17f1a",
+      "version": "4.0.0-next.5-sync.d73c139c",
       "peerDependencies": {
         "@legendapp/list-synchronous-scroll": "0.1.0",
         "react": ">=18",
@@ -1069,7 +1069,7 @@
     "uniwind": "1.6.3",
   },
   "catalog": {
-    "@legendapp/list": "4.0.0-next.5-sync.69d17f1a",
+    "@legendapp/list": "4.0.0-next.5-sync.d73c139c",
     "@legendapp/motion": "^2.5.3",
     "@legendapp/spark": "0.0.9",
     "@legendapp/state": "^3.0.0-beta.42",
