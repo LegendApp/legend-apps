@@ -18,20 +18,20 @@ SQL, GraphQL, Protobuf, Prisma, HCL/Terraform, Make, CMake, INI, Nix, WGSL,
 GLSL, PHP, Dart, PowerShell, Zig, Scala, Elixir, Erlang, R, Julia, Perl, LaTeX,
 Vue, Svelte, Astro, regular expressions, Fish, unified diffs, and gitignore.
 
-Parsers outside the app's bundled set load on demand through the shared manager
-and installer in `packages/syntax-parser`. Cached packs work offline.
-Code, the Slides source editor and code blocks, and Diff use Tree-sitter.
-Legend Markdown Release bundles the ten pinned grammars so common fences such
-as TypeScript highlight offline and in ad hoc builds. Other languages use these
-packs through enriched-markdown's host-grammar mode (`downloadableCodeHighlightGrammars`
-in the app's `package.json`). A block without a loaded grammar stays plain and
-asks once per launch; it recolors in place when the pack loads.
-Missing/unavailable packs render plain text with download progress and retry in
-source views. Theme colors remain compatible with VS Code themes.
+Production builds include the Tree-sitter runtime and start with an empty
+grammar registry. Code, Slides, Diff and Legend Markdown load signed grammar
+packs on demand through the shared manager and installer in `packages/syntax-parser`.
+Cached packs work offline.
 
-Standalone tests and [macOS Code Debug builds](../apps/code/README.md#grammar-highlighting-in-macos-development)
-compile the same ten pinned parser sources. Other production builds compile the
-Tree-sitter runtime and start with an empty grammar registry.
+Legend Markdown uses enriched-markdown's host-grammar mode
+(`downloadableCodeHighlightGrammars` in the app's `package.json`). Code blocks
+render as plain text while the grammar loads asynchronously and recolor in
+place when ready. On ad hoc builds, downloaded libraries cannot pass the
+same-team signature check, so blocks stay plain. Source views show download
+progress and support retry. Theme colors remain compatible with VS Code themes.
+
+Only standalone tests and [macOS Code Debug builds](../apps/code/README.md#grammar-highlighting-in-macos-development)
+compile the ten pinned parser sources.
 
 Unsupported languages are not silently identified as a different grammar.
 Objective-C++ is not yet covered. Query acceptance does not imply language-server

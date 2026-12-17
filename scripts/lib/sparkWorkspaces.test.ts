@@ -38,17 +38,6 @@ test("Code pins grammars only in its dedicated Debug workspace", async () => {
   }
 });
 
-test("Markdown Release bundles pinned grammars for ad hoc and offline use", async () => {
-  const manifest = await loadAppManifest("markdown");
-  const grammarPlugin = (mode: "dev" | "release") => sparkConfig(manifest, mode).expo.plugins?.find(
-    plugin => Array.isArray(plugin) && plugin[0].endsWith("withDevGrammars.cjs"),
-  );
-  const plugin = grammarPlugin("release");
-  assert.ok(Array.isArray(plugin) && "configuration" in plugin[1]);
-  assert.equal(plugin[1].configuration, "Release");
-  assert.equal(grammarPlugin("dev"), undefined);
-});
-
 for (const [app, items] of Object.entries({ code: codeMenuConfig, diff: diffMenuConfig, markdown: markdownMenuConfig })) {
   test(`${app} menus bind native commands without depending on display labels`, async () => {
     const { menuItems } = require(path.join(sdkRoot, "vendor/node_modules/@legendapp/spark-desktop-app/src/contracts/menu.ts"));
@@ -501,10 +490,14 @@ test("Spark Release workspaces apply benchmark Markdown options only to Chat His
   }
 });
 
-test("Markdown Release workspaces load code highlighting grammars from the app", async () => {
+test("Markdown Release downloads code highlighting grammars without linking fixture parsers", async () => {
   const manifest = await loadAppManifest("markdown");
   const config = (mode: "dev" | "release") =>
     JSON.parse(fs.readFileSync(path.join(prepareSparkWorkspace(manifest, mode), "package.json"), "utf8"))["enriched-markdown"];
+  for (const mode of ["dev", "release"] as const) {
+    const plugins = sparkConfig(manifest, mode).expo.plugins ?? [];
+    assert.ok(!plugins.some(plugin => (Array.isArray(plugin) ? plugin[0] : plugin).endsWith("withDevGrammars.cjs")));
+  }
   assert.equal(config("release").downloadableCodeHighlightGrammars, true);
   assert.equal(config("dev").downloadableCodeHighlightGrammars, undefined);
 });

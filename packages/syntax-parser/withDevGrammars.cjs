@@ -10,7 +10,7 @@ const licenses = directories.map(dir => path.join(dir, "../LICENSE"));
 const sources = directories.flatMap(dir => ["parser.c", "scanner.c"]
   .map(file => path.join(dir, file)).filter(file => fs.existsSync(file)));
 
-module.exports = function withDevGrammars(config, options) {
+module.exports = function withDevGrammars(config) {
   const { withPodfile } = require(require.resolve("expo-desktop-config-plugins", {
     paths: [config._internal.projectRoot],
   }));
@@ -41,7 +41,7 @@ module.exports = function withDevGrammars(config, options) {
     end
     syntax_parser.build_configurations.each do |configuration|
       settings = configuration.build_settings
-      if configuration.name == '${options.configuration === "Release" ? "Release" : "Debug"}'
+      if configuration.name == 'Debug'
         key = 'GCC_PREPROCESSOR_DEFINITIONS'
         settings[key] = [*settings.fetch(key, '$(inherited)'), 'LEGEND_SYNTAX_DEV_GRAMMARS=1'].uniq
       else
