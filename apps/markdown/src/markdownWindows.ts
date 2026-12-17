@@ -38,12 +38,14 @@ function createMarkdownEditorWindowStyle(appearance?: "dark" | "light") {
         }
     };
 }
-function createMarkdownEditorWindowOptions(sidebarOpen = getMarkdownSidebarOpenSetting()) {
+function createMarkdownEditorWindowOptions(sidebarOpen = getMarkdownSidebarOpenSetting(), session?: MarkdownWindowSession) {
     const theme = getLegendDisplayTheme(resolveMarkdownDisplayTheme(getMarkdownDisplayThemeSetting()));
     const editorWindowStyle = createMarkdownEditorWindowStyle();
     return {
         title: "Untitled",
-        size: { width: 1180, height: 780 },
+        // Spark gives an explicit size precedence over the restored window frame.
+        ...(session ? {} : { size: { width: 1180, height: 780 } }),
+        restoreBounds: true,
         ...editorWindowStyle,
         macos: {
             ...editorWindowStyle.macos,
@@ -100,7 +102,7 @@ export function openMarkdownEditorWindow(props: MarkdownEditorWindowProps = {}, 
     const sidebarOpen = props.session?.sidebarOpen ?? props.sidebarOpen ??
         (props.files?.length ? createWorkspaceWindowState(props, setting).sidebarOpen : setting);
     return whileOpeningMarkdownEditors(() =>
-        openDocumentWindow(editorWindowIdentifier, props, { ...createMarkdownEditorWindowOptions(sidebarOpen), showBehind }, unadoptedMarkdownWindows));
+        openDocumentWindow(editorWindowIdentifier, props, { ...createMarkdownEditorWindowOptions(sidebarOpen, props.session), showBehind }, unadoptedMarkdownWindows));
 }
 type MarkdownFolderWindow = {
     folders: () => readonly string[];
