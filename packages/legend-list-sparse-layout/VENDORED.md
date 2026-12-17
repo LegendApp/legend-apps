@@ -12,8 +12,8 @@ bundles, ignore container measurements with zero width and height in
 `updateItemSizesBatch` so hidden editors keep their last layout.
 
 The sibling `legend-list-synchronous-scroll` package contains the macOS adapter
-from `packages/synchronous-scroll` at the same commit, plus the first-jump
-flush from `6792dfcdc084d6ac8b428b6b2b21b872309b2b25`. Keep the original
+from `packages/synchronous-scroll` at the same commit, plus the scrollbar flush changes
+from `6792dfcd` and `47e42ef4f1a545e95cfce96af0aad44ef64af6ea`. Keep the original
 scroll-view lookup until the JavaScript snapshot also includes the native
 wrapper change from `1276d741`. Keep source, macOS files, license and
 codegen metadata in sync. The local manifest and podspec
