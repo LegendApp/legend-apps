@@ -555,10 +555,50 @@ index 18cf2c5..ac07eac 100644
      color(split.backgroundColor); color(split.sidebarBackgroundColor);
    }
 diff --git a/vendor/node_modules/@legendapp/spark-file-system/macos/RNDesktopFileSystem.mm b/vendor/node_modules/@legendapp/spark-file-system/macos/RNDesktopFileSystem.mm
-index c80d42c..254fd29 100644
+index c80d42c..8c0e993 100644
 --- a/vendor/node_modules/@legendapp/spark-file-system/macos/RNDesktopFileSystem.mm
 +++ b/vendor/node_modules/@legendapp/spark-file-system/macos/RNDesktopFileSystem.mm
-@@ -194,7 +194,13 @@ - (void)perform:(NSString *)method args:(NSDictionary *)args binary:(BOOL)binary
+@@ -5,6 +5,7 @@
+ #import "SparkFileIntegration.h"
+ #import "SparkFileWatch.h"
+ #import <RNDesktopApp/SparkDesktop.h>
++#import <dirent.h>
+ #import <fcntl.h>
+ #import <unistd.h>
+ #import <sys/stat.h>
+@@ -44,6 +45,31 @@ static id PathOperation(NSString *method, NSURL *url, NSURL *to, NSDictionary *a
+   if (failure) { if (error) *error = failure; return nil; }
+   return NSNull.null;
+ }
++/** One readdir pass. d_type gives each entry's type without a stat; lstat covers filesystems that report DT_UNKNOWN. */
++static NSArray *ListEntries(NSURL *url, NSError **error) {
++  DIR *directory = opendir(url.fileSystemRepresentation);
++  if (!directory) { *error = [NSError errorWithDomain:NSPOSIXErrorDomain code:errno userInfo:nil]; return nil; }
++  NSMutableArray *entries = [NSMutableArray new];
++  int failure = 0;
++  for (struct dirent *item; errno = 0, (item = readdir(directory));) {
++    if (!strcmp(item->d_name, ".") || !strcmp(item->d_name, "..")) continue;
++    unsigned char kind = item->d_type;
++    if (kind == DT_UNKNOWN) {
++      struct stat info;
++      if (fstatat(dirfd(directory), item->d_name, &info, AT_SYMLINK_NOFOLLOW) != 0) {
++        if (errno == ENOENT) continue;
++        failure = errno; break;
++      }
++      kind = S_ISDIR(info.st_mode) ? DT_DIR : S_ISLNK(info.st_mode) ? DT_LNK : DT_REG;
++    }
++    NSString *name = [NSFileManager.defaultManager stringWithFileSystemRepresentation:item->d_name length:strlen(item->d_name)];
++    if (name) [entries addObject:@{ @"name": name, @"type": kind == DT_DIR ? @"directory" : kind == DT_LNK ? @"symlink" : @"file" }];
++  }
++  if (!failure) failure = errno;
++  closedir(directory);
++  if (failure) { *error = [NSError errorWithDomain:NSPOSIXErrorDomain code:failure userInfo:nil]; return nil; }
++  return entries;
++}
+ static NSURL *FileURL(id value) {
+   if (![value isKindOfClass:NSString.class] || ![value length]) return nil;
+   if ([value hasPrefix:@"file://"]) return [NSURL URLWithString:value];
+@@ -194,7 +220,13 @@ - (void)perform:(NSString *)method args:(NSDictionary *)args binary:(BOOL)binary
            if (code) { close(fd); error = [NSError errorWithDomain:NSPOSIXErrorDomain code:code userInfo:nil]; }
            else { SparkOpenFile *file = [SparkOpenFile new]; file.descriptor = fd; NSString *identifier = NSUUID.UUID.UUIDString; self.files[identifier] = file; result = identifier; }
          }
@@ -573,7 +613,7 @@ index c80d42c..254fd29 100644
        else if ([method isEqual:@"reveal"]) {
          if (![fm attributesOfItemAtPath:url.path error:&error]) { SparkReject(reject, error); return; }
          dispatch_async(dispatch_get_main_queue(), ^{
-@@ -208,9 +214,16 @@ - (void)perform:(NSString *)method args:(NSDictionary *)args binary:(BOOL)binary
+@@ -208,14 +240,22 @@ - (void)perform:(NSString *)method args:(NSDictionary *)args binary:(BOOL)binary
        }
        else if ([method isEqual:@"mkdir"]) [fm createDirectoryAtURL:url withIntermediateDirectories:[args[@"recursive"] boolValue] attributes:nil error:&error];
        else if ([method isEqual:@"stat"]) {
@@ -593,6 +633,12 @@ index c80d42c..254fd29 100644
        }
        else if ([method isEqual:@"list"]) {
          NSArray *names = [fm contentsOfDirectoryAtPath:url.path error:&error];
+         result = [names sortedArrayUsingSelector:@selector(compare:)];
+       }
++      else if ([method isEqual:@"listEntries"]) result = ListEntries(url, &error);
+       else if ([method isEqual:@"watch"]) {
+         NSString *watchID = args[@"id"];
+         if (self.watches[watchID] || self.recursiveWatches[watchID]) { SparkInvalid(reject, @"Watch id already exists"); return; }
 diff --git a/vendor/node_modules/@legendapp/spark-file-system/macos/SparkFileMutations.h b/vendor/node_modules/@legendapp/spark-file-system/macos/SparkFileMutations.h
 index 434405d..a78d37d 100644
 --- a/vendor/node_modules/@legendapp/spark-file-system/macos/SparkFileMutations.h
@@ -638,16 +684,17 @@ index be5441e..06bb5cb 100644
    NSString *current = [NSString stringWithContentsOfURL:url encoding:NSUTF8StringEncoding error:error];
    if (!current || ![current isEqualToString:expected]) return NO;
 diff --git a/vendor/node_modules/@legendapp/spark-file-system/src/index.ts b/vendor/node_modules/@legendapp/spark-file-system/src/index.ts
-index 4e4c45a..f75abd7 100644
+index 4e4c45a..6b6f321 100644
 --- a/vendor/node_modules/@legendapp/spark-file-system/src/index.ts
 +++ b/vendor/node_modules/@legendapp/spark-file-system/src/index.ts
-@@ -7,13 +7,14 @@ export { getFileSystemAvailability } from "./native";
+@@ -7,28 +7,34 @@ export { getFileSystemAvailability } from "./native";
  import { createFileHandle, iterateFile, writeFileChunks, type FileMode, type ReadChunksOptions } from "./handles";
  export { FileCleanupError } from "./handles";
  export type { FileHandle, FileMode, ReadChunksOptions } from "./handles";
 -export interface FileInfo { type: "file" | "directory" | "symlink"; size: number; modifiedAt: number }
 +export interface FileInfo { type: "file" | "directory" | "symlink"; size: number; modifiedAt: number; identity?: string }
  export interface DirectoryEntry { name: string; path: string }
++export interface DirectoryEntryInfo extends DirectoryEntry { type: FileInfo["type"] }
  export interface CreateDirectoryOptions { recursive?: boolean }
  /** coordinated: true runs the operation inside an NSFileCoordinator claim (macOS; see getFileCoordinationAvailability). */
  export interface CoordinatedOptions { coordinated?: boolean }
@@ -657,17 +704,28 @@ index 4e4c45a..f75abd7 100644
  export interface WatchOptions { recursive?: boolean }
  export interface OpenFileOptions { mode?: FileMode }
  export interface WriteChunksOptions { mode?: "write" | "createNew"; signal?: AbortSignal }
-@@ -28,7 +29,8 @@ function validResponse(method: string, value: unknown): boolean {
+ /** NSFileCoordinator claims for the coordinated option. Windows has no coordination service. */
+ export function getFileCoordinationAvailability(): Availability { return featureAvailability("coordination"); }
+ const isString = (value: unknown): value is string => typeof value === "string";
++const isEntryName = (name: unknown): name is string => isString(name) && name.length > 0 && ![".", ".."].includes(name) && !name.includes("/") && !name.includes("\0") && (Platform.OS !== "windows" || !name.includes("\\"));
++const isFileType = (type: unknown) => ["file", "directory", "symlink"].includes(type as string);
+ function validResponse(method: string, value: unknown): boolean {
+   if (["directory", "openFile"].includes(method)) return isString(value) && value.length > 0;
+   if (["readText"].includes(method)) return isString(value);
+   if (method === "readBytes" || method === "readChunk") return value instanceof ArrayBuffer;
+-  if (method === "list") return Array.isArray(value) && value.every(name => isString(name) && name.length > 0 && ![".", ".."].includes(name) && !name.includes("/") && !name.includes("\0") && (Platform.OS !== "windows" || !name.includes("\\")));
++  if (method === "list") return Array.isArray(value) && value.every(isEntryName);
++  if (method === "listEntries") return Array.isArray(value) && value.every(entry => !!entry && typeof entry === "object" && isEntryName(entry.name) && isFileType(entry.type));
    if (method === "stat") {
      if (!value || typeof value !== "object") return false;
      const info = value as FileInfo;
 -    return ["file", "directory", "symlink"].includes(info.type) && Number.isSafeInteger(info.size) && info.size >= 0 && typeof info.modifiedAt === "number" && Number.isFinite(info.modifiedAt);
-+    return ["file", "directory", "symlink"].includes(info.type) && Number.isSafeInteger(info.size) && info.size >= 0 && typeof info.modifiedAt === "number" &&
++    return isFileType(info.type) && Number.isSafeInteger(info.size) && info.size >= 0 && typeof info.modifiedAt === "number" &&
 +      Number.isFinite(info.modifiedAt) && (info.identity === undefined || (isString(info.identity) && info.identity.length > 0));
    }
    if (method === "writeChunk") return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
    if (method === "remove" || method === "writeTextIfUnchanged") return typeof value === "boolean";
-@@ -45,6 +47,12 @@ function coordinatedOption(options: CoordinatedOptions): boolean {
+@@ -45,6 +51,12 @@ function coordinatedOption(options: CoordinatedOptions): boolean {
    return coordinated;
  }
  function coordinated(options: CoordinatedOptions, label: string) { return coordinatedOption(checkedOptions(options, ["coordinated"], label)); }
@@ -680,7 +738,7 @@ index 4e4c45a..f75abd7 100644
  export async function getDirectory(kind: "data" | "cache" | "temp"): Promise<string> {
    if (!["data", "cache", "temp"].includes(kind)) throw new SparkError("E_INVALID_ARGUMENT", "Invalid directory kind");
    const path = await call<string>("directory", { kind });
-@@ -62,7 +70,7 @@ export async function writeBytes(path: string, bytes: Uint8Array, options: Coord
+@@ -62,7 +74,7 @@ export async function writeBytes(path: string, bytes: Uint8Array, options: Coord
    if (!(bytes instanceof Uint8Array)) throw new SparkError("E_INVALID_ARGUMENT", "Expected Uint8Array");
    await call("writeBytes", { path: absolute(path), bytes, coordinated: coordinated(options, "writeBytes") });
  }
@@ -689,7 +747,22 @@ index 4e4c45a..f75abd7 100644
  export async function stat(path: string): Promise<FileInfo> { return call("stat", { path: absolute(path) }); }
  export async function exists(path: string): Promise<boolean> {
    try { await stat(path); return true; } catch (error) {
-@@ -127,7 +135,10 @@ export async function writeChunks(path: string, chunks: AsyncIterable<Uint8Array
+@@ -77,6 +89,14 @@ export async function list(path: string): Promise<DirectoryEntry[]> {
+   const separator = Platform.OS === "windows" ? "\\" : "/";
+   return names.sort().map(name => ({ name, path: directory.replace(/[\\/]+$/, "") + separator + name }));
+ }
++/** macOS. Like list, with each entry's stat type from the same native call; links are not followed. Entries removed during the listing are omitted. */
++export async function listEntries(path: string): Promise<DirectoryEntryInfo[]> {
++  if (Platform.OS !== "macos") throw new SparkError("E_UNSUPPORTED_PLATFORM", `Typed directory listing is not supported on ${Platform.OS}`);
++  const directory = absolute(path);
++  const entries = await call<{ name: string; type: FileInfo["type"] }[]>("listEntries", { path: directory });
++  return entries.sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0)
++    .map(({ name, type }) => ({ name, path: directory.replace(/\/+$/, "") + "/" + name, type }));
++}
+ export async function mkdir(path: string, options: CreateDirectoryOptions = {}): Promise<void> { await call("mkdir", { path: absolute(path), recursive: recursiveOption(options, true) }); }
+ /** Absence is success; deleting a nonempty directory requires recursive: true. */
+ export async function remove(path: string, options: RemoveOptions = {}): Promise<void> {
+@@ -127,7 +147,10 @@ export async function writeChunks(path: string, chunks: AsyncIterable<Uint8Array
    return writeFileChunks(() => openFile(path, { mode: options.mode ?? "write" }), chunks, options.signal);
  }
  /** Move to the OS Trash/Recycle Bin. Never falls back to permanent deletion. */

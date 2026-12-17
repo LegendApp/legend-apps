@@ -1,3 +1,4 @@
+import { list, listEntries, stat } from "@legendapp/spark/files";
 import { findWorkspaceRoot, flattenWorkspaceTree, listWorkspaceDirectory, listWorkspaceFiles } from "../fileTree";
 
 const tree: Record<string, string | null> = {
@@ -16,16 +17,25 @@ const tree: Record<string, string | null> = {
   "/other/deep/er": null,
   "/other/deep/er/notes.md": "",
   "/other/deep/locked": null,
+  "/links": null,
+  "/links/folder": null,
+  "/links/to-folder": "symlink",
 };
 
+const children = (directory: string) => directory.endsWith("/locked") ? Promise.reject(new Error("denied")) : Promise.resolve(Object.keys(tree)
+  .filter(path => path.startsWith(`${directory}/`) && !path.slice(directory.length + 1).includes("/"))
+  .sort()
+  .map(path => ({ name: path.slice(directory.length + 1), path })));
+const typeOf = (path: string) => tree[path] === null ? "directory" : tree[path] === "symlink" ? "symlink" : "file";
+
 jest.mock("@legendapp/spark/files", () => ({
-  list: jest.fn(async (directory: string) => directory.endsWith("/locked") ? Promise.reject(new Error("denied")) : Object.keys(tree)
-    .filter(path => path.startsWith(`${directory}/`) && !path.slice(directory.length + 1).includes("/"))
-    .sort()
-    .map(path => ({ name: path.slice(directory.length + 1), path }))),
+  list: jest.fn((directory: string) => children(directory)),
+  listEntries: jest.fn(async (directory: string) => (await children(directory)).map(entry => ({ ...entry, type: typeOf(entry.path) }))),
   readText: jest.fn(async (path: string) => tree[path]),
-  stat: jest.fn(async (path: string) => ({ type: tree[path] === null ? "directory" : "file" })),
+  stat: jest.fn(async (path: string) => ({ type: typeOf(path) })),
 }));
+
+beforeEach(() => jest.clearAllMocks());
 
 it("finds the most specific containing workspace root across trailing slashes and filesystem root", () => {
   expect(findWorkspaceRoot(["/notes", "/notes/nested/"], "/notes/nested/a.md")).toBe("/notes/nested");
@@ -37,6 +47,35 @@ describe("listWorkspaceDirectory", () => {
   it("lists directories first and hides ignored entries", async () => {
     const root = await listWorkspaceDirectory("/repo");
     expect(root.entries.map(entry => entry.name)).toEqual(["src", ".gitignore", "README.md"]);
+  });
+
+  it("reads names and types in one call per directory and keeps symlinks as leaves", async () => {
+    const links = await listWorkspaceDirectory("/links");
+    expect(links.entries).toEqual([
+      { isDirectory: true, name: "folder", path: "/links/folder" },
+      { isDirectory: false, name: "to-folder", path: "/links/to-folder" },
+    ]);
+    expect(listEntries).toHaveBeenCalledTimes(1);
+    expect(list).not.toHaveBeenCalled();
+    expect(stat).not.toHaveBeenCalled();
+  });
+
+  it.each(["E_UNSUPPORTED_PLATFORM", "E_INVALID_ARGUMENT"])("falls back to list and stat when listEntries rejects with %s", async code => {
+    jest.mocked(listEntries).mockRejectedValueOnce(Object.assign(new Error("Unsupported"), { code }));
+    // Removed between the listing and its stat, as an atomic save's temporary file is.
+    const stated = jest.mocked(stat).getMockImplementation()!;
+    jest.mocked(stat).mockImplementation(async path => path === "/repo/README.md" ? Promise.reject(Object.assign(new Error("Not found"), { code: "E_NOT_FOUND" })) : stated(path));
+    const root = await listWorkspaceDirectory("/repo");
+    jest.mocked(stat).mockImplementation(stated);
+    expect(root.entries.map(entry => entry.name)).toEqual(["src", ".gitignore"]);
+    expect(stat).not.toHaveBeenCalledWith("/repo/node_modules");
+  });
+
+  it("rejects with other listEntries failures instead of listing again", async () => {
+    const failure = Object.assign(new Error("Denied"), { code: "E_PERMISSION" });
+    jest.mocked(listEntries).mockRejectedValueOnce(failure);
+    await expect(listWorkspaceDirectory("/repo")).rejects.toBe(failure);
+    expect(list).not.toHaveBeenCalled();
   });
 
   it("combines parent and nested .gitignore scopes", async () => {

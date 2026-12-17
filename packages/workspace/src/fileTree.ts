@@ -1,4 +1,4 @@
-import { list, readText, stat } from "@legendapp/spark/files";
+import { list, listEntries, readText, stat } from "@legendapp/spark/files";
 import { alwaysIgnoredNames, isIgnored, parseGitignore, type IgnoreScope } from "./gitignore";
 
 export type WorkspaceEntry = { isDirectory: boolean; name: string; path: string };
@@ -20,19 +20,32 @@ function compareEntries(a: WorkspaceEntry, b: WorkspaceEntry) {
   return a.isDirectory === b.isDirectory ? a.name.localeCompare(b.name) : a.isDirectory ? -1 : 1;
 }
 
-/** Lists one directory, hiding ignored entries. Pass the parent's scopes so nested .gitignore files combine. */
-export async function listWorkspaceDirectory(directory: string, parentScopes: readonly IgnoreScope[] = []): Promise<DirectoryListing> {
+/** Children with their link-preserving types, so symlinks stay leaves and a link cycle cannot recurse. */
+async function listChildren(directory: string): Promise<WorkspaceEntry[]> {
+  try {
+    // One native call on macOS instead of a stat per child.
+    return (await listEntries(directory)).flatMap(({ name, path, type }) => alwaysIgnoredNames.has(name) ? [] : [{ isDirectory: type === "directory", name, path }]);
+  } catch (error) {
+    // Other platforms, and hosts built before listEntries ("Unknown filesystem operation"), use list and stat.
+    const code = (error as { code?: unknown } | null)?.code;
+    if (code !== "E_UNSUPPORTED_PLATFORM" && code !== "E_INVALID_ARGUMENT") throw error;
+  }
   const children = (await list(directory)).filter(({ name }) => !alwaysIgnoredNames.has(name));
-  const gitignore = children.find(({ name }) => name === ".gitignore");
-  const rules = gitignore ? parseGitignore(await readText(gitignore.path).catch(() => "")) : [];
-  const scopes = rules.length > 0 ? [...parentScopes, { base: directory, rules }] : [...parentScopes];
-  // Symlinks stay leaves, so a link cycle cannot recurse.
   const entries = await Promise.all(children.map(({ name, path }) => stat(path).then(
     ({ type }) => [{ isDirectory: type === "directory", name, path }],
     // Gone since the listing, as an atomic save's temporary file is.
     (error: unknown) => { if (isNotFoundError(error)) return []; throw error; },
   )));
-  return { entries: entries.flat().filter(entry => !isIgnored(scopes, entry.path, entry.isDirectory)).sort(compareEntries), scopes };
+  return entries.flat();
+}
+
+/** Lists one directory, hiding ignored entries. Pass the parent's scopes so nested .gitignore files combine. */
+export async function listWorkspaceDirectory(directory: string, parentScopes: readonly IgnoreScope[] = []): Promise<DirectoryListing> {
+  const children = await listChildren(directory);
+  const gitignore = children.find(({ name }) => name === ".gitignore");
+  const rules = gitignore ? parseGitignore(await readText(gitignore.path).catch(() => "")) : [];
+  const scopes = rules.length > 0 ? [...parentScopes, { base: directory, rules }] : [...parentScopes];
+  return { entries: children.filter(entry => !isIgnored(scopes, entry.path, entry.isDirectory)).sort(compareEntries), scopes };
 }
 
 export function isNotFoundError(error: unknown) {

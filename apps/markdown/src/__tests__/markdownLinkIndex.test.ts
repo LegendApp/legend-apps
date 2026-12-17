@@ -10,6 +10,8 @@ jest.mock("@legendapp/spark/files", () => ({
     .filter(path => path.startsWith(`${directory}/`) && !path.slice(directory.length + 1).includes("/"))
     .sort()
     .map(path => ({ name: path.slice(directory.length + 1), path }))),
+  // These tests drive the list and stat path that hosts without listEntries use.
+  listEntries: jest.fn(async () => { throw Object.assign(new Error("Unsupported"), { code: "E_UNSUPPORTED_PLATFORM" }); }),
   readText: jest.fn(async (path: string) => {
     if (typeof tree[path] !== "string") throw new Error(`missing ${path}`);
     return tree[path];

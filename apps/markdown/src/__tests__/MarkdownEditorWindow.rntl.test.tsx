@@ -119,6 +119,8 @@ jest.mock("@legendapp/spark/processes", () => ({
 jest.mock("@legendapp/spark/files", () => ({
   getDirectory: jest.fn(async () => "/app-data"),
   list: jest.fn(async () => []),
+  // These tests drive the list and stat path that hosts without listEntries use.
+  listEntries: jest.fn(async () => { throw Object.assign(new Error("Unsupported"), { code: "E_UNSUPPORTED_PLATFORM" }); }),
   readText: jest.fn(),
   stat: jest.fn(async () => ({ type: "file", modifiedAt: 0, size: 0 })),
   watch: jest.fn(async () => ({ remove: jest.fn(async () => {}) })),
