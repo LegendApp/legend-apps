@@ -269,10 +269,13 @@ class NativeOverlayAdapter implements MarkdownDocumentAdapter {
       type: nextHeadingLevel > 0 ? "heading" : "paragraph",
     } satisfies MarkdownBlockSnapshot;
     const changedBlocks = this.options.splitParagraphUpdates
-      ? transaction.markdown.split("\n\n").map((markdown, offset) => ({
-        ...nextBlock, markdown, index: index + offset,
-        id: offset === 0 ? nextBlock.id : this.nextBlockId(),
-      }))
+      ? transaction.markdown.split(/\n\n|\n(?=#{1,6}[ \t])/).map((markdown, offset) => {
+        const headingLevel = headingLevelFromMarkdown(markdown);
+        return {
+          ...nextBlock, markdown, headingLevel, type: headingLevel ? "heading" as const : "paragraph" as const,
+          index: index + offset, id: offset === 0 ? nextBlock.id : this.nextBlockId(),
+        };
+      })
       : [nextBlock];
     let sourceOffset = nextBlock.sourceStartByte;
     for (const changed of changedBlocks) {
@@ -2536,6 +2539,29 @@ describe("MarkdownDocument native row editor", () => {
     expect(flattenStyle(editorInput(renderer!).props.style)).toEqual(expect.objectContaining({
       fontSize: 22,
     }));
+  });
+
+  it("keeps typing in a heading parsed from the last line of a multiline paragraph", async () => {
+    const markdown = "First line\nLast line";
+    const adapter = new NativeOverlayAdapter(snapshot([block("a", 0, markdown)]), { splitParagraphUpdates: true });
+    let renderer!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = TestRenderer.create(<MarkdownDocument adapter={adapter} filename="test.md" savePolicy={{ autosave: false }} />);
+    });
+    await flushPromises();
+    await act(async () => nativeHost(renderer).props.onBeginEditing({ nativeEvent: {
+      blockId: "a", height: 50, rowHeight: 50, width: 640, x: 40, y: 80, markdown,
+    } }));
+    for (const suffix of ["\n", "\n#", "\n# "]) {
+      await act(async () => editorInput(renderer).props.onChangeMarkdown(markdown + suffix));
+      await flushPromises();
+    }
+    expect(adapter.blockIds).toHaveLength(2);
+    expect(nativeHost(renderer).props.activeBlockId).toBe(adapter.blockIds[1]);
+    await act(async () => editorInput(renderer).props.onChangeMarkdown("# Title"));
+    await flushPromises();
+    expect(adapter.applyTransactions.at(-1)).toMatchObject({ blockId: adapter.blockIds[1], markdown: "# Title" });
+    await act(async () => renderer.unmount());
   });
 
   it("does not resize the list row while typed heading changes are still committing", async () => {

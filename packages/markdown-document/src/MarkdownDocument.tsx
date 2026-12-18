@@ -1205,6 +1205,31 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
       else synchronizePeerBlock();
     }, [activeEditor$, draftMarkdown$, synchronizePeerBlock, updateRenderedBlockMarkdown]);
 
+    const setActiveBlock = useCallback((
+      block: MarkdownBlockSnapshot,
+      selection: number,
+      activationMode: ActiveBlockRenderState["activationMode"] = "programmatic",
+      verticalPlacement?: Omit<PendingVerticalNavigationSelection, "blockId">,
+    ) => {
+      pendingVerticalNavigationSelectionRef.current = verticalPlacement
+        ? { blockId: block.id, ...verticalPlacement }
+        : null;
+      if (activationMode === "programmatic" && block.type === "codeBlock" && selection === 0) {
+        selection = getCodeBlockBodyStart(block.markdown);
+      }
+      peerBlockRef.current = undefined;
+      activeBlockSnapshotRef.current = block;
+      nativeEditingBlockIdRef.current = block.id;
+      activeEditor$.blockId.set(block.id);
+      activeInputSelectionRef.current = { start: selection, end: selection };
+      draftMarkdown$.set(block.markdown);
+      committedMarkdownRef.current = block.markdown;
+      setActiveActivationMode(activationMode);
+      setDraftMarkdown(block.markdown);
+      setActiveSelection(selection);
+      setActiveBlockId(block.id);
+    }, [setActiveActivationMode, activeEditor$, draftMarkdown$, setActiveSelection, setActiveBlockId, setDraftMarkdown]);
+
     const runCommitActiveBlock = useCallback(async (options: { updateReactState?: boolean; throwOnError?: boolean } = {}) => {
       const documentState = documentState$.peek();
       const loadVersion = loadVersionRef.current;
@@ -1288,8 +1313,14 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
           }
         }
         if (activeEditor$.blockId.peek() === activeBlockIdValue) {
-          if (nextActiveBlock) {
-            const hasNewerDraft = draftMarkdown$.peek() !== inputMarkdown;
+          // A heading typed after a soft break becomes its own block. The old ID stays with the paragraph.
+          const tail = result.changedBlocks.at(-1);
+          const hasNewerDraft = draftMarkdown$.peek() !== inputMarkdown;
+          if (!hasNewerDraft && !peer && !sourceSuffix && result.changedBlocks.length > 1 &&
+              tail?.type === "heading" && markdown.startsWith(inputBefore) &&
+              markdown.endsWith(`\n${tail.markdown}`)) {
+            setActiveBlock(tail, tail.markdown.length);
+          } else if (nextActiveBlock) {
             const nextMarkdown = nextSourceSuffix ? markdown : nextActiveBlock.markdown;
             absorbedSourceRef.current = nextSourceSuffix ? {
               documentId: documentState.snapshot.documentId,
@@ -1341,6 +1372,7 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
       }
     }, [adapter,
       applyTransactionResult,
+      setActiveBlock,
       clearTypingHistoryGroup,
       documentState$,
       onErrorRef,
@@ -1358,31 +1390,6 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
       commitQueueRef.current = commitPromise.catch(() => {});
       return commitPromise;
     }, [backing, runCommitActiveBlock]);
-
-    const setActiveBlock = useCallback((
-      block: MarkdownBlockSnapshot,
-      selection: number,
-      activationMode: ActiveBlockRenderState["activationMode"] = "programmatic",
-      verticalPlacement?: Omit<PendingVerticalNavigationSelection, "blockId">,
-    ) => {
-      pendingVerticalNavigationSelectionRef.current = verticalPlacement
-        ? { blockId: block.id, ...verticalPlacement }
-        : null;
-      if (activationMode === "programmatic" && block.type === "codeBlock" && selection === 0) {
-        selection = getCodeBlockBodyStart(block.markdown);
-      }
-      peerBlockRef.current = undefined;
-      activeBlockSnapshotRef.current = block;
-      nativeEditingBlockIdRef.current = block.id;
-      activeEditor$.blockId.set(block.id);
-      activeInputSelectionRef.current = { start: selection, end: selection };
-      draftMarkdown$.set(block.markdown);
-      committedMarkdownRef.current = block.markdown;
-      setActiveActivationMode(activationMode);
-      setDraftMarkdown(block.markdown);
-      setActiveSelection(selection);
-      setActiveBlockId(block.id);
-    }, [setActiveActivationMode, activeEditor$, draftMarkdown$, setActiveSelection, setActiveBlockId, setDraftMarkdown]);
 
     const activateAfterDraft = useCallback((activate: () => void) => {
       if (!backing.isShared) {
