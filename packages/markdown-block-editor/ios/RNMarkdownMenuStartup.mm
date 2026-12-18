@@ -37,9 +37,17 @@ static void PresentRestoredEditor(void)
 
 @implementation RNMarkdownMenuStartup
 
-- (void)prepareApplication
+- (void)applicationDidFinishLaunching:(NSNotification *)notification
 {
   PresentRestoredEditor();
+}
+
+- (void)prepareApplication
+{
+  // AppKit suppresses opening animations during window restoration. Start
+  // the session read at launch completion, while React Native is starting.
+  [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(applicationDidFinishLaunching:)
+                                            name:NSApplicationDidFinishLaunchingNotification object:NSApp];
 #if RCT_DEV
   // AppKit's Debug popup consumes the right-mouse-up that opens file menus.
   NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
