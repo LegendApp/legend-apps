@@ -219,7 +219,19 @@ diff --git a/ios/EnrichedMarkdown.mm b/ios/EnrichedMarkdown.mm
  #import "RenderContext.h"
  #import "RenderedMarkdownSegment.h"
  #import "RuntimeKeys.h"
-@@ -203,8 +204,9 @@
+@@ -151,8 +152,11 @@
+   ENRMAsyncRenderCoordinator *_renderCoordinator;
+
+   EnrichedMarkdownShadowNode::ConcreteState::Shared _state;
+   int _heightUpdateCounter;
++#if TARGET_OS_OSX
++  BOOL _checkHeightOnAttach;
++#endif
+
+   FontScaleObserver *_fontScaleObserver;
+   CGFloat _maxFontSizeMultiplier;
+
+@@ -203,8 +207,9 @@
    flags.highlight = props.highlight;
    flags.hardSoftBreaks = props.hardSoftBreaks;
    flags.preserveBlankLines = props.preserveBlankLines;
@@ -229,7 +241,7 @@ diff --git a/ios/EnrichedMarkdown.mm b/ios/EnrichedMarkdown.mm
  }
  
  - (instancetype)initWithFrame:(CGRect)frame
-@@ -879,16 +881,31 @@
+@@ -879,16 +884,31 @@
  - (void)applyRenderedSegments:(NSArray *)renderedSegments
               renderedMarkdown:(NSString *)renderedMarkdown
        endsInsideOpenCodeFence:(BOOL)endsInsideOpenCodeFence
@@ -262,7 +274,31 @@ diff --git a/ios/EnrichedMarkdown.mm b/ios/EnrichedMarkdown.mm
          return [self->_segmentViewRegistry createViewForSegment:segment];
        }
        updateView:^(RCTUIView *view, ENRMRenderedSegment *segment) {
-@@ -1319,9 +1336,45 @@
+@@ -1111,11 +1131,20 @@
+
+ - (void)layoutSubviews
+ {
+   [super layoutSubviews];
+-  CGFloat contentWidth = [self contentBounds].size.width;
+-  if (contentWidth > 0) {
+-    [self computeSegmentLayoutForWidth:contentWidth applyFrames:YES];
++  CGRect bounds = [self contentBounds];
++  if (bounds.size.width > 0) {
++#if TARGET_OS_OSX
++    CGSize size = [self computeSegmentLayoutForWidth:bounds.size.width applyFrames:YES];
++    if (_checkHeightOnAttach) {
++      _checkHeightOnAttach = NO;
++      if (size.height == 0) size.height = UIFontLineHeight([UIFont systemFontOfSize:16.0]);
++      if (needsHeightUpdate(size, bounds)) [self requestHeightUpdate];
++    }
++#else
++    [self computeSegmentLayoutForWidth:bounds.size.width applyFrames:YES];
++#endif
+   }
+ }
+
+ - (void)updateProps:(Props::Shared const &)props oldProps:(Props::Shared const &)oldProps
+@@ -1319,9 +1348,45 @@
    if (_dirtyFlags & ENRMDirtyRender) {
      _pendingStyleFingerprint =
          computeStyleFingerprint(newViewProps.markdownStyle) ^ std::hash<bool>{}(newViewProps.allowTrailingMargin);
@@ -309,17 +345,39 @@ diff --git a/ios/EnrichedMarkdown.mm b/ios/EnrichedMarkdown.mm
    }
  
    [super updateProps:props oldProps:oldProps];
-@@ -1334,6 +1387,10 @@
+@@ -1331,8 +1396,14 @@
+ {
+   [super didMoveToWindow];
+
    if (self.window && _renderedMarkdown != nil) {
 +#if TARGET_OS_OSX
-+    // RCTUIView skips layoutSubviews while detached. AppKit may have consumed the pending layout.
++    // The first attached layout measures each segment, sets its frame and
++    // redraws its text. Reuse that pass for the height check.
++    _checkHeightOnAttach = YES;
 +    [self setNeedsLayout];
-+#endif
++#else
      for (RCTUIView *segment in _segmentViews) {
        if ([segment isKindOfClass:[EnrichedMarkdownInternalText class]]) {
          EnrichedMarkdownInternalText *textSegment = (EnrichedMarkdownInternalText *)segment;
          ENRMRefreshTextViewAfterWindowAttach(textSegment.textView, textSegment.bounds);
+@@ -1345,13 +1416,17 @@
+       if (needsHeightUpdate(measured, contentBounds)) {
+         [self requestHeightUpdate];
        }
+     }
++#endif
+   }
+ }
+
+ - (void)prepareForRecycle
+ {
++#if TARGET_OS_OSX
++  _checkHeightOnAttach = NO;
++#endif
+   const auto resetProps = std::make_shared<const EnrichedMarkdownProps>();
+   _props = resetProps;
+   [_renderCoordinator invalidate];
+
 diff --git a/ios/EnrichedMarkdownText.mm b/ios/EnrichedMarkdownText.mm
 --- a/ios/EnrichedMarkdownText.mm
 +++ b/ios/EnrichedMarkdownText.mm
