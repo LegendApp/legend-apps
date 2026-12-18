@@ -53,9 +53,10 @@ export function sparkConfig(manifest: AppManifest, mode: "dev" | "release" = "de
   const iconPluginPath = path.join(rootDir, "scripts/lib/macosAppIcon.cjs");
   const iconPlugin = icon ? [[reference(iconPluginPath), {
     source: reference(icon),
+    ...(manifest.id === "markdown" ? { artworkScale: "1x" } : {}),
     hash: createHash("sha256").update(fs.readFileSync(iconPluginPath)).update(fs.readdirSync(icon).sort().map(file =>
       `${file}:${createHash("sha256").update(fs.readFileSync(path.join(icon, file))).digest("hex")}`).join("\n")).digest("hex"),
-  }] as [string, { source: string; hash: string }]] : [];
+  }] as [string, { source: string; artworkScale?: string; hash: string }]] : [];
   const releasePathsPlugin = mode === "release" ? [[reference(path.join(rootDir, "scripts/lib/macosReleasePaths.cjs")), {
     hash: createHash("sha256").update(fs.readFileSync(path.join(rootDir, "scripts/lib/macosReleasePaths.cjs")))
       .update(fs.readFileSync(path.join(rootDir, "scripts/lib/hermesc-relative.sh"))).digest("hex"),

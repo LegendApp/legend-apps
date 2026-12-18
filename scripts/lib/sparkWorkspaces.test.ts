@@ -420,8 +420,11 @@ for (const appId of ["slides", "code", "diff", "markdown", "chat-history", "phot
         const iosPhase = project.pbxResourcesBuildPhaseObj(project.findTargetKey('"legendapp-shell-ios"'));
         assert.ok(!iosPhase.files.some((file: any) => file.comment.includes("AppIcon.icon")));
         const images = JSON.parse(fs.readFileSync(path.join(options.source, "Contents.json"), "utf8")).images;
-        const artwork = images.find((image: any) => image.size === "512x512" && image.scale === "2x");
+        const scale = appId === "markdown" ? "1x" : "2x";
+        const artwork = images.find((image: any) => image.size === "512x512" && image.scale === scale);
         assert.deepEqual(fs.readFileSync(path.join(icon, "Assets/Artwork.png")), fs.readFileSync(path.join(options.source, artwork.filename)));
+        const layer = JSON.parse(fs.readFileSync(path.join(icon, "icon.json"), "utf8")).groups[0].layers[0];
+        assert.equal(layer.position?.scale ?? 1, scale === "1x" ? 2 : 1);
         if (process.platform === "darwin") {
           const output = path.join(temporary, "compiled");
           fs.mkdirSync(output);

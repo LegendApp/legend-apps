@@ -13,7 +13,7 @@ module.exports = function withMacOSAppIcon(config, options) {
     if (targets.length !== 1) throw new Error(`Expected one macOS app icon catalog, found ${targets.length}`);
     const catalog = path.join(targets[0], "AppIcon.appiconset");
     const images = JSON.parse(fs.readFileSync(path.join(source, "Contents.json"), "utf8")).images;
-    const artwork = images.find(image => image.size === "512x512" && image.scale === "2x");
+    const artwork = images.find(image => image.size === "512x512" && image.scale === (options.artworkScale ?? "2x"));
     const png = artwork && fs.readFileSync(path.join(source, artwork.filename));
     const appRoot = path.dirname(targets[0]);
     const icon = path.join(appRoot, "AppIcon.icon");
@@ -41,7 +41,11 @@ module.exports = function withMacOSAppIcon(config, options) {
     fs.writeFileSync(path.join(icon, "icon.json"), JSON.stringify({
       fill: { solid: "srgb:0,0,0,1" },
       groups: [{
-        layers: [{ "image-name": "Artwork.png", name: "Artwork", glass: false }],
+        layers: [{
+          "image-name": "Artwork.png", name: "Artwork", glass: false,
+          // Icon Composer places artwork at pixel size on its 1024-point canvas.
+          ...(artwork.scale === "1x" ? { position: { scale: 2, "translation-in-points": [0, 0] } } : {}),
+        }],
         shadow: { kind: "none", opacity: 0 },
         specular: false,
         translucency: { enabled: false, value: 0 },
