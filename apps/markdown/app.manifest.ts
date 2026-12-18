@@ -25,6 +25,7 @@ const manifest = {
       "@legendapp/spark/app",
       "@legendapp/spark/links",
       "@legendapp/spark/ui",
+      "@legendapp/spark/updates",
       "@legendapp/spark/context-menu",
       "@legendapp/spark/dialogs",
       "@legendapp/spark/drag-drop",
@@ -57,7 +58,8 @@ const manifest = {
   release: {
     macos: {
       sparkle: {
-        publicEdKey: "znYpZf1eiRuYn6a/gq4mBX6uWQWEc49rTZTlAAraJRU=",
+        signingAccount: "so.legend.markdown.macos",
+        publicEdKey: "w6CKxXs6Mkd3kKUFFGy0oNuCwGZlHwpmqXydFRNmFzk=",
       },
     },
   },

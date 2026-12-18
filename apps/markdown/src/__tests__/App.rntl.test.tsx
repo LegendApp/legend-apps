@@ -1,6 +1,7 @@
 import { act, render, waitFor } from "@testing-library/react-native";
 import React from "react";
 import { subscribeToOpenRequests } from "@legendapp/spark/app/documents";
+import { checkForUpdates } from "@legendapp/spark/updates";
 import { createMenu, type MenuUpdate } from "@legendapp/spark/menus";
 import { addAppListener, beforeQuit, finishWindowRestoration } from "@legendapp/spark/app";
 import { editorWindowIdentifier, settingsWindowIdentifier } from "../appConstants";
@@ -63,6 +64,7 @@ jest.mock("../markdownSettings", () => ({
     getMarkdownPluginState: () => mockPluginState,
     useMarkdownPluginState: () => mockPluginState,
 }));
+jest.mock("@legendapp/spark/updates", () => ({ checkForUpdates: jest.fn(async () => {}) }));
 jest.mock("../markdownWindows", () => ({
     openMarkdownEditorWindow: jest.fn(async () => undefined),
     openMarkdownSettingsWindow: jest.fn(async () => undefined),
@@ -88,6 +90,12 @@ describe("App markdown shell actions", () => {
         mockUseNativeMenu.mockResolvedValue({ id: "markdown", update: jest.fn(async () => {}), remove: jest.fn(async () => {}) });
         mockAddRecentDocumentOpenListener.mockResolvedValue({ remove: jest.fn() });
         mockAddWindowClosedListener.mockReturnValue({ remove: jest.fn() });
+    });
+    it("routes update checks without a focused document", async () => {
+        await render(<App />);
+        expect(checkForUpdates).not.toHaveBeenCalled();
+        dispatchCreation("checkForUpdates");
+        expect(checkForUpdates).toHaveBeenCalledTimes(1);
     });
     it("blocks document shortcuts while Settings has focus and restores them on return", async () => {
         const stopTracking = trackDocumentWindow(editorWindowIdentifier);

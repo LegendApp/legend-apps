@@ -14,6 +14,7 @@ export type MacOSDocumentType = {
 export type MacOSReleaseMetadata = {
   sparkle: {
     publicEdKey: string;
+    signingAccount?: string;
     feedPath?: string;
   };
 };

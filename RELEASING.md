@@ -5,7 +5,9 @@ Each macOS app has architecture-specific Sparkle feeds at
 independent GitHub release tag named `<app>-v<version>`.
 
 The Sparkle public key is committed in each app manifest. The matching private
-key is stored in the local macOS Keychain under the Sparkle account `LegendApp`.
+key is stored in the local macOS Keychain under the Sparkle account `LegendApp`
+unless the manifest specifies a `signingAccount`. Markdown uses
+`so.legend.markdown.macos`.
 
 ## Interactive workflow
 

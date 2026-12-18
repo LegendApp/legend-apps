@@ -16,6 +16,12 @@ export const markdownMenuConfig: MenuRootItem[] = [
     target: { menu: "app" },
     items: [
       { type: "action",
+        id: "checkForUpdates",
+        label: "Check for Updates…",
+        placement: { after: { role: "about" } },
+        disabled: __DEV__,
+      },
+      { type: "action",
         id: "settings",
         target: { role: "settings" }, label: "Settings…",
         },
@@ -158,7 +164,7 @@ export const markdownMenuConfig: MenuRootItem[] = [
 ];
 
 export function allowedWithoutEditorFocus(id: string, noWindows: boolean) {
-  return id === "settings" || id === "closeTab" ||
+  return id === "checkForUpdates" || id === "settings" || id === "closeTab" ||
     (noWindows && (id === "newFile" || id === "newWindow" || id === "open" || id === "openWorkspace"));
 }
 

@@ -310,7 +310,9 @@ function generateArchitectureAppcast(
     runCommand(getGenerateAppcastPath(appId), [
       temporaryDir,
       "--account",
-      "LegendApp",
+      manifest.release?.macos?.sparkle.signingAccount ?? "LegendApp",
+      "-o",
+      path.join(temporaryDir, appcastName),
       "--download-url-prefix",
       getGitHubReleaseDownloadUrlPrefix(manifest, appPackage),
     ]);

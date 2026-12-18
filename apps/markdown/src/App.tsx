@@ -3,6 +3,7 @@ import {
   type DocumentAppController,
 } from "@legendapp/spark/app/documents";
 import { addAppListener, finishWindowRestoration, getAppContext } from "@legendapp/spark/app";
+import { checkForUpdates } from "@legendapp/spark/updates";
 import type { MenuAction } from "@legendapp/spark/menus";
 import { useObservable, useValue } from "@legendapp/state/react";
 import { withMenuState } from "@legend-apps/runtime-utils";
@@ -92,6 +93,7 @@ function createMarkdownMenuHandlers(controller: DocumentAppController): MenuHand
           .catch(reportMarkdownAppControllerError);
       }
     },
+    checkForUpdates: () => checkForUpdates().catch(reportMarkdownAppControllerError),
     settings: (action: MenuAction) => {
       if (!dispatchFocusedEditorMenuAction(action)) {
         openMarkdownSettingsWindow().catch(reportMarkdownAppControllerError);
