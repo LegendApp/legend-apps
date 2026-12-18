@@ -3,7 +3,10 @@
 All apps resolve `@legendapp/list` here through the root Bun catalog and override.
 Both snapshots come from LegendApp/legend-list branch `synchronous-on-sparse-layout-63`.
 
-The JavaScript, declarations and macOS adapter use `1db0c83c4c36887aa4748eb217396acb159943dd`.
+The JavaScript, declarations and macOS adapter are based on `1db0c83c4c36887aa4748eb217396acb159943dd`.
+The macOS adapter also follows the bottom during row measurement after a
+scrollbar drag. Preserve this local fix on refresh until the upstream adapter
+passes [ScrollbarEnd.mm](../legend-list-synchronous-scroll/tests/ScrollbarEnd.mm).
 
 To refresh, run `bun run build` in Legend List and copy the JavaScript,
 declarations, license and package manifest from `dist`. Keep the package private

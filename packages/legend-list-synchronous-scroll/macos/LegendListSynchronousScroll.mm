@@ -320,8 +320,18 @@ RCTScrollViewComponentView *findScrollView(NSView *root, NSInteger tag) {
     RCTUIScrollView *scroll = _scroll;
     NSView *document = _owner.containerView;
     if (![self hasAttachedScroll] ||
-        !_source.update(clip.bounds, scroll.documentVisibleRect, NSMaxY(document.bounds), [self scrollAnchorY]) ||
-        !NSEqualRects(_targetBounds, [clip constrainBoundsRect:_targetBounds]) ||
+        !_source.update(clip.bounds, scroll.documentVisibleRect, NSMaxY(document.bounds), [self scrollAnchorY])) {
+        [self finishPreparation:NO];
+        return;
+    }
+
+    if (_source.scroller && _release.retargetEnd(clip, _targetBounds)) {
+        _targetViewport = [document convertRect:_targetBounds fromView:clip];
+        [self emitPrepare:YES landed:NO];
+        return;
+    }
+
+    if (!NSEqualRects(_targetBounds, [clip constrainBoundsRect:_targetBounds]) ||
         !NSEqualRects(_targetViewport, [document convertRect:_targetBounds fromView:clip])) {
         [self finishPreparation:NO];
         return;
