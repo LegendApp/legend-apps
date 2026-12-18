@@ -1,0 +1,18 @@
+<?xml version="1.0" standalone="yes"?><!-- sparkle-sign-warning:
+IMPORTANT: This file was signed by Sparkle. Any modifications to this file requires re-signing this file with generate_appcast or sign_update! The signed signature will be embedded at the end of this file.
+--><rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
+    <channel>
+        <title>Legend Markdown</title>
+        <item>
+            <title>0.0.1</title>
+            <pubDate>Fri, 18 Dec 2026 04:46:27 -0800</pubDate>
+            <sparkle:version>1000.0.1</sparkle:version>
+            <sparkle:shortVersionString>0.0.1</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <enclosure url="https://github.com/LegendApp/legend-apps/releases/download/markdown-v0.0.1/Legend-Markdown-0.0.1-x86.zip" length="14676313" type="application/octet-stream" sparkle:edSignature="t66GWXpwdgmJe/foPDkWld8HDc0FxF6If2UFd075JqFKCp74bP5cbHFHuGKHaDsU37q0q/y0ToyCWguE6Q7QAQ=="></enclosure>
+        </item>
+    </channel>
+</rss><!-- sparkle-signatures:
+edSignature: uvKhoFd47NWnVYs3gB8jy+IT8p+POzsvCiZCsDjeOws/bPbxDRAbCVbTtnFtUIDbhLJHZ6RlmNT6cqCuHh30BA==
+length: 1080
+-->
