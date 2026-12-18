@@ -108,7 +108,9 @@ export function MarkdownE2ERunner({ blockCount, scenario, seed }: MarkdownE2ERun
 
   return (
     <View style={styles.root}>
-      <Text accessibilityRole="header" style={styles.title}>{title}</Text>
+      <View accessible accessibilityRole="header" accessibilityLabel={title}>
+        <Text style={styles.title}>{title}</Text>
+      </View>
       <Text style={styles.detail}>{detail}</Text>
     </View>
   );

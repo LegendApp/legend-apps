@@ -340,6 +340,34 @@ void testSaveRejectsReadOnlyDestination() {
   expectEqual(savedSourceFor(loaded.document), "Original CHANGED\n", "failed save retains local draft for Save As");
 }
 
+void testFailedSaveAsKeepsOriginalAndRetryRoundTrips() {
+  const std::string tail = "\r\n\r\n```js\n  const city = '東京';  \n```\n\n\t\n";
+  const std::string original = "Before" + tail;
+  const std::string edited = "After 📝 e\u0301";
+  LoadedDocument loaded(original);
+  auto document = loaded.document;
+  document->applyTransaction(updateBlock(document->getBlockKey(0), edited));
+
+  // Fail the final replacement after staging the bytes, not the initial open.
+  TempFile destination;
+  expect(std::remove(destination.path.c_str()) == 0 && mkdir(destination.path.c_str(), 0700) == 0, "stage a directory");
+  bool rejected = false;
+  try {
+    document->saveAs(destination.path);
+  } catch (const std::exception&) {
+    rejected = true;
+  }
+  expect(rmdir(destination.path.c_str()) == 0, "failed Save As leaves the directory intact");
+  expect(rejected, "Save As must report the failed replacement");
+  expectEqual(document->getFileStatus()->get(), "unchanged", "original path and baseline survive failed Save As");
+  document->saveAs(destination.path);
+  std::ifstream input(loaded.file.path, std::ios::binary);
+  expectEqual(std::string(std::istreambuf_iterator<char>(input), {}), original, "Save As leaves original bytes intact");
+  HybridMarkdownParser parser;
+  const auto reopened = parser.loadMarkdownFile(destination.path, 1000)->get().document;
+  expectEqual(savedSourceFor(reopened), edited + tail, "retry and reopen retain Unicode, code and mixed line endings");
+}
+
 void testSavePreservesExtendedAttributes() {
 #if defined(__APPLE__)
   LoadedDocument loaded("Original\n");
@@ -1711,6 +1739,7 @@ int main() {
       {"save preserves permissions", testSavePreservesPermissions},
       {"save preserves extended attributes", testSavePreservesExtendedAttributes},
       {"save rejects read-only destination", testSaveRejectsReadOnlyDestination},
+      {"failed Save As and retry", testFailedSaveAsKeepsOriginalAndRetryRoundTrips},
       {"frontmatter", testFrontmatter},
       {"typing into blank source preserves whitespace", testTypingIntoBlankSourcePreservesWhitespace},
       {"mixed line ending edit preserves untouched bytes", testMixedLineEndingEditPreservesUntouchedBytes},

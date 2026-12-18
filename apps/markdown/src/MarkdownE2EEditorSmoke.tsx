@@ -294,6 +294,7 @@ export function MarkdownE2EEditorSmoke({
         <MarkdownDocument
           adapter={adapter}
           autoFocusFirstBlock={autoSelectBlocks ||
+            variant === "blankLine" ||
             variant === "ui" ||
             variant === "softWrap" ||
             variant === "codeBlock" ||
