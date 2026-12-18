@@ -9,7 +9,7 @@ import sparkCapabilities from "./sparkDesktopCapabilities.json";
 import { test } from "node:test";
 import { appIds, loadAppManifest, loadAppPackageMetadata, rootDir } from "./apps";
 import { expandSparkSubpath } from "./sparkSubpaths";
-import { codeDevGrammarWorkspace, prepareSparkWorkspace, sparkConfig, sparkMetroBlockList, sparkWorkspace } from "./sparkWorkspaces";
+import { codeDevGrammarWorkspace, prepareSparkWorkspace, sparkAppEntry, sparkConfig, sparkMetroBlockList, sparkWorkspace } from "./sparkWorkspaces";
 import { preservePreviousSparkInstall, sharedSparkWorkspace, sparkSdkPackages } from "./sparkSdk";
 import { getActiveNativePackages, getExcludedNativePackages } from "./nativeModules";
 import { getMacOSSparkleFeedUrl, getMacOSSparklePublicEdKey } from "./release";
@@ -195,6 +195,32 @@ test("unknown declared native modules cannot be silently excluded", async () => 
   const manifest = await loadAppManifest("hello-world");
   const invalid = { ...manifest, nativeModules: { ...manifest.nativeModules, macos: ["@legend-apps/missing-native-module"] } };
   assert.throws(() => getActiveNativePackages(invalid, "macos"), /unregistered native package/);
+});
+
+test("the generated macOS entry initializes the runtime before loading the shell", async () => {
+  const markdown = await loadAppManifest("markdown");
+  const slides = await loadAppManifest("slides");
+  for (const [manifest, mode, managed, expected] of [
+    [markdown, "release", true, "@legendapp/spark/app-entry"],
+    [slides, "release", true, "@legendapp/spark/app-entry"],
+    [markdown, "release", false, "react-native"],
+    [markdown, "dev", false, "expo"],
+    [{ ...markdown, expoModules: { macos: true } }, "release", false, "expo"],
+    [slides, "release", false, "expo"],
+  ] as const) {
+    const calls: unknown[] = [];
+    const shell = () => null;
+    runInNewContext(sparkAppEntry(manifest, mode, managed), {
+      require(name: string) {
+        calls.push(name);
+        if (name === expected) return name === "react-native"
+          ? { AppRegistry: { registerComponent: (key: string, get: () => unknown) => calls.push(key, get()) } }
+          : { registerRootComponent: (component: unknown) => calls.push("main", component) };
+        return { default: shell };
+      },
+    });
+    assert.deepEqual(calls, [...(expected === "react-native" ? ["expo/src/winter"] : []), expected, path.join(rootDir, "shell/src/ShellApp"), "main", shell]);
+  }
 });
 
 test("Markdown release selects the bundled native dependencies", async () => {
@@ -442,7 +468,7 @@ for (const appId of ["slides", "code", "diff", "markdown", "chat-history", "phot
   });
 }
 
-test("shared install holds every app dependency while projects keep their native selection", async () => {
+test("shared install holds every app dependency while projects keep their native selection", { timeout: 60_000 }, async () => {
   const shared = rootDir;
   const pkg = JSON.parse(fs.readFileSync(path.join(shared, "package.json"), "utf8"));
   assert.deepEqual(pkg.workspaces, ["shell", "apps/*", "packages/*"]);

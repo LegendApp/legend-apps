@@ -15,6 +15,7 @@ if (previousInstallFiles.some(name => fs.existsSync(path.join(sharedSparkWorkspa
 
 export const sparkSdkRoot = fs.realpathSync(path.join(rootDir, "node_modules/@legendapp/spark"));
 const metadata = JSON.parse(fs.readFileSync(path.join(sparkSdkRoot, "package.json"), "utf8"));
+export const hasSparkAppEntry = Boolean(metadata.exports?.["./app-entry"]);
 export const sparkSdkPackages = (metadata.spark.bundledModules as string[]).map(name => {
   const root = path.join(sparkSdkRoot, metadata.spark.bundledModuleRoot, "node_modules", name);
   const json = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));

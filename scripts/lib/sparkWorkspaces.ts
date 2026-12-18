@@ -9,7 +9,7 @@ import { getMacOSReleaseBuild, getMacOSSparkleFeedUrl, getMacOSSparklePublicEdKe
 import { getMacOSReleaseMarkdownConfig } from "./macosReleaseProfile";
 import type { AppManifest } from "./types";
 import { acquireInstallLock } from "./sparkInstall";
-import { preservePreviousSparkInstall, sharedSparkWorkspace, sparkSdkPackages, sparkSdkRoot } from "./sparkSdk";
+import { hasSparkAppEntry, preservePreviousSparkInstall, sharedSparkWorkspace, sparkSdkPackages, sparkSdkRoot } from "./sparkSdk";
 
 export const sparkWorkspace = (appId: string, mode: "dev" | "release" = "dev") => path.join(sharedSparkWorkspace, mode === "release" ? `${appId}-release` : appId);
 
@@ -92,6 +92,7 @@ export function sparkConfig(manifest: AppManifest, mode: "dev" | "release" = "de
     },
     macos: {
       bundleIdentifier: manifest.bundleIds.macos,
+      ...(hasSparkAppEntry && manifest.expoModules?.macos !== undefined ? { expoModules: manifest.expoModules.macos } : {}),
       buildNumber: getMacOSReleaseBuild(loadAppPackageMetadata(manifest.id)),
       lifecycle: {
         ...(manifest.id === "music" ? { appearance: "dark" } : {}),
@@ -159,6 +160,16 @@ export function sparkConfig(manifest: AppManifest, mode: "dev" | "release" = "de
   } satisfies SparkApplicationConfig;
 }
 
+export function sparkAppEntry(manifest: AppManifest, mode: "dev" | "release", managed: boolean) {
+  const app = JSON.stringify(path.join(shellDir, "src/ShellApp"));
+  // Until the SDK upgrade, only Markdown Release has been verified without Expo initialization.
+  if (!managed && mode === "release" && manifest.id === "markdown" && manifest.expoModules?.macos === false) {
+    return `require("expo/src/winter");\nconst { AppRegistry } = require("react-native");\nconst ShellApp = require(${app}).default;\nAppRegistry.registerComponent("main", () => ShellApp);\n`;
+  }
+  const entry = managed ? "@legendapp/spark/app-entry" : "expo";
+  return `const { registerRootComponent } = require("${entry}");\nregisterRootComponent(require(${app}).default);\n`;
+}
+
 function initializeSparkWorkspace(project: string) {
   const state = path.join(project, ".spark");
   const unlock = acquireInstallLock(state);
@@ -201,7 +212,7 @@ export function prepareSparkWorkspace(manifest: AppManifest, mode: "dev" | "rele
   for (const file of ["HostExtension.mm", "HostExtension.h"]) fs.rmSync(path.join(project, file), { force: true });
   write(path.join(project, "desktop.config.json"), config);
   prepareConfig(project);
-  write(path.join(project, "index.ts"), `import { registerRootComponent } from "expo";\nimport ShellApp from ${JSON.stringify(path.join(shellDir, "src/ShellApp"))};\nregisterRootComponent(ShellApp);\n`);
+  write(path.join(project, "index.ts"), sparkAppEntry(manifest, mode, hasSparkAppEntry));
   write(path.join(project, "babel.config.js"), `process.env.LEGEND_APP = ${JSON.stringify(manifest.id)};\nmodule.exports = require(${JSON.stringify(path.join(shellDir, "babel.config.js"))});\n`);
   write(path.join(project, "metro.config.js"), `const path = require("node:path");
 const { makeMetroConfig } = require("expo-desktop-metro-config");
