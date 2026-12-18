@@ -6428,9 +6428,9 @@ function calculateItemsInView(ctx, params = {}) {
       // Measurements can move the end before the evaluator records it; render the
       // window there so this pass does not mount rows the landing never shows.
       initialScroll?.kind === "end" && !didDataChange ? getScrollRangeEnd(ctx) : bootstrapInitialScrollState?.scroll ?? state.scroll
-    ) : !queuedInitialLayout && hasActiveInitialScroll(state) && initialScroll ? (
-      // Before the initial layout settles, keep viewport math anchored to the
-      // current initial-scroll target instead of transient native adjustments.
+    ) : hasActiveInitialScroll(state) && initialScroll && (!queuedInitialLayout || state.scrollingTo?.c) ? (
+      // The list stays hidden until the initial scroll lands. Until then, render
+      // its target: rows measured at a transient native offset would move it.
       resolveInitialScrollOffset(ctx, initialScroll)
     ) : state.scroll;
     const previousStickyIndex = peek$(ctx, "activeStickyIndex");
@@ -8539,6 +8539,7 @@ var ListComponentScrollView = /* @__PURE__ */ forwardRef(function ListComponentS
 
 // src/components/listComponentStyles.ts
 function getAutoOtherAxisStyle({
+  style,
   horizontal,
   Ha: needsOtherAxisSize,
   otherAxisSize
@@ -8546,6 +8547,8 @@ function getAutoOtherAxisStyle({
   if (!needsOtherAxisSize || !otherAxisSize || otherAxisSize <= 0) {
     return void 0;
   }
+  const size = horizontal ? style?.height : style?.width;
+  if (size != null && size !== "auto") return void 0;
   return horizontal ? { minHeight: otherAxisSize } : { minWidth: otherAxisSize };
 }
 function useValueListener$(key2, callback) {
@@ -8823,7 +8826,8 @@ var ListComponent = /* @__PURE__ */ typedMemo(function ListComponent2({
   const autoOtherAxisStyle = getAutoOtherAxisStyle({
     horizontal,
     Ha: ctx.state.Ha,
-    otherAxisSize
+    otherAxisSize,
+    style
   });
   const ScrollComponent = renderScrollComponent ? CustomScrollComponent : ListComponentScrollView;
   const SnapOrScroll = snapToIndices ? SnapWrapper : ScrollComponent;
@@ -9293,7 +9297,8 @@ function handleLayout(ctx, layoutParam, setCanRender) {
       const availableSize = otherAxisSize - crossAxisPadding;
       state.Ha = availableSize < 10;
       const itemSize = peek$(ctx, "otherAxisSize");
-      if (!state.Ha && itemSize > availableSize && otherAxisSize !== itemSize) {
+      const staleSize = itemSize > availableSize || state.props.horizontal && itemSize < availableSize;
+      if (!state.Ha && staleSize && otherAxisSize !== itemSize) {
         set$(ctx, "otherAxisSize", void 0);
       }
     }
