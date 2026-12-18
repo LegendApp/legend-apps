@@ -226,10 +226,13 @@ test("the generated macOS entry initializes the runtime before loading the shell
 
 test("Markdown release selects the bundled native dependencies", async () => {
   const config = sparkConfig(await loadAppManifest("markdown"), "release");
-  for (const name of ["@legendapp/spark-desktop-links", "@legendapp/spark-processes", "react-native-worklets", "react-native-webview"]) {
+  for (const name of ["@legendapp/spark-desktop-links", "@legendapp/spark-processes", "react-native-webview"]) {
     assert.ok(config.include.includes(name), `${name} must be explicitly selected`);
     assert.ok(!config.expo.autolinking.exclude.includes(name), `${name} must not be excluded`);
   }
+  const canSkipWorklets = fs.existsSync(path.join(path.dirname(releaseFile), "no-worklets.cjs"));
+  assert.equal(config.include.includes("react-native-worklets"), !canSkipWorklets);
+  assert.equal(config.expo.autolinking.exclude.includes("react-native-worklets"), canSkipWorklets);
   assert.ok(!config.include.includes("react-native-reanimated"));
   assert.ok(config.expo.autolinking.exclude.includes("react-native-reanimated"));
 });

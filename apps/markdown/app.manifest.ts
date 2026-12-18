@@ -39,7 +39,6 @@ const manifest = {
       "@legendapp/spark/windows",
       "react-native-enriched-markdown",
       "@legendapp/spark/fff",
-      "react-native-worklets",
       "react-native-webview",
     ],
     ios: [],

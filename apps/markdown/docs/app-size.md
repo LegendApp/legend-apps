@@ -1,6 +1,24 @@
 # Legend Markdown size audit
 
-The macOS arm64 Release app shrank from **27.40 MB to 24.80 MB** in a controlled test. The local ZIP shrank from **14.11 MB to 12.71 MB**. Markdown now uses the smaller icon. The search saving requires a Spark release containing commit `53d1881f` and a native rebuild.
+An isolated macOS arm64 Release build measured **22.83 MB on disk and 11.95 MB zipped**, down from 27.40 MB and 14.11 MB. This includes the smaller icon, optimized fff, removal of Worklets and pruning of Expo native modules. Math and Mermaid remain bundled. The pinned Spark 0.0.9 only gets the icon change. The other savings require a Spark SDK containing these changes and a native rebuild.
+
+## Native modules
+
+The test workspace used the app's existing installed dependencies with the local Spark CLI and config plugin changes, the managed entry and the optimized fff archive. All three builds used the same 512-pixel artwork, app source and native search implementation.
+
+| macOS Release build | App bytes | ZIP bytes |
+| --- | ---: | ---: |
+| Expo and Worklets included | 24,805,874 | 12,708,806 |
+| Worklets excluded | 24,432,636 | 12,570,087 |
+| Worklets and Expo native modules excluded | **22,833,411** | **11,947,634** |
+
+Nitro's optional registration pulled Worklets into the JavaScript bundle. The app has no other Worklets consumer. Markdown excludes it when Spark can skip that registration. This saved 373,238 bytes on disk and 138,719 bytes zipped. Restoring Worklets and setting `macos.expoModules` to `"auto"` restored the native pods and 42 Worklets sources in the Hermes map. With a direct Worklets import added in a disposable copy, Spark correctly failed the release check. The shared workspace still installs Worklets for other apps.
+
+Markdown already declares `macos.expoModules: false`. Spark verified the managed entry and omitted nine Expo native packages. This saved 1,599,225 bytes on disk and 622,453 bytes zipped. The JavaScript prelude and React Native code generation remained available. The native selection, packaged runtime metadata, CocoaPods lockfile and final Hermes source map were checked against the intended exclusions.
+
+## Earlier search and icon experiment
+
+The initial test changed only fff and the icon in the original build. Its totals differ slightly from the full rebuilds above.
 
 | Measurement | Original | Optimized | Saved |
 | --- | ---: | ---: | ---: |
@@ -8,8 +26,6 @@ The macOS arm64 Release app shrank from **27.40 MB to 24.80 MB** in a controlled
 | Icon catalog and ICNS | 3,408,535 | 2,603,897 | 804,638 |
 | **App bytes** | **27,402,983** | **24,804,409** | **2,598,574 (9.5%)** |
 | **ZIP bytes** | **14,108,403** | **12,709,196** | **1,399,207 (9.9%)** |
-
-## What changed
 
 ### Search
 
@@ -19,11 +35,13 @@ I replayed the original Release link with the installed archive and with the opt
 
 ### Icon
 
-The [icon plugin](../../../scripts/lib/macosAppIcon.cjs) uses Markdown's existing [512-pixel artwork](../macos/legendapp-shell-macos/Assets.xcassets/AppIcon.appiconset/Contents.json) at double scale on Icon Composer's 1024-point canvas. Other apps retain their existing inputs. The 256-pixel fallback preview preserved the letter size and rounded corners. At the largest sizes the texture may appear softer. The classic catalog saved another 0.20 MB in the experiment but risked square corners with this opaque artwork.
+The [icon plugin](../../../scripts/lib/macosAppIcon.cjs) uses Markdown's existing [512-pixel artwork](../macos/legendapp-shell-macos/Assets.xcassets/AppIcon.appiconset/icon_512x512.png) at double scale on Icon Composer's 1024-point canvas. Other apps retain their existing inputs. The 256-pixel fallback preview preserved the letter size and rounded corners. At the largest sizes the texture may appear softer. The classic catalog saved another 0.20 MB in the experiment but risked square corners with this opaque artwork.
+
+The Markdown release project copies that file to `macos/LegendMarkdown-macOS/AppIcon.icon/Assets/Artwork.png` during native generation. Xcode recompiles the pixels into `Assets.car` and `AppIcon.icns`. A lossless `pngcrush` test reduced the source from 283,107 to 229,469 bytes. Both runs of `actool` produced a 2,515,176-byte catalog and an 88,721-byte ICNS file. Preserve the RGB format when optimizing the source. The plugin selects the classic catalog for other PNG color types.
 
 ### Compatibility
 
-In an isolated macOS test copy, [Search All Files](../src/MarkdownSearchAllFiles.tsx) found a match after an accented character, opened the correct document and highlighted the matching word. The app rendered a display equation and a Mermaid flowchart side by side. The packaged JavaScript, math fonts and rendering libraries were unchanged. This was a functional check on a small workspace. Large-workspace latency and other macOS versions remain unmeasured.
+In an isolated macOS test copy, [Search All Files](../src/MarkdownSearchAllFiles.tsx) found a match after an accented character, opened the correct document and highlighted the matching word. The app rendered a display equation and a Mermaid flowchart side by side. The same checks passed in the rebuilt app without Expo native modules or Worklets. This was a functional check on a small workspace. Large-workspace latency and other macOS versions remain unmeasured.
 
 ## Original build
 

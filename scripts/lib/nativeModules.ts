@@ -238,8 +238,18 @@ export const nativePackages: NativePackage[] = [
   },
 ];
 
-export function getActiveNativePackages(manifest: AppManifest, platform: Platform) {
+function selectedModules(manifest: AppManifest, platform: Platform) {
   const selected = new Set(manifest.nativeModules[platform] ?? []);
+  // Remove this compatibility path once the pinned SDK can skip Nitro's optional Worklets registration.
+  if (platform === "macos" && manifest.id === "markdown" && !sparkSdkPackages.some(pkg =>
+    pkg.name === "@legendapp/spark-cli" && fs.existsSync(path.join(pkg.root, "dist/no-worklets.cjs")))) {
+    selected.add("react-native-worklets");
+  }
+  return selected;
+}
+
+export function getActiveNativePackages(manifest: AppManifest, platform: Platform) {
+  const selected = selectedModules(manifest, platform);
   const available = nativePackages.filter((pkg) => pkg.platforms.includes(platform));
   const names = new Set(available.map(pkg => pkg.name));
   for (const name of selected) {
@@ -249,7 +259,7 @@ export function getActiveNativePackages(manifest: AppManifest, platform: Platfor
 }
 
 export function getExcludedNativePackages(manifest: AppManifest, platform: Platform) {
-  const selected = new Set(manifest.nativeModules[platform] ?? []);
+  const selected = selectedModules(manifest, platform);
   return nativePackages.filter((pkg) => pkg.platforms.includes(platform) && !selected.has(pkg.name));
 }
 
