@@ -3,6 +3,17 @@
 
 #import <React/RCTBridgeModule.h>
 
+extern "C" NSURL *RNStorageApplicationSupportURL(void)
+{
+  NSDictionary *info = [[NSBundle mainBundle] infoDictionary];
+  NSString *displayName = [info[@"CFBundleDisplayName"] isKindOfClass:[NSString class]] ? info[@"CFBundleDisplayName"] : nil;
+  NSString *bundleName = [info[@"CFBundleName"] isKindOfClass:[NSString class]] ? info[@"CFBundleName"] : nil;
+  NSString *bundleIdentifier = [[NSBundle mainBundle] bundleIdentifier];
+  NSString *folderName = displayName.length > 0 ? displayName : (bundleName.length > 0 ? bundleName : bundleIdentifier);
+  NSURL *base = [NSFileManager.defaultManager URLsForDirectory:NSApplicationSupportDirectory inDomains:NSUserDomainMask].firstObject;
+  return [base URLByAppendingPathComponent:folderName.length > 0 ? folderName : @"Legend Desktop" isDirectory:YES];
+}
+
 @implementation RNStorage {
 #if TARGET_OS_OSX
   RNStorageQuitChanges *_quitChanges;
@@ -17,23 +28,11 @@ RCT_EXPORT_MODULE(NativeStorage)
   return std::make_shared<facebook::react::NativeStorageSpecJSI>(params);
 }
 
-- (NSString *)applicationSupportFolderName
-{
-  NSDictionary *info = [[NSBundle mainBundle] infoDictionary];
-  NSString *displayName = [info[@"CFBundleDisplayName"] isKindOfClass:[NSString class]] ? info[@"CFBundleDisplayName"] : nil;
-  NSString *bundleName = [info[@"CFBundleName"] isKindOfClass:[NSString class]] ? info[@"CFBundleName"] : nil;
-  NSString *bundleIdentifier = [[NSBundle mainBundle] bundleIdentifier];
-  NSString *folderName = displayName.length > 0 ? displayName : (bundleName.length > 0 ? bundleName : bundleIdentifier);
-  return folderName.length > 0 ? folderName : @"Legend Desktop";
-}
-
 - (NSURL * _Nullable)storageRootURL:(NSString *)root
 {
   NSSearchPathDirectory directory;
-  BOOL includesAppFolder = NO;
   if ([root isEqualToString:@"applicationSupport"]) {
-    directory = NSApplicationSupportDirectory;
-    includesAppFolder = YES;
+    return RNStorageApplicationSupportURL();
   } else if ([root isEqualToString:@"cache"]) {
     directory = NSCachesDirectory;
   } else if ([root isEqualToString:@"document"]) {
@@ -42,16 +41,7 @@ RCT_EXPORT_MODULE(NativeStorage)
     return nil;
   }
 
-  NSArray<NSURL *> *urls = [[NSFileManager defaultManager] URLsForDirectory:directory
-                                                                  inDomains:NSUserDomainMask];
-  NSURL *baseURL = urls.firstObject;
-  if (!baseURL) {
-    return nil;
-  }
-
-  return includesAppFolder
-    ? [baseURL URLByAppendingPathComponent:[self applicationSupportFolderName] isDirectory:YES]
-    : baseURL;
+  return [NSFileManager.defaultManager URLsForDirectory:directory inDomains:NSUserDomainMask].firstObject;
 }
 
 - (NSURL * _Nullable)storageURLForRoot:(NSString *)root relativePath:(NSString *)relativePath

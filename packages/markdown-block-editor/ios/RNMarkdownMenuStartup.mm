@@ -1,6 +1,36 @@
 #if __has_include(<RNDesktopApp/SparkLifecycle.h>)
-#import <RNDesktopApp/SparkLifecycle.h>
+#import <RNDesktopApp/SparkDesktop.h>
 #import <React/RCTDefines.h>
+
+extern "C" NSURL *RNStorageApplicationSupportURL(void) __attribute__((weak_import));
+extern "C" void LegendPresentPrecreatedSplitWindow(NSString *, BOOL) __attribute__((weak_import));
+
+static void PresentRestoredEditor(void)
+{
+  if (!LegendPresentPrecreatedSplitWindow || !RNStorageApplicationSupportURL ||
+      SparkSafeMode() || ![SparkLaunchState()[@"instance"] isEqual:@"primary"]) return;
+  for (NSString *argument in NSProcessInfo.processInfo.arguments) {
+    if ([argument hasPrefix:@"--markdown-e2e="] || [argument isEqual:@"--markdown-new-document"]) return;
+  }
+
+  // stageMarkdownWindowSession writes the focused editor last. Read only the
+  // session here, leaving document loading and window ownership to the app.
+  dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+    NSURL *url = [RNStorageApplicationSupportURL() URLByAppendingPathComponent:@"open-windows.json"];
+    NSData *data = url ? [NSData dataWithContentsOfURL:url] : nil;
+    id session = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
+    if (![session isKindOfClass:NSArray.class]) return;
+    NSDictionary *front = [session lastObject];
+    if (![front isKindOfClass:NSDictionary.class]) return;
+    NSString *identifier = front[@"id"];
+    if (![identifier isKindOfClass:NSString.class] || identifier.length > 100 ||
+        [identifier rangeOfString:@"^markdown-editor(-[1-9][0-9]*)?$" options:NSRegularExpressionSearch].location == NSNotFound) return;
+    BOOL collapsed = ![front[@"sidebarOpen"] isEqual:@YES];
+    dispatch_async(dispatch_get_main_queue(), ^{
+      LegendPresentPrecreatedSplitWindow(identifier, collapsed);
+    });
+  });
+}
 
 @interface RNMarkdownMenuStartup : NSObject <SparkStartupPlugin>
 @end
@@ -9,6 +39,7 @@
 
 - (void)prepareApplication
 {
+  PresentRestoredEditor();
 #if RCT_DEV
   // AppKit's Debug popup consumes the right-mouse-up that opens file menus.
   NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
