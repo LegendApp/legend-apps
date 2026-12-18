@@ -473,36 +473,72 @@ index 6a775b9ddd414ca2d6e06ab7af59c93f8433a607..79093610ab4189a15c5f5a30e4a2959f
    fs.writeFileSync(temporary, patched);
    fs.renameSync(temporary, file);
 diff --git a/vendor/node_modules/@legendapp/spark-desktop-windows/macos/window-manager/RNWindowManager.mm b/vendor/node_modules/@legendapp/spark-desktop-windows/macos/window-manager/RNWindowManager.mm
-index 6247314..f92d49e 100644
+index 6247314..a0b1007 100644
 --- a/vendor/node_modules/@legendapp/spark-desktop-windows/macos/window-manager/RNWindowManager.mm
 +++ b/vendor/node_modules/@legendapp/spark-desktop-windows/macos/window-manager/RNWindowManager.mm
-@@ -178,6 +178,24 @@ static void LegendSetRestorableWindowOptions(NSString *identifier, NSDictionary
+@@ -178,6 +178,26 @@ static void LegendSetRestorableWindowOptions(NSString *identifier, NSDictionary
    LegendWriteRestorableWindowOptions(records);
  }
--
-+
+
 +// An app can identify its front window before the JS navigator adopts it. Leave
 +// it outside the live registry so the usual restore and cleanup still own it.
-+extern "C" void LegendPresentPrecreatedSplitWindow(NSString *identifier, BOOL sidebarCollapsed)
++extern "C" dispatch_block_t LegendPreparePrecreatedSplitWindow(NSString *identifier, BOOL sidebarCollapsed)
 +{
 +  NSWindow *window = LegendPrecreatedWindows[identifier];
-+  if (!window || window.visible || !LegendPrepareSidebarSplitViewStartup) return;
++  if (!window || window.visible || !LegendPrepareSidebarSplitViewStartup) return nil;
 +  NSDictionary *options = LegendFindRestorableWindowOptions(identifier);
 +  NSDictionary *style = options[@"windowStyle"];
-+  if (![style isKindOfClass:NSDictionary.class]) return;
++  if (![style isKindOfClass:NSDictionary.class]) return nil;
 +  NSDictionary *split = style[@"startupSplitView"];
-+  if (![split isKindOfClass:NSDictionary.class] || ![split[@"waitsForReady"] isEqual:@YES]) return;
++  if (![split isKindOfClass:NSDictionary.class] || ![split[@"waitsForReady"] isEqual:@YES]) return nil;
 +
 +  NSMutableDictionary *configuration = [split mutableCopy];
 +  configuration[@"sidebarCollapsed"] = @(sidebarCollapsed);
 +  LegendPrepareSidebarSplitViewStartup(window, configuration);
-+  [window orderFront:nil];
++  return ^{
++    if (LegendPrecreatedWindows[identifier] == window && !window.visible) [window orderFront:nil];
++  };
 +}
 +
  static void LegendRemovePrecreatedWindow(NSString *identifier)
  {
    NSWindow *window = LegendPrecreatedWindows[identifier];
-@@ -827,6 +845,10 @@ static void LegendSizeRootViewToWindow(RCTUIView *rootView, NSWindow *window)
+@@ -221,14 +241,14 @@ static void LegendRemovePrecreatedWindow(NSString *identifier)
+   return nil;
+ }
+
+-static void LegendApplyWindowAppearance(NSWindow *window, NSString *value)
++static void LegendApplyWindowAppearance(NSWindow *window, NSString *value, bool deferDisplay = false)
+ {
+   if (![value isKindOfClass:NSString.class] || value.length == 0) {
+     return;
+   }
+
+   window.appearance = LegendAppearanceForName(value);
+-  [window displayIfNeeded];
++  if (!deferDisplay) [window displayIfNeeded];
+ }
+
+ static void LegendApplyTitleVisibility(NSWindow *window, NSString *value)
+@@ -694,7 +714,7 @@ static void LegendApplyWindowTitleAndRepresentedURL(NSWindow *window,
+   window.title = title ?: fallbackTitle ?: @"";
+ }
+
+-static void LegendApplyWindowOptions(NSWindow *window, NSDictionary *options)
++static void LegendApplyWindowOptions(NSWindow *window, NSDictionary *options, bool deferDisplay = false)
+ {
+   if (!window || ![options isKindOfClass:NSDictionary.class]) {
+     return;
+@@ -767,7 +787,7 @@ static void LegendApplyWindowOptions(NSWindow *window, NSDictionary *options)
+   }
+   LegendApplyToolbarStyle(window, toolbarStyle);
+   LegendApplyTitlebarSeparatorStyle(window, titlebarSeparatorStyle);
+-  LegendApplyWindowAppearance(window, appearance);
++  LegendApplyWindowAppearance(window, appearance, deferDisplay);
+   LegendApplyWindowBackgroundColor(window, backgroundColor);
+
+   RCTUIView *rootView = LegendManagedRootView(window);
+@@ -827,12 +847,17 @@ static void LegendSizeRootViewToWindow(RCTUIView *rootView, NSWindow *window)
      NSUInteger styleMask = maskNumber
        ? maskNumber.unsignedIntegerValue
        : (NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskResizable | NSWindowStyleMaskMiniaturizable);
@@ -513,10 +549,18 @@ index 6247314..f92d49e 100644
      NSWindow *window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, width, height)
                                                     styleMask:styleMask
                                                       backing:NSBackingStoreBuffered
-@@ -872,11 +894,11 @@ static void LegendSizeRootViewToWindow(RCTUIView *rootView, NSWindow *window)
+                                                        defer:NO];
+     window.releasedWhenClosed = NO;
+-    LegendApplyWindowOptions(window, options);
++    // A deferred window still has its empty content view. Draw once the startup view is in place.
++    LegendApplyWindowOptions(window, options, [options[@"deferOrderFront"] boolValue]);
+
+     NSNumber *levelNumber = [options[@"level"] isKindOfClass:NSNumber.class] ? options[@"level"] : nil;
+     if (levelNumber) {
+@@ -872,11 +897,11 @@ static void LegendSizeRootViewToWindow(RCTUIView *rootView, NSWindow *window)
        }
      }
- 
+
 -    if (LegendPrepareSidebarSplitViewStartup) {
 -      LegendPrepareSidebarSplitViewStartup(window, windowStyle[@"startupSplitView"]);
 -    }
@@ -528,7 +572,7 @@ index 6247314..f92d49e 100644
        [window makeKeyAndOrderFront:nil];
        if (levelNumber) {
          [window orderFrontRegardless];
-@@ -2246,6 +2268,7 @@ - (void)openWindow:(NSString *)optionsJson resolve:(RCTPromiseResolveBlock)resol
+@@ -2246,6 +2271,7 @@ - (void)openWindow:(NSString *)optionsJson resolve:(RCTPromiseResolveBlock)resol
                                                       backing:NSBackingStoreBuffered
                                                         defer:NO];
      objc_setAssociatedObject(window, NSSelectorFromString(@"sparkWindowInstanceId"), NSUUID.UUID.UUIDString, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -536,7 +580,7 @@ index 6247314..f92d49e 100644
      if ([options[@"sparkOverlay"] boolValue]) {
        ((NSPanel *)window).hidesOnDeactivate = NO;
        window.styleMask |= NSWindowStyleMaskNonactivatingPanel;
-@@ -2328,7 +2351,7 @@ - (void)openWindow:(NSString *)optionsJson resolve:(RCTPromiseResolveBlock)resol
+@@ -2328,7 +2354,7 @@ - (void)openWindow:(NSString *)optionsJson resolve:(RCTPromiseResolveBlock)resol
      if (!precreatedWindow && [options[@"restoreOnLaunch"] boolValue] && !LegendSafeMode() && !LegendTestDriverActive()) {
        [window setFrameAutosaveName:LegendManagedWindowFrameAutosaveName(identifier)];
      }
@@ -545,10 +589,10 @@ index 6247314..f92d49e 100644
        LegendPrepareSidebarSplitViewStartup(window, windowStyle[@"startupSplitView"]);
      }
      BOOL presentedBeforeReactRoot = precreatedWindow != nil || !deferOrderFront;
-@@ -2341,7 +2364,11 @@ - (void)openWindow:(NSString *)optionsJson resolve:(RCTPromiseResolveBlock)resol
+@@ -2341,7 +2367,11 @@ - (void)openWindow:(NSString *)optionsJson resolve:(RCTPromiseResolveBlock)resol
        }
      }
- 
+
 -    NSDictionary *initialProps = [self initialPropsFromOptions:options];
 +    NSMutableDictionary *initialProps = [[self initialPropsFromOptions:options] mutableCopy] ?: [NSMutableDictionary new];
 +    if ([windowStyle[@"startupSplitView"] isKindOfClass:NSDictionary.class]) {
@@ -558,7 +602,7 @@ index 6247314..f92d49e 100644
      RCTUIView *rootView = [self createReactRootViewWithModuleName:moduleName initialProperties:initialProps];
      if (!rootView) {
        if (presentedBeforeReactRoot) {
-@@ -2359,9 +2386,16 @@ - (void)openWindow:(NSString *)optionsJson resolve:(RCTPromiseResolveBlock)resol
+@@ -2359,9 +2389,16 @@ - (void)openWindow:(NSString *)optionsJson resolve:(RCTPromiseResolveBlock)resol
          return;
        }
        [rootView removeFromSuperview];

@@ -3,11 +3,19 @@
 #import <React/RCTDefines.h>
 
 extern "C" NSURL *RNStorageApplicationSupportURL(void) __attribute__((weak_import));
-extern "C" void LegendPresentPrecreatedSplitWindow(NSString *, BOOL) __attribute__((weak_import));
+extern "C" dispatch_block_t LegendPreparePrecreatedSplitWindow(NSString *, BOOL) __attribute__((weak_import));
 
-static void PresentRestoredEditor(void)
+@interface RNMarkdownMenuStartup : NSObject <SparkStartupPlugin>
+@end
+
+@implementation RNMarkdownMenuStartup {
+  BOOL _didFinishLaunching;
+  dispatch_block_t _presentEditor;
+}
+
+- (void)prepareRestoredEditor
 {
-  if (!LegendPresentPrecreatedSplitWindow || !RNStorageApplicationSupportURL ||
+  if (!LegendPreparePrecreatedSplitWindow || !RNStorageApplicationSupportURL ||
       SparkSafeMode() || ![SparkLaunchState()[@"instance"] isEqual:@"primary"]) return;
   for (NSString *argument in NSProcessInfo.processInfo.arguments) {
     if ([argument hasPrefix:@"--markdown-e2e="] || [argument isEqual:@"--markdown-new-document"]) return;
@@ -27,27 +35,29 @@ static void PresentRestoredEditor(void)
         [identifier rangeOfString:@"^markdown-editor(-[1-9][0-9]*)?$" options:NSRegularExpressionSearch].location == NSNotFound) return;
     BOOL collapsed = ![front[@"sidebarOpen"] isEqual:@YES];
     dispatch_async(dispatch_get_main_queue(), ^{
-      LegendPresentPrecreatedSplitWindow(identifier, collapsed);
+      dispatch_block_t present = LegendPreparePrecreatedSplitWindow(identifier, collapsed);
+      if (!present) return;
+      if (self->_didFinishLaunching) present();
+      else self->_presentEditor = present;
     });
   });
 }
 
-@interface RNMarkdownMenuStartup : NSObject <SparkStartupPlugin>
-@end
-
-@implementation RNMarkdownMenuStartup
-
 - (void)applicationDidFinishLaunching:(NSNotification *)notification
 {
-  PresentRestoredEditor();
+  _didFinishLaunching = YES;
+  if (_presentEditor) {
+    _presentEditor();
+    _presentEditor = nil;
+  }
 }
 
 - (void)prepareApplication
 {
-  // AppKit suppresses opening animations during window restoration. Start
-  // the session read at launch completion, while React Native is starting.
+  // AppKit suppresses the opening animation during restoration. Only orderFront needs to wait.
   [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(applicationDidFinishLaunching:)
                                             name:NSApplicationDidFinishLaunchingNotification object:NSApp];
+  [self prepareRestoredEditor];
 #if RCT_DEV
   // AppKit's Debug popup consumes the right-mouse-up that opens file menus.
   NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
