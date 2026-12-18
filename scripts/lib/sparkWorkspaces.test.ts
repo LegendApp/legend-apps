@@ -213,6 +213,7 @@ test("the generated macOS entry initializes the runtime before loading the shell
     runInNewContext(sparkAppEntry(manifest, mode, managed), {
       require(name: string) {
         calls.push(name);
+        if (name === "@legendapp/spark/app-entry") return { registerApp: (load: () => unknown) => calls.push("main", load()) };
         if (name === expected) return name === "react-native"
           ? { AppRegistry: { registerComponent: (key: string, get: () => unknown) => calls.push(key, get()) } }
           : { registerRootComponent: (component: unknown) => calls.push("main", component) };

@@ -92,7 +92,7 @@ export function sparkConfig(manifest: AppManifest, mode: "dev" | "release" = "de
     },
     macos: {
       bundleIdentifier: manifest.bundleIds.macos,
-      ...(hasSparkAppEntry && manifest.expoModules?.macos !== undefined ? { expoModules: manifest.expoModules.macos } : {}),
+      ...(mode === "release" && hasSparkAppEntry && manifest.expoModules?.macos !== undefined ? { expoModules: manifest.expoModules.macos } : {}),
       buildNumber: getMacOSReleaseBuild(loadAppPackageMetadata(manifest.id)),
       lifecycle: {
         ...(manifest.id === "music" ? { appearance: "dark" } : {}),
@@ -162,12 +162,12 @@ export function sparkConfig(manifest: AppManifest, mode: "dev" | "release" = "de
 
 export function sparkAppEntry(manifest: AppManifest, mode: "dev" | "release", managed: boolean) {
   const app = JSON.stringify(path.join(shellDir, "src/ShellApp"));
+  if (managed) return `require("@legendapp/spark/app-entry").registerApp(() => require(${app}).default);\n`;
   // Until the SDK upgrade, only Markdown Release has been verified without Expo initialization.
-  if (!managed && mode === "release" && manifest.id === "markdown" && manifest.expoModules?.macos === false) {
+  if (mode === "release" && manifest.id === "markdown" && manifest.expoModules?.macos === false) {
     return `require("expo/src/winter");\nconst { AppRegistry } = require("react-native");\nconst ShellApp = require(${app}).default;\nAppRegistry.registerComponent("main", () => ShellApp);\n`;
   }
-  const entry = managed ? "@legendapp/spark/app-entry" : "expo";
-  return `const { registerRootComponent } = require("${entry}");\nregisterRootComponent(require(${app}).default);\n`;
+  return `const { registerRootComponent } = require("expo");\nregisterRootComponent(require(${app}).default);\n`;
 }
 
 function initializeSparkWorkspace(project: string) {
