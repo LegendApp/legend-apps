@@ -13,8 +13,10 @@ struct SidebarEventEmitter : EventEmitter {
   struct OnSidebarFileDrop { std::string id, pathsJson; bool duplicate; };
   void onSidebarFileDrop(OnSidebarFileDrop event) const {}
   struct OnSidebarDoubleClick { std::string id; };
+  struct OnSidebarContextMenu { bool altKey, ctrlKey; std::string id; bool metaKey; double pageX, pageY; bool shiftKey; double x, y; };
   mutable std::vector<double> rowWidths;
-  mutable std::vector<std::string> selections, expansions, doubleClicks;
+  mutable std::vector<std::string> selections, expansions, doubleClicks, contextMenus;
+  void onSidebarContextMenu(OnSidebarContextMenu event) const { contextMenus.push_back(event.id); }
   void onSidebarLayout(OnSidebarLayout event) const {}
   void onSidebarRowLayout(OnSidebarRowLayout event) const { rowWidths.push_back(event.width); }
   void onSidebarSelectionChange(OnSidebarSelectionChange event) const { selections.push_back(event.id + " " + event.idsJson); }

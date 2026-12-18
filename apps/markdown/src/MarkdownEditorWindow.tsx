@@ -50,12 +50,9 @@ import { getPaneCardColor, MarkdownPaneArea, MarkdownPaneChrome, PaneTabDropTarg
 import type { Observable } from "@legendapp/state";
 import { useResolvedMarkdownDisplayTheme } from "./markdownDisplayTheme";
 import { useObservable, useObserveEffect, useValue } from "@legendapp/state/react";
-import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode, type RefObject } from "react";
 import { Animated, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
-import {
-  MarkdownE2EEditorSmoke,
-  type MarkdownE2EEditorSmokeVariant,
-} from "./MarkdownE2EEditorSmoke";
+import type { MarkdownE2EEditorSmokeVariant } from "./MarkdownE2EEditorSmoke";
 import {
   getMarkdownE2ERunFromLaunchArguments,
   isMarkdownDocumentE2EScenario,
@@ -126,13 +123,19 @@ import {
   type PrepareMarkdownTabForClose as PrepareTabForClose,
 } from "./markdownFileActions";
 import { createMarkdownAssistant } from "./markdownAssistant";
-import { MarkdownAssistantPanel } from "./MarkdownAssistantPanel";
 import { MarkdownWindowTheme, useMarkdownWindowTheme } from "./markdownWindowTheme";
 
 const minAssistantWidth = 160;
 const assistantWidth = 320;
 
 const newMarkdownFileName = "Untitled.md";
+
+/** Loads the Assistant panel when a window first opens it. */
+function AssistantPanel(props: ComponentProps<typeof import("./MarkdownAssistantPanel").MarkdownAssistantPanel>) {
+  const { MarkdownAssistantPanel } = require("./MarkdownAssistantPanel") as typeof import("./MarkdownAssistantPanel");
+  return <MarkdownAssistantPanel {...props} />;
+}
+
 /** A dragged tab carries its path under this type. */
 const tabDragType = "application/x-legend-markdown-tab";
 
@@ -225,7 +228,6 @@ function updateLayoutState(layout: PaneLayout, animate: boolean, previous?: Layo
 
 /** Reports that a document a pane shows at startup has loaded or failed to. */
 const SettleStartupDocument = createContext<(path: string) => void>(() => {});
-const startupSidebarWait = "sidebar";
 
 /** Drafts and empty tabs are not files the workspace or the restored panes keep. */
 function isFileTab(path: string) {
@@ -280,14 +282,14 @@ export function MarkdownEditorWindow({ files, folders, launchArguments, session,
     const path = initialPanes.panes[initialPanes.focused].active;
     if (path && isFileTab(path)) openWorkspaceTab(path);
   }, [initialPanes, openWorkspaceTab]);
-  // The startup shell covers the window until the panes' documents and the sidebar's folders have loaded.
-  const [startupWaits] = useState(() => new Set([startupSidebarWait,
-    ...Object.values(initialPanes.panes).flatMap(({ active }) => active && isFileTab(active) ? [active] : [])]));
-  const [startupPending, setStartupPending] = useState(true);
-  const settleStartup = useCallback((wait: string) => {
-    if (startupWaits.delete(wait) && startupWaits.size === 0) setStartupPending(false);
+  // The startup shell covers the window until each pane's first document has loaded or failed. Sidebar folders
+  // list in the background and fill in afterwards.
+  const [startupWaits] = useState(() => new Set(
+    Object.values(initialPanes.panes).flatMap(({ active }) => active && isFileTab(active) ? [active] : [])));
+  const [startupPending, setStartupPending] = useState(() => startupWaits.size > 0);
+  const settleStartup = useCallback((path: string) => {
+    if (startupWaits.delete(path) && startupWaits.size === 0) setStartupPending(false);
   }, [startupWaits]);
-  const settleStartupSidebar = useCallback(() => settleStartup(startupSidebarWait), [settleStartup]);
   const [layoutState, setLayoutState] = useState(() => updateLayoutState(initialPanes, false));
   const { animate, layout, editorKeys } = layoutState;
   // Actions read the ref so consecutive calls see each other's changes before rendering.
@@ -720,6 +722,8 @@ export function MarkdownEditorWindow({ files, folders, launchArguments, session,
   if (e2eRun) {
     const editorSmokeVariant = editorSmokeVariantForScenario(e2eRun.scenario);
     if (editorSmokeVariant) {
+      // E2E screens load only for a test launch that asks for one.
+      const { MarkdownE2EEditorSmoke } = require("./MarkdownE2EEditorSmoke") as typeof import("./MarkdownE2EEditorSmoke");
       return (
         <MarkdownE2EEditorSmoke
           autoSelectBlocks={e2eRun.scenario === "editor-selection-smoke"}
@@ -800,7 +804,7 @@ export function MarkdownEditorWindow({ files, folders, launchArguments, session,
       {assistantOpen || dock.gliding ? (
         <Animated.View style={[styles.assistantDock, { width: dock.animatedWidth }]} testID="markdown-assistant-dock">
           <View style={{ width: Math.max(minAssistantWidth, dockWidth), flex: 1 }}>
-            <MarkdownAssistantPanel assistant={assistant} colors={displayTheme.colors} onClose={toggleAssistant} open={assistantVisible} />
+            <AssistantPanel assistant={assistant} colors={displayTheme.colors} onClose={toggleAssistant} open={assistantVisible} />
           </View>
         </Animated.View>
       ) : null}
@@ -856,7 +860,6 @@ export function MarkdownEditorWindow({ files, folders, launchArguments, session,
           listStyle="inset"
           onError={reportError}
           onAddFolder={addFolder}
-          onListingsReady={settleStartupSidebar}
           onOpenFile={openInFocusedPane}
           onDropFiles={dropMarkdownFiles}
           onPreviewFile={previewInFocusedPane}

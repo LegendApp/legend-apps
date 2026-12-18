@@ -8,7 +8,7 @@ import { editorWindowIdentifier, editorWindowModuleName, settingsWindowIdentifie
 import { getMarkdownChromeTheme, getMarkdownDisplayThemeSetting, getMarkdownSidebarOpenSetting } from "./markdownSettings";
 import { markdownEditorWindowTitle } from "./markdownWindowTitle";
 import { isMarkdownEditorWindowId, unadoptedMarkdownWindows, type MarkdownWindowSession } from "./markdownWindowSession";
-import { SettingsWindow } from "./SettingsWindow";
+import { createElement } from "react";
 import { loadMarkdownUserThemesSync } from "./userThemes";
 import { openOrShowWindow } from "@legend-apps/runtime-utils";
 import { createWorkspaceWindowState, openDocumentWindow, type WorkspaceWindowProps } from "@legend-apps/workspace";
@@ -60,6 +60,11 @@ function createMarkdownEditorWindowOptions(sidebarOpen = getMarkdownSidebarOpenS
             },
         }
     };
+}
+/** Loads the Settings window and its pages when that window first renders, not when the app registers it. */
+function SettingsWindow(props: { initialPage?: string }) {
+    const { SettingsWindow: Window } = require("./SettingsWindow") as typeof import("./SettingsWindow");
+    return createElement(Window, props);
 }
 function createMarkdownWindowsNavigator() {
     // Register synchronously after this module has loaded, so editor hooks can

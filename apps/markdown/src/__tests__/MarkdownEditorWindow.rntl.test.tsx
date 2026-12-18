@@ -1930,6 +1930,41 @@ describe("MarkdownEditorWindow e2e launch routing", () => {
       expect(startupPending()).toBe(false);
     });
 
+    it("ends the startup shell once the documents settle, while a split window's sidebar folder is still listing", async () => {
+      const { createPaneLayout, openPaneTab, splitPane } = jest.requireActual("@legend-apps/workspace");
+      mockSavedPaneLayout = JSON.parse(JSON.stringify(openPaneTab(splitPane(createPaneLayout({ active: "/docs/a.md", paths: ["/docs/a.md"] }), "horizontal"), "p1", "/docs/c.md")));
+      mockSidebarFolders = ["/vault"];
+      jest.mocked(list).mockImplementation(() => new Promise(() => {}));
+      try {
+        const view = await render(<MarkdownEditorWindow />);
+        const startupPending = () => (view.root!.children[0] as TestInstance).props.startupPending;
+        const documentProps = (filename: string) => mockMarkdownDocument.mock.calls.filter(([props]) => props.filename === filename).at(-1)![0];
+        expect(list).toHaveBeenCalledWith("/vault");
+        await act(async () => documentProps("/docs/a.md").onLoaded?.({ filename: "/docs/a.md", sourceSize: 10 } as never));
+        expect(startupPending()).toBe(true);
+        await act(async () => documentProps("/docs/c.md").onLoaded?.({ filename: "/docs/c.md", sourceSize: 10 } as never));
+        expect(startupPending()).toBe(false);
+        await view.unmount();
+      } finally {
+        jest.mocked(list).mockImplementation(async () => []);
+        mockSidebarFolders = [];
+      }
+    });
+
+    it("shows a window without documents at once, with its sidebar hidden or still listing", async () => {
+      mockSavedPaneLayout = undefined;
+      jest.mocked(list).mockImplementation(() => new Promise(() => {}));
+      try {
+        for (const sidebarOpen of [true, false]) {
+          const view = await render(<MarkdownEditorWindow folders={["/vault"]} sidebarOpen={sidebarOpen} />);
+          expect((view.root!.children[0] as TestInstance).props).toMatchObject({ sidebarCollapsed: !sidebarOpen, startupPending: false });
+          await view.unmount();
+        }
+      } finally {
+        jest.mocked(list).mockImplementation(async () => []);
+      }
+    });
+
     it("focuses an empty document whose commands attach after it reports loaded", async () => {
       const view = await render(<MarkdownEditorWindow files={["/docs/empty.md"]} />);
       const props = mockMarkdownDocument.mock.calls.filter(([props]) => props.filename === "/docs/empty.md").at(-1)![0];

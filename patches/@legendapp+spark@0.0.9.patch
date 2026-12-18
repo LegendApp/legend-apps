@@ -1634,16 +1634,250 @@ diff --git a/vendor/node_modules/@legendapp/spark-ui/macos/sidebar/RNSidebar.mm 
 index 632ef87..1a2969b 100644
 --- a/vendor/node_modules/@legendapp/spark-ui/macos/sidebar/RNSidebar.mm
 +++ b/vendor/node_modules/@legendapp/spark-ui/macos/sidebar/RNSidebar.mm
-@@ -144,7 +144,7 @@ - (void)drawRect:(NSRect)dirtyRect
+@@ -18,6 +18,26 @@
+
+ @class RNSidebar;
+ @class RNSidebarItem;
++@class RNSidebarNode;
++
++typedef NS_ENUM(NSInteger, RNSidebarDisclosure) {
++  RNSidebarDisclosureAbsent,
++  RNSidebarDisclosureNone,
++  RNSidebarDisclosureCollapsed,
++  RNSidebarDisclosureExpanded,
++};
++
++// Chevron, symbol and title metrics of rich data rows.
++static CGFloat const RNSidebarDisclosureWidth = 16;
++static CGFloat const RNSidebarDisclosureSize = 10;
++static CGFloat const RNSidebarSymbolWidth = 16;
++static CGFloat const RNSidebarSymbolGap = 5;
++static CGFloat const RNSidebarRichTrailingInset = 8;
++
++@protocol RNSidebarRowActions <NSObject>
++- (void)toggleDisclosureOfNode:(RNSidebarNode *)node;
++- (void)tableRightMouseUp:(NSEvent *)event;
++@end
+
+ // One row of the outline: a data item or a React row, linked to its parent by ID.
+ @interface RNSidebarNode : NSObject
+@@ -29,6 +49,16 @@ @interface RNSidebarNode : NSObject
+ @property (nonatomic, assign) NSInteger count;
+ @property (nonatomic, strong) NSMutableArray<RNSidebarNode *> *children;
+ @property (nonatomic, weak) RNSidebarItem *view;
++// Rich data rows: an indent, an app-managed chevron and an SF Symbol before the title, and custom colors.
++@property (nonatomic, copy) NSString *symbol;
++@property (nonatomic, strong) NSColor *symbolColor;
++@property (nonatomic, assign) CGFloat symbolSize;
++@property (nonatomic, strong) NSColor *textColor;
++@property (nonatomic, assign) CGFloat indent;
++@property (nonatomic, assign) BOOL hasIndent;
++@property (nonatomic, assign) RNSidebarDisclosure disclosure;
++@property (nonatomic, strong) NSColor *disclosureColor;
++@property (nonatomic, readonly) BOOL isRich;
+ @end
+
+ @implementation RNSidebarNode
+@@ -41,9 +71,86 @@ - (instancetype)init
+     _selectable = YES;
+     _count = -1;
+     _children = [NSMutableArray new];
++    _symbolSize = 14;
+   }
+   return self;
+ }
++
++- (BOOL)isRich
++{
++  return _symbol.length > 0 || _hasIndent || _disclosure != RNSidebarDisclosureAbsent;
++}
++@end
++
++// #RRGGBB or #RRGGBBAA, as the JavaScript API validates; anything else is no color.
++static NSColor *RNSidebarColorFromHex(id value)
++{
++  if (![value isKindOfClass:NSString.class]) return nil;
++  NSString *hex = (NSString *)value;
++  if (![hex hasPrefix:@"#"] || (hex.length != 7 && hex.length != 9)) return nil;
++  unsigned long long rgba = 0;
++  NSScanner *scanner = [NSScanner scannerWithString:[hex substringFromIndex:1]];
++  if (![scanner scanHexLongLong:&rgba] || !scanner.atEnd) return nil;
++  if (hex.length == 7) rgba = (rgba << 8) | 0xff;
++  return [NSColor colorWithSRGBRed:((rgba >> 24) & 0xff) / 255.0 green:((rgba >> 16) & 0xff) / 255.0
++                              blue:((rgba >> 8) & 0xff) / 255.0 alpha:(rgba & 0xff) / 255.0];
++}
++
++static NSImageView *RNSidebarSymbolView(void)
++{
++  NSImageView *view = [NSImageView new];
++  view.imageScaling = NSImageScaleProportionallyDown;
++  view.hidden = YES;
++  return view;
++}
++
++// Draws the symbol as SFSymbol does: a square of its point size in medium scale, centered in its box.
++static void RNSidebarSetSymbol(NSImageView *view, NSString *name, CGFloat size, NSColor *color)
++{
++  view.hidden = name.length == 0;
++  if (view.hidden) { view.image = nil; return; }
++  NSImage *image = [NSImage imageWithSystemSymbolName:name accessibilityDescription:nil];
++  [image setTemplate:YES];
++  view.image = image;
++  view.symbolConfiguration = [NSImageSymbolConfiguration configurationWithPointSize:size weight:NSFontWeightRegular scale:NSImageSymbolScaleMedium];
++  view.contentTintColor = color ?: NSColor.secondaryLabelColor;
++}
++
++// The chevron of a row whose expansion the app manages; VoiceOver can press it.
++@interface RNSidebarDisclosureView : NSImageView
++@property (nonatomic, weak) RNSidebarNode *node;
++@property (nonatomic, weak) id<RNSidebarRowActions> actions;
++@end
++
++@implementation RNSidebarDisclosureView
++- (NSView *)hitTest:(NSPoint)point
++{
++  return nil;
++}
++
++- (BOOL)isAccessibilityElement
++{
++  return !self.hidden;
++}
++
++- (NSAccessibilityRole)accessibilityRole
++{
++  return NSAccessibilityButtonRole;
++}
++
++- (NSString *)accessibilityLabel
++{
++  RNSidebarNode *node = _node;
++  return [NSString stringWithFormat:@"%@ %@", node.disclosure == RNSidebarDisclosureExpanded ? @"Collapse" : @"Expand", node.title ?: @""];
++}
++
++- (BOOL)accessibilityPerformPress
++{
++  RNSidebarNode *node = _node;
++  if (!node) return NO;
++  [_actions toggleDisclosureOfNode:node];
++  return YES;
++}
+ @end
+
+ static NSTextField *RNSidebarCountField(void)
+@@ -82,16 +189,62 @@ static void RNSidebarLayoutCount(NSView *cell, NSTextField *field)
+ // layout direction.
+ @interface RNSidebarDataCell : NSTableCellView
+ @property (nonatomic, strong) NSTextField *countField;
++@property (nonatomic, strong) RNSidebarDisclosureView *disclosureView;
++@property (nonatomic, strong) NSImageView *symbolView;
++@property (nonatomic, strong) RNSidebarNode *node;
+ @end
+
+ @implementation RNSidebarDataCell
++- (void)bindNode:(RNSidebarNode *)node actions:(id<RNSidebarRowActions>)actions
++{
++  _node = node;
++  if (!node.isRich && !_symbolView) return;
++  if (!_symbolView) {
++    _disclosureView = [RNSidebarDisclosureView new];
++    _disclosureView.imageScaling = NSImageScaleProportionallyDown;
++    _symbolView = RNSidebarSymbolView();
++    [self addSubview:_disclosureView];
++    [self addSubview:_symbolView];
++  }
++  _disclosureView.node = node;
++  _disclosureView.actions = actions;
++  BOOL chevron = node.disclosure == RNSidebarDisclosureCollapsed || node.disclosure == RNSidebarDisclosureExpanded;
++  RNSidebarSetSymbol(_disclosureView, chevron ? (node.disclosure == RNSidebarDisclosureExpanded ? @"chevron.down" : @"chevron.right") : nil,
++                     RNSidebarDisclosureSize, node.disclosureColor);
++  RNSidebarSetSymbol(_symbolView, node.symbol, node.symbolSize, node.symbolColor);
++}
++
++// Lays out a box of the given width at x from the leading edge, mirrored in right-to-left layouts.
++- (NSRect)leadingRect:(CGFloat)x width:(CGFloat)width height:(CGFloat)height
++{
++  BOOL rightToLeft = self.userInterfaceLayoutDirection == NSUserInterfaceLayoutDirectionRightToLeft;
++  CGFloat y = round((NSHeight(self.bounds) - height) / 2);
++  return NSMakeRect(rightToLeft ? NSWidth(self.bounds) - x - width : x, y, width, height);
++}
++
+ - (void)layoutTitle
+ {
+   NSTextField *title = self.textField;
+   CGFloat height = title.intrinsicContentSize.height;
+   BOOL rightToLeft = self.userInterfaceLayoutDirection == NSUserInterfaceLayoutDirectionRightToLeft;
+-  CGFloat reserve = MAX(RNSidebarCellInset, RNSidebarCountReserve(_countField));
+   title.alignment = RNSparkLeadingTextAlignment(self.userInterfaceLayoutDirection);
++  if (_node.isRich) {
++    CGFloat x = _node.indent;
++    if (_node.disclosure != RNSidebarDisclosureAbsent) {
++      _disclosureView.frame = [self leadingRect:x + (RNSidebarDisclosureWidth - RNSidebarDisclosureSize) / 2 width:RNSidebarDisclosureSize height:RNSidebarDisclosureSize];
++      x += RNSidebarDisclosureWidth;
++    }
++    if (_node.symbol.length > 0) {
++      CGFloat size = _node.symbolSize;
++      _symbolView.frame = [self leadingRect:x + (RNSidebarSymbolWidth - size) / 2 width:size height:size];
++      x += RNSidebarSymbolWidth + RNSidebarSymbolGap;
++    }
++    CGFloat reserve = MAX(RNSidebarRichTrailingInset, RNSidebarCountReserve(_countField));
++    title.frame = [self leadingRect:x width:MAX(0, NSWidth(self.bounds) - x - reserve) height:height];
++    RNSidebarLayoutCount(self, _countField);
++    return;
++  }
++  CGFloat reserve = MAX(RNSidebarCellInset, RNSidebarCountReserve(_countField));
+   title.frame = NSMakeRect(rightToLeft ? reserve : RNSidebarCellInset, round((NSHeight(self.bounds) - height) / 2),
+                            MAX(0, NSWidth(self.bounds) - RNSidebarCellInset - reserve), height);
+   RNSidebarLayoutCount(self, _countField);
+@@ -106,6 +259,8 @@ - (void)resizeSubviewsWithOldSize:(NSSize)oldSize
+ @interface RNSidebarRowView : NSTableRowView
+ @property (nonatomic, weak) NSOutlineView *outlineView;
+ @property (nonatomic, assign) BOOL contextHighlighted;
++// The row the app shows a menu for, outlined inside its cell.
++@property (nonatomic, assign) BOOL menuTarget;
+ @end
+
+ @implementation RNSidebarRowView
+@@ -127,10 +282,28 @@ - (void)setContextHighlighted:(BOOL)contextHighlighted
+   self.needsDisplay = YES;
+ }
+
++- (void)setMenuTarget:(BOOL)menuTarget
++{
++  if (_menuTarget == menuTarget) return;
++  _menuTarget = menuTarget;
++  self.needsDisplay = YES;
++}
++
+ - (void)drawRect:(NSRect)dirtyRect
+ {
+   [super drawRect:dirtyRect];
+
++  if (_menuTarget && self.numberOfColumns > 0) {
++    NSView *cell = [self viewAtColumn:0];
++    if (cell) {
++      // A 2 pt border 2 pt inside the cell's sides and 1 pt inside its top and bottom, with a 6 pt outer radius.
++      NSBezierPath *path = [NSBezierPath bezierPathWithRoundedRect:NSInsetRect(cell.frame, 3, 2) xRadius:5 yRadius:5];
++      [NSColor.controlAccentColor setStroke];
++      path.lineWidth = 2;
++      [path stroke];
++    }
++  }
++
+   if (!_contextHighlighted) {
+     return;
+   }
+@@ -144,7 +317,8 @@ - (void)drawRect:(NSRect)dirtyRect
  @end
  
  @interface RNSidebarTableView : NSOutlineView
 -@property (nonatomic, assign) BOOL rightMouseDown;
 +@property (nonatomic, readonly) BOOL handlingRightClick;
++@property (nonatomic, weak) id<RNSidebarRowActions> actions;
  @end
  
  @implementation RNSidebarTableView
-@@ -155,15 +155,17 @@ - (BOOL)validateProposedFirstResponder:(NSResponder *)responder forEvent:(NSEven
+@@ -155,15 +329,18 @@ - (BOOL)validateProposedFirstResponder:(NSResponder *)responder forEvent:(NSEven
  
  - (void)rightMouseDown:(NSEvent *)event
  {
@@ -1657,22 +1891,95 @@ index 632ef87..1a2969b 100644
  - (void)rightMouseUp:(NSEvent *)event
  {
 +  _handlingRightClick = YES;
++  [_actions tableRightMouseUp:event];
    [super rightMouseUp:event];
 -  _rightMouseDown = NO;
 +  _handlingRightClick = NO;
  }
  @end
  
-@@ -468,6 +470,7 @@ - (void)setupSidebar
+@@ -237,7 +414,7 @@ - (void)resizeSubviewsWithOldSize:(NSSize)oldSize
+ }
+ @end
+
+-@interface RNSidebar () <NSOutlineViewDataSource, NSOutlineViewDelegate, RCTSidebarViewProtocol>
++@interface RNSidebar () <NSOutlineViewDataSource, NSOutlineViewDelegate, RCTSidebarViewProtocol, RNSidebarRowActions>
+ - (void)sidebarItemDidChange:(RNSidebarItem *)item;
+ - (void)setContextHighlightedItem:(nullable RNSidebarItem *)item;
+ @end
+@@ -409,6 +586,7 @@ @implementation RNSidebar {
+   CGFloat _defaultRowHeight;
+   NSSize _lastReportedSize;
+   RNSidebarItem *_contextHighlightedItem;
++  NSString *_contextMenuTargetId;
+   CGFloat _lastReportedRowWidth;
+   BOOL _updatingSelection;
+   BOOL _applyingExpansion;
+@@ -434,6 +612,7 @@ - (instancetype)init
+     _lastReportedSize = NSZeroSize;
+     _lastReportedRowWidth = 0;
+     _rightToLeft = NO;
++    _contextMenuTargetId = @"";
+     self.wantsLayer = YES;
+     [self setupSidebar];
+ #else
+@@ -468,6 +647,9 @@ - (void)setupSidebar
    _tableView.floatsGroupRows = NO;
    _tableView.autoresizesOutlineColumn = NO;
    _tableView.target = self;
++  _tableView.actions = self;
++  _tableView.action = @selector(rowClicked:);
 +  [_tableView setDraggingSourceOperationMask:NSDragOperationMove | NSDragOperationCopy forLocal:YES];
    _tableView.doubleAction = @selector(rowDoubleClicked:);
--
-+
+
    _tableView.style = NSTableViewStyleSourceList;
-@@ -644,6 +647,7 @@ - (NSInteger)rowForItemView:(RNSidebarItem *)item
+@@ -541,6 +723,17 @@ - (void)setupSidebar
+     item.group = [dictionary[@"group"] isKindOfClass:NSNumber.class] && [dictionary[@"group"] boolValue];
+     item.count = [dictionary[@"count"] isKindOfClass:NSNumber.class] ? MAX(-1, [dictionary[@"count"] integerValue]) : -1;
+     item.parentId = [dictionary[@"parentId"] isKindOfClass:NSString.class] ? dictionary[@"parentId"] : @"";
++    item.symbol = [dictionary[@"symbol"] isKindOfClass:NSString.class] ? dictionary[@"symbol"] : nil;
++    item.symbolColor = RNSidebarColorFromHex(dictionary[@"symbolColor"]);
++    if ([dictionary[@"symbolSize"] isKindOfClass:NSNumber.class]) item.symbolSize = MAX(1, [dictionary[@"symbolSize"] doubleValue]);
++    item.textColor = RNSidebarColorFromHex(dictionary[@"color"]);
++    item.hasIndent = [dictionary[@"indent"] isKindOfClass:NSNumber.class];
++    item.indent = item.hasIndent ? [dictionary[@"indent"] doubleValue] : 0;
++    NSString *disclosure = [dictionary[@"disclosure"] isKindOfClass:NSString.class] ? dictionary[@"disclosure"] : nil;
++    item.disclosure = [disclosure isEqualToString:@"expanded"] ? RNSidebarDisclosureExpanded
++      : [disclosure isEqualToString:@"collapsed"] ? RNSidebarDisclosureCollapsed
++      : [disclosure isEqualToString:@"none"] ? RNSidebarDisclosureNone : RNSidebarDisclosureAbsent;
++    item.disclosureColor = RNSidebarColorFromHex(dictionary[@"disclosureColor"]);
+     [items addObject:item];
+   }
+
+@@ -556,7 +749,16 @@ - (BOOL)usesReactChildren
+ - (NSArray<RNSidebarNode *> *)buildRoots
+ {
+   NSMutableArray<RNSidebarNode *> *nodes = [NSMutableArray new];
+-  if (self.usesReactChildren) {
++  if (_dataItems.count > 0) {
++    // SidebarItem children draw the data rows with their IDs; the rest use native cells.
++    NSMutableDictionary<NSString *, RNSidebarItem *> *views = [NSMutableDictionary new];
++    for (RNSidebarItem *view in _itemViews) views[view.itemId] = view;
++    for (RNSidebarNode *node in _dataItems) {
++      [node.children removeAllObjects];
++      node.view = views[node.itemId];
++    }
++    [nodes addObjectsFromArray:_dataItems];
++  } else if (self.usesReactChildren) {
+     for (RNSidebarItem *view in _itemViews) {
+       RNSidebarNode *node = [RNSidebarNode new];
+       node.itemId = view.itemId;
+@@ -567,9 +769,6 @@ - (BOOL)usesReactChildren
+       node.view = view;
+       [nodes addObject:node];
+     }
+-  } else {
+-    for (RNSidebarNode *node in _dataItems) [node.children removeAllObjects];
+-    [nodes addObjectsFromArray:_dataItems];
+   }
+
+   NSMutableDictionary<NSString *, RNSidebarNode *> *byId = [NSMutableDictionary new];
+@@ -644,6 +843,7 @@ - (NSInteger)rowForItemView:(RNSidebarItem *)item
  
  - (void)setContextHighlightedItem:(RNSidebarItem *)item
  {
@@ -1680,7 +1987,17 @@ index 632ef87..1a2969b 100644
    RNSidebarItem *previous = _contextHighlightedItem;
    _contextHighlightedItem = item;
  
-@@ -851,7 +855,7 @@ - (NSView *)outlineView:(NSOutlineView *)outlineView viewForTableColumn:(NSTable
+@@ -841,7 +1041,8 @@ - (NSView *)outlineView:(NSOutlineView *)outlineView viewForTableColumn:(NSTable
+
+   // Group rows use the source list's section-header type: 11 pt semibold, secondary label color.
+   cell.textField.font = node.group ? [NSFont systemFontOfSize:11 weight:NSFontWeightSemibold] : [NSFont systemFontOfSize:13 weight:NSFontWeightRegular];
+-  cell.textField.textColor = node.group ? NSColor.secondaryLabelColor : NSColor.labelColor;
++  cell.textField.textColor = node.textColor ?: (node.group ? NSColor.secondaryLabelColor : NSColor.labelColor);
++  [cell bindNode:node actions:self];
+   cell.userInterfaceLayoutDirection = _tableView.userInterfaceLayoutDirection;
+   cell.textField.stringValue = node.title;
+   RNSidebarSetCount(cell.countField, node.count);
+@@ -851,7 +1052,7 @@ - (NSView *)outlineView:(NSOutlineView *)outlineView viewForTableColumn:(NSTable
  
  - (BOOL)outlineView:(NSOutlineView *)outlineView shouldSelectItem:(id)item
  {
@@ -1689,11 +2006,18 @@ index 632ef87..1a2969b 100644
      return NO;
    }
  
-@@ -946,6 +950,48 @@ - (void)outlineViewItemDidCollapse:(NSNotification *)notification
+@@ -871,6 +1072,7 @@ - (NSTableRowView *)outlineView:(NSOutlineView *)outlineView rowViewForItem:(id)
+   rowView.outlineView = outlineView;
+   RNSidebarItem *view = ((RNSidebarNode *)item).view;
+   rowView.contextHighlighted = view && view == _contextHighlightedItem;
++  rowView.menuTarget = [((RNSidebarNode *)item).itemId isEqualToString:_contextMenuTargetId];
+   return rowView;
+ }
+
+@@ -946,6 +1148,101 @@ - (void)outlineViewItemDidCollapse:(NSNotification *)notification
    [self expansionDidChange:notification expanded:NO];
  }
--
-+
+
 +- (id<NSPasteboardWriting>)outlineView:(NSOutlineView *)outlineView pasteboardWriterForItem:(id)item
 +{
 +  RNSidebarNode *node = item;
@@ -1736,13 +2060,65 @@ index 632ef87..1a2969b 100644
 +  return YES;
 +}
 +
++- (void)toggleDisclosureOfNode:(RNSidebarNode *)node
++{
++  const auto eventEmitter = std::static_pointer_cast<const SidebarEventEmitter>(_eventEmitter);
++  if (!eventEmitter || node.itemId.length == 0 || (node.disclosure != RNSidebarDisclosureCollapsed && node.disclosure != RNSidebarDisclosureExpanded)) return;
++  eventEmitter->onSidebarExpandedChange(SidebarEventEmitter::OnSidebarExpandedChange{
++    .expanded = node.disclosure == RNSidebarDisclosureCollapsed,
++    .id = std::string(node.itemId.UTF8String),
++  });
++}
++
++// A click anywhere on a data row with a chevron toggles it, as on a disclosure button.
++- (void)rowClicked:(id)sender
++{
++  NSInteger row = _tableView.clickedRow;
++  RNSidebarNode *node = row < 0 ? nil : [_tableView itemAtRow:row];
++  if (node && !node.view) [self toggleDisclosureOfNode:node];
++}
++
++// SidebarItem rows report their own right-clicks; data rows report through the sidebar.
++- (void)tableRightMouseUp:(NSEvent *)event
++{
++  const auto eventEmitter = std::static_pointer_cast<const SidebarEventEmitter>(_eventEmitter);
++  NSInteger row = [_tableView rowAtPoint:[_tableView convertPoint:event.locationInWindow fromView:nil]];
++  RNSidebarNode *node = row < 0 ? nil : [_tableView itemAtRow:row];
++  NSView *cell = node ? [_tableView viewAtColumn:0 row:row makeIfNecessary:NO] : nil;
++  if (!eventEmitter || !node || node.view || !cell) return;
++  NSPoint locationInCell = [cell convertPoint:event.locationInWindow fromView:nil];
++  if (!cell.isFlipped) locationInCell.y = NSHeight(cell.bounds) - locationInCell.y;
++  CGFloat contentViewHeight = self.window.contentView.bounds.size.height;
++  NSPoint locationInWindow = event.locationInWindow;
++  NSEventModifierFlags modifierFlags = event.modifierFlags;
++  eventEmitter->onSidebarContextMenu(SidebarEventEmitter::OnSidebarContextMenu{
++    .altKey = (modifierFlags & NSEventModifierFlagOption) != 0,
++    .ctrlKey = (modifierFlags & NSEventModifierFlagControl) != 0,
++    .id = std::string(node.itemId.UTF8String),
++    .metaKey = (modifierFlags & NSEventModifierFlagCommand) != 0,
++    .pageX = locationInWindow.x,
++    .pageY = contentViewHeight > 0 ? contentViewHeight - locationInWindow.y : locationInWindow.y,
++    .shiftKey = (modifierFlags & NSEventModifierFlagShift) != 0,
++    .x = locationInCell.x,
++    .y = locationInCell.y,
++  });
++}
++
++- (void)updateContextMenuTarget
++{
++  [_tableView enumerateAvailableRowViewsUsingBlock:^(NSTableRowView *rowView, NSInteger row) {
++    if ([rowView isKindOfClass:RNSidebarRowView.class]) {
++      ((RNSidebarRowView *)rowView).menuTarget = [[self itemIdAtRow:row] isEqualToString:self->_contextMenuTargetId];
++    }
++  }];
++}
++
  - (void)rowDoubleClicked:(id)sender
  {
    NSInteger row = _tableView.clickedRow;
-@@ -968,6 +1014,10 @@ - (void)updateProps:(Props::Shared const &)props oldProps:(Props::Shared const &
+@@ -968,6 +1265,10 @@ - (void)updateProps:(Props::Shared const &)props oldProps:(Props::Shared const &
    const auto previous = std::static_pointer_cast<SidebarProps const>(oldProps);
--
-+
+
  #if TARGET_OS_OSX
 +  if (!previous || previous->fileDropEnabled != newProps.fileDropEnabled) {
 +    if (newProps.fileDropEnabled) [_tableView registerForDraggedTypes:@[NSPasteboardTypeFileURL]];
@@ -1751,15 +2127,18 @@ index 632ef87..1a2969b 100644
    _defaultRowHeight = newProps.defaultRowHeight > 0 ? newProps.defaultRowHeight : 28;
    const BOOL itemsChanged = !previous || newProps.itemsJson != previous->itemsJson;
    // Only a change of the collapsed IDs is applied, so an unchanged prop never undoes a user's toggle.
-@@ -980,6 +1030,7 @@ - (void)updateProps:(Props::Shared const &)props oldProps:(Props::Shared const &
+@@ -980,6 +1281,10 @@ - (void)updateProps:(Props::Shared const &)props oldProps:(Props::Shared const &
    if (expansionChanged) _collapsedIds = [NSMutableSet setWithArray:RNSidebarStringsFromJson(newProps.collapsedIdsJson)];
    _selectedIds = RNSidebarStringsFromJson(newProps.selectedIdsJson);
    _tableView.allowsMultipleSelection = newProps.allowsMultipleSelection;
 +  if (!newProps.contextHighlightEnabled && _contextHighlightedItem) [self setContextHighlightedItem:nil];
++  NSString *contextMenuTargetId = [NSString stringWithUTF8String:newProps.contextMenuTargetId.c_str()];
++  const BOOL menuTargetChanged = ![contextMenuTargetId isEqualToString:_contextMenuTargetId];
++  _contextMenuTargetId = contextMenuTargetId;
    // The inset is compared with the last applied value, since oldProps is null when a moved view is re-inserted;
    // reapplying it would replace the inset AppKit has since fitted to the window and move every row.
    if (newProps.contentInsetTop != _contentInsetTop) {
-@@ -988,7 +1039,21 @@ - (void)updateProps:(Props::Shared const &)props oldProps:(Props::Shared const &
+@@ -988,9 +1293,24 @@ - (void)updateProps:(Props::Shared const &)props oldProps:(Props::Shared const &
      [self setNeedsLayout:YES];
    }
    if (!previous || newProps.listStyle != previous->listStyle) {
@@ -1781,7 +2160,18 @@ index 632ef87..1a2969b 100644
 +    }
      [self setNeedsLayout:YES];
    }
++  if (menuTargetChanged && !rowsChanged) [self updateContextMenuTarget];
    if (rowsChanged) [self reloadRows];
+   else if (newProps.selectedIdsJson != previous->selectedIdsJson || newProps.selectionRevision != previous->selectionRevision ||
+            newProps.allowsMultipleSelection != previous->allowsMultipleSelection) [self updateSelection];
+@@ -1057,6 +1377,7 @@ - (void)prepareForRecycle
+   _lastReportedSize = NSZeroSize;
+   _lastReportedRowWidth = 0;
+   _contextHighlightedItem = nil;
++  _contextMenuTargetId = @"";
+   _updatingSelection = NO;
+   _tableView.allowsMultipleSelection = NO;
+   _scrollView.contentInsets = NSEdgeInsetsZero;
 diff --git a/vendor/node_modules/@legendapp/spark-ui/src/appkit-split-view/SidebarSplitViewNativeComponent.ts b/vendor/node_modules/@legendapp/spark-ui/src/appkit-split-view/SidebarSplitViewNativeComponent.ts
 index dcfcd48..539fc2e 100644
 --- a/vendor/node_modules/@legendapp/spark-ui/src/appkit-split-view/SidebarSplitViewNativeComponent.ts
@@ -1895,11 +2285,10 @@ diff --git a/vendor/node_modules/@legendapp/spark-ui/src/sidebar/SidebarNativeCo
 index b8c6e66..78f0edd 100644
 --- a/vendor/node_modules/@legendapp/spark-ui/src/sidebar/SidebarNativeComponent.ts
 +++ b/vendor/node_modules/@legendapp/spark-ui/src/sidebar/SidebarNativeComponent.ts
-@@ -12,6 +12,12 @@ export type SidebarExpandedChangeEvent = Readonly<{
+@@ -12,10 +12,28 @@ export type SidebarExpandedChangeEvent = Readonly<{
    id: string;
  }>;
--
-+
+
 +export type SidebarFileDropEvent = Readonly<{
 +  id: string;
 +  pathsJson: string;
@@ -1909,16 +2298,34 @@ index b8c6e66..78f0edd 100644
  export type SidebarDoubleClickEvent = Readonly<{
    id: string;
  }>;
-@@ -29,10 +35,13 @@ export interface NativeProps extends ViewProps {
+
++export type SidebarContextMenuEvent = Readonly<{
++  altKey: boolean;
++  ctrlKey: boolean;
++  id: string;
++  metaKey: boolean;
++  pageX: Double;
++  pageY: Double;
++  shiftKey: boolean;
++  x: Double;
++  y: Double;
++}>;
++
+ export type SidebarLayoutEvent = Readonly<{
+   height: Double;
+   width: Double;
+@@ -29,10 +47,15 @@ export interface NativeProps extends ViewProps {
    allowsMultipleSelection?: boolean;
    collapsedIdsJson?: string;
    contentInsetTop?: Double;
 +  contextHighlightEnabled?: WithDefault<boolean, true>;
++  contextMenuTargetId?: string;
    defaultRowHeight?: Double;
 +  fileDropEnabled?: boolean;
    itemsJson?: string;
 -  listStyle?: WithDefault<"sidebar" | "plain", "sidebar">;
 +  listStyle?: WithDefault<"sidebar" | "plain" | "inset", "sidebar">;
++  onSidebarContextMenu?: DirectEventHandler<SidebarContextMenuEvent>;
    onSidebarDoubleClick?: DirectEventHandler<SidebarDoubleClickEvent>;
 +  onSidebarFileDrop?: DirectEventHandler<SidebarFileDropEvent>;
    onSidebarExpandedChange?: DirectEventHandler<SidebarExpandedChangeEvent>;
@@ -1928,7 +2335,26 @@ diff --git a/vendor/node_modules/@legendapp/spark-ui/src/sidebar/index.tsx b/ven
 index 23be243..3f33ad0 100644
 --- a/vendor/node_modules/@legendapp/spark-ui/src/sidebar/index.tsx
 +++ b/vendor/node_modules/@legendapp/spark-ui/src/sidebar/index.tsx
-@@ -28,15 +28,18 @@ export interface SidebarContextMenuEvent {
+@@ -15,6 +15,18 @@ export interface SidebarItemData {
+   count?: number;
+   /** Nested rows, shown under a disclosure (Show/Hide on group rows). */
+   children?: readonly SidebarItemData[];
++  /** An SF Symbol before the label, `symbolSize` points (default 14) in `symbolColor`. */
++  symbol?: string;
++  symbolColor?: string;
++  symbolSize?: number;
++  /** The label color. Colors are #RRGGBB or #RRGGBBAA. */
++  color?: string;
++  /** Moves the row's chevron, symbol and label from the leading edge by this many points. */
++  indent?: number;
++  /** A chevron before the symbol for expansion the app manages itself, as in a flattened tree. Clicking the row reports
++   * `onExpandedChange` with the other state. `none` keeps the chevron's space. */
++  disclosure?: "expanded" | "collapsed" | "none";
++  disclosureColor?: string;
+ }
+ export type SidebarRowHeight = number | "auto";
+ export interface SidebarSelectionEvent { id: string | null; ids: string[] }
+@@ -28,22 +40,31 @@ export interface SidebarContextMenuEvent {
    windowPosition: { x: number; y: number };
    modifiers: { alt: boolean; control: boolean; meta: boolean; shift: boolean };
  }
@@ -1949,21 +2375,135 @@ index 23be243..3f33ad0 100644
    onDoubleClick?: (event: SidebarDoubleClickEvent) => void;
    onContentLayout?: (event: SidebarContentLayoutEvent) => void;
    onSelectionChange: (event: SidebarSelectionEvent) => void;
-@@ -94,10 +97,11 @@ function childRows(children: ReactNode): ReactElement<SidebarItemProps>[] {
++  /** A right-click on an `items` row that no SidebarItem draws. */
++  onContextMenu?: (event: SidebarContextMenuEvent) => void;
++  /** Outlines this row while the app shows a menu for it, such as one it opens after a right-click. */
++  contextMenuTargetId?: string | null;
+ }
+ /** `selectedId` selects one row; `selectedIds` enables multiple selection (⌘/⇧-click). */
+ export type SidebarSelectionProps = { selectedId: string | null; selectedIds?: never } | { selectedIds: readonly string[]; selectedId?: never };
+-export type SidebarProps = SidebarBaseProps & SidebarSelectionProps & ({ items: readonly SidebarItemData[]; children?: never } | { items?: never; children: ReactNode });
++/** With `items`, the native list draws every row and recycles its cells, so long lists cost no React rows. SidebarItem
++ * children may still draw the `items` rows with their IDs, such as section headers with their own controls. */
++export type SidebarProps = SidebarBaseProps & SidebarSelectionProps & ({ items: readonly SidebarItemData[]; children?: ReactNode } | { items?: never; children: ReactNode });
+ export interface SidebarItemProps extends SpecializedViewProps {
+   id: string;
+   /** Nests this row under an earlier row. */
+@@ -56,7 +77,7 @@ export interface SidebarItemProps extends SpecializedViewProps {
+   selectable?: boolean;
+   onContextMenu?: (event: SidebarContextMenuEvent) => void;
+ }
+-interface SidebarEntry { id: string; label?: string; selectable?: boolean; group?: boolean; count?: number; parentId?: string }
++type SidebarEntry = Omit<SidebarItemData, "children" | "label"> & { label?: string; parentId?: string };
+ function count(value: unknown) {
+   if (value !== undefined && (typeof value !== "number" || !Number.isInteger(value) || value < 0)) throw new SparkError("E_INVALID_ARGUMENT", "Sidebar count must be a non-negative integer");
+ }
+@@ -67,11 +88,16 @@ function flattenItems(items: readonly SidebarItemData[], parentId: string | unde
+   if (!Array.isArray(items)) throw new SparkError("E_INVALID_ARGUMENT", "Expected sidebar items array");
+   for (const item of items) {
+     if (!item || typeof item !== "object") throw new SparkError("E_INVALID_ARGUMENT", "Invalid sidebar item");
+-    entries.push({ id: item.id, label: item.label, selectable: item.selectable, group: item.group, count: item.count, parentId });
++    const { children, ...entry } = item;
++    entries.push({ ...entry, parentId });
+     if (item.children !== undefined) flattenItems(item.children, item.id, entries);
+   }
+   return entries;
+ }
++const disclosures = ["expanded", "collapsed", "none"];
++function color(value: unknown, name: string) {
++  if (value !== undefined && (typeof value !== "string" || !/^#(?:[\da-f]{6}|[\da-f]{8})$/i.test(value))) throw new SparkError("E_INVALID_ARGUMENT", `Expected #RRGGBB or #RRGGBBAA ${name}`);
++}
+ function stringList(value: unknown, name: string): readonly string[] {
+   if (!Array.isArray(value)) throw new SparkError("E_INVALID_ARGUMENT", `Expected ${name} array`);
+   for (const id of value) identifier(id, name);
+@@ -84,6 +110,25 @@ export function getSidebarAvailability() {
+   const availability = macosViewAvailability("Sidebar");
+   return availability.available ? macosViewAvailability("SidebarItem") : availability;
+ }
++function validateRows(entries: readonly SidebarEntry[], labeled: boolean) {
++  const ids = new Set<string>(), selectableIds = new Set<string>();
++  for (const item of entries) {
++    identifier(item.id, "sidebar ID");
++    if (ids.has(item.id)) throw new SparkError("E_INVALID_ARGUMENT", "Sidebar IDs must be unique");
++    if (item.parentId !== undefined && !ids.has(item.parentId)) throw new SparkError("E_INVALID_ARGUMENT", "Sidebar parentId must identify an earlier row");
++    ids.add(item.id);
++    flag(item.selectable, "selectable"); flag(item.group, "group"); count(item.count);
++    if (item.group && item.selectable) throw new SparkError("E_INVALID_ARGUMENT", "Sidebar group rows are not selectable");
++    if (labeled) identifier(item.label, "sidebar label");
++    if (item.symbol !== undefined) identifier(item.symbol, "sidebar symbol");
++    if (item.symbolSize !== undefined) finite(item.symbolSize, "sidebar symbol size", 1);
++    if (item.indent !== undefined) finite(item.indent, "sidebar indent", -Infinity);
++    if (item.disclosure !== undefined && !disclosures.includes(item.disclosure)) throw new SparkError("E_INVALID_ARGUMENT", "Invalid sidebar disclosure");
++    color(item.symbolColor, "symbol color"); color(item.color, "label color"); color(item.disclosureColor, "disclosure color");
++    if (item.selectable !== false && !item.group) selectableIds.add(item.id);
++  }
++  return { ids, selectableIds };
++}
+ function childRows(children: ReactNode): ReactElement<SidebarItemProps>[] {
+   const rows: ReactElement<SidebarItemProps>[] = [];
+   Children.forEach(children, child => {
+@@ -94,32 +139,30 @@ function childRows(children: ReactNode): ReactElement<SidebarItemProps>[] {
    });
    return rows;
  }
 -export function Sidebar({ items, children, selectedId, selectedIds, collapsedIds, contentInsetTop = 0, defaultRowHeight = 28, listStyle = "sidebar", onContentLayout, onDoubleClick, onExpandedChange, onSelectionChange, ref, onError, ...props }: SidebarProps) {
-+export function Sidebar({ items, children, selectedId, selectedIds, collapsedIds, contentInsetTop = 0, contextHighlightEnabled = true, defaultRowHeight = 28, listStyle = "sidebar", onContentLayout, onDoubleClick, onFileDrop, onExpandedChange, onSelectionChange, ref, onError, ...props }: SidebarProps) {
++export function Sidebar({ items, children, selectedId, selectedIds, collapsedIds, contentInsetTop = 0, contextHighlightEnabled = true, contextMenuTargetId, defaultRowHeight = 28, listStyle = "sidebar", onContentLayout, onContextMenu, onDoubleClick, onFileDrop, onExpandedChange, onSelectionChange, ref, onError, ...props }: SidebarProps) {
 +  flag(contextHighlightEnabled, "contextHighlightEnabled");
    finite(contentInsetTop, "content inset"); finite(defaultRowHeight, "row height", 1);
-   callback(onContentLayout, "content layout"); callback(onDoubleClick, "double click"); callback(onExpandedChange, "expanded change");
+-  callback(onContentLayout, "content layout"); callback(onDoubleClick, "double click"); callback(onExpandedChange, "expanded change");
 -  if (listStyle !== "sidebar" && listStyle !== "plain") throw new SparkError("E_INVALID_ARGUMENT", "Invalid sidebar list style");
++  callback(onContentLayout, "content layout"); callback(onContextMenu, "context menu"); callback(onDoubleClick, "double click"); callback(onExpandedChange, "expanded change");
++  if (contextMenuTargetId !== undefined && contextMenuTargetId !== null) identifier(contextMenuTargetId, "context menu target ID");
 +  if (listStyle !== "sidebar" && listStyle !== "plain" && listStyle !== "inset") throw new SparkError("E_INVALID_ARGUMENT", "Invalid sidebar list style");
    if (typeof onSelectionChange !== "function") throw new SparkError("E_INVALID_ARGUMENT", "Sidebar selection is controlled and requires onSelectionChange");
-   if (items !== undefined && (children !== undefined || !Array.isArray(items))) throw new SparkError("E_INVALID_ARGUMENT", "Use either items or SidebarItem children");
+-  if (items !== undefined && (children !== undefined || !Array.isArray(items))) throw new SparkError("E_INVALID_ARGUMENT", "Use either items or SidebarItem children");
++  if (items !== undefined && !Array.isArray(items)) throw new SparkError("E_INVALID_ARGUMENT", "Expected sidebar items array");
    const multiple = selectedIds !== undefined;
-@@ -143,6 +147,10 @@ export function Sidebar({ items, children, selectedId, selectedIds, collapsedIds
+   if (multiple === (selectedId !== undefined)) throw new SparkError("E_INVALID_ARGUMENT", "Use either selectedId or selectedIds");
+-  const { selectableIds, itemsJson } = useMemo(() => {
+-    const entries = items === undefined ? childRows(children).map(row => ({ ...row.props, label: undefined })) : flattenItems(items, undefined, []);
+-    const ids = new Set<string>(), selectableIds = new Set<string>();
+-    for (const item of entries) {
+-      identifier(item.id, "sidebar ID");
+-      if (ids.has(item.id)) throw new SparkError("E_INVALID_ARGUMENT", "Sidebar IDs must be unique");
+-      if (item.parentId !== undefined && !ids.has(item.parentId)) throw new SparkError("E_INVALID_ARGUMENT", "Sidebar parentId must identify an earlier row");
+-      ids.add(item.id);
+-      flag(item.selectable, "selectable"); flag(item.group, "group"); count(item.count);
+-      if (item.group && item.selectable) throw new SparkError("E_INVALID_ARGUMENT", "Sidebar group rows are not selectable");
+-      if (items !== undefined) identifier(item.label, "sidebar label");
+-      if (item.selectable !== false && !item.group) selectableIds.add(item.id);
+-    }
+-    return { selectableIds, itemsJson: items === undefined ? "" : JSON.stringify(entries.map(({ id, label, group, selectable = !group, count, parentId }) =>
+-      ({ id, title: label, selectable, ...(group ? { group } : {}), ...(count !== undefined ? { count } : {}), ...(parentId !== undefined ? { parentId } : {}) }))) };
+-  }, [items, children]);
++  // Item rows change only with `items`, so the rows of a long list are not validated and serialized again on each render.
++  const { ids, selectableIds, itemsJson } = useMemo(() => {
++    const entries = items === undefined ? undefined : flattenItems(items, undefined, []);
++    return { ...validateRows(entries ?? [], true), itemsJson: entries === undefined ? "" : JSON.stringify(entries.map(({ id, label, group, selectable = !group, count, parentId, symbol, symbolColor, symbolSize, color, indent, disclosure, disclosureColor }) =>
++      ({ id, title: label, selectable, group, count, parentId, symbol, symbolColor, symbolSize, color, indent, disclosure, disclosureColor }))) };
++  }, [items]);
++  const childSelectableIds = useMemo(() => {
++    const rows = childRows(children).map(row => row.props);
++    if (items === undefined) return validateRows(rows, false).selectableIds;
++    for (const row of rows) if (!ids.has(row.id)) throw new SparkError("E_INVALID_ARGUMENT", "A SidebarItem beside items must draw an item row");
++  }, [children, ids, items]);
++  const selectable = childSelectableIds ?? selectableIds;
+   const selected = multiple ? stringList(selectedIds, "selected sidebar ID") : selectedId === null ? [] : [selectedId];
+-  for (const id of selected) if (!selectableIds.has(id)) throw new SparkError("E_INVALID_ARGUMENT", "Selected sidebar ID must identify a selectable row");
++  for (const id of selected) if (!selectable.has(id)) throw new SparkError("E_INVALID_ARGUMENT", "Selected sidebar ID must identify a selectable row");
+   if (new Set(selected).size !== selected.length) throw new SparkError("E_INVALID_ARGUMENT", "Selected sidebar IDs must be unique");
+   const selectedKey = selected.join("\n");
+   const selectedIdsJson = useMemo(() => JSON.stringify(selected), [selectedKey]);
+@@ -132,7 +175,7 @@ export function Sidebar({ items, children, selectedId, selectedIds, collapsedIds
+     const id = event?.nativeEvent?.id;
+     let ids: unknown;
+     try { ids = JSON.parse(event?.nativeEvent?.idsJson); } catch { ids = undefined; }
+-    if (typeof id !== "string" || !Array.isArray(ids) || (id !== "" && !ids.includes(id)) || ids.some(value => typeof value !== "string" || !selectableIds.has(value)) || (!multiple && ids.length > 1)) {
++    if (typeof id !== "string" || !Array.isArray(ids) || (id !== "" && !ids.includes(id)) || ids.some(value => typeof value !== "string" || !selectable.has(value)) || (!multiple && ids.length > 1)) {
+       control.error(new SparkError("E_INVALID_DATA", "Invalid sidebar selection")); return;
+     }
+     revise(value => value + 1); onSelectionChange?.({ id: id || null, ids: ids as string[] });
+@@ -143,6 +186,20 @@ export function Sidebar({ items, children, selectedId, selectedIds, collapsedIds
      if (typeof data?.id !== "string" || data.id === "" || typeof data.expanded !== "boolean") { control.error(new SparkError("E_INVALID_DATA", "Invalid sidebar expansion")); return; }
      onExpandedChange?.({ id: data.id, expanded: data.expanded });
    }
@@ -1971,15 +2511,25 @@ index 23be243..3f33ad0 100644
 +    const { id, pathsJson, duplicate } = event.nativeEvent;
 +    onFileDrop?.({ id, paths: JSON.parse(pathsJson), duplicate });
 +  }
++  function contextMenu(event: NativeSyntheticEvent<{ id: string; x: number; y: number; pageX: number; pageY: number; altKey: boolean; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }>) {
++    if (!control.active()) return;
++    const data = event?.nativeEvent;
++    try {
++      identifier(data?.id, "sidebar ID");
++      for (const key of ["x", "y", "pageX", "pageY"] as const) finite(data[key], key, -Infinity);
++      for (const key of ["altKey", "ctrlKey", "metaKey", "shiftKey"] as const) if (typeof data[key] !== "boolean") throw new Error("Invalid modifiers");
++    } catch (cause) { control.error(new SparkError("E_INVALID_DATA", "Invalid sidebar context menu event", { cause })); return; }
++    onContextMenu?.({ id: data.id, position: { x: data.x, y: data.y }, windowPosition: { x: data.pageX, y: data.pageY }, modifiers: { alt: data.altKey, control: data.ctrlKey, meta: data.metaKey, shift: data.shiftKey } });
++  }
    function doubleClick(event: NativeSyntheticEvent<{ id: string }>) {
      if (!control.active()) return;
      const id = event?.nativeEvent?.id;
-@@ -163,7 +171,7 @@ export function Sidebar({ items, children, selectedId, selectedIds, collapsedIds
+@@ -163,7 +220,7 @@ export function Sidebar({ items, children, selectedId, selectedIds, collapsedIds
    }
    const context = useMemo(() => ({ rowWidth }), [rowWidth]);
    if (control.failed) return <View {...props} ref={control.ref}><SidebarContext.Provider value={context}>{items ? flattenItems(items, undefined, []).map(item => <Text key={item.id}>{item.label}</Text>) : children}</SidebarContext.Provider></View>;
 -  return <NativeSidebar {...props} ref={control.ref} itemsJson={itemsJson} listStyle={listStyle} allowsMultipleSelection={multiple} selectedIdsJson={selectedIdsJson} selectionRevision={selectionRevision} collapsedIdsJson={collapsedIdsJson} contentInsetTop={contentInsetTop} defaultRowHeight={defaultRowHeight} onSidebarLayout={layout} onSidebarRowLayout={rowLayout} onSidebarSelectionChange={selection} onSidebarExpandedChange={expandedChange} onSidebarDoubleClick={doubleClick}>
-+  return <NativeSidebar {...props} ref={control.ref} itemsJson={itemsJson} listStyle={listStyle} contextHighlightEnabled={contextHighlightEnabled} allowsMultipleSelection={multiple} selectedIdsJson={selectedIdsJson} selectionRevision={selectionRevision} collapsedIdsJson={collapsedIdsJson} contentInsetTop={contentInsetTop} defaultRowHeight={defaultRowHeight} onSidebarLayout={layout} onSidebarRowLayout={rowLayout} onSidebarSelectionChange={selection} onSidebarExpandedChange={expandedChange} onSidebarDoubleClick={doubleClick} fileDropEnabled={!!onFileDrop} onSidebarFileDrop={fileDrop}>
++  return <NativeSidebar {...props} ref={control.ref} itemsJson={itemsJson} listStyle={listStyle} contextHighlightEnabled={contextHighlightEnabled} allowsMultipleSelection={multiple} selectedIdsJson={selectedIdsJson} selectionRevision={selectionRevision} collapsedIdsJson={collapsedIdsJson} contentInsetTop={contentInsetTop} defaultRowHeight={defaultRowHeight} onSidebarLayout={layout} onSidebarRowLayout={rowLayout} onSidebarSelectionChange={selection} onSidebarExpandedChange={expandedChange} onSidebarDoubleClick={doubleClick} contextMenuTargetId={contextMenuTargetId ?? ""} onSidebarContextMenu={contextMenu} fileDropEnabled={!!onFileDrop} onSidebarFileDrop={fileDrop}>
      <SidebarContext.Provider value={context}>{children}</SidebarContext.Provider>
    </NativeSidebar>;
  }

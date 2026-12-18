@@ -43,11 +43,15 @@ jest.mock("@legendapp/spark/ui", () => {
       React.createElement("NativeButton", { accessibilityLabel: children, ...props }),
   };
 });
+// Like the native list: item rows are SidebarRow elements, except those a SidebarItem child draws.
 jest.mock("@legendapp/spark/ui/sidebar", () => {
   const React = require("react");
   return {
-    Sidebar: ({ children, onFileDrop, onSelectionChange, selectedId }: { children: React.ReactNode; onFileDrop?: unknown; onSelectionChange: unknown; selectedId: string | null }) =>
-      React.createElement("Sidebar", { onFileDrop, onSelectionChange, selectedId }, children),
+    Sidebar: ({ children, items, ...props }: { children: React.ReactNode; items: { id: string }[] }) => {
+      const drawn = new Map<string, React.ReactElement>();
+      React.Children.forEach(children, (child: React.ReactElement<{ id: string }> | null) => { if (child) drawn.set(child.props.id, child); });
+      return React.createElement("Sidebar", { ...props, items }, items.map(item => drawn.get(item.id) ?? React.createElement("SidebarRow", { key: item.id, ...item })));
+    },
     SidebarItem: ({ children, id, onContextMenu, selectable }: { children: React.ReactNode; id: string; onContextMenu?: unknown; selectable?: boolean }) =>
       React.createElement("SidebarItem", { id, onContextMenu, selectable }, children),
   };
@@ -79,26 +83,26 @@ function Harness({ props, sidebarOpenSetting = true, sidebarColors = colors, fil
 
 describe("WorkspaceSidebar", () => {
   let renderer: ReactTestRenderer;
-  // File rows and folder disclosures use separate native actions.
-  const labels = () => renderer.root.findByType("Sidebar" as never).findAll(node => typeof node.type === "string" && typeof node.props.accessibilityLabel === "string")
-    .map(node => [
-      node.type === ("NativeButton" as never) ? node.props.accessibilityLabel.replace(/^(Expand|Collapse) /, "") : node.props.accessibilityLabel,
-      !node.props.accessibilityState?.disabled,
-    ]);
-  const disclosures = (label: string) => renderer.root.findAll(node => node.type === ("NativeButton" as never) &&
-    [`Expand ${label}`, `Collapse ${label}`].includes(node.props.accessibilityLabel));
-  const press = (label: string) => act(async () => {
-    const disclosure = disclosures(label)[0];
-    if (disclosure) return disclosure.props.onPress();
-    const item = renderer.root.findAll(node => node.type === ("SidebarItem" as never) && node.props.id.endsWith(`/${label}`))[0];
-    if (item && !renderer.root.findAll(node => node.type === ("Pressable" as never) && node.props.accessibilityLabel === label).length) {
-      return renderer.root.findByType("Sidebar" as never).props.onSelectionChange({ id: item.props.id });
-    }
-    return renderer.root.find(node => node.type === ("Pressable" as never) && node.props.accessibilityLabel === label).props.onPress();
-  });
-
+  const sidebar = () => renderer.root.findByType("Sidebar" as never);
+  /** Every row in order: native item rows and the section headers SidebarItems draw. */
+  const rows = () => sidebar().findAll(node => node.type === ("SidebarRow" as never) || node.type === ("SidebarItem" as never), { deep: false });
   const pressable = (label?: string) => renderer.root.find(node => node.type === ("Pressable" as never) && node.props.accessibilityLabel === label);
-  const sidebarItem = (id: string) => renderer.root.find(node => node.type === ("SidebarItem" as never) && node.props.id === id);
+  const rowLabel = (row: ReturnType<typeof rows>[number]) => row.type === ("SidebarRow" as never) ? row.props.label
+    : row.find(node => node.type === ("Pressable" as never)).props.accessibilityLabel;
+  const labels = () => rows().map(row => [rowLabel(row), row.props.symbol !== "doc"]);
+  const sidebarItem = (id: string) => rows().find(row => row.props.id === id)!;
+  /** A right-click on the row, as native item rows report it through the sidebar and SidebarItems themselves. */
+  const contextMenuOn = (id: string, windowPosition = { x: 0, y: 0 }) => {
+    const row = sidebarItem(id);
+    return row.type === ("SidebarItem" as never) ? row.props.onContextMenu?.({ windowPosition }) : sidebar().props.onContextMenu({ id, windowPosition });
+  };
+  const press = (label: string) => act(async () => {
+    const row = rows().find(row => rowLabel(row) === label)!;
+    if (row.type === ("SidebarItem" as never)) return pressable(label).props.onPress();
+    const { disclosure, id } = row.props;
+    if (disclosure === "none") return sidebar().props.onSelectionChange({ id });
+    return sidebar().props.onExpandedChange({ id, expanded: disclosure === "collapsed" });
+  });
   it("keeps the current menu target outlined until its menu closes", async () => {
     let dismiss!: (result: { canceled: true }) => void;
     jest.mocked(showContextMenu).mockImplementationOnce(() => new Promise(resolve => { dismiss = resolve; }));
@@ -109,14 +113,14 @@ describe("WorkspaceSidebar", () => {
           folderMenu={{ newFileName: "Untitled.md", onRemoveFolder: jest.fn(), windowId: "w" }}
           onError={onError} onOpenFile={jest.fn()} outlineContextMenuTarget titleBarHeight={36} />);
       });
-      const overlay = () => sidebarItem("/repo").findAll(node => node.type === ("View" as never) && node.props.pointerEvents === "none");
-      const openMenu = () => sidebarItem("/repo").props.onContextMenu({ windowPosition: { x: 20, y: 40 } });
+      const openMenu = () => contextMenuOn("/repo", { x: 20, y: 40 });
       await act(async () => { openMenu(); openMenu(); });
       expect(showContextMenu).toHaveBeenCalledTimes(1);
-      expect(overlay()).toHaveLength(1);
-      expect(renderer.root.findByType("Sidebar" as never).props.selectedId).toBe("/repo/notes.md");
+      expect(sidebar().props.contextMenuTargetId).toBe("/repo");
+      expect(sidebar().props.contextHighlightEnabled).toBe(false);
+      expect(sidebar().props.selectedId).toBe("/repo/notes.md");
       await act(async () => { dismiss({ canceled: true }); });
-      expect(overlay()).toHaveLength(0);
+      expect(sidebar().props.contextMenuTargetId).toBeNull();
     } finally {
       frame.mockRestore();
     }
@@ -160,7 +164,7 @@ describe("WorkspaceSidebar", () => {
       renderer = create(<Harness props={{ files: ["/active.md", "/inactive.md"] }} fileMenu={{ onOpen: async path => action => onAction(action, path), onError, windowId: "sidebar-window" }} />);
     });
     chooseMenuItem("delete");
-    await act(async () => sidebarItem("/inactive.md").props.onContextMenu({ windowPosition: { x: 21, y: 42 } }));
+    await act(async () => contextMenuOn("/inactive.md", { x: 21, y: 42 }));
     const { items, position, windowId } = jest.mocked(showContextMenu).mock.lastCall![0];
     expect(items.map(item => item.type === "action" && item.id)).toEqual(["rename", "reveal", "delete"]);
     expect(windowId).toBe("sidebar-window");
@@ -200,10 +204,10 @@ describe("WorkspaceSidebar", () => {
   it("refreshes mounted row colors when the theme changes without changing the files", async () => {
     const props = { files: ["/x/one.md"] };
     await act(async () => { renderer = create(<Harness props={props} />); });
-    const filenameColor = () => renderer.root.find(node => node.type === ("Text" as never) && node.props.children === "one.md").props.style[1].color;
-    expect(filenameColor()).toBe("#000");
+    const filenameColor = () => sidebarItem("/x/one.md").props.color;
+    expect(filenameColor()).toBe("#000000");
     await act(async () => renderer.update(<Harness props={props} sidebarColors={{ ...colors, foreground: "#fff" }} />));
-    expect(filenameColor()).toBe("#fff");
+    expect(filenameColor()).toBe("#ffffff");
   });
 
   it("expands directories lazily and hides files the app cannot open", async () => {
@@ -212,7 +216,7 @@ describe("WorkspaceSidebar", () => {
     await press("src");
     // a.ts is hidden because isDocumentPath returns false for it; src and notes.md still appear
     expect(labels()).toEqual([["repo", true], ["src", true], ["notes.md", true]]);
-    expect(renderer.root.findAll(node => node.type === ("SidebarItem" as never)).map(node => [node.props.id, node.props.selectable]))
+    expect(rows().map(node => [node.props.id, node.props.selectable]))
       .toEqual([["/repo", false], ["/repo/src", false], ["/repo/notes.md", true]]);
     await press("repo");
     expect(labels().map(([label]) => label)).toEqual(["repo"]);
@@ -244,34 +248,41 @@ describe("WorkspaceSidebar", () => {
     expect(names()).toContain("settings.md");
   });
 
-  it("reports its listings ready only once the root folder's listing has loaded", async () => {
-    let finishListing!: () => void;
-    jest.mocked(list).mockImplementationOnce(directory => new Promise(resolve => {
-      finishListing = () => resolve([{ name: "notes.md", path: `${directory}/notes.md` }]);
-    }));
-    const onListingsReady = jest.fn();
+  it("draws a large folder as native item rows, with React drawing only the section header", async () => {
+    for (let index = 0; index < 1000; index++) mockTree[`/repo/Note ${String(index).padStart(4, "0")}.md`] = "";
     await act(async () => {
-      renderer = create(<WorkspaceSidebar activePath={null} colors={colors} files={[]} folders={["/repo"]} isDocumentPath={path => path.endsWith(".md")}
-        onError={onError} onListingsReady={onListingsReady} onOpenFile={jest.fn()} titleBarHeight={36} />);
+      renderer = create(<WorkspaceSidebar activePath="/repo/Note 0500.md" colors={{ ...colors, primary: "#0a84ff" }} files={[]} folders={["/repo"]}
+        isDocumentPath={path => path.endsWith(".md")} listStyle="inset" onError={onError} onOpenFile={jest.fn()} titleBarHeight={36} />);
     });
-    expect(onListingsReady).not.toHaveBeenCalled();
-    await act(async () => finishListing());
-    expect(labels()).toEqual([["repo", true], ["notes.md", true]]);
-    expect(onListingsReady).toHaveBeenCalledTimes(1);
+    const { items, selectedId } = sidebar().props as unknown as { items: Record<string, unknown>[]; selectedId: string };
+    expect(items).toHaveLength(1003);
+    expect(renderer.root.findAll(node => node.type === ("SidebarItem" as never)).map(node => node.props.id)).toEqual(["/repo"]);
+    expect(selectedId).toBe("/repo/Note 0500.md");
+    expect(items[0]).toEqual({ id: "/repo", label: "repo", selectable: false });
+    expect(items.find(item => item.id === "/repo/src")).toEqual({
+      id: "/repo/src", label: "src", selectable: false, color: "#000000", disclosure: "collapsed", disclosureColor: "#888888",
+      indent: -6, symbol: "folder", symbolColor: "#0a84ff",
+    });
+    expect(items.find(item => item.id === "/repo/Note 0999.md")).toMatchObject({ disclosure: "none", indent: -6, selectable: true, symbol: "doc.text", symbolColor: "#888888" });
+    await press("src");
+    expect(sidebarItem("/repo/src").props.disclosure).toBe("expanded");
   });
 
   it("toggles the folder from its native disclosure and opens its child", async () => {
     mockTree["/repo/src/a.md"] = "";
     await act(async () => { renderer = create(<Harness props={{ folders: ["/repo"] }} />); });
-    const disclosure = () => disclosures("src")[0]!;
-    expect(disclosure().props).toMatchObject({ variant: "borderless", accessibilityLabel: "Expand src" });
+    const disclosure = () => sidebarItem("/repo/src").props.disclosure;
+    expect(disclosure()).toBe("collapsed");
     expect(list).not.toHaveBeenCalledWith("/repo/src");
-    await act(async () => disclosure().props.onPress());
-    expect(disclosure().props.accessibilityLabel).toBe("Collapse src");
+    await act(async () => sidebar().props.onExpandedChange({ id: "/repo/src", expanded: true }));
+    expect(disclosure()).toBe("expanded");
+    expect(sidebarItem("/repo/src/a.md").props.indent).toBe(15);
     await press("a.md");
     expect(workspace.state.tabs.active).toBe("/repo/src/a.md");
-    await act(async () => disclosure().props.onPress());
-    expect(disclosure().props.accessibilityLabel).toBe("Expand src");
+    // A file row has no disclosure to toggle.
+    await act(async () => sidebar().props.onExpandedChange({ id: "/repo/src/a.md", expanded: true }));
+    await act(async () => sidebar().props.onExpandedChange({ id: "/repo/src", expanded: false }));
+    expect(disclosure()).toBe("collapsed");
     expect(names()).not.toContain("a.md");
   });
 
@@ -280,8 +291,7 @@ describe("WorkspaceSidebar", () => {
     await press("src");
     // a.ts must not appear; src directory still navigates; notes.md appears
     expect(names()).toEqual(["repo", "src", "notes.md"]);
-    expect(renderer.root.findAll(node => node.type === ("SidebarItem" as never))
-      .map(node => [node.props.id, node.props.selectable]))
+    expect(rows().map(node => [node.props.id, node.props.selectable]))
       .toEqual([["/repo", false], ["/repo/src", false], ["/repo/notes.md", true]]);
 
     // Rename an unsupported file to a supported type: it should appear
@@ -317,7 +327,7 @@ describe("WorkspaceSidebar", () => {
     expect(workspace.state.sidebarOpen).toBe(true);
 
     chooseMenuItem("remove");
-    await act(async () => sidebarItem("/other").props.onContextMenu({ windowPosition: { x: 5, y: 6 } }));
+    await act(async () => contextMenuOn("/other", { x: 5, y: 6 }));
     expect(showContextMenu).toHaveBeenCalledWith(expect.objectContaining({ position: { x: 5, y: 6 }, windowId: "w" }));
     expect(jest.mocked(showContextMenu).mock.calls[0][0].items.map(item => item.type === "action" ? item.label : "-"))
       .toEqual(["New File", "New Folder", "-", "Reveal in Finder", "-", "Remove Folder from Sidebar"]);
@@ -341,16 +351,18 @@ describe("WorkspaceSidebar", () => {
     expect(workspace.state.tabs.active).toBe("/repo/Untitled 2.md");
 
     chooseMenuItem("reveal");
-    await act(async () => sidebarItem("/repo").props.onContextMenu({ windowPosition: { x: 0, y: 0 } }));
+    await act(async () => contextMenuOn("/repo"));
     expect(revealInFileManager).toHaveBeenCalledWith("/repo");
   });
 
   it("offers New File and New Folder on folder rows, and reloads listings when files change on disk", async () => {
     await act(async () => { renderer = create(<Harness props={{ folders: ["/repo"] }} />); });
-    expect(sidebarItem("/repo/notes.md").props.onContextMenu).toBeUndefined();
+    // Without a file menu, files have no menu.
+    await act(async () => contextMenuOn("/repo/notes.md"));
+    expect(showContextMenu).not.toHaveBeenCalled();
 
     chooseMenuItem("newFolder");
-    await act(async () => sidebarItem("/repo/src").props.onContextMenu({ windowPosition: { x: 0, y: 0 } }));
+    await act(async () => contextMenuOn("/repo/src"));
     expect(jest.mocked(showContextMenu).mock.calls[0][0].items.map(item => item.type === "action" ? item.id : "-"))
       .toEqual(["newFile", "newFolder", "-", "reveal"]);
     expect(mkdir).toHaveBeenCalledWith("/repo/src/New Folder");
@@ -425,8 +437,7 @@ describe("WorkspaceSidebar", () => {
     delete mockTree["/repo/src/lib"];
     mockTree["/repo/src/lib"] = "";
     await changeOnDisk();
-    expect(renderer.root.findAll(node => node.type === ("SidebarItem" as never) && node.props.id === "/repo/src/lib")).toHaveLength(0);
-    expect(renderer.root.findAll(node => node.type === ("Pressable" as never) && node.props.accessibilityLabel === "lib")).toHaveLength(0);
+    expect(rows().filter(node => node.props.id === "/repo/src/lib")).toHaveLength(0);
 
     for (const path of ["/repo/src", "/repo/src/b.ts", "/repo/src/lib"]) delete mockTree[path];
     await changeOnDisk();

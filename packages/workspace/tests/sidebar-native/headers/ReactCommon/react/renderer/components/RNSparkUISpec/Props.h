@@ -7,7 +7,7 @@ struct Props { using Shared = std::shared_ptr<Props const>; virtual ~Props() = d
 enum class SidebarListStyle { Sidebar, Plain, Inset };
 struct SidebarProps : Props {
   SidebarListStyle listStyle = SidebarListStyle::Sidebar;
-  std::string itemsJson, selectedIdsJson, collapsedIdsJson;
+  std::string itemsJson, selectedIdsJson, collapsedIdsJson, contextMenuTargetId;
   bool allowsMultipleSelection = false, contextHighlightEnabled = true, fileDropEnabled = false;
   int selectionRevision = 0;
   double contentInsetTop = 0, defaultRowHeight = 0;

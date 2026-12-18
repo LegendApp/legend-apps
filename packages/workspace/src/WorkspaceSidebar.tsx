@@ -1,10 +1,10 @@
 import { showContextMenu, type MenuItem } from "@legendapp/spark/context-menu";
 import { revealInFileManager, watch } from "@legendapp/spark/files";
 import { Button } from "@legendapp/spark/ui";
-import { Sidebar, SidebarItem, type SidebarListStyle } from "@legendapp/spark/ui/sidebar";
+import { Sidebar, SidebarItem, type SidebarItemData, type SidebarListStyle } from "@legendapp/spark/ui/sidebar";
 import { SFSymbol } from "@legendapp/spark/ui/symbol";
 import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
-import { PlatformColor, Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { flattenWorkspaceTree, getPathName, isNotFoundError, isSameListing, listWorkspaceDirectory, type DirectoryListing, type WorkspaceTreeRow } from "./fileTree";
 import { showFileActionMenu, type FileActionMenu } from "./fileActionMenu";
 import type { IgnoreScope } from "./gitignore";
@@ -24,12 +24,10 @@ export type WorkspaceSidebarProps = {
   folders: readonly string[];
   /** Enables folder menus (right-click, and the section header's hover button). New File creates `newFileName`. */
   folderMenu?: { newFileName: string; onNewFileError?: (error: unknown) => void; onRemoveFolder: (path: string) => void; windowId: string };
-  /** Rows for other files are shown dimmed and cannot be opened. */
+  /** Only files matching this predicate are shown. */
   isDocumentPath?: (path: string) => boolean;
   listStyle?: SidebarListStyle;
   onError: (error: unknown) => void;
-  /** Called when every expanded folder has its listing, at first after the root folders load. */
-  onListingsReady?: () => void;
   onAddFolder?: () => void;
   onDropFiles?: (paths: readonly string[], directory: string, copy: boolean) => Promise<void>;
   onPreviewFile?: (path: string) => void;
@@ -48,6 +46,10 @@ const sectionHeight = 26;
 // AppKit already leaves space above the first inset section. Keep room for its hover button.
 const firstSectionHeight = 18;
 const indentation = 16;
+// Rows start their chevron this far before the cell: inset cells leave a gap, and source-list rows keep the chevron
+// where a 14 pt disclosure column put it.
+const insetRowOffset = -6;
+const sourceListRowOffset = -1;
 // Lets a save's burst of file events, and its temporary file, settle before reading.
 const refreshDelay = 100;
 
@@ -59,7 +61,7 @@ const folderMenuItems: MenuItem[] = [
 ];
 const rootFolderMenuItems: MenuItem[] = [...folderMenuItems, { type: "separator" }, { type: "action", id: "remove", label: "Remove Folder from Sidebar" }];
 
-export function WorkspaceSidebar({ activePath, colors, fileMenu, files, folderMenu, folders, isDocumentPath, listStyle, onAddFolder, onDropFiles, onError, onListingsReady, onOpenFile, onPreviewFile, onToggleSidebar, outlineContextMenuTarget, ref, showHiddenFiles, titleBarHeight }: WorkspaceSidebarProps) {
+export function WorkspaceSidebar({ activePath, colors, fileMenu, files, folderMenu, folders, isDocumentPath, listStyle, onAddFolder, onDropFiles, onError, onOpenFile, onPreviewFile, onToggleSidebar, outlineContextMenuTarget, ref, showHiddenFiles, titleBarHeight }: WorkspaceSidebarProps) {
   const [contextMenuPath, setContextMenuPath] = useState<string | null>(null);
   const contextMenuOpen = useRef(false);
   const [listings, setListings] = useState<ReadonlyMap<string, DirectoryListing>>(new Map());
@@ -81,11 +83,6 @@ export function WorkspaceSidebar({ activePath, colors, fileMenu, files, folderMe
   /** Requests a background read of the loaded directories. */
   const refreshRef = useRef(() => {});
   useImperativeHandle(ref, () => ({ refresh: () => refreshRef.current() }), []);
-
-  const listingsReady = rows.every(row => !row.expanded || listings.has(row.path));
-  useEffect(() => {
-    if (listingsReady) onListingsReady?.();
-  }, [listingsReady, onListingsReady]);
 
   useEffect(() => {
     for (const row of rows) {
@@ -195,9 +192,45 @@ export function WorkspaceSidebar({ activePath, colors, fileMenu, files, folderMe
         folderMenu.onRemoveFolder(path);
     }
   });
-  const openable = (row: WorkspaceTreeRow) => row.isDirectory || !isDocumentPath || isDocumentPath(row.path);
+  // Only folders and files the window can open are listed.
+  const shownRows = useMemo(() => rows.filter(row => row.isDirectory || !isDocumentPath || isDocumentPath(row.path)), [isDocumentPath, rows]);
+  const rowsById = useMemo(() => new Map(shownRows.map(row => [row.path, row])), [shownRows]);
+  const inset = listStyle === "inset";
+  // The native list draws the file and folder rows and recycles their cells, so a large folder costs no React rows.
+  // Only the root folders' section headers, with their hover controls, are React rows.
+  const headers = useMemo(() => shownRows.filter(isSectionHeader), [shownRows]);
+  const items = useMemo<SidebarItemData[]>(() => {
+    const color = hexColor(colors.foreground);
+    const muted = hexColor(colors.muted);
+    const folderColor = hexColor(colors.primary ?? colors.muted);
+    return shownRows.map(row => {
+      const label = row.name || row.path;
+      if (isSectionHeader(row)) return { id: row.path, label, selectable: false };
+      return {
+        id: row.path,
+        label,
+        selectable: !row.isDirectory,
+        color,
+        disclosure: row.isDirectory ? row.expanded ? "expanded" : "collapsed" : "none",
+        disclosureColor: muted,
+        // Roots of a folder section sit at depth 1; loose files sit at depth 0 beside them.
+        indent: Math.max(0, row.depth - 1) * indentation + (inset ? insetRowOffset : sourceListRowOffset),
+        symbol: row.isDirectory ? "folder" : "doc.text",
+        symbolColor: row.isDirectory ? folderColor : muted,
+      };
+    });
+  }, [colors.foreground, colors.muted, colors.primary, inset, shownRows]);
+  const contextMenu = (row: WorkspaceTreeRow) => {
+    if (openFolderMenu && row.isDirectory) return (position: { x: number; y: number }) => { openFolderMenu(row.path, position).catch(onError); };
+    if (!row.isDirectory && fileMenu && (fileMenu.isFilePath?.(row.path) ?? true)) {
+      return (position: { x: number; y: number }) => {
+        showFileActionMenu(fileMenu, row.path, position, options => presentContextMenu(row.path, options)).catch(fileMenu.onError);
+      };
+    }
+  };
   // The native list selects only file rows it can open; the open document is selected when it is in the tree.
-  const selectedId = rows.some(row => row.path === activePath && !row.isDirectory && openable(row)) ? activePath : null;
+  const activeRow = activePath === null ? undefined : rowsById.get(activePath);
+  const selectedId = activeRow && !activeRow.isDirectory ? activePath : null;
 
   return (
     <View style={styles.root}>
@@ -211,49 +244,59 @@ export function WorkspaceSidebar({ activePath, colors, fileMenu, files, folderMe
       ) : null}
       <Sidebar
         contextHighlightEnabled={!outlineContextMenuTarget}
+        contextMenuTargetId={contextMenuPath}
         defaultRowHeight={rowHeight}
+        items={items}
         listStyle={listStyle}
+        onContextMenu={({ id, windowPosition }) => {
+          const row = rowsById.get(id);
+          if (row) contextMenu(row)?.(windowPosition);
+        }}
+        onExpandedChange={({ id }) => { if (rowsById.get(id)?.isDirectory) toggle(id); }}
         onSelectionChange={({ id }) => { if (id && id !== activePath) (onPreviewFile ?? onOpenFile)(id); }}
         onFileDrop={onDropFiles && (({ id, paths, duplicate }) => {
-          const row = rows.find(row => row.path === id);
+          const row = rowsById.get(id);
           if (!row) return;
           const directory = row.isDirectory ? id : row.parent ?? (id.slice(0, id.lastIndexOf("/")) || "/");
           onDropFiles(paths, directory, duplicate).catch(fileMenu?.onError ?? onError);
         })}
         onDoubleClick={onPreviewFile && (({ id }) => {
-          if (rows.some(row => row.path === id && !row.isDirectory && openable(row))) onOpenFile(id);
+          const row = rowsById.get(id);
+          if (row && !row.isDirectory) onOpenFile(id);
         })}
         selectedId={selectedId}
         style={styles.list}
       >
-        {rows.map((row, index) => {
-          if (!row.isDirectory && isDocumentPath && !isDocumentPath(row.path)) return null;
-          const header = row.depth === 0 && row.isDirectory && folders.includes(row.path);
-          const firstInsetSection = index === 0 && listStyle === "inset";
-          const onMenu = openFolderMenu && row.isDirectory ? (position: { x: number; y: number }) => {
-            openFolderMenu(row.path, position).catch(onError);
-          } : undefined;
+        {headers.map((row, index) => {
+          const compact = index === 0 && inset;
+          const onMenu = contextMenu(row);
           return (
             <SidebarItem
               id={row.path}
               key={row.path}
-              onContextMenu={onMenu ? event => onMenu(event.windowPosition)
-                : !row.isDirectory && fileMenu && (fileMenu.isFilePath?.(row.path) ?? true)
-                  ? event => { showFileActionMenu(fileMenu, row.path, event.windowPosition, options => presentContextMenu(row.path, options)).catch(fileMenu.onError); }
-                  : undefined}
-              rowHeight={header ? (firstInsetSection ? firstSectionHeight : sectionHeight) : rowHeight}
-              selectable={!row.isDirectory && openable(row)}
+              onContextMenu={onMenu && (event => onMenu(event.windowPosition))}
+              rowHeight={compact ? firstSectionHeight : sectionHeight}
+              selectable={false}
             >
-              {header
-                ? <SectionHeader colors={colors} compact={firstInsetSection} inset={listStyle === "inset"} onMenu={onMenu} row={row} onPress={() => toggle(row.path)} />
-                : <TreeRow colors={colors} inset={listStyle === "inset"} openable={openable(row)} row={row} onToggle={() => toggle(row.path)} />}
-              {contextMenuPath === row.path ? <View pointerEvents="none" style={styles.contextMenuOutline} /> : null}
+              <SectionHeader colors={colors} compact={compact} inset={inset} onMenu={onMenu} row={row} onPress={() => toggle(row.path)} />
             </SidebarItem>
           );
         })}
       </Sidebar>
     </View>
   );
+}
+
+/** A workspace folder's root row heads its section. */
+function isSectionHeader(row: WorkspaceTreeRow) {
+  return row.depth === 0 && row.isDirectory;
+}
+
+/** Native rows take #RRGGBB or #RRGGBBAA colors; others fall back to the system's. */
+function hexColor(color: string) {
+  const hex = /^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.exec(color)?.[1];
+  if (!hex) return undefined;
+  return `#${hex.length <= 4 ? [...hex].map(digit => digit + digit).join("") : hex}`;
 }
 
 /** A root folder, as a sidebar section whose chevron and menu button show on hover; the chevron also shows while collapsed. */
@@ -301,66 +344,7 @@ function SectionHeader({ colors, compact, inset, onMenu, onPress, row }: {
   );
 }
 
-function TreeRow({ colors, inset, onToggle, openable, row }: { colors: WorkspaceColors; inset: boolean; onToggle: () => void; openable: boolean; row: WorkspaceTreeRow }) {
-  const content = (
-    <>
-      <View style={[styles.disclosure, inset && styles.insetDisclosure]}>
-        {row.isDirectory ? <SFSymbol color={colors.muted} name={row.expanded ? "chevron.down" : "chevron.right"} size={10} /> : null}
-      </View>
-      <View style={styles.icon}>
-        <SFSymbol
-          color={row.isDirectory ? colors.primary ?? colors.muted : withAlpha(colors.muted, openable ? 1 : 0.6)}
-          name={row.isDirectory ? "folder" : openable ? "doc.text" : "doc"}
-          size={14}
-        />
-      </View>
-      <Text numberOfLines={1} style={[styles.name, { color: openable ? colors.foreground : colors.muted }]}>{row.name}</Text>
-    </>
-  );
-  // Roots of a folder section sit at depth 1; loose files sit at depth 0 beside them.
-  const style = [styles.row, inset && styles.insetRow, { paddingLeft: Math.max(0, row.depth - 1) * indentation }];
-  return row.isDirectory
-    ? (
-      <View style={style}>
-        {content}
-        <Button
-          accessibilityLabel={`${row.expanded ? "Collapse" : "Expand"} ${row.name}`}
-          onPress={onToggle}
-          size="small"
-          style={styles.folderButton}
-          variant="borderless"
-        >
-          {" "}
-        </Button>
-      </View>
-    )
-    : <View accessibilityLabel={row.name} accessibilityState={{ disabled: !openable }} accessible style={style}>{content}</View>;
-}
-
 const styles = StyleSheet.create({
-  contextMenuOutline: {
-    position: "absolute",
-    top: 1,
-    right: 2,
-    bottom: 1,
-    left: 2,
-    borderColor: PlatformColor("controlAccentColor"),
-    borderRadius: 6,
-    borderWidth: 2,
-  },
-  disclosure: {
-    alignItems: "center",
-    height: rowHeight,
-    justifyContent: "center",
-    width: 14,
-  },
-  folderButton: {
-    position: "absolute",
-    top: 0,
-    left: 0,
-    width: "100%",
-    height: "100%",
-  },
   firstSection: {
     height: firstSectionHeight,
     paddingTop: 0,
@@ -369,19 +353,6 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     paddingLeft: trafficLightsWidth,
-  },
-  icon: {
-    alignItems: "center",
-    height: rowHeight,
-    justifyContent: "center",
-    marginRight: 5,
-    width: 16,
-  },
-  insetDisclosure: {
-    width: 16,
-  },
-  insetRow: {
-    marginLeft: -6,
   },
   insetSection: {
     marginLeft: -9,
@@ -393,18 +364,8 @@ const styles = StyleSheet.create({
   list: {
     flex: 1,
   },
-  name: {
-    flexShrink: 1,
-    fontSize: 13,
-  },
   root: {
     flex: 1,
-  },
-  row: {
-    alignItems: "center",
-    flexDirection: "row",
-    height: rowHeight,
-    paddingRight: 8,
   },
   section: {
     alignItems: "center",
