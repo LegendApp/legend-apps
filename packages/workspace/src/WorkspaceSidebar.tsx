@@ -19,6 +19,8 @@ export type WorkspaceSidebarRef = { refresh: () => void };
 export type WorkspaceSidebarProps = {
   activePath: string | null;
   colors: WorkspaceColors;
+  /** Start directory reads immediately, but hold their rows while the window restores. */
+  deferListingsUntil?: Promise<void>;
   fileMenu?: FileActionMenu;
   files: readonly string[];
   folders: readonly string[];
@@ -61,7 +63,7 @@ const folderMenuItems: MenuItem[] = [
 ];
 const rootFolderMenuItems: MenuItem[] = [...folderMenuItems, { type: "separator" }, { type: "action", id: "remove", label: "Remove Folder from Sidebar" }];
 
-export function WorkspaceSidebar({ activePath, colors, fileMenu, files, folderMenu, folders, isDocumentPath, listStyle, onAddFolder, onDropFiles, onError, onOpenFile, onPreviewFile, onToggleSidebar, outlineContextMenuTarget, ref, showHiddenFiles, titleBarHeight }: WorkspaceSidebarProps) {
+export function WorkspaceSidebar({ activePath, colors, deferListingsUntil, fileMenu, files, folderMenu, folders, isDocumentPath, listStyle, onAddFolder, onDropFiles, onError, onOpenFile, onPreviewFile, onToggleSidebar, outlineContextMenuTarget, ref, showHiddenFiles, titleBarHeight }: WorkspaceSidebarProps) {
   const [contextMenuPath, setContextMenuPath] = useState<string | null>(null);
   const contextMenuOpen = useRef(false);
   const [listings, setListings] = useState<ReadonlyMap<string, DirectoryListing>>(new Map());
@@ -90,11 +92,14 @@ export function WorkspaceSidebar({ activePath, colors, fileMenu, files, folderMe
       loading.current.add(row.path);
       listWorkspaceDirectory(row.path, row.parent ? listings.get(row.parent)?.scopes : [])
         .catch((error: unknown) => { onError(error); return { entries: [], scopes: [] }; })
-        .then(listing => { setListings(current => new Map(current).set(row.path, listing)); })
+        .then(async listing => {
+          if (deferListingsUntil) await deferListingsUntil.catch(onError);
+          setListings(current => new Map(current).set(row.path, listing));
+        })
         // The directory or its parents' ignore rules may have changed while it loaded.
         .finally(() => { loading.current.delete(row.path); refreshRef.current(); });
     }
-  }, [listings, onError, rows]);
+  }, [deferListingsUntil, listings, onError, rows]);
 
   // A watch event only says that something under a folder changed, saves of open files included. So every loaded
   // directory, collapsed ones too, is read again while rows stay mounted, and only different listings replace them.

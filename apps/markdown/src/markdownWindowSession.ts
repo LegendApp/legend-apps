@@ -15,6 +15,23 @@ export type MarkdownWindowSession = {
 
 export const unadoptedMarkdownWindows = new Map<string, MarkdownWindowSession>();
 
+// Window props cross the native bridge, so keep the pending promise here, keyed by the restored window.
+const sidebarRestoration = new Map<string, Promise<void>>();
+
+export function pendingSidebarRestoration(id: string) {
+  return sidebarRestoration.get(id);
+}
+
+export function deferRestoredSidebar(id: string) {
+  let release!: () => void;
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  sidebarRestoration.set(id, pending);
+  return () => {
+    if (sidebarRestoration.get(id) === pending) sidebarRestoration.delete(id);
+    release();
+  };
+}
+
 const sessionFile = "open-windows.json";
 const editorId = new RegExp(`^${editorWindowIdentifier}(?:-[1-9][0-9]*)?$`);
 

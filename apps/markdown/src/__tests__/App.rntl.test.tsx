@@ -10,7 +10,7 @@ import { markdownMenuConfig, markdownNativeTextFocused$ } from "../markdownMenus
 import { newMarkdownDocumentLaunchArgument } from "../markdownFiles";
 import { addWindowListener, closeWindow, listWindows, showWindow } from "@legendapp/spark/windows";
 import { trackDocumentWindow } from "@legend-apps/workspace";
-import { readMarkdownWindowSession, stageMarkdownWindowSession, unadoptedMarkdownWindows } from "../markdownWindowSession";
+import { pendingSidebarRestoration, readMarkdownWindowSession, stageMarkdownWindowSession, unadoptedMarkdownWindows } from "../markdownWindowSession";
 import { openMarkdownEditorWindow } from "../markdownWindows";
 const mockAddRecentDocumentOpenListener = subscribeToOpenRequests as jest.MockedFunction<typeof subscribeToOpenRequests>;
 const mockAddWindowClosedListener = addAppListener as jest.MockedFunction<typeof addAppListener>;
@@ -174,6 +174,27 @@ describe("App markdown shell actions", () => {
         });
         return opened;
     }
+    it.each(["finish", "unmount", "error"])("releases restored sidebar rows on %s", async reason => {
+        const session = { id: editorWindowIdentifier, layout: null, files: ["/team/a.md"], folders: ["/team"], sidebarOpen: true, workspacePath: null };
+        jest.mocked(readMarkdownWindowSession).mockReturnValueOnce([session]);
+        trackOpenedWindows();
+        let finish!: () => void;
+        const report = jest.spyOn(console, "error").mockImplementation(() => {});
+        jest.mocked(finishWindowRestoration).mockImplementationOnce(() => new Promise<void>((resolve, reject) => {
+            finish = reason === "error" ? () => reject(new Error("restoration failed")) : resolve;
+        }));
+        const view = await render(<App />);
+        await waitFor(() => expect(finishWindowRestoration).toHaveBeenCalledTimes(1));
+        const ready = pendingSidebarRestoration(session.id);
+        expect(ready).toBeDefined();
+        if (reason === "unmount") await view.unmount();
+        else finish();
+        await ready;
+        expect(pendingSidebarRestoration(session.id)).toBeUndefined();
+        if (reason === "unmount") finish();
+        if (reason === "error") await waitFor(() => expect(report).toHaveBeenCalledWith("[MarkdownAppController] restoration failed"));
+        report.mockRestore();
+    });
     it("adopts the focused session first, then the rest behind it, before routing a launch file and a live reopen", async () => {
         const first = { id: "markdown-editor-2", layout: null, files: [], folders: ["/team"], sidebarOpen: true, workspacePath: null };
         const second = { ...first, id: "markdown-editor-4", folders: [], sidebarOpen: false };
@@ -302,7 +323,7 @@ describe("App markdown shell actions", () => {
     });
     it("reserves the IDs of sessions that have not opened yet", async () => {
         const behind = { id: "markdown-editor-2", layout: null, files: ["/tmp/behind.md"], folders: [], sidebarOpen: false, workspacePath: null };
-        const focused = { ...behind, id: editorWindowIdentifier, files: ["/tmp/focused.md"] };
+        const focused = { ...behind, id: editorWindowIdentifier, files: ["/tmp/focused.md"], folders: ["/tmp"], sidebarOpen: true };
         jest.mocked(readMarkdownWindowSession).mockReturnValueOnce([behind, focused]);
         let finishOpening!: () => void;
         mockOpenMarkdownEditorWindow.mockResolvedValueOnce(undefined as any)
@@ -310,6 +331,7 @@ describe("App markdown shell actions", () => {
         await render(<App />);
         await waitFor(() => expect(mockOpenMarkdownEditorWindow).toHaveBeenCalledTimes(2));
         expect([...unadoptedMarkdownWindows.keys()]).toEqual([behind.id]);
+        expect(pendingSidebarRestoration(focused.id)).toBeUndefined();
         await act(async () => finishOpening());
         await waitFor(() => expect(finishWindowRestoration).toHaveBeenCalledTimes(1));
         expect(unadoptedMarkdownWindows.size).toBe(0);

@@ -88,7 +88,7 @@ import {
 } from "./useMarkdownWindows";
 import { editorWindowIdentifier } from "./appConstants";
 import { getDirectory, getFilename, getLaunchMarkdownFile, isMarkdownPath, shouldLaunchNewMarkdownDocument } from "./markdownFiles";
-import { captureMarkdownWindow, restoreMarkdownPanes } from "./markdownWindowSession";
+import { captureMarkdownWindow, pendingSidebarRestoration, restoreMarkdownPanes } from "./markdownWindowSession";
 import { markdownContentMinWidth, markdownSidebarWidth, openMarkdownFolder, registerMarkdownFolderWindow, type MarkdownEditorWindowProps } from "./markdownWindows";
 import {
   applyMarkdownThemeSetting,
@@ -286,6 +286,7 @@ export function MarkdownEditorWindow({ files, folders, launchArguments, session,
   // list in the background and fill in afterwards.
   const [startupWaits] = useState(() => new Set(
     Object.values(initialPanes.panes).flatMap(({ active }) => active && isFileTab(active) ? [active] : [])));
+  const [sidebarReady] = useState(() => session && startupWaits.size ? pendingSidebarRestoration(session.id) : undefined);
   const [startupPending, setStartupPending] = useState(() => startupWaits.size > 0);
   const settleStartup = useCallback((path: string) => {
     if (startupWaits.delete(path) && startupWaits.size === 0) setStartupPending(false);
@@ -852,6 +853,7 @@ export function MarkdownEditorWindow({ files, folders, launchArguments, session,
         <WorkspaceSidebar
           activePath={currentFile}
           colors={workspaceColors}
+          deferListingsUntil={sidebarReady}
           fileMenu={fileMenu}
           files={workspace.state.files}
           folderMenu={{ newFileName: newMarkdownFileName, onNewFileError: reportNewFileError, onRemoveFolder: workspace.removeFolder, windowId }}

@@ -22,7 +22,7 @@ import { allowedWithoutEditorFocus, getMarkdownMenuConfig, markdownMenuState$, m
 import { getMarkdownPluginCommands, useMarkdownPluginCommands } from "./markdownPluginHost";
 import { personalPlugins } from "./markdownPersonalPlugins";
 import { applyMarkdownThemeSetting, toggleMarkdownBacklinksOpenSetting } from "./markdownSettings";
-import { isMarkdownEditorWindowId, preloadMarkdownWindow, readMarkdownWindowSession, stageMarkdownWindowSession, unadoptedMarkdownWindows, type MarkdownWindowSession } from "./markdownWindowSession";
+import { deferRestoredSidebar, isMarkdownEditorWindowId, preloadMarkdownWindow, readMarkdownWindowSession, stageMarkdownWindowSession, unadoptedMarkdownWindows, type MarkdownWindowSession } from "./markdownWindowSession";
 import { unregisterMarkdownWindowQuitGuard, useMarkdownAppExit, whileOpeningMarkdownEditors } from "./useMarkdownDocumentEvents";
 import { loadMarkdownUserThemesSync } from "./userThemes";
 import {
@@ -151,6 +151,12 @@ function createMarkdownStartup() {
   const startupFiles = new Set<string>();
   let openRequests = Promise.resolve();
   let persistSession = false;
+  let releaseSidebar: (() => void) | undefined;
+
+  function finishSidebar() {
+    releaseSidebar?.();
+    releaseSidebar = undefined;
+  }
 
   function afterInitialOpen(action: () => Promise<void>) {
     const request = openRequests.then(() => initialOpen).then(action);
@@ -178,6 +184,9 @@ function createMarkdownStartup() {
         if (focused) sessions.unshift(focused);
         for (const session of sessions) unadoptedMarkdownWindows.set(session.id, session);
         for (const session of sessions) {
+          // A slow secondary window must never delay the focused window's files.
+          finishSidebar();
+          if (session.sidebarOpen && session.folders.length) releaseSidebar = deferRestoredSidebar(session.id);
           try {
             await openMarkdownEditorWindow({ windowId: session.id, session }, session === focused ? undefined : focused?.id);
             unadoptedMarkdownWindows.delete(session.id);
@@ -195,12 +204,17 @@ function createMarkdownStartup() {
         await openMarkdownEditorWindow({ launchArguments, files });
       }
     } finally {
-      await finishWindowRestoration();
+      try {
+        await finishWindowRestoration();
+      } finally {
+        finishSidebar();
+      }
     }
     persistSession = restoresSession;
   }
 
   return {
+    finishSidebar,
     async onInitialOpen(launchArguments: string[] | undefined, controller: DocumentAppController) {
       await (initialOpen ??= whileOpeningMarkdownEditors(() => restore(launchArguments)));
       controller.setDocumentWindowOpen(true);
@@ -237,6 +251,7 @@ function createMarkdownStartup() {
 
 export function App({ launchArguments }: MarkdownAppProps) {
   const [startup] = useState(createMarkdownStartup);
+  useEffect(() => startup.finishSidebar, [startup]);
   useMarkdownAppExit(reportMarkdownAppControllerError, startup.stage);
   const menuState = useValue(markdownMenuState$);
   const editorFocused = useFocusedDocumentWindowId() !== null;

@@ -380,6 +380,24 @@ describe("WorkspaceSidebar", () => {
   const settle = () => act(() => new Promise<void>(resolve => setTimeout(resolve, 200)));
   const changeOnDisk = async () => { await notify(); await settle(); };
   const names = () => labels().map(([label]) => label);
+  it("reads immediately, holds the first rows, then reconciles a change during restoration", async () => {
+    let release!: () => void;
+    const ready = new Promise<void>(resolve => { release = resolve; });
+    await act(async () => {
+      renderer = create(<WorkspaceSidebar activePath={null} colors={colors} deferListingsUntil={ready}
+        files={[]} folders={["/repo"]} onError={onError} onOpenFile={jest.fn()} titleBarHeight={36} />);
+    });
+    expect(list).toHaveBeenCalledWith("/repo");
+    expect(names()).not.toContain("notes.md");
+    mockTree["/repo/added.md"] = "";
+    await changeOnDisk();
+    expect(names()).not.toContain("added.md");
+    await act(async () => release());
+    expect(names()).toContain("notes.md");
+    await settle();
+    expect(names()).toContain("added.md");
+  });
+
   /** Holds the next listing of `directory` until released, with the names it had when it was read. */
   const holdListing = (directory: string) => {
     const read = jest.mocked(list).getMockImplementation()!;
