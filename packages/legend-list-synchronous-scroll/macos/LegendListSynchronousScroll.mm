@@ -137,8 +137,8 @@ RCTScrollViewComponentView *findScrollView(NSView *root, NSInteger tag) {
     if (!_eventEmitter) return;
     auto &emitter = static_cast<const LegendListSynchronousScrollEventEmitter &>(*_eventEmitter);
     emitter.onPrepare({
-        .active = active,
-        .landed = landed,
+        .active = static_cast<bool>(active),
+        .landed = static_cast<bool>(landed),
         .offset = NSMinY(_targetViewport),
         .currentOffset = _scroll.contentOffset.y,
     });
