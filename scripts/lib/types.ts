@@ -31,6 +31,7 @@ export type AppManifest = {
   hostWindow?: {
     macos?: {
       hidden?: boolean;
+      windowless?: boolean;
       startupBackgroundColors?: {
         dark: string;
         light: string;

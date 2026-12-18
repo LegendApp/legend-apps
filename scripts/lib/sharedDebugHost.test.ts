@@ -12,6 +12,7 @@ test("all app profiles preserve separate native identities, storage names and re
     const app = appIds[index];
     assert.ok(profile.entry.endsWith(`/spark/${app}-shared-debug/index.ts`));
     assert.equal(profile.infoPlist.LegendAppId, app);
+    assert.equal(profile.infoPlist.SparkLifecycleConfiguration.mainWindow.windowless, app === "markdown" ? true : undefined);
     assert.equal(profile.infoPlist.SparkLifecycleConfiguration.mainWindow.hidden, ["markdown", "code", "slides"].includes(app));
   }
   const music = profiles[appIds.indexOf("music")].infoPlist;

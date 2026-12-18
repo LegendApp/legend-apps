@@ -103,6 +103,7 @@ export function sparkConfig(manifest: AppManifest, mode: "dev" | "release" = "de
         ],
         mainWindow: {
           hidden: manifest.hostWindow?.macos?.hidden ?? false,
+          ...(manifest.hostWindow?.macos?.windowless ? { windowless: true } : {}),
           autosaveName: manifest.id === "music" ? "MainWindow" : `RCTAppDelegateMainWindow.${manifest.id}`,
           ...(manifest.hostWindow?.macos?.startupBackgroundColors ? { backgroundColors: manifest.hostWindow.macos.startupBackgroundColors } : {}),
           ...(["music", "chat-history", "git", "photos"].includes(manifest.id) ? { closeBehavior: "hide" } : {}),

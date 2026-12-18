@@ -15,6 +15,7 @@ const manifest = {
   hostWindow: {
     macos: {
       hidden: true,
+      windowless: true,
     },
   },
   recentDocuments: { macos: true },

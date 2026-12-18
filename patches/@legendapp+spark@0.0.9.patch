@@ -1,3 +1,73 @@
+diff --git a/vendor/node_modules/@legendapp/spark-desktop-host/AppDelegate.mm b/vendor/node_modules/@legendapp/spark-desktop-host/AppDelegate.mm
+index 67c06b2ec736109f384b94a4076a51d7e51da84b..3dea166fefc4043b11e0a63a4015aaa795ae2dbb 100644
+--- a/vendor/node_modules/@legendapp/spark-desktop-host/AppDelegate.mm
++++ b/vendor/node_modules/@legendapp/spark-desktop-host/AppDelegate.mm
+@@ -19,5 +19,6 @@ @interface AppDelegate () <NSWindowDelegate, RCTSurfacePresenterObserver>
+ @property (nonatomic, assign) BOOL sparkPrimaryInstance;
+ @property (nonatomic, weak) NSWindow *sparkLastFocusedWindow;
+ @property (nonatomic, strong) NSColor *sparkStartupColor;
++@property (nonatomic, strong) NSView *sparkControllerRoot;
+ @property (nonatomic, weak) RCTSurfacePresenter *sparkDriverPresenter;
+ @end
+@@ -86,6 +87,7 @@ - (void)applicationWillTerminate:(NSNotification *)notification {
+ - (void)sparkPrepareMainWindow {
+   if (self.window) return;
+   NSDictionary *policy = SparkLifecycleConfiguration()[@"mainWindow"] ?: @{};
++  if ([policy[@"windowless"] boolValue] && !SparkTestDriverActive()) return;
+   NSDictionary *options = SparkWindowConfiguration();
+   self.window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 1000, 700)
+     styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskResizable | NSWindowStyleMaskMiniaturizable
+@@ -126,6 +128,12 @@ - (void)sparkPrepareMainWindow {
+ - (void)loadReactNativeWindow:(NSDictionary *)launchOptions {
+   [self sparkPrepareMainWindow];
+   NSView *root = [self.rootViewFactory viewWithModuleName:self.moduleName initialProperties:self.initialProps launchOptions:launchOptions];
++  if (!self.window) {
++    // The hosting view stops its Fabric surface on deallocation. Keep it alive
++    // across document closes even though it has no window to retain it.
++    self.sparkControllerRoot = root;
++    return;
++  }
+   if (SparkTestDriverActive()) [self sparkObserveDriverMounts:self.rootViewFactory.reactHost];
+   root.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+   NSDictionary *options = SparkWindowConfiguration();
+diff --git a/vendor/node_modules/@legendapp/spark-desktop-config/config.d.cts b/vendor/node_modules/@legendapp/spark-desktop-config/config.d.cts
+index 433093bb4ab41dde77f44578a299bce9f6452a10..510170bddfca98414f2a85d1454f12d6699efc76 100644
+--- a/vendor/node_modules/@legendapp/spark-desktop-config/config.d.cts
++++ b/vendor/node_modules/@legendapp/spark-desktop-config/config.d.cts
+@@ -102,6 +102,8 @@ export type MacOSLifecycle = {
+   plugins?: string[];
+   mainWindow?: {
+     hidden?: boolean;
++    /** Keep a controller-only React root alive without creating a main NSWindow. Implies hidden. */
++    windowless?: boolean;
+     glass?: boolean;
+     autosaveName?: string;
+     backgroundColors?: { light: string; dark: string };
+diff --git a/vendor/node_modules/@legendapp/spark-desktop-config/lifecycle.cjs b/vendor/node_modules/@legendapp/spark-desktop-config/lifecycle.cjs
+index 8469b4c719d82b1f8bf574d2c21fe28417b6a473..14b37492e5859a37552dc8628294e448fbd76d4d 100644
+--- a/vendor/node_modules/@legendapp/spark-desktop-config/lifecycle.cjs
++++ b/vendor/node_modules/@legendapp/spark-desktop-config/lifecycle.cjs
+@@ -7,14 +7,18 @@ function validateLifecycle(value = {}) {
+   const window = value.mainWindow ?? {};
+   if (!window || typeof window !== "object" || Array.isArray(window)) throw new Error("lifecycle.mainWindow must be an object");
+   const enums = { closeBehavior: ["close", "hide", "request"], reopenBehavior: ["default", "manual", "visibleWindows"], toolbarStyle: ["unified", "expanded"], titlebarSeparatorStyle: ["automatic", "none", "line", "shadow"] };
+-  for (const key of Object.keys(window)) if (!["hidden", "glass", "autosaveName", "backgroundColors", ...Object.keys(enums)].includes(key)) throw new Error(`Unknown mainWindow option: ${key}`);
+-  for (const key of ["hidden", "glass"]) if (window[key] !== undefined && typeof window[key] !== "boolean") throw new Error(`${key} must be a boolean`);
++  for (const key of Object.keys(window)) if (!["hidden", "windowless", "glass", "autosaveName", "backgroundColors", ...Object.keys(enums)].includes(key)) throw new Error(`Unknown mainWindow option: ${key}`);
++  for (const key of ["hidden", "windowless", "glass"]) if (window[key] !== undefined && typeof window[key] !== "boolean") throw new Error(`${key} must be a boolean`);
+   for (const [key, values] of Object.entries(enums)) if (window[key] !== undefined && !values.includes(window[key])) throw new Error(`Invalid ${key}`);
+   if (window.autosaveName !== undefined && (typeof window.autosaveName !== "string" || !window.autosaveName.length)) throw new Error("autosaveName must be a nonempty string");
+   if (window.backgroundColors !== undefined) {
+     const colors = window.backgroundColors;
+     if (!colors || typeof colors !== "object" || Array.isArray(colors) || Object.keys(colors).some(key => !["light", "dark"].includes(key)) || ["light", "dark"].some(key => typeof colors[key] !== "string" || !/^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/.test(colors[key]))) throw new Error("backgroundColors needs light and dark hex colors");
+   }
++  if (window.windowless) {
++    if (window.hidden === false) throw new Error("A windowless mainWindow cannot set hidden to false");
++    return { ...value, mainWindow: { ...window, hidden: true } };
++  }
+   return value;
+ }
+ module.exports = { validateLifecycle };
 diff --git a/vendor/node_modules/@legendapp/spark-desktop-windows/macos/RNDesktopWindows.mm b/vendor/node_modules/@legendapp/spark-desktop-windows/macos/RNDesktopWindows.mm
 index 567fa444b8ca..25435617a7ff 100644
 --- a/vendor/node_modules/@legendapp/spark-desktop-windows/macos/RNDesktopWindows.mm
