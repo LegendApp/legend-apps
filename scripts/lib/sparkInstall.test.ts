@@ -495,12 +495,13 @@ export function assertSupportedPlatform() {}
 import path from "node:path";
 import { rootDir } from "./apps";
 export function sparkWorkspace(id) { return path.join(rootDir, id); }
+export function codeDevGrammarWorkspace() {}
 export function prepareSparkWorkspace(manifest) {
   fs.appendFileSync(path.join(rootDir, "prepared"), manifest.id + "\\n");
   return path.join(rootDir, manifest.id);
 }
 `);
-  for (const file of ["spark-app.ts", "spark-warm.ts", "lib/localSpark.cjs", "lib/sparkInstall.ts"]) {
+  for (const file of ["spark-app.ts", "spark-warm.ts", "lib/localSpark.cjs", "lib/sparkInstall.ts", "lib/enrichedMarkdownRaTeX.ts"]) {
     f.write(`scripts/${file}`, fs.readFileSync(path.resolve("scripts", file), "utf8"));
   }
   const sdk = path.join(f.repoRoot, "node_modules/@legendapp/spark");
@@ -705,6 +706,7 @@ test("diff pods macos dispatches to shared-host prebuild with zero app builds", 
     import path from "node:path";
     import { rootDir } from "./apps";
     export const sparkWorkspace = id => path.join(rootDir, "shell/.legend/spark", id);
+    export function codeDevGrammarWorkspace() {}
     export function prepareSparkWorkspace(manifest, mode, project) {
       fs.mkdirSync(path.join(project, ".spark"), { recursive: true });
       fs.writeFileSync(path.join(project, "config-input.json"), JSON.stringify(manifest));
