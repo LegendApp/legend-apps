@@ -8871,11 +8871,12 @@ function handleLayout(ctx, layoutParam, setCanRender) {
     }
     checkThresholds(ctx);
     if (state) {
+      const crossAxisTolerance = 10;
       const crossAxisPadding = state.props.horizontal ? (state.props.stylePaddingTop || 0) + (state.props.stylePaddingBottom || 0) : (state.props.stylePaddingLeft || 0) + (state.props.stylePaddingRight || 0);
       const availableSize = otherAxisSize - crossAxisPadding;
-      state.Aa = availableSize < 10;
+      state.Aa = availableSize < crossAxisTolerance;
       const itemSize = peek$(ctx, "otherAxisSize");
-      const staleSize = itemSize > availableSize || state.props.horizontal && itemSize < availableSize;
+      const staleSize = itemSize > availableSize || state.props.horizontal && availableSize - itemSize >= crossAxisTolerance;
       if (!state.Aa && staleSize && otherAxisSize !== itemSize) {
         set$(ctx, "otherAxisSize", void 0);
       }
