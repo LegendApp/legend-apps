@@ -62,7 +62,7 @@ export function useLocalSpark(checkout: string, root = rootDir) {
   const manifest = read(manifestFile);
   const patches = Object.entries<string>(manifest.patchedDependencies ?? {}).filter(([, file]) => file !== manifestPatch);
   const published = patches.find(([key]) => key.startsWith("@legendapp/spark@"))?.[1];
-  const rebased = published && rebasePatch(path.join(root, published), archive);
+  const rebased = published ? rebasePatch(path.join(root, published), archive) : undefined;
   const originals = [manifestFile, path.join(root, "bun.lock"), localPatch]
     .map(file => [file, fs.existsSync(file) ? fs.readFileSync(file) : undefined] as const);
   manifest.dependencies["@legendapp/spark"] = manifest.overrides["@legendapp/spark"] = `file:${archive}`;

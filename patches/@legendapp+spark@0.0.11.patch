@@ -1,88 +1,8 @@
-diff --git a/vendor/node_modules/@legendapp/spark-desktop-host/AppDelegate.mm b/vendor/node_modules/@legendapp/spark-desktop-host/AppDelegate.mm
-index 67c06b2ec736109f384b94a4076a51d7e51da84b..3dea166fefc4043b11e0a63a4015aaa795ae2dbb 100644
---- a/vendor/node_modules/@legendapp/spark-desktop-host/AppDelegate.mm
-+++ b/vendor/node_modules/@legendapp/spark-desktop-host/AppDelegate.mm
-@@ -19,5 +19,6 @@ @interface AppDelegate () <NSWindowDelegate, RCTSurfacePresenterObserver>
- @property (nonatomic, assign) BOOL sparkPrimaryInstance;
- @property (nonatomic, weak) NSWindow *sparkLastFocusedWindow;
- @property (nonatomic, strong) NSColor *sparkStartupColor;
-+@property (nonatomic, strong) NSView *sparkControllerRoot;
- @property (nonatomic, weak) RCTSurfacePresenter *sparkDriverPresenter;
- @end
-@@ -86,6 +87,7 @@ - (void)applicationWillTerminate:(NSNotification *)notification {
- - (void)sparkPrepareMainWindow {
-   if (self.window) return;
-   NSDictionary *policy = SparkLifecycleConfiguration()[@"mainWindow"] ?: @{};
-+  if ([policy[@"windowless"] boolValue] && !SparkTestDriverActive()) return;
-   NSDictionary *options = SparkWindowConfiguration();
-   self.window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 1000, 700)
-     styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskResizable | NSWindowStyleMaskMiniaturizable
-@@ -126,6 +128,12 @@ - (void)sparkPrepareMainWindow {
- - (void)loadReactNativeWindow:(NSDictionary *)launchOptions {
-   [self sparkPrepareMainWindow];
-   NSView *root = [self.rootViewFactory viewWithModuleName:self.moduleName initialProperties:self.initialProps launchOptions:launchOptions];
-+  if (!self.window) {
-+    // The hosting view stops its Fabric surface on deallocation. Keep it alive
-+    // across document closes even though it has no window to retain it.
-+    self.sparkControllerRoot = root;
-+    return;
-+  }
-   if (SparkTestDriverActive()) [self sparkObserveDriverMounts:self.rootViewFactory.reactHost];
-   root.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
-   NSDictionary *options = SparkWindowConfiguration();
-diff --git a/vendor/node_modules/@legendapp/spark-desktop-config/config.d.cts b/vendor/node_modules/@legendapp/spark-desktop-config/config.d.cts
-index 433093bb4ab41dde77f44578a299bce9f6452a10..510170bddfca98414f2a85d1454f12d6699efc76 100644
---- a/vendor/node_modules/@legendapp/spark-desktop-config/config.d.cts
-+++ b/vendor/node_modules/@legendapp/spark-desktop-config/config.d.cts
-@@ -102,6 +102,8 @@ export type MacOSLifecycle = {
-   plugins?: string[];
-   mainWindow?: {
-     hidden?: boolean;
-+    /** Keep a controller-only React root alive without creating a main NSWindow. Implies hidden. */
-+    windowless?: boolean;
-     glass?: boolean;
-     autosaveName?: string;
-     backgroundColors?: { light: string; dark: string };
-diff --git a/vendor/node_modules/@legendapp/spark-desktop-config/lifecycle.cjs b/vendor/node_modules/@legendapp/spark-desktop-config/lifecycle.cjs
-index 8469b4c719d82b1f8bf574d2c21fe28417b6a473..14b37492e5859a37552dc8628294e448fbd76d4d 100644
---- a/vendor/node_modules/@legendapp/spark-desktop-config/lifecycle.cjs
-+++ b/vendor/node_modules/@legendapp/spark-desktop-config/lifecycle.cjs
-@@ -7,14 +7,18 @@ function validateLifecycle(value = {}) {
-   const window = value.mainWindow ?? {};
-   if (!window || typeof window !== "object" || Array.isArray(window)) throw new Error("lifecycle.mainWindow must be an object");
-   const enums = { closeBehavior: ["close", "hide", "request"], reopenBehavior: ["default", "manual", "visibleWindows"], toolbarStyle: ["unified", "expanded"], titlebarSeparatorStyle: ["automatic", "none", "line", "shadow"] };
--  for (const key of Object.keys(window)) if (!["hidden", "glass", "autosaveName", "backgroundColors", ...Object.keys(enums)].includes(key)) throw new Error(`Unknown mainWindow option: ${key}`);
--  for (const key of ["hidden", "glass"]) if (window[key] !== undefined && typeof window[key] !== "boolean") throw new Error(`${key} must be a boolean`);
-+  for (const key of Object.keys(window)) if (!["hidden", "windowless", "glass", "autosaveName", "backgroundColors", ...Object.keys(enums)].includes(key)) throw new Error(`Unknown mainWindow option: ${key}`);
-+  for (const key of ["hidden", "windowless", "glass"]) if (window[key] !== undefined && typeof window[key] !== "boolean") throw new Error(`${key} must be a boolean`);
-   for (const [key, values] of Object.entries(enums)) if (window[key] !== undefined && !values.includes(window[key])) throw new Error(`Invalid ${key}`);
-   if (window.autosaveName !== undefined && (typeof window.autosaveName !== "string" || !window.autosaveName.length)) throw new Error("autosaveName must be a nonempty string");
-   if (window.backgroundColors !== undefined) {
-     const colors = window.backgroundColors;
-     if (!colors || typeof colors !== "object" || Array.isArray(colors) || Object.keys(colors).some(key => !["light", "dark"].includes(key)) || ["light", "dark"].some(key => typeof colors[key] !== "string" || !/^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/.test(colors[key]))) throw new Error("backgroundColors needs light and dark hex colors");
-   }
-+  if (window.windowless) {
-+    if (window.hidden === false) throw new Error("A windowless mainWindow cannot set hidden to false");
-+    return { ...value, mainWindow: { ...window, hidden: true } };
-+  }
-   return value;
- }
- module.exports = { validateLifecycle };
 diff --git a/vendor/node_modules/@legendapp/spark-desktop-windows/macos/RNDesktopWindows.mm b/vendor/node_modules/@legendapp/spark-desktop-windows/macos/RNDesktopWindows.mm
-index 567fa444b8ca..25435617a7ff 100644
+index e99ae3ad8fc8..25435617a7ff 100644
 --- a/vendor/node_modules/@legendapp/spark-desktop-windows/macos/RNDesktopWindows.mm
 +++ b/vendor/node_modules/@legendapp/spark-desktop-windows/macos/RNDesktopWindows.mm
-@@ -294,7 +294,8 @@ - (void)call:(NSString *)method args:(NSString *)json resolve:(RCTPromiseResolve
-       if (args[@"position"] && !screen) { reject(@"E_NOT_FOUND", @"Display is disconnected", nil); return; }
-       if (!screen && saved) for (NSScreen *candidate in NSScreen.screens) if ([SparkPersistentScreenId(candidate) isEqual:saved[@"persistentId"]]) { screen = candidate; break; }
-       if (!screen) screen = parent ? SparkOwningScreen(parent.frame) : SparkPrimaryScreen();
--      NSDictionary *size = args[@"size"] ?: saved[@"bounds"];
-+      // A launch shell already has a frame. Only an explicit position and size replace it together.
-+      NSDictionary *size = restoredShell && !args[@"position"] ? saved[@"bounds"] : args[@"size"] ?: saved[@"bounds"];
-       CGFloat width = size ? [size[@"width"] doubleValue] : 640, height = size ? [size[@"height"] doubleValue] : 480;
-       width = MIN(MAX(width, window.minSize.width), window.maxSize.width); height = MIN(MAX(height, window.minSize.height), window.maxSize.height);
-       NSRect frame = NSMakeRect(NSMidX(screen.visibleFrame) - width / 2, NSMidY(screen.visibleFrame) - height / 2, width, height);
-@@ -307,7 +308,13 @@ - (void)call:(NSString *)method args:(NSString *)json resolve:(RCTPromiseResolve
+@@ -308,7 +308,13 @@ - (void)call:(NSString *)method args:(NSString *)json resolve:(RCTPromiseResolve
        if (parent && ![args[@"modal"] boolValue]) [parent addChildWindow:window ordered:NSWindowAbove];
        objc_setAssociatedObject(window, @selector(call:args:resolve:reject:), [args copy], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
        if (![args[@"show"] isEqual:@NO]) {
@@ -97,345 +17,11 @@ index 567fa444b8ca..25435617a7ff 100644
        } else [window orderOut:nil];
        Event(@"opened", key); Event(@"visibilityChanged", key); resolve(SparkJSON(Info(key, window))); return;
      }
-diff --git a/vendor/node_modules/@legendapp/spark-ui/macos/RNSparkTextInput.mm b/vendor/node_modules/@legendapp/spark-ui/macos/RNSparkTextInput.mm
-index 9d696ffb..e9401252 100644
---- a/vendor/node_modules/@legendapp/spark-ui/macos/RNSparkTextInput.mm
-+++ b/vendor/node_modules/@legendapp/spark-ui/macos/RNSparkTextInput.mm
-@@ -1,5 +1,6 @@
- #import "RNSparkTextInput.h"
- #import "RNSparkLayoutDirection.h"
-+#import "text-input-search/RNTextInputSearch.h"
- #import <React/RCTConversions.h>
- #import <react/renderer/components/RNSparkUISpec/ComponentDescriptors.h>
- #import <react/renderer/components/RNSparkUISpec/EventEmitters.h>
-@@ -12,6 +13,7 @@
- // marked text pass. The check runs before NSTextView registers undo, and the part that fits is inserted after AppKit's
- // own edit returns, so undo sees one ordinary edit. Both the field editor and the multiline view use this class.
- @interface RNSparkLimitedTextView : NSTextView
-++ (instancetype)fieldEditor;
- @property (nonatomic) NSInteger maxLength;
- @end
- @implementation RNSparkLimitedTextView {
-@@ -20,6 +22,13 @@ @implementation RNSparkLimitedTextView {
-   NSString *_fit;
-   NSRange _fitRange;
- }
-++ (instancetype)fieldEditor {
-+  RNSparkLimitedTextView *editor = [[self alloc] initWithFrame:NSZeroRect];
-+  editor.fieldEditor = YES;
-+  editor.allowsUndo = YES;
-+  editor.maxLength = -1;
-+  return editor;
-+}
- - (void)setMarkedText:(id)string selectedRange:(NSRange)selectedRange replacementRange:(NSRange)replacementRange {
-   _marking = YES;
-   [super setMarkedText:string selectedRange:selectedRange replacementRange:replacementRange];
-@@ -67,12 +76,16 @@ - (BOOL)readSelectionFromPasteboard:(NSPasteboard *)pasteboard type:(NSPasteboar
-
- static const NSSize RNSparkTextViewInset = {2, 4};
-
--@interface RNSparkTextField : NSTextField
-+@protocol RNSparkSingleLineInput <NSObject>
- @property (nonatomic, copy) void (^didFocus)(void);
- @property (nonatomic, readonly) RNSparkLimitedTextView *editor;
- - (NSUndoManager *)undoManagerForTextView:(NSTextView *)view;
- @end
-
-+@interface RNSparkTextField : NSTextField <RNSparkSingleLineInput>
-+@property (nonatomic, copy) void (^didFocus)(void);
-+@end
-+
- // AppKit draws one line at the top of a taller field. This cell insets it by the view's padding and border, then centers it.
- @interface RNSparkTextFieldCell : NSTextFieldCell
- @property (nonatomic) NSEdgeInsets insets;
-@@ -107,15 +120,7 @@ + (Class)cellClass { return RNSparkTextFieldCell.class; }
- // Like AppKit's shared field editor, typing undoes on an undo manager apart from the window's, holding one editing
- // session: the cell clears it as editing begins, so no record outlives the text it was made in.
- - (NSUndoManager *)undoManagerForTextView:(NSTextView *)view { return _undoManager ?: (_undoManager = [NSUndoManager new]); }
--- (RNSparkLimitedTextView *)editor {
--  if (!_editor) {
--    _editor = [[RNSparkLimitedTextView alloc] initWithFrame:NSZeroRect];
--    _editor.fieldEditor = YES;
--    _editor.allowsUndo = YES;
--    _editor.maxLength = -1;
--  }
--  return _editor;
--}
-+- (RNSparkLimitedTextView *)editor { return _editor ?: (_editor = [RNSparkLimitedTextView fieldEditor]); }
- - (void)selectText:(id)sender {
-   [super selectText:sender];
-   NSText *editor = self.currentEditor;
-@@ -128,6 +133,34 @@ - (BOOL)becomeFirstResponder {
- }
- @end
-
-+// Preserve AppKit's search and cancel buttons while using the same length-limited field editor.
-+@interface RNSparkSearchCell : NSSearchFieldCell
-+@end
-+@implementation RNSparkSearchCell
-+- (NSTextView *)fieldEditorForView:(NSView *)view { return ((id<RNSparkSingleLineInput>)view).editor; }
-+@end
-+
-+@interface RNSparkSearchField : RNTextInputSearchField <RNSparkSingleLineInput>
-+@property (nonatomic, copy) void (^didFocus)(void);
-+@end
-+@implementation RNSparkSearchField {
-+  RNSparkLimitedTextView *_editor;
-+  NSUndoManager *_undoManager;
-+}
-++ (Class)cellClass { return RNSparkSearchCell.class; }
-+- (RNSparkLimitedTextView *)editor { return _editor ?: (_editor = [RNSparkLimitedTextView fieldEditor]); }
-+- (NSUndoManager *)undoManagerForTextView:(NSTextView *)view { return _undoManager ?: (_undoManager = [NSUndoManager new]); }
-+- (BOOL)becomeFirstResponder {
-+  BOOL focused = [super becomeFirstResponder];
-+  if (focused && self.didFocus) self.didFocus();
-+  return focused;
-+}
-+- (void)selectText:(id)sender {
-+  [super selectText:sender];
-+  if (self.currentEditor && self.window.firstResponder == self.currentEditor && self.didFocus) self.didFocus();
-+}
-+@end
-+
- // NSTextView has no public placeholder, so an empty view draws its own in the placeholder text color.
- @interface RNSparkPlaceholderTextView : RNSparkLimitedTextView
- @property (nonatomic, copy) NSString *placeholder;
-@@ -166,7 +199,8 @@ @interface RNSparkTextInput () <RCTSparkTextInputViewProtocol>
- @end
-
- @implementation RNSparkTextInput {
--  RNSparkTextField *_field;
-+  NSTextField<RNSparkSingleLineInput> *_field;
-+  NSEdgeInsets _insets;
-   NSScrollView *_scrollView;
-   RNSparkPlaceholderTextView *_textView;
-   NSUndoManager *_undoManager;
-@@ -239,6 +273,7 @@ - (void)updateFocus:(BOOL)focused {
-   else emitter->onInputBlur({});
- }
- - (void)controlTextDidEndEditing:(NSNotification *)notification {
-+  if ([_field isKindOfClass:NSSearchField.class]) [[_field undoManagerForTextView:_field.editor] removeAllActions];
-   NSText *editor = notification.userInfo[@"NSFieldEditor"];
-   if (_focused && editor) _selectionOnBlur = editor.selectedRange;
-   [self updateFocus:NO];
-@@ -304,15 +339,38 @@ - (void)setMultiline:(BOOL)multiline {
-   [self setCurrentText:text];
-   [self layoutSubviews];
- }
-+- (void)setSearchField:(BOOL)search {
-+  if ([_field isKindOfClass:NSSearchField.class] == search) return;
-+  NSString *text = _field.stringValue;
-+  [self abortFieldEditing];
-+  [self updateFocus:NO];
-+  [_field removeFromSuperview];
-+  _field = search ? (NSTextField<RNSparkSingleLineInput> *)[RNSparkSearchField new] : [RNSparkTextField textFieldWithString:@""];
-+  _field.delegate = self;
-+  _field.didFocus = _textView.didFocus;
-+  _field.stringValue = text;
-+  _field.userInterfaceLayoutDirection = _textView.userInterfaceLayoutDirection;
-+  _field.alignment = _textView.alignment;
-+  if (!search) {
-+    _field.bezelStyle = NSTextFieldRoundedBezel;
-+    _field.cell.scrollable = YES;
-+    _field.cell.wraps = NO;
-+    _field.cell.usesSingleLineMode = YES;
-+    ((RNSparkTextFieldCell *)_field.cell).insets = _insets;
-+  }
-+  if (!_multiline) [self addSubview:_field];
-+  [self layoutSubviews];
-+}
- - (void)updateProps:(Props::Shared const &)props oldProps:(Props::Shared const &)oldProps {
-   const auto &value = *std::static_pointer_cast<const SparkTextInputProps>(props);
-+  [self setSearchField:value.variant == SparkTextInputVariant::Search];
-   [self setMultiline:value.multiline];
-   _handlesSubmit = value.handlesSubmit;
-   const NSFocusRingType focusRingType = value.showFocusRing ? NSFocusRingTypeDefault : NSFocusRingTypeNone;
-   if (_field.focusRingType != focusRingType) _field.focusRingType = focusRingType;
-   if (!_initialized) { [self setCurrentText:[NSString stringWithUTF8String:value.defaultText.c_str()]]; _autoFocus = value.autoFocus; _initialized = YES; }
-   // Borderless leaves the view's own background and border, from style, as the only chrome.
--  const BOOL bezeled = value.variant == SparkTextInputVariant::Default;
-+  const BOOL bezeled = value.variant != SparkTextInputVariant::Borderless;
-   if (_field.bezeled != bezeled) {
-     _field.bezeled = bezeled;
-     _scrollView.borderType = bezeled ? NSBezelBorder : NSNoBorder;
-@@ -349,7 +407,15 @@ - (void)updateProps:(Props::Shared const &)props oldProps:(Props::Shared const &
- }
- - (void)layoutSubviews {
-   [super layoutSubviews];
--  _field.frame = self.bounds;
-+  // NSSearchField lays out its editor and buttons for its natural height, even in a taller React row.
-+  if ([_field isKindOfClass:NSSearchField.class]) {
-+    NSRect rect = self.bounds;
-+    rect.origin.x += _insets.left;
-+    rect.origin.y += _insets.top;
-+    rect.size.width = MAX(0, rect.size.width - _insets.left - _insets.right);
-+    rect.size.height = MAX(0, rect.size.height - _insets.top - _insets.bottom);
-+    _field.frame = RNSparkSearchFrame(rect, _field.intrinsicContentSize.height);
-+  } else _field.frame = self.bounds;
-   _scrollView.frame = self.bounds;
-   _textView.frame = NSMakeRect(0, 0, _scrollView.contentSize.width, MAX(NSHeight(_textView.frame), _scrollView.contentSize.height));
- }
-@@ -357,7 +423,8 @@ - (void)updateLayoutMetrics:(const LayoutMetrics &)layoutMetrics oldLayoutMetric
-   [super updateLayoutMetrics:layoutMetrics oldLayoutMetrics:oldLayoutMetrics];
-   // Padding and border widths inset the text, as in React Native's TextInput.
-   const auto insets = layoutMetrics.contentInsets;
--  ((RNSparkTextFieldCell *)_field.cell).insets = NSEdgeInsetsMake(insets.top, insets.left, insets.bottom, insets.right);
-+  _insets = NSEdgeInsetsMake(insets.top, insets.left, insets.bottom, insets.right);
-+  if ([_field.cell isKindOfClass:RNSparkTextFieldCell.class]) ((RNSparkTextFieldCell *)_field.cell).insets = _insets;
-   _field.needsDisplay = YES;
-   _textView.padding = NSEdgeInsetsMake(insets.top, insets.left, insets.bottom, insets.right);
-   NSUserInterfaceLayoutDirection direction = RNSparkLayoutDirection(layoutMetrics);
-diff --git a/vendor/node_modules/@legendapp/spark-ui/macos/text-input-search/RNTextInputSearch.h b/vendor/node_modules/@legendapp/spark-ui/macos/text-input-search/RNTextInputSearch.h
-index a0689a4e..c6d01c72 100644
---- a/vendor/node_modules/@legendapp/spark-ui/macos/text-input-search/RNTextInputSearch.h
-+++ b/vendor/node_modules/@legendapp/spark-ui/macos/text-input-search/RNTextInputSearch.h
-@@ -3,6 +3,16 @@
-
- #if TARGET_OS_OSX
- #import <AppKit/AppKit.h>
-+@interface RNTextInputSearchField : NSSearchField
-+@end
-+
-+static inline NSRect RNSparkSearchFrame(NSRect bounds, CGFloat height) {
-+  if (height > 0 && height < NSHeight(bounds)) {
-+    bounds.origin.y += floor((NSHeight(bounds) - height) / 2);
-+    bounds.size.height = height;
-+  }
-+  return bounds;
-+}
- #else
- #import <UIKit/UIKit.h>
- #endif
-diff --git a/vendor/node_modules/@legendapp/spark-ui/macos/text-input-search/RNTextInputSearch.mm b/vendor/node_modules/@legendapp/spark-ui/macos/text-input-search/RNTextInputSearch.mm
-index 72662ab8..761de33a 100644
---- a/vendor/node_modules/@legendapp/spark-ui/macos/text-input-search/RNTextInputSearch.mm
-+++ b/vendor/node_modules/@legendapp/spark-ui/macos/text-input-search/RNTextInputSearch.mm
-@@ -24,9 +24,6 @@
-
- // On macOS 26 NSSearchField draws its magnifier and cancel button in subviews it creates lazily, and those
- // read their own direction rather than the field's.
--@interface RNTextInputSearchField : NSSearchField
--@end
--
- @implementation RNTextInputSearchField
- - (void)setUserInterfaceLayoutDirection:(NSUserInterfaceLayoutDirection)direction
- {
-@@ -68,7 +65,6 @@ - (instancetype)init
-     _textField = [RNTextInputSearchField new];
-     _textField.delegate = self;
-     _textField.focusRingType = NSFocusRingTypeNone;
--    _textField.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
-     [self addSubview:_textField];
- #else
-     _textField = [UIView new];
-@@ -165,7 +161,11 @@ - (void)prepareForRecycle
- - (void)layoutSubviews
- {
-   [super layoutSubviews];
-+#if TARGET_OS_OSX
-+  _textField.frame = RNSparkSearchFrame(self.bounds, _textField.intrinsicContentSize.height);
-+#else
-   _textField.frame = self.bounds;
-+#endif
- }
-
- - (void)updateLayoutMetrics:(const LayoutMetrics &)layoutMetrics
-diff --git a/vendor/node_modules/@legendapp/spark-ui/src/SparkTextInputNativeComponent.ts b/vendor/node_modules/@legendapp/spark-ui/src/SparkTextInputNativeComponent.ts
-index 2a725476..06b5c121 100644
---- a/vendor/node_modules/@legendapp/spark-ui/src/SparkTextInputNativeComponent.ts
-+++ b/vendor/node_modules/@legendapp/spark-ui/src/SparkTextInputNativeComponent.ts
-@@ -13,7 +13,7 @@ export interface NativeProps extends ViewProps {
-   eventCount?: Int32;
-   handlesSubmit?: WithDefault<boolean, false>;
-   showFocusRing?: WithDefault<boolean, true>;
--  variant?: WithDefault<"default" | "borderless", "default">;
-+  variant?: WithDefault<"default" | "borderless" | "search", "default">;
-   maxLength?: WithDefault<Int32, -1>;
-   autoFocus?: WithDefault<boolean, false>;
-   // Flattened from `style`.
-diff --git a/vendor/node_modules/@legendapp/spark-ui/src/control.ts b/vendor/node_modules/@legendapp/spark-ui/src/control.ts
-index a023df2e..d1eeca21 100644
---- a/vendor/node_modules/@legendapp/spark-ui/src/control.ts
-+++ b/vendor/node_modules/@legendapp/spark-ui/src/control.ts
-@@ -56,13 +56,14 @@ export function validateRadioGroup(props: RadioGroupProps) {
- }
- export function useTextValue(props: TextInputProps) {
-   const { macos, variant, maxLength, autoFocus } = props;
-+  if (variant === "search" && props.multiline) throw new SparkError("E_INVALID_ARGUMENT", "Search fields must be single-line");
-   if (macos !== undefined) {
-     if (Platform.OS !== "macos") throw new SparkError("E_UNSUPPORTED_OPTION", "TextInput macos options require macOS");
-     if (!macos || typeof macos !== "object") throw new SparkError("E_INVALID_ARGUMENT", "Invalid TextInput macos options");
-     for (const key of Object.keys(macos)) if (key !== "showFocusRing") throw new SparkError("E_UNSUPPORTED_OPTION", `Unknown TextInput macos option: ${key}`);
-     if (macos.showFocusRing !== undefined && typeof macos.showFocusRing !== "boolean") throw new SparkError("E_INVALID_ARGUMENT", "Invalid TextInput macos options");
-   }
--  if ((variant !== undefined && variant !== "default" && variant !== "borderless") || (maxLength !== undefined && (!Number.isInteger(maxLength) || maxLength < 0 || maxLength > 2147483647)) ||
-+  if ((variant !== undefined && variant !== "default" && variant !== "borderless" && variant !== "search") || (maxLength !== undefined && (!Number.isInteger(maxLength) || maxLength < 0 || maxLength > 2147483647)) ||
-     (autoFocus !== undefined && typeof autoFocus !== "boolean") || [props.onFocus, props.onBlur, props.onSubmitEditing].some(callback => callback !== undefined && typeof callback !== "function")) {
-     throw new SparkError("E_INVALID_ARGUMENT", "Invalid TextInput options");
-   }
-diff --git a/vendor/node_modules/@legendapp/spark-ui/src/desktop.tsx b/vendor/node_modules/@legendapp/spark-ui/src/desktop.tsx
-index f269d59e..230d7049 100644
---- a/vendor/node_modules/@legendapp/spark-ui/src/desktop.tsx
-+++ b/vendor/node_modules/@legendapp/spark-ui/src/desktop.tsx
-@@ -82,7 +82,7 @@ export function TextInput(props: TextInputProps) {
-   if (control.failed) return <View ref={control.ref} style={style} testID={testID} accessible accessibilityLabel={accessibilityLabel} accessibilityState={{ disabled: true }}><Text>{value.controlled ? value.text : value.defaultText}</Text></View>;
-   const onSubmit = multiline ? undefined : props.onSubmitEditing;
-   return <NativeTextInput ref={nativeRef} text={value.text} defaultText={value.defaultText} controlled={value.controlled} eventCount={value.eventCount}
--    disabled={control.disabled} placeholder={placeholder} multiline={multiline} variant={variant} maxLength={maxLength} autoFocus={autoFocus} onTextChange={changed} onUnavailable={control.unavailable}
-+    disabled={control.disabled} placeholder={placeholder} multiline={multiline} variant={variant === "search" && Platform.OS === "windows" ? "default" : variant} maxLength={maxLength} autoFocus={autoFocus} onTextChange={changed} onUnavailable={control.unavailable}
-     handlesSubmit={onSubmit ? true : undefined} showFocusRing={macos?.showFocusRing}
-     onInputFocus={onFocus && (() => { if (control.active()) onFocus(); })}
-     onInputBlur={onBlur && (() => { if (control.mounted()) onBlur(); })}
-diff --git a/vendor/node_modules/@legendapp/spark-ui/src/index.web.tsx b/vendor/node_modules/@legendapp/spark-ui/src/index.web.tsx
-index 67713a1f..11186783 100644
---- a/vendor/node_modules/@legendapp/spark-ui/src/index.web.tsx
-+++ b/vendor/node_modules/@legendapp/spark-ui/src/index.web.tsx
-@@ -45,7 +45,7 @@ export function TextInput(props: TextInputProps) {
-     // Safari reports isComposing false on the Enter that confirms an IME choice, but keyCode 229.
-     onKeyDown: onSubmit && ((event: { key: string; nativeEvent: { isComposing?: boolean; keyCode?: number } }) => { if (event.key === "Enter" && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229 && control.active()) onSubmit(); }) };
-   return <View ref={control.ref} style={[{ width: 240, height: multiline ? 80 : 36 }, frame]} testID={props.testID}>
--    {multiline ? <textarea ref={input as never} {...field} /> : <input ref={input as never} type="text" {...field} />}
-+    {multiline ? <textarea ref={input as never} {...field} /> : <input ref={input as never} type={variant === "search" ? "search" : "text"} {...field} />}
-   </View>;
- }
- function useSelection(props: SelectProps) {
-diff --git a/vendor/node_modules/@legendapp/spark-ui/src/mobile-input.tsx b/vendor/node_modules/@legendapp/spark-ui/src/mobile-input.tsx
-index 12ba6211..ef67c103 100644
---- a/vendor/node_modules/@legendapp/spark-ui/src/mobile-input.tsx
-+++ b/vendor/node_modules/@legendapp/spark-ui/src/mobile-input.tsx
-@@ -13,10 +13,10 @@ export function TextInput(props: TextInputProps) {
-   const onSubmit = multiline ? undefined : props.onSubmitEditing;
-   return <RNTextInput ref={ref} value={state.controlled ? state.text : undefined} defaultValue={state.defaultText}
-     onChangeText={text => { if (control.active()) props.onChangeText?.(text); }} editable={!control.disabled} multiline={multiline} placeholder={props.placeholder}
--    maxLength={props.maxLength} autoFocus={props.autoFocus}
-+    returnKeyType={variant === "search" ? "search" : undefined} maxLength={props.maxLength} autoFocus={props.autoFocus}
-     onFocus={onFocus && (() => { if (control.active()) onFocus(); })}
-     onBlur={onBlur && (() => { if (control.mounted()) onBlur(); })}
-     onSubmitEditing={onSubmit && (() => { if (control.active()) onSubmit(); })} submitBehavior={onSubmit ? "submit" : undefined}
-     accessibilityLabel={props.accessibilityLabel} accessibilityState={{ disabled: control.disabled }} testID={props.testID}
--    style={[{ width: 240, height: multiline ? 88 : 44, textAlignVertical: multiline ? "top" : "center" }, variant === "default" && bezel, props.style]} />;
-+    style={[{ width: 240, height: multiline ? 88 : 44, textAlignVertical: multiline ? "top" : "center" }, variant !== "borderless" && bezel, props.style]} />;
- }
-diff --git a/vendor/node_modules/@legendapp/spark-ui/src/types.ts b/vendor/node_modules/@legendapp/spark-ui/src/types.ts
-index e2586adc..c6895fc3 100644
---- a/vendor/node_modules/@legendapp/spark-ui/src/types.ts
-+++ b/vendor/node_modules/@legendapp/spark-ui/src/types.ts
-@@ -45,8 +45,8 @@ interface TextInputCommonProps extends Omit<ControlProps, "ref" | "style"> {
-   ref?: Ref<TextInputRef> | RefObject<ControlRef | null>;
-   /** View styles plus text `color` and `fontSize`. Padding insets the text. */
-   style?: StyleProp<ViewStyle & Pick<TextStyle, "color" | "fontSize">>;
--  /** `borderless` drops the native bezel and background, so a `style` border is the only border. Defaults to `default`. */
--  variant?: "default" | "borderless";
-+  /** `borderless` drops the native bezel and background, so a `style` border is the only border. `search` is a single-line search field. */
-+  variant?: "default" | "borderless" | "search";
-   /** Shown while the input is empty. */
-   placeholder?: string;
-   /** Several lines that wrap and scroll (an NSTextView on macOS, a `textarea` on web); Return inserts a newline. Defaults to one line. */
 diff --git a/vendor/node_modules/@legendapp/spark-desktop-config/native-patches.cjs b/vendor/node_modules/@legendapp/spark-desktop-config/native-patches.cjs
-index 6a775b9ddd414ca2d6e06ab7af59c93f8433a607..79093610ab4189a15c5f5a30e4a2959fa8c1173c 100644
+index f2f2fc9c6c4208f38e4ced1405c72a7892e77796..987f78f5c44359934483479d8558b3e725807740 100644
 --- a/vendor/node_modules/@legendapp/spark-desktop-config/native-patches.cjs
 +++ b/vendor/node_modules/@legendapp/spark-desktop-config/native-patches.cjs
-@@ -418,15 +418,34 @@ function removeExpoApplicationAlias(rn, expo) {
+@@ -432,15 +432,34 @@ function removeExpoApplicationAlias(rn, expo) {
    fs.renameSync(temporary, file); // Preserve package-manager cache hardlinks.
  }
  
@@ -635,7 +221,7 @@ index a683be8..0680211 100644
  export async function updateMacOSWindow(id: string, options: WindowUpdateOptions): Promise<void> {
    const native = macosNative(), json = JSON.stringify(macosOptions(options));
 diff --git a/vendor/node_modules/@legendapp/spark-desktop-windows/src/types.ts b/vendor/node_modules/@legendapp/spark-desktop-windows/src/types.ts
-index e4ee227..338374b 100644
+index f35f68a..04c168e 100644
 --- a/vendor/node_modules/@legendapp/spark-desktop-windows/src/types.ts
 +++ b/vendor/node_modules/@legendapp/spark-desktop-windows/src/types.ts
 @@ -42,6 +42,8 @@ export type WindowOpenOptions = WindowKind & WindowAppearanceOptions & {
@@ -915,7 +501,7 @@ index 4e4c45a..6b6f321 100644
  /** Reveal an existing path in Finder or Explorer. */
  export async function revealInFileManager(path: string): Promise<void> { await call("reveal", { path: absolute(path) }); }
 diff --git a/vendor/node_modules/@legendapp/spark-native-menu/ios/RNNativeMenu.mm b/vendor/node_modules/@legendapp/spark-native-menu/ios/RNNativeMenu.mm
-index a5134e6..05d6f3c 100644
+index 579fa2c..ffa9645 100644
 --- a/vendor/node_modules/@legendapp/spark-native-menu/ios/RNNativeMenu.mm
 +++ b/vendor/node_modules/@legendapp/spark-native-menu/ios/RNNativeMenu.mm
 @@ -71,6 +71,7 @@ @interface RNNativeMenu ()
@@ -953,7 +539,7 @@ index a5134e6..05d6f3c 100644
  - (void)identifyNativeMenus {
    NSMenu *main = NSApp.mainMenu;
    for (NSMenuItem *item in main.itemArray) {
-@@ -179,16 +200,20 @@ - (void)install:(NSArray *)configs into:(NSMenu *)menu root:(BOOL)root {
+@@ -190,16 +211,20 @@ - (void)install:(NSArray *)configs into:(NSMenu *)menu root:(BOOL)root {
      }
      NSDictionary *target = config[@"target"];
      NSMenuItem *item = Find(menu, target ?: @{ @"id": config[@"id"] }, target && !root);
@@ -981,7 +567,7 @@ index a5134e6..05d6f3c 100644
        [self.created addObject:item];
      }
      [self.configured addObject:item];
-@@ -255,11 +280,24 @@ - (void)publish:(NSString *)json resolve:(RCTPromiseResolveBlock)resolve reject:
+@@ -266,11 +291,24 @@ - (void)publish:(NSString *)json resolve:(RCTPromiseResolveBlock)resolve reject:
      if (!NSApp.mainMenu) { reject(@"E_UNAVAILABLE", @"Native application menu is unavailable", nil); return; }
      if ([value isEqual:self.published]) { resolve(nil); return; }
      [self identifyNativeMenus];
@@ -1161,7 +747,7 @@ index 2ef3659..2b8aff9 100644
    sidebarRow: { flexDirection: "row", alignItems: "center", height: 30, gap: 10, paddingHorizontal: 10 },
    sidebarIcon: { width: 20, height: 20, alignItems: "center", justifyContent: "center" },
 diff --git a/vendor/node_modules/@legendapp/spark-ui/macos/appkit-split-view/RNSidebarSplitViewComponent.mm b/vendor/node_modules/@legendapp/spark-ui/macos/appkit-split-view/RNSidebarSplitViewComponent.mm
-index d122726..337ba9b 100644
+index 98e42a5..337ba9b 100644
 --- a/vendor/node_modules/@legendapp/spark-ui/macos/appkit-split-view/RNSidebarSplitViewComponent.mm
 +++ b/vendor/node_modules/@legendapp/spark-ui/macos/appkit-split-view/RNSidebarSplitViewComponent.mm
 @@ -10,6 +10,8 @@
@@ -1355,7 +941,7 @@ index d122726..337ba9b 100644
  - (void)finish;
  @end
  
-@@ -361,68 +471,100 @@ - (instancetype)initWithFrame:(NSRect)frame configuration:(NSDictionary *)config
+@@ -361,61 +471,90 @@ - (instancetype)initWithFrame:(NSRect)frame configuration:(NSDictionary *)config
      self.appearance = RNSidebarSplitViewAppearanceForName(configuration[@"appearance"]);
      _sidebarWidth = [configuration[@"sidebarWidth"] doubleValue];
      _contentMinWidth = [configuration[@"contentMinWidth"] doubleValue];
@@ -1485,18 +1071,7 @@ index d122726..337ba9b 100644
      return;
    }
    _layingOut = YES;
-   _controller.view.frame = self.bounds;
-   CGFloat sidebarWidth = MIN(_sidebarWidth,
-     MAX(0, NSWidth(self.bounds) - _contentMinWidth - _controller.splitView.dividerThickness));
--  [_controller.splitView setPosition:sidebarWidth ofDividerAtIndex:0];
-+  // Setting a positive divider position reopens a collapsed AppKit sidebar.
-+  if (!_controller.splitViewItems.firstObject.collapsed) {
-+    [_controller.splitView setPosition:sidebarWidth ofDividerAtIndex:0];
-+  }
-   [_controller.splitView adjustSubviews];
-   [_controller.view layoutSubtreeIfNeeded];
-   NSRect contentFrame = [_controller.view convertRect:_controller.view.bounds toView:_content];
-@@ -436,15 +578,31 @@ - (void)layout
+@@ -439,15 +578,31 @@ - (void)layout
  - (void)splitViewDidMount:(NSNotification *)notification
  {
    NSView *mountedView = notification.object;
@@ -1530,7 +1105,7 @@ index d122726..337ba9b 100644
      return;
    }
    NSWindow *window = self.window;
-@@ -483,7 +641,7 @@ @interface RNSidebarSplitViewComponent () <RCTSidebarSplitViewViewProtocol>
+@@ -486,7 +641,7 @@ @interface RNSidebarSplitViewComponent () <RCTSidebarSplitViewViewProtocol>
  
  @implementation RNSidebarSplitViewComponent {
  #if TARGET_OS_OSX
@@ -1539,7 +1114,7 @@ index d122726..337ba9b 100644
    NSViewController *_sidebarViewController;
    NSViewController *_contentViewController;
    NSViewController *_listViewController;
-@@ -544,6 +702,7 @@ @implementation RNSidebarSplitViewComponent {
+@@ -547,6 +702,7 @@ @implementation RNSidebarSplitViewComponent {
    CGPoint _lastInspectorOrigin;
    BOOL _lastLayoutReady;
    BOOL _didPublishMount;
@@ -1547,7 +1122,7 @@ index d122726..337ba9b 100644
    NSString *_appearanceName;
    CGFloat _contentTitlebarHeight;
    NSString *_contentTitlebarMaterialName;
-@@ -553,6 +712,13 @@ @implementation RNSidebarSplitViewComponent {
+@@ -556,6 +712,13 @@ @implementation RNSidebarSplitViewComponent {
    NSString *_sidebarTitlebarOverlayColorValue;
    CGFloat _sidebarTitlebarOverlayOpacity;
    NSView *_sidebarTitlebarMaterialView;
@@ -1561,7 +1136,7 @@ index d122726..337ba9b 100644
    NSSplitViewItemAccessoryViewController *_sidebarScrollEdgeAccessory API_AVAILABLE(macos(26.0));
    NSLayoutConstraint *_sidebarScrollEdgeHeight;
  #else
-@@ -932,6 +1098,105 @@ - (void)layoutSidebarTitlebarMaterialWithHeight:(CGFloat)titlebarHeight
+@@ -935,6 +1098,105 @@ - (void)layoutSidebarTitlebarMaterialWithHeight:(CGFloat)titlebarHeight
                       relativeTo:_sidebarHost];
  }
  
@@ -1667,7 +1242,7 @@ index d122726..337ba9b 100644
  - (void)layoutContentTitlebarMaterial
  {
    if (_contentTitlebarHeight <= 0 ||
-@@ -1015,10 +1280,8 @@ - (void)syncReactSubview:(nullable RCTUIView<RCTComponentViewProtocol> *)subview
+@@ -1018,10 +1280,8 @@ - (void)syncReactSubview:(nullable RCTUIView<RCTComponentViewProtocol> *)subview
  
    NSView *host = subview.superview;
    CGPoint origin = [self splitViewOriginOfPane:host.superview];
@@ -1680,7 +1255,7 @@ index d122726..337ba9b 100644
    LayoutMetrics nextLayoutMetrics = _currentLayoutMetrics;
    if (nextLayoutMetrics == EmptyLayoutMetrics) {
      nextLayoutMetrics = LayoutMetrics{};
-@@ -1031,6 +1294,19 @@ - (void)syncReactSubview:(nullable RCTUIView<RCTComponentViewProtocol> *)subview
+@@ -1034,6 +1294,19 @@ - (void)syncReactSubview:(nullable RCTUIView<RCTComponentViewProtocol> *)subview
    nextLayoutMetrics.borderWidth = {};
    nextLayoutMetrics.overflowInset = {};
  
@@ -1700,7 +1275,7 @@ index d122726..337ba9b 100644
    [subview updateLayoutMetrics:nextLayoutMetrics oldLayoutMetrics:*previousLayoutMetrics];
    [subview finalizeUpdates:RNComponentViewUpdateMaskLayoutMetrics];
    *previousLayoutMetrics = nextLayoutMetrics;
-@@ -1056,14 +1332,10 @@ - (void)emitSplitViewDidResizeWithSidebarWidth:(CGFloat)sidebarWidth
+@@ -1059,14 +1332,10 @@ - (void)emitSplitViewDidResizeWithSidebarWidth:(CGFloat)sidebarWidth
      return;
    }
  
@@ -1719,7 +1294,7 @@ index d122726..337ba9b 100644
    CGPoint sidebarOrigin = [self splitViewOriginOfPane:_sidebarContainer];
    CGPoint contentOrigin = [self splitViewOriginOfPane:_contentContainer];
    CGPoint listOrigin = _hasList ? [self splitViewOriginOfPane:_listContainer] : CGPointZero;
-@@ -1156,6 +1428,7 @@ - (BOOL)applyEstimatedSplitViewLayoutForBounds:(CGRect)bounds layoutReady:(BOOL)
+@@ -1159,6 +1428,7 @@ - (BOOL)applyEstimatedSplitViewLayoutForBounds:(CGRect)bounds layoutReady:(BOOL)
      inspectorX = 0;
    }
    _splitViewController.view.frame = bounds;
@@ -1727,7 +1302,7 @@ index d122726..337ba9b 100644
    _splitViewController.splitView.frame = bounds;
    [self setPane:_sidebarContainer splitViewFrame:CGRectMake(sidebarX, 0, sidebarWidth, bounds.size.height)];
    [self setPane:_listContainer splitViewFrame:CGRectMake(listX, 0, listWidth, bounds.size.height)];
-@@ -1290,6 +1563,7 @@ - (void)applyDividerPositionForBounds:(CGRect)bounds
+@@ -1293,6 +1563,7 @@ - (void)applyDividerPositionForBounds:(CGRect)bounds
  
  - (void)splitViewDidResize
  {
@@ -1735,7 +1310,7 @@ index d122726..337ba9b 100644
    if (_layingOutSplitView) {
      return;
    }
-@@ -1327,6 +1601,7 @@ - (void)layoutSplitView
+@@ -1330,6 +1601,7 @@ - (void)layoutSplitView
    _layingOutSplitView = YES;
    CGRect bounds = [self currentLayoutBounds];
    _splitViewController.view.frame = bounds;
@@ -1743,7 +1318,7 @@ index d122726..337ba9b 100644
    _splitViewController.splitView.frame = bounds;
    [self updateSplitItemSizing];
    [self updateListItem];
-@@ -1341,6 +1616,7 @@ - (void)layoutSplitView
+@@ -1344,6 +1616,7 @@ - (void)layoutSplitView
    }
    [self applyDividerPositionForBounds:bounds];
    [_splitViewController.view layoutSubtreeIfNeeded];
@@ -1751,7 +1326,7 @@ index d122726..337ba9b 100644
    [self layoutContentTitlebarMaterial];
    _layingOutSplitView = NO;
    [self publishSplitViewLayoutAllowEstimatedReady:YES];
-@@ -1505,13 +1781,34 @@ - (void)unmountChildComponentView:(RCTUIView<RCTComponentViewProtocol> *)childCo
+@@ -1508,13 +1781,34 @@ - (void)unmountChildComponentView:(RCTUIView<RCTComponentViewProtocol> *)childCo
    [super unmountChildComponentView:childComponentView index:index];
  }
  
@@ -1787,7 +1362,7 @@ index d122726..337ba9b 100644
    BOOL widthChanged = oldProps && self.window && (fabs(_sidebarWidth - next.sidebarWidth) >= 0.5
      || fabs(_listWidth - next.listWidth) >= 0.5 || fabs(_inspectorWidth - next.inspectorWidth) >= 0.5);
    RNSidebarSplitViewNativeSplitView *split = (RNSidebarSplitViewNativeSplitView *)_splitViewController.splitView;
-@@ -1527,6 +1824,20 @@ - (void)updateProps:(Props::Shared const &)props oldProps:(Props::Shared const &
+@@ -1530,6 +1824,20 @@ - (void)updateProps:(Props::Shared const &)props oldProps:(Props::Shared const &
  }
  
  #if TARGET_OS_OSX
@@ -1808,7 +1383,7 @@ index d122726..337ba9b 100644
  - (void)flushSplitViewProps
  {
    if (_splitViewPropsScheduled) [self applySplitViewProps];
-@@ -1625,6 +1936,17 @@ - (void)applySplitViewProps
+@@ -1628,6 +1936,17 @@ - (void)applySplitViewProps
    if (collapsedPropChanged) {
      _sidebarCollapsed = newProps.sidebarCollapsed;
    }
@@ -1826,7 +1401,7 @@ index d122726..337ba9b 100644
    // Apply the winning prop before accessory/list mutations can trigger resize observers. A prop can match the
    // adopted effective state while overriding a newer, unobserved native toggle; that still needs final metrics.
    shouldRelayout = shouldRelayout || _sidebarItem.collapsed != _sidebarCollapsed || _inspectorItem.collapsed != _inspectorCollapsed;
-@@ -1639,6 +1961,12 @@ - (void)applySplitViewProps
+@@ -1642,6 +1961,12 @@ - (void)applySplitViewProps
    _contentTitlebarOverlayOpacity = nextContentTitlebarOverlayOpacity;
    _sidebarTitlebarOverlayColorValue = nextSidebarTitlebarOverlayColorValue;
    _sidebarTitlebarOverlayOpacity = nextSidebarTitlebarOverlayOpacity;
@@ -1839,7 +1414,7 @@ index d122726..337ba9b 100644
    if (shouldRecreateContentTitlebarMaterial) {
      [self removeContentTitlebarMaterial];
    }
-@@ -1649,6 +1977,11 @@ - (void)applySplitViewProps
+@@ -1652,6 +1977,11 @@ - (void)applySplitViewProps
      _appearanceName = nextAppearanceName;
      [self applyAppearance];
    }
@@ -1851,7 +1426,7 @@ index d122726..337ba9b 100644
    _layingOutSplitView = wasLayingOutSplitView;
    if (shouldRelayout || shouldRecreateContentTitlebarMaterial || shouldRecreateSidebarTitlebarMaterial) {
      [self invalidatePublishedLayout];
-@@ -1697,6 +2030,9 @@ - (void)viewDidMoveToWindow
+@@ -1700,6 +2030,9 @@ - (void)viewDidMoveToWindow
  {
    [super viewDidMoveToWindow];
  
@@ -1861,7 +1436,7 @@ index d122726..337ba9b 100644
    if (self.window) {
      dispatch_async(dispatch_get_main_queue(), ^{
        if (self.window) {
-@@ -1762,12 +2098,24 @@ - (void)prepareForRecycle
+@@ -1765,12 +2098,24 @@ - (void)prepareForRecycle
    _lastLayoutReady = NO;
    _appearanceName = @"system";
    _didPublishMount = NO;
@@ -1886,7 +1461,7 @@ index d122726..337ba9b 100644
    [self removeContentTitlebarMaterial];
    [self removeSidebarTitlebarMaterial];
    [self applyAppearance];
-@@ -1826,7 +2174,11 @@ + (ComponentDescriptorProvider)componentDescriptorProvider
+@@ -1829,7 +2174,11 @@ + (ComponentDescriptorProvider)componentDescriptorProvider
    if (!view) {
      return NO;
    }
@@ -1898,7 +1473,7 @@ index d122726..337ba9b 100644
    // The split panes own their backgrounds. Do not carry the host's temporary
    // solid startup fill underneath AppKit's floating sidebar after the swap.
    if ([rootView respondsToSelector:@selector(setBackgroundColor:)]) {
-@@ -1834,7 +2186,13 @@ + (ComponentDescriptorProvider)componentDescriptorProvider
+@@ -1837,7 +2186,13 @@ + (ComponentDescriptorProvider)componentDescriptorProvider
    }
    rootView.layer.backgroundColor = NSColor.clearColor.CGColor;
    rootView.frame = window.contentView.bounds;
