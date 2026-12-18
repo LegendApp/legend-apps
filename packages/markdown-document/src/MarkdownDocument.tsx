@@ -613,6 +613,7 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
     ref,
   ) => {
     "use no memo";
+    const blockSeparator = adapter.blockSeparator ?? "\n\n";
     // React Compiler does not yet support the editor's async transaction control flow.
 
     const { loadVersionRef, currentRevisionRef, undoStackRef, redoStackRef, suppressHistoryRef, typingHistoryGroupRef } = backing;
@@ -1649,7 +1650,7 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
                   startBlockId: firstChangedBlockId,
                   endBlockId: lastChangedBlockId,
                   replacementMarkdown: previousMarkdown,
-                  inverseMarkdown: `${beforeMarkdown}\n\n${afterMarkdown}`,
+                  inverseMarkdown: `${beforeMarkdown}${blockSeparator}${afterMarkdown}`,
                   restoredBlockIds: [block.id],
                 };
                 if (beforeMarkdown.length > 0 || afterMarkdown.length > 0) {
@@ -1748,7 +1749,7 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
           onErrorRef.current?.(nextError);
         }
       }),
-      [adapter, backing,
+      [blockSeparator, adapter, backing,
         applyTransactionResult,
         clearTypingHistoryGroup,
         documentState$,
@@ -1918,19 +1919,19 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
         return null;
       }
 
-      const originalMarkdown = blocks.map((block) => block.markdown).join("\n\n");
+      const originalMarkdown = blocks.map((block) => block.markdown).join(blockSeparator);
       return {
         blocks,
         endBlockId,
         endIndex,
         originalMarkdown,
         markdown: selection.textSelection
-          ? selectedTextFragments(selection.textSelection, blocks)?.markdown ?? ""
+          ? selectedTextFragments(selection.textSelection, blocks, blockSeparator)?.markdown ?? ""
           : originalMarkdown,
         startBlockId,
         startIndex,
       };
-    }, [getBlockIdAtIndex, getBlockIndexById, loadBlocksForRange]);
+    }, [blockSeparator, getBlockIdAtIndex, getBlockIndexById, loadBlocksForRange]);
 
     const replaceBlockSelection = useCallback(
       async (markdown: string) => backing.mutate(async () => {
@@ -1949,7 +1950,7 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
           return;
         }
         if (documentRenderState$.blockSelection.peek() !== selection) return;
-        const partial = selection.textSelection ? replaceSelectedText(selection.textSelection, selectedBlocks.blocks, markdown) : undefined;
+        const partial = selection.textSelection ? replaceSelectedText(selection.textSelection, selectedBlocks.blocks, markdown, blockSeparator) : undefined;
         if (selection.textSelection && !partial) return;
         markdown = partial?.replacement ?? markdown;
         const nextBlockId = getBlockIdAtIndex(selectedBlocks.endIndex + 1);
@@ -1997,7 +1998,7 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
                   type: "replaceBlockRange" as const,
                   startBlockId: nextBlock.id,
                   endBlockId: nextBlock.id,
-                  replacementMarkdown: `${selectedBlocks.originalMarkdown}\n\n${nextBlock.markdown}`,
+                  replacementMarkdown: `${selectedBlocks.originalMarkdown}${blockSeparator}${nextBlock.markdown}`,
                   inverseMarkdown: nextBlock.markdown,
                 };
               } else if (previousBlock) {
@@ -2005,7 +2006,7 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
                   type: "replaceBlockRange" as const,
                   startBlockId: previousBlock.id,
                   endBlockId: previousBlock.id,
-                  replacementMarkdown: `${previousBlock.markdown}\n\n${selectedBlocks.originalMarkdown}`,
+                  replacementMarkdown: `${previousBlock.markdown}${blockSeparator}${selectedBlocks.originalMarkdown}`,
                   inverseMarkdown: previousBlock.markdown,
                 };
               }
@@ -2075,7 +2076,7 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
           onErrorRef.current?.(nextError);
         }
       }),
-      [adapter, backing,
+      [blockSeparator, adapter, backing,
         prepareBlockIndexForKeyboardFocus,
         applyTransactionResult,
         documentRenderState$,
@@ -2227,8 +2228,8 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
         const mergedMarkdown = `${leadingMarkdown}${currentMarkdown}${trailingMarkdown}`;
         const joinsEmptyBlocks = mergedMarkdown.length === 0 && (peerMarkdown ?? committedMarkdownRef.current).length === 0;
         const originalRangeMarkdown = direction === "previous"
-          ? `${adjacentBlock.markdown}\n\n${currentMarkdown}`
-          : `${currentMarkdown}\n\n${adjacentBlock.markdown}`;
+          ? `${adjacentBlock.markdown}${blockSeparator}${currentMarkdown}`
+          : `${currentMarkdown}${blockSeparator}${adjacentBlock.markdown}`;
         const joinSelection = direction === "previous" ? adjacentBlock.markdown.length : currentMarkdown.length;
         const pendingMerge = {
           currentMarkdown,
@@ -2255,12 +2256,12 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
           const firstChangedBlockId = result.changedRange.blockIds[0];
           const lastChangedBlockId = result.changedRange.blockIds[result.changedRange.blockIds.length - 1];
           if (!suppressHistoryRef.current && firstChangedBlockId && lastChangedBlockId) {
-            pushHistoryEntry(joinsEmptyBlocks ? {
+            pushHistoryEntry(joinsEmptyBlocks || (blockSeparator === "\n" && firstChangedBlockId === lastChangedBlockId) ? {
               type: "splitBlock",
               blockId: firstChangedBlockId,
-              beforeMarkdown: "",
-              afterMarkdown: "",
-              replacementMarkdown: "",
+              beforeMarkdown: direction === "previous" ? adjacentBlock.markdown : currentMarkdown,
+              afterMarkdown: direction === "previous" ? currentMarkdown : adjacentBlock.markdown,
+              replacementMarkdown: mergedMarkdown,
               restoredBlockIds: [startBlockId, endBlockId],
               separator: result.removedSeparator,
             } : {
@@ -2337,7 +2338,7 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
           onErrorRef.current?.(nextError);
         }
       }),
-      [adapter, backing,
+      [blockSeparator, adapter, backing,
         applyTransactionResult,
         clearTypingHistoryGroup,
         documentState$,
@@ -3254,7 +3255,7 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
               startBlockId: firstChangedBlockId,
               endBlockId: lastChangedBlockId,
               replacementMarkdown: entry.replacementMarkdown,
-              inverseMarkdown: `${entry.beforeMarkdown}\n\n${entry.afterMarkdown}`,
+              inverseMarkdown: `${entry.beforeMarkdown}${blockSeparator}${entry.afterMarkdown}`,
               restoredBlockIds: [entry.blockId],
               inverseSplit: {
                 afterMarkdown: entry.afterMarkdown,
@@ -3344,10 +3345,14 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
             committedMarkdownRef.current = firstChangedBlock.markdown;
             setDraftMarkdown(firstChangedBlock.markdown);
             setActiveActivationMode("programmatic");
-            setActiveSelection(0);
+            const split = entry.type === "replaceDocument" ? undefined : entry.inverseSplit;
+            const caret = split && firstChangedBlock.markdown === split.beforeMarkdown + split.afterMarkdown
+              ? split.beforeMarkdown.length
+              : 0;
+            setActiveSelection(caret);
             setActiveBlockId(firstChangedBlock.id);
             activeInputRef.current?.setValue(activeInputMarkdownForBlock(firstChangedBlock, firstChangedBlock.markdown));
-            activeInputRef.current?.setSelection(0, 0);
+            activeInputRef.current?.setSelection(caret, caret);
           }
           markDirty();
           if (entry.type === "replaceDocument") {
@@ -3386,7 +3391,7 @@ export const MarkdownDocumentView = forwardRef<MarkdownDocumentCommands, Markdow
           return finishHistoryEntry(null);
         }
       },
-      [adapter, applyTransactionResult, backing, documentState$, getBlockCount, getBlockIdAtIndex, getBlockIndexById, markDirty, onDirtyChangeRef, onErrorRef, activeEditor$, draftMarkdown$, documentRenderState$, setActiveActivationMode, setActiveSelection, setActiveBlockId, setDraftMarkdown],
+      [blockSeparator, adapter, applyTransactionResult, backing, documentState$, getBlockCount, getBlockIdAtIndex, getBlockIndexById, markDirty, onDirtyChangeRef, onErrorRef, activeEditor$, draftMarkdown$, documentRenderState$, setActiveActivationMode, setActiveSelection, setActiveBlockId, setDraftMarkdown],
     );
 
     const releaseHistoryKeyboard = useCallback(() => {

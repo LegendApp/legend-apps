@@ -746,6 +746,7 @@ RegisteredMarkdownBlockMetadata metadataForRegisteredBlockId(const std::string& 
       .id = metadata.id,
       .type = metadata.type,
       .headingLevel = metadata.headingLevel,
+      .empty = metadata.markdownLength == 0,
     };
   } catch (...) {
     return RegisteredMarkdownBlockMetadata();
@@ -798,9 +799,10 @@ HybridMarkdownDocument::HybridMarkdownDocument(
     std::string filePath,
     std::shared_ptr<const MarkdownSource> source,
     std::vector<MarkdownBlockRange> blocks,
-    MarkdownDocumentTiming timing)
+    MarkdownDocumentTiming timing, bool editableLines)
     : HybridObject(TAG),
       filePath_(std::move(filePath)),
+      editableLines_(editableLines),
       timing_(timing),
       documentId_(nextDocumentId()),
       nextBlockNumber_(blocks.size()) {
@@ -1272,9 +1274,8 @@ MarkdownTransactionResult HybridMarkdownDocument::splitBlock(const MarkdownTrans
       *transaction.beforeMarkdown,
       *transaction.afterMarkdown,
       std::move(newBlock),
-      // A single newline joins paragraphs when the next edit reparses this
-      // window, retiring the preceding row and invalidating its native views.
-      transaction.markdown.value_or(lineEnding_ + lineEnding_));
+      // The line editor preserves live row boundaries separately from paragraph syntax.
+      transaction.markdown.value_or(editableLines_ ? lineEnding_ : lineEnding_ + lineEnding_));
   revision_ += 1;
   timing_.sourceBytes = static_cast<double>(blockSequence_->sourceSize());
   return makeTransactionResult(blockIndex, 1, {blockIndex, blockIndex + 1}, {}, true);
@@ -1368,7 +1369,19 @@ MarkdownTransactionResult HybridMarkdownDocument::replaceBlockRangeIncrementally
     newWindowSource.replace(sourceStart, sourceEnd - sourceStart, replacementSource);
     const size_t editedEnd = sourceStart + replacementSource.size();
 
-    newWindowBlocks = parseMarkdownBlocks(newWindowSource);
+    // Keep live paragraph rows independent across a soft break. The file still
+    // contains just one line ending, and reopening can group those lines again.
+    std::vector<size_t> rowStarts;
+    if (editableLines_) {
+      if (sourceStart > 0) rowStarts.push_back(sourceStart);
+      const size_t windowStart = blockSequence_->sourceStartAt(parseStartIndex);
+      for (size_t i = rangeEndIndex + 1; i <= parseEndIndex; ++i) {
+        const size_t oldStart = blockSequence_->sourceStartAt(i) - windowStart;
+        if (oldStart >= sourceEnd) rowStarts.push_back(editedEnd + oldStart - sourceEnd);
+      }
+    }
+    newWindowBlocks = parseMarkdownBlocks(newWindowSource.data(), newWindowSource.size(), 0,
+        editableLines_, parseEndIndex + 1 == blockCount, rowStarts);
     if (hasReplacement) {
       size_t separatorEnd = editedEnd;
       while (separatorEnd < newWindowSource.size() &&
@@ -1391,6 +1404,7 @@ MarkdownTransactionResult HybridMarkdownDocument::replaceBlockRangeIncrementally
     auto restoreBlank = [&newWindowBlocks](size_t sourceOffset) {
       const auto position = std::lower_bound(newWindowBlocks.begin(), newWindowBlocks.end(), sourceOffset,
           [](const MarkdownBlockRange& block, size_t offset) { return block.markdownStart < offset; });
+      if (position != newWindowBlocks.end() && position->markdownStart == sourceOffset) return;
       if (position != newWindowBlocks.begin() && std::prev(position)->markdownEnd > sourceOffset) return;
       newWindowBlocks.insert(position, MarkdownBlockRange{
           .markdownStart = sourceOffset,

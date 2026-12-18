@@ -92,6 +92,8 @@ export type MarkdownTransactionResult = {
 export type MarkdownReplaceDocumentResult = MarkdownTransactionResult & { removedDocument: object };
 
 export type MarkdownDocumentAdapter = {
+  /** Source between adjacent editor rows. Paragraph-based adapters default to a blank line. */
+  blockSeparator?: string;
   load(filename: string): Promise<MarkdownDocumentSnapshot>;
   /** Returns a document whose preload has already finished, so it can open without an asynchronous load. */
   takeLoaded?: (filename: string) => MarkdownDocumentSnapshot | undefined;

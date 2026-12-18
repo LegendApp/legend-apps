@@ -1,3 +1,4 @@
+import { usesNativeEditorOverlay } from "./constants";
 import { Platform, PlatformColor, type ColorValue, type GestureResponderEvent, type TextStyle, type ViewStyle } from "react-native";
 import type { MarkdownTextInputStyle } from "react-native-enriched-markdown";
 import { markdownDocumentStyles } from "./MarkdownDocument.styles";
@@ -168,9 +169,11 @@ export function blockRowSpacingStyle(
       ? markdownLayout.blockSpacing.fallback
       : undefined;
 
+  const lineBoundary = usesNativeEditorOverlay && (block.markdownLength === 0 || previousBlock?.markdownLength === 0 ||
+    (block.type === "paragraph" && previousBlock?.type === "paragraph"));
   return {
     paddingBottom: hasNextBlock ? 0 : spacing.marginBottom ?? 0,
-    paddingTop: previousSpacing ? Math.max(previousSpacing.marginBottom ?? 0, spacing.marginTop ?? 0) : 0,
+    paddingTop: previousSpacing && !lineBoundary ? Math.max(previousSpacing.marginBottom ?? 0, spacing.marginTop ?? 0) : 0,
   };
 }
 

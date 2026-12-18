@@ -8,6 +8,7 @@ struct RegisteredMarkdownBlockMetadata {
   std::string id;
   std::string type;
   double headingLevel = 0;
+  bool empty = false;
 };
 
 RegisteredMarkdownBlockMetadata metadataForRegisteredBlockId(const std::string& blockId);

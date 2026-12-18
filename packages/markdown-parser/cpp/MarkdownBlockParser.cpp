@@ -280,7 +280,8 @@ size_t scannedStreamingBlockEnd(
     const char* bytes,
     size_t length,
     const LineInfo& line,
-    MarkdownBlockType type) {
+    MarkdownBlockType type,
+    const std::vector<size_t>& rowStarts) {
   size_t end = line.end;
   if (type == MarkdownBlockType::Heading || type == MarkdownBlockType::ThematicBreak) {
     return end;
@@ -293,7 +294,8 @@ size_t scannedStreamingBlockEnd(
   size_t nextStart = nextPhysicalLineStart(bytes, length, end);
   while (nextStart < length) {
     const LineInfo nextLine = lineInfoAt(bytes, length, nextStart);
-    if (nextLine.blank) {
+    if (nextLine.blank || (type == MarkdownBlockType::Paragraph &&
+        std::binary_search(rowStarts.begin(), rowStarts.end(), nextStart))) {
       break;
     }
     if (type == MarkdownBlockType::Paragraph && lineInterruptsParagraph(bytes, nextLine)) {
@@ -355,7 +357,8 @@ size_t frontmatterEnd(const char* bytes, size_t length) {
 
 } // namespace
 
-std::vector<MarkdownBlockRange> parseMarkdownBlocks(const char* bytes, size_t length, size_t lineStartOffset) {
+std::vector<MarkdownBlockRange> parseMarkdownBlocks(const char* bytes, size_t length, size_t lineStartOffset,
+    bool editableLines, bool atDocumentEnd, const std::vector<size_t>& rowStarts) {
   std::vector<MarkdownBlockRange> blocks;
   if (length > 0) {
     blocks.reserve(std::max<size_t>(16, length / 128));
@@ -364,12 +367,16 @@ std::vector<MarkdownBlockRange> parseMarkdownBlocks(const char* bytes, size_t le
   while (lineStartOffset < length) {
     const LineInfo line = lineInfoAt(bytes, length, lineStartOffset);
     if (line.blank) {
+      if (editableLines) {
+        blocks.push_back(MarkdownBlockRange{.index = blocks.size(), .markdownStart = line.start,
+            .markdownEnd = line.end, .contentStart = line.start, .contentEnd = line.end});
+      }
       lineStartOffset = nextPhysicalLineStart(bytes, length, line.end);
       continue;
     }
 
     const MarkdownBlockType type = scannedStreamingBlockType(bytes, length, line);
-    const size_t end = scannedStreamingBlockEnd(bytes, length, line, type);
+    const size_t end = scannedStreamingBlockEnd(bytes, length, line, type, rowStarts);
     blocks.push_back(MarkdownBlockRange{
         "",
         blocks.size(),
@@ -385,6 +392,10 @@ std::vector<MarkdownBlockRange> parseMarkdownBlocks(const char* bytes, size_t le
     lineStartOffset = nextPhysicalLineStart(bytes, length, end);
   }
 
+  if (editableLines && atDocumentEnd && length > 0 && isLineBreak(bytes[length - 1])) {
+    blocks.push_back(MarkdownBlockRange{.index = blocks.size(), .markdownStart = length, .markdownEnd = length,
+        .contentStart = length, .contentEnd = length});
+  }
   return blocks;
 }
 
@@ -392,10 +403,10 @@ std::vector<MarkdownBlockRange> parseMarkdownBlocks(const std::string& source) {
   return parseMarkdownBlocks(source.data(), source.size());
 }
 
-MarkdownParseResult streamMarkdownSource(std::shared_ptr<const MarkdownSource> source, double readMs) {
+MarkdownParseResult streamMarkdownSource(std::shared_ptr<const MarkdownSource> source, double readMs, bool editableLines) {
   const auto scanStartedAt = Clock::now();
   const size_t bodyStart = frontmatterEnd(source->data(), source->size());
-  auto blocks = parseMarkdownBlocks(source->data(), source->size(), bodyStart);
+  auto blocks = parseMarkdownBlocks(source->data(), source->size(), bodyStart, editableLines);
   if (bodyStart && blocks.empty()) {
     MarkdownBlockRange block;
     block.markdownStart = block.markdownEnd = block.contentStart = block.contentEnd = bodyStart;

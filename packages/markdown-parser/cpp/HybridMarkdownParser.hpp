@@ -13,11 +13,11 @@ public:
 
   std::shared_ptr<Promise<MarkdownFileLoadResult>> createMarkdownDocument(
       const std::string& markdown,
-      double initialBlockCount) override;
+      double initialBlockCount, bool editableLines = false) override;
 
   std::shared_ptr<Promise<MarkdownFileLoadResult>> loadMarkdownFile(
       const std::string& filePath,
-      double initialBlockCount) override;
+      double initialBlockCount, bool editableLines = false) override;
 };
 
 } // namespace margelo::nitro::legendapps::markdownparser

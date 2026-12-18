@@ -448,6 +448,27 @@ void testUpdateParagraphToHeadingPreservesIdAndTypeChanges() {
   expectDocumentInvariants(loaded.document);
 }
 
+void testEditableLines() {
+  HybridMarkdownParser parser;
+  for (const std::string ending : {"\n", "\r\n"}) {
+    auto doc = parser.createMarkdownDocument("First" + ending + "Last", 64, true)->get().document;
+    const auto first = doc->getBlockKey(0);
+    const auto line = doc->applyTransaction(splitBlock(first, "First" + ending + "Last", "")).changedBlocks.at(1).id;
+    doc->applyTransaction(updateBlock(line, "Next"));
+    expectEqual(savedSourceFor(doc), "First" + ending + "Last" + ending + "Next", "one break after Enter");
+    const auto gap = doc->applyTransaction(splitBlock(line, "", "Next")).changedBlocks.at(0).id;
+    const auto source = "First" + ending + "Last" + ending + ending + "Next";
+    expectEqual(savedSourceFor(doc), source, "two breaks after two Enters");
+    expectEqual(blocksFor(doc).at(1).markdown, "", "blank has a caret target");
+    auto reopened = parser.createMarkdownDocument(source, 64, true)->get().document;
+    expectEqual(blocksFor(reopened).size(), 3, "blank survives reload");
+    reopened->applyTransaction(updateBlock(reopened->getBlockKey(1), "Middle"));
+    expectEqual(savedSourceFor(reopened), "First" + ending + "Last" + ending + "Middle" + ending + "Next", "edit blank");
+    doc->applyTransaction(updateBlock(gap, "# Heading"));
+    expectEqual(savedSourceFor(doc), "First" + ending + "Last" + ending + "# Heading" + ending + "Next", "heading on blank");
+  }
+}
+
 void testSplitBlockCreatesSecondBlock() {
   LoadedDocument loaded("Hello world\n\nNext\n");
   const auto before = blocksFor(loaded.document);
@@ -1699,6 +1720,7 @@ int main() {
       {"creates document from markdown string", testCreatesDocumentFromMarkdownString},
       {"update paragraph preserves id", testUpdateParagraphPreservesId},
       {"update paragraph to heading preserves id and changes type", testUpdateParagraphToHeadingPreservesIdAndTypeChanges},
+      {"editable lines", testEditableLines},
       {"split block creates second block", testSplitBlockCreatesSecondBlock},
       {"typing after split preserves previous paragraph", testTypingAfterSplitPreservesPreviousParagraph},
       {"typing after multiple Enter preserves empty blocks", testTypingAfterMultipleEnterPreservesEmptyBlocks},

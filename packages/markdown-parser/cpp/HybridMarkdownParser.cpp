@@ -38,7 +38,7 @@ std::shared_ptr<const MarkdownSource> readFileSource(const std::string& filePath
       });
 }
 
-std::shared_ptr<HybridMarkdownDocument> createDocument(std::string filePath, MarkdownParseResult result) {
+std::shared_ptr<HybridMarkdownDocument> createDocument(std::string filePath, MarkdownParseResult result, bool editableLines) {
   const auto documentStartedAt = Clock::now();
   auto timing = MarkdownDocumentTiming(
       static_cast<double>(result.source->size()),
@@ -51,7 +51,7 @@ std::shared_ptr<HybridMarkdownDocument> createDocument(std::string filePath, Mar
       std::move(filePath),
       std::move(result.source),
       std::move(result.blocks),
-      timing);
+      timing, editableLines);
   const auto documentFinishedAt = Clock::now();
   document->setDocumentDurationMs(elapsedMs(documentStartedAt, documentFinishedAt));
   registerMarkdownDocument(document);
@@ -78,11 +78,11 @@ void HybridMarkdownParser::renameFile(const std::string& from, const std::string
 
 std::shared_ptr<Promise<MarkdownFileLoadResult>> HybridMarkdownParser::createMarkdownDocument(
     const std::string& markdown,
-    double initialBlockCount) {
-  return Promise<MarkdownFileLoadResult>::async([markdown, initialBlockCount]() -> MarkdownFileLoadResult {
+    double initialBlockCount, bool editableLines) {
+  return Promise<MarkdownFileLoadResult>::async([markdown, initialBlockCount, editableLines]() -> MarkdownFileLoadResult {
     auto document = createDocument(
         "",
-        streamMarkdownSource(makeStringSource(markdown), 0));
+        streamMarkdownSource(makeStringSource(markdown), 0, editableLines), editableLines);
     MarkdownFileLoadResult result;
     result.document = document;
     result.initialBlocks = document->getBlockMetadata(0, initialBlockCount);
@@ -92,14 +92,14 @@ std::shared_ptr<Promise<MarkdownFileLoadResult>> HybridMarkdownParser::createMar
 
 std::shared_ptr<Promise<MarkdownFileLoadResult>> HybridMarkdownParser::loadMarkdownFile(
     const std::string& filePath,
-    double initialBlockCount) {
-  return Promise<MarkdownFileLoadResult>::async([filePath, initialBlockCount]() -> MarkdownFileLoadResult {
+    double initialBlockCount, bool editableLines) {
+  return Promise<MarkdownFileLoadResult>::async([filePath, initialBlockCount, editableLines]() -> MarkdownFileLoadResult {
     const auto readStartedAt = Clock::now();
     auto source = readFileSource(filePath);
     const auto readFinishedAt = Clock::now();
     auto document = createDocument(
         normalizeFilePath(filePath),
-        streamMarkdownSource(std::move(source), elapsedMs(readStartedAt, readFinishedAt)));
+        streamMarkdownSource(std::move(source), elapsedMs(readStartedAt, readFinishedAt), editableLines), editableLines);
     MarkdownFileLoadResult result;
     result.document = document;
     result.initialBlocks = document->getBlockMetadata(0, initialBlockCount);

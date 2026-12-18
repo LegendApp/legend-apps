@@ -60,7 +60,7 @@ public:
       std::string filePath,
       std::shared_ptr<const MarkdownSource> source,
       std::vector<MarkdownBlockRange> blocks,
-      MarkdownDocumentTiming timing);
+      MarkdownDocumentTiming timing, bool editableLines = false);
   ~HybridMarkdownDocument() override;
 
   void setDocumentDurationMs(double durationMs);
@@ -124,6 +124,7 @@ private:
   mutable std::mutex documentMutex_;
   std::string filePath_;
   std::shared_ptr<const std::string> savedSource_;
+  bool editableLines_;
   std::string lineEnding_;
   std::unique_ptr<MarkdownBlockSequence> blockSequence_;
   MarkdownDocumentTiming timing_;

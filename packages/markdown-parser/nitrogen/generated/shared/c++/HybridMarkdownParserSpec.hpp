@@ -53,8 +53,8 @@ namespace margelo::nitro::legendapps::markdownparser {
       // Methods
       virtual std::string resolveFilePath(const std::string& filePath) = 0;
       virtual void renameFile(const std::string& from, const std::string& to, const std::string& expectedIdentity) = 0;
-      virtual std::shared_ptr<Promise<MarkdownFileLoadResult>> createMarkdownDocument(const std::string& markdown, double initialBlockCount) = 0;
-      virtual std::shared_ptr<Promise<MarkdownFileLoadResult>> loadMarkdownFile(const std::string& filePath, double initialBlockCount) = 0;
+      virtual std::shared_ptr<Promise<MarkdownFileLoadResult>> createMarkdownDocument(const std::string& markdown, double initialBlockCount, bool editableLines) = 0;
+      virtual std::shared_ptr<Promise<MarkdownFileLoadResult>> loadMarkdownFile(const std::string& filePath, double initialBlockCount, bool editableLines) = 0;
 
     protected:
       // Hybrid Setup

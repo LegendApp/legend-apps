@@ -17,8 +17,9 @@ struct MarkdownParseResult {
   double parseMs = 0;
 };
 
-std::vector<MarkdownBlockRange> parseMarkdownBlocks(const char* bytes, size_t length, size_t lineStartOffset = 0);
+std::vector<MarkdownBlockRange> parseMarkdownBlocks(const char* bytes, size_t length, size_t lineStartOffset = 0,
+    bool editableLines = false, bool atDocumentEnd = true, const std::vector<size_t>& rowStarts = {});
 std::vector<MarkdownBlockRange> parseMarkdownBlocks(const std::string& source);
-MarkdownParseResult streamMarkdownSource(std::shared_ptr<const MarkdownSource> source, double readMs);
+MarkdownParseResult streamMarkdownSource(std::shared_ptr<const MarkdownSource> source, double readMs, bool editableLines = false);
 
 } // namespace margelo::nitro::legendapps::markdownparser

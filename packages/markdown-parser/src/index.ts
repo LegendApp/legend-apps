@@ -3,6 +3,7 @@ import type { MarkdownParser } from "./MarkdownParser.nitro";
 
 export type MarkdownFileLoadOptions = Readonly<{
   initialBlockCount?: number;
+  editableLines?: boolean;
 }>;
 
 const DEFAULT_INITIAL_BLOCK_COUNT = 64;
@@ -23,11 +24,11 @@ export function renameMarkdownFilePath(from: string, to: string, expectedIdentit
 }
 
 export function loadMarkdownFile(filePath: string, options: MarkdownFileLoadOptions = {}) {
-  return getMarkdownParser().loadMarkdownFile(filePath, options.initialBlockCount ?? DEFAULT_INITIAL_BLOCK_COUNT);
+  return getMarkdownParser().loadMarkdownFile(filePath, options.initialBlockCount ?? DEFAULT_INITIAL_BLOCK_COUNT, options.editableLines ?? false);
 }
 
 export function createMarkdownDocument(markdown = "", options: MarkdownFileLoadOptions = {}) {
-  return getMarkdownParser().createMarkdownDocument(markdown, options.initialBlockCount ?? DEFAULT_INITIAL_BLOCK_COUNT);
+  return getMarkdownParser().createMarkdownDocument(markdown, options.initialBlockCount ?? DEFAULT_INITIAL_BLOCK_COUNT, options.editableLines ?? false);
 }
 
 export type {

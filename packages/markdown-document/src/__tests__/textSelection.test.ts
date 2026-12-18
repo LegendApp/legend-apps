@@ -15,6 +15,11 @@ describe("document text selection", () => {
     expect(replaceSelectedText(selection, blocks, "X")?.replacement).toBe("Hello **wo**X*od* bye");
     expect(replaceSelectedText(selection, blocks, "X")?.caret).toBe(9);
   });
+  it("copies editable lines with exactly one newline per boundary", () => {
+    const rows = [blocks[0]!, block("b", ""), blocks[2]!];
+    expect(selectedTextFragments(selection, rows, "\n")?.markdown).toBe("**rld**\n\n*Go*");
+    expect(selectedTextFragments(selection, blocks, "\n")?.markdown).toBe("**rld**\nmiddle\n*Go*");
+  });
   it("normalizes a backwards selection", () => {
     const reverse = { ...selection, anchor: selection.focus, focus: selection.anchor };
     expect(replaceSelectedText(reverse, blocks, "")).toEqual(replaceSelectedText(selection, blocks, ""));

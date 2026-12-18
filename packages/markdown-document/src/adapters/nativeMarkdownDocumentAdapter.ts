@@ -17,8 +17,9 @@ import type {
   MarkdownTransaction,
   MarkdownTransactionResult,
 } from "../types";
+import { usesNativeEditorOverlay } from "../constants";
 
-const initialBlockCount = 64;
+const loadOptions = { initialBlockCount: 64, editableLines: usesNativeEditorOverlay };
 
 let nextDocumentNumber = 1;
 type Preload = { promise: Promise<MarkdownFileLoadResult>; result?: MarkdownFileLoadResult };
@@ -156,6 +157,7 @@ type NativeMarkdownDocumentAdapter = MarkdownDocumentAdapter & {
 };
 
 export const nativeMarkdownDocumentAdapter: NativeMarkdownDocumentAdapter = {
+  blockSeparator: usesNativeEditorOverlay ? "\n" : "\n\n",
   replaceDocument(documentId, startBlockId, endBlockId, content) {
     const result = getSession(documentId).nativeDocument.replaceDocument(startBlockId, endBlockId, content as MarkdownDocumentContent | undefined);
     if (!result.removedDocument) throw new Error("The native document replacement returned no Undo state.");
@@ -169,14 +171,14 @@ export const nativeMarkdownDocumentAdapter: NativeMarkdownDocumentAdapter = {
   async load(filename: string): Promise<MarkdownDocumentSnapshot> {
     const preload = preloads.get(filename);
     preloads.delete(filename);
-    return openLoadedDocument(filename, await (preload?.promise ?? loadMarkdownFile(filename, { initialBlockCount })));
+    return openLoadedDocument(filename, await (preload?.promise ?? loadMarkdownFile(filename, loadOptions)));
   },
 
   preload(path: string) {
     // Shared documents look a preload up by the resolved path.
     const filename = resolveMarkdownFilePath(path);
     if (preloads.has(filename)) return;
-    const preload: Preload = { promise: loadMarkdownFile(filename, { initialBlockCount }) };
+    const preload: Preload = { promise: loadMarkdownFile(filename, loadOptions) };
     preloads.set(filename, preload);
     const discard = () => { if (preloads.get(filename) === preload) preloads.delete(filename); };
     preload.promise.then(result => { preload.result = result; }, discard);
@@ -191,7 +193,7 @@ export const nativeMarkdownDocumentAdapter: NativeMarkdownDocumentAdapter = {
   },
 
   async loadMarkdown(filename: string, markdown: string): Promise<MarkdownDocumentSnapshot> {
-    return nativeMarkdownDocumentAdapter.loadDocument(filename, await createMarkdownDocument(markdown, { initialBlockCount }));
+    return nativeMarkdownDocumentAdapter.loadDocument(filename, await createMarkdownDocument(markdown, loadOptions));
   },
 
   getBlockAtIndexSync(documentId: string, index: number): MarkdownBlockMetadata | undefined {

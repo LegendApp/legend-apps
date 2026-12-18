@@ -33,7 +33,7 @@ function joinInlineFragments(left: string, right: string) {
   return { markdown: left + right, leftEnd: left.length };
 }
 
-export function selectedTextFragments(selection: MarkdownTextSelection, blocks: readonly MarkdownBlockSnapshot[]) {
+export function selectedTextFragments(selection: MarkdownTextSelection, blocks: readonly MarkdownBlockSnapshot[], separator = "\n\n") {
   const anchorIndex = blocks.findIndex((block) => block.id === selection.anchor.blockId);
   const focusIndex = blocks.findIndex((block) => block.id === selection.focus.blockId);
   if (anchorIndex < 0 || focusIndex < 0) return undefined;
@@ -46,12 +46,12 @@ export function selectedTextFragments(selection: MarkdownTextSelection, blocks: 
     start.afterMarkdown,
     ...blocks.slice(startIndex + 1, endIndex).map((block) => block.markdown),
     end.beforeMarkdown,
-  ].join("\n\n");
+  ].join(separator);
   return { start, end, startIndex, endIndex, markdown };
 }
 
-export function replaceSelectedText(selection: MarkdownTextSelection, blocks: readonly MarkdownBlockSnapshot[], insertion: string) {
-  const selected = selectedTextFragments(selection, blocks);
+export function replaceSelectedText(selection: MarkdownTextSelection, blocks: readonly MarkdownBlockSnapshot[], insertion: string, separator = "\n\n") {
+  const selected = selectedTextFragments(selection, blocks, separator);
   if (!selected) return undefined;
   const first = blocks[selected.startIndex]!;
   const last = blocks[selected.endIndex]!;
@@ -69,8 +69,8 @@ export function replaceSelectedText(selection: MarkdownTextSelection, blocks: re
     replacement = joined.markdown;
     insertionPrefix = replacement.slice(0, joined.leftEnd);
   } else {
-    replacement = [before, insertion, after].filter(Boolean).join("\n\n");
-    insertionPrefix = [before, insertion].filter(Boolean).join("\n\n");
+    replacement = [before, insertion, after].filter(Boolean).join(separator);
+    insertionPrefix = [before, insertion].filter(Boolean).join(separator);
   }
   return { ...selected, replacement, insertionPrefix, caret: selected.start.offset + insertion.length };
 }

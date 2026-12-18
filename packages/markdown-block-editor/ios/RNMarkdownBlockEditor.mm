@@ -162,17 +162,6 @@ static BOOL isFencedCodeMarkdown(NSString *markdown)
   return [fenceStartRegex firstMatchInString:markdown options:0 range:NSMakeRange(0, markdown.length)] != nil;
 }
 
-static BOOL shouldInterceptStructuralEnterForBlock(NSString *blockId, NSString *markdown)
-{
-  if (blockId.length == 0 || markdownContainsLineBreak(markdown) || isFencedCodeMarkdown(markdown)) {
-    return NO;
-  }
-
-  const auto metadata =
-      margelo::nitro::legendapps::markdownparser::metadataForRegisteredBlockId(std::string([blockId UTF8String]));
-  return metadata.type != "codeBlock";
-}
-
 static void callFocus(id target)
 {
   SEL selector = focusSelector();
@@ -408,7 +397,9 @@ static NSEdgeInsets rowPaddingForBlockIds(
   if (previousBlockId.length > 0) {
     const auto previousMetadata = margelo::nitro::legendapps::markdownparser::metadataForRegisteredBlockId(stringForNSString(previousBlockId));
     const MarkdownBlockSpacingConfig previousSpacing = spacingForBlockMetadata(config, previousMetadata);
-    paddingTop = MAX(previousSpacing.marginBottom, spacing.marginTop);
+    if (!metadata.empty && !previousMetadata.empty && !(metadata.type == "paragraph" && previousMetadata.type == "paragraph")) {
+      paddingTop = MAX(previousSpacing.marginBottom, spacing.marginTop);
+    }
   }
 
   CGFloat paddingBottom = nextBlockId.length > 0 ? 0 : spacing.marginBottom;
@@ -1080,15 +1071,19 @@ static void installSelectAllCopyTarget(void) {
       }
     }
 
-    BOOL isPlainEnter = (event.keyCode == 36 || event.keyCode == 76) &&
-      (event.modifierFlags & (NSEventModifierFlagCommand | NSEventModifierFlagOption | NSEventModifierFlagControl | NSEventModifierFlagShift)) == 0;
+    BOOL isEnter = (event.keyCode == 36 || event.keyCode == 76) &&
+      (event.modifierFlags & (NSEventModifierFlagCommand | NSEventModifierFlagOption | NSEventModifierFlagControl)) == 0;
     RNMarkdownBlockActivationView *activeBlockView = [strongSelf activeBlockView];
-    NSString *markdown = [activeBlockView currentMarkdown];
-    if (isPlainEnter && selection.length == 0) {
+    if (isEnter && selection.length == 0 && activeBlockView.blockId.length) {
       NSArray<NSString *> *markdownParts = callMarkdownSplitAtSelectedRange(editorInput);
       if (markdownParts != nil) {
         const auto metadata = margelo::nitro::legendapps::markdownparser::metadataForRegisteredBlockId(
           std::string([activeBlockView.blockId UTF8String] ?: ""));
+        BOOL isParagraph = metadata.type == "paragraph";
+        if ((event.modifierFlags & NSEventModifierFlagShift) && !isParagraph) return event;
+        NSString *markdown = [activeBlockView currentMarkdown];
+        BOOL splitText = !isFencedCodeMarkdown(markdown) &&
+          (isParagraph || (metadata.type != "codeBlock" && !markdownContainsLineBreak(markdown)));
         BOOL isList = metadata.type == "orderedList" || metadata.type == "unorderedList";
         BOOL isCodeBoundary = metadata.type == "codeBlock" &&
           ([markdownParts[0] length] == 0 || [markdownParts[1] length] == 0);
@@ -1099,7 +1094,7 @@ static void installSelectAllCopyTarget(void) {
         // The rich editor continues a newly typed list before the document has
         // multiple lines. Hand off only when its empty item is ready to exit.
         if (cursorList != nil && retainedList == nil) return event;
-        if (retainedList != nil || isCodeBoundary || shouldInterceptStructuralEnterForBlock(activeBlockView.blockId, markdown)) {
+        if (retainedList != nil || isCodeBoundary || splitText) {
           [strongSelf->_keyboardHandoff beginFromBlock:activeBlockView.blockId];
           [strongSelf emitEnterPressedWithMarkdownParts:retainedList != nil ? @[retainedList, @""] : markdownParts];
           return nil;

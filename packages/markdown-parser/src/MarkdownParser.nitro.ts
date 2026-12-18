@@ -108,6 +108,6 @@ export interface MarkdownParser
   }> {
   resolveFilePath(filePath: string): string;
   renameFile(from: string, to: string, expectedIdentity: string): void;
-  createMarkdownDocument(markdown: string, initialBlockCount: number): Promise<MarkdownFileLoadResult>;
-  loadMarkdownFile(filePath: string, initialBlockCount: number): Promise<MarkdownFileLoadResult>;
+  createMarkdownDocument(markdown: string, initialBlockCount: number, editableLines: boolean): Promise<MarkdownFileLoadResult>;
+  loadMarkdownFile(filePath: string, initialBlockCount: number, editableLines: boolean): Promise<MarkdownFileLoadResult>;
 }

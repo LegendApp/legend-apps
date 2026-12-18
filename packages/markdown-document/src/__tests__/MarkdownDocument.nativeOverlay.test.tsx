@@ -2107,7 +2107,8 @@ describe("MarkdownDocument native row editor", () => {
     expect(activationView(renderer!, "d1:b0").props.nextBlockId).toBe("d1:b100");
     expect(nativeHost(renderer!).props.activeBlockId).toBe("d1:b100");
     expect(__enrichedMarkdownTestHooks.inputInstances().at(-1)?.setSelection).toHaveBeenCalledWith(0, 0);
-    expect(flattenStyle(activationView(renderer!, "d1:b100").props.style).minHeight).toBeCloseTo(62.4);
+    // A single Enter continues on the next line without a paragraph margin.
+    expect(flattenStyle(activationView(renderer!, "d1:b100").props.style).minHeight).toBeCloseTo(43.2);
     expectUniqueBlockIds(adapter);
     expect(onError).not.toHaveBeenCalled();
   });
